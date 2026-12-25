@@ -1,0 +1,12 @@
+target
+**/target
+.git
+# Databases, logs and whatever else an app has written, but not the files that make its folders.
+crates/*/storage/**
+!crates/*/storage/*/.gitignore
+# Settings and secrets, under any name.
+**/.env*
+!**/.env.example
+**/node_modules
+**/test-results
+**/playwright-report

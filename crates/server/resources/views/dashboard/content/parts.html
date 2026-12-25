@@ -1,0 +1,10 @@
+{# What the screens for posts, pages and other types share. #}
+{% from "server::dashboard.parts" import icon, by, menu, status, when %}
+
+{# Who changed something last, and when. #}
+{% macro last(row) %}{% if row.who %}{{ by(row.who.mark, row.who.name) }}{% endif %}{{ when(row.when, day=true) }}{% endmacro %}
+
+{# Start something new. With several languages, the button asks which. #}
+{% macro new(base, ty, languages, wanted, one) %}<form method="post" action="{{ base }}/new">{% set label = t("new-" ~ ty) if ty in ["post", "page"] else t("new-entry") %}
+{% if one or wanted %}{% if wanted %}<input type="hidden" name="language" value="{{ wanted }}">{% endif %}<button class="button button-solid">{{ label }}</button>
+{% else %}<c-menu class="menu-holder"><button class="button button-solid" type="button" popovertarget="new-in">{{ label }}{{ icon("down") }}</button><div class="menu" id="new-in" popover aria-label="{{ label }}">{% for language in languages %}<button name="language" value="{{ language.value }}" lang="{{ language.value }}">{{ language.name }}</button>{% endfor %}</div></c-menu>{% endif %}</form>{% endmacro %}

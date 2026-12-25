@@ -1,0 +1,31 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import act, moment, role_does, role_name %}
+{% block title %}{{ "You’re a member already" if page.is_member else "You’re invited" }}{% endblock %}
+{% block content %}
+<dl class="facts">
+  <div><dt>Organization</dt><dd><b>{{ page.name }}</b></dd></div>
+  <div><dt>{{ "Role in this invitation" if page.is_member else "Your role" }}</dt><dd><b>{{ role_name(page.role) }}</b><br>{{ role_does(page.role) }}</dd></div>
+</dl>
+{% if page.is_member %}<p>You belong to it as <b>{{ role_name(page.role_now) }}</b>, and an invitation doesn’t change that. The link still works for someone else.</p>
+<div class="choices">
+  <a class="button button-solid" href="/account/organizations/{{ page.organization }}">Go to the organization</a>
+  {{ act("/invitation/forget", "Close") }}
+</div>
+{% else %}
+{% if page.needs_two_factor %}<p class="notice"><b>Its members need two-factor sign-in.</b> {% if page.has_two_factor %}You have it on, so you’re ready.{% elif page.person %}You can join now, but you can’t open the organization until you’ve turned it on for your account.{% else %}You can join without it, but you can’t open the organization until you’ve turned it on for your account.{% endif %}</p>{% endif %}
+<p>Its members see your name. Its owners and admins see your email address too. If you don’t know this organization, don’t join.</p>
+{% if page.person %}<p class="who">You’re signed in as <b>{{ page.person.name }}</b> <span>{{ page.person.email }}</span></p>
+<div class="choices">
+  <form method="post" action="/invitation/accept"><input type="hidden" name="invitation" value="{{ page.id }}"><button class="button button-solid" type="submit">Join</button></form>
+  {{ act("/invitation/forget", "Not now") }}
+</div>
+<p>Is that the wrong account? Sign out, and open the link again.</p>
+<div class="choices">{{ act("/sign-out", "Sign out") }}</div>
+{% else %}<p>Sign in or create an account to join. You decide after that.</p>
+<div class="choices">
+  <a class="button button-solid" href="/sign-in?next={{ page.next }}">Continue to sign in</a>
+  {{ act("/invitation/forget", "Not now") }}
+</div>{% endif %}
+<p>The invitation is open until {{ moment(page.until) }}.</p>
+{% endif %}
+{% endblock %}

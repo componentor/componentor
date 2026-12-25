@@ -1,0 +1,14 @@
+{# A warning about site names, at the top of every page of the owner. #}
+{% from "site::account.parts" import names_answer, names_rule, names_time, words %}<section class="notice notice-problem warning" aria-labelledby="warning-{{ warning.id }}">
+  <h2 id="warning-{{ warning.id }}">We may have to release {{ "a site name" if warning.names_count == 1 else "some of your site names" }}</h2>
+  <p>{{ names_rule(warning.after_complaint) }}</p>
+  <p>It’s about {% for name in warning.names %}<b>{{ name }}</b>{% if not loop.last %}, {% endif %}{% endfor %}{% if warning.names_count > warning.names|length %} and <a href="/account/cases/{{ warning.id }}">{{ warning.names_count - warning.names|length }} more</a>{% endif %}.</p>
+  {% if warning.organization %}<p>{{ "It belongs" if warning.names_count == 1 else "They belong" }} to <b>{{ warning.organization }}</b>. Any owner or admin can answer, and only once.</p>
+  {% endif %}<p><b>{{ names_time(warning) }}</b></p>
+  <details>
+    <summary>{{ "Why, and your answer" if warning.answered_at else "See why, and answer" }}</summary>
+    {{ words(warning.reason) }}
+    {{ names_answer(warning) }}
+  </details>
+  <p><a href="/account/cases/{{ warning.id }}">Read more about this warning</a></p>
+</section>

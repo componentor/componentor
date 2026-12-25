@@ -1,0 +1,6 @@
+{% extends "site::layouts.account" %}
+{% block title %}Too many tries{% endblock %}
+{% block content %}
+<p>There have been too many tries in a short time. Please wait {{ page.minutes }} {{ "minute" if page.minutes == 1 else "minutes" }} and try again.</p>
+<p><a class="link" href="/sign-in">Back to sign-in</a></p>
+{% endblock %}

@@ -1,0 +1,28 @@
+{# What happened on the site. The filters are a form that asks, and work without scripts. #}
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.parts" import icon, by, empty, when %}
+{% set here = "/dashboard/log" %}{% set trail = [(t("menu-log"), "/dashboard/log")] %}
+{% block title %}{{ t("menu-log") }}{% endblock %}
+{% macro person(row) %}{{ by(row.who.mark, row.who.name) }}<span>{{ row.who.name }}{% if row.acts_for %} <small>{{ t("log-for", name=row.acts_for) }}</small>{% endif %}</span>{% endmacro %}
+{% block content %}<h1 class="hide">{{ t("menu-log") }}</h1>
+<div class="list entries log">
+  <form class="list-filter" autocomplete="off" method="get" action="/dashboard/log" role="search" aria-label="{{ t("log-search") }}">
+    <label class="input-icon"><span class="hide">{{ t("log-search") }}</span><input class="input" type="search" name="search" maxlength="200" value="{{ page.asked.search or "" }}" placeholder="{{ t("log-search") }}">{{ icon("search") }}</label>
+    <label class="input-icon"><span class="hide">{{ t("log-what") }}</span><select class="input" name="what" data-send><option value="">{{ t("log-what-any") }}</option>{% for what in page.what %}<option value="{{ what }}"{% if page.asked.what == what %} selected{% endif %}>{{ t("log-what-" ~ what) }}</option>{% endfor %}</select>{{ icon("down") }}</label>
+    <label class="input-icon"><span class="hide">{{ t("log-person") }}</span><select class="input" name="person" data-send><option value="">{{ t("log-person-any") }}</option>{% for one in page.people %}<option value="{{ one.value }}"{% if page.asked.person == one.value %} selected{% endif %}>{{ one.name }}</option>{% endfor %}</select>{{ icon("down") }}</label>
+    <label class="input-icon"><span class="hide">{{ t("log-through") }}</span><select class="input" name="through" data-send><option value="">{{ t("log-through-any") }}</option>{% for through in page.through %}<option value="{{ through }}"{% if page.asked.through == through %} selected{% endif %}>{{ t("log-through-" ~ through) }}</option>{% endfor %}</select>{{ icon("down") }}</label>
+    <button class="button button-line without-script">{{ t("show") }}</button>
+  </form>
+  {% if page.rows %}<table class="table">
+    <caption class="hide">{{ t("menu-log") }}</caption>
+    <thead><tr><th class="cell-title" scope="col">{{ t("log-happened") }}</th><th class="cell-person" scope="col">{{ t("log-who") }}</th><th class="cell-when" scope="col">{{ t("log-when") }}</th></tr></thead>
+    <tbody>{% for row in page.rows %}<tr data-key="{{ row.key }}"><th class="cell-title" scope="row"><div class="log-line">{% if row.is_refused %}{{ icon("alert") }}{% endif %}<p>{{ row.did }}{% if row.more %} <small>{{ row.more }}</small>{% endif %}{% if row.thing %} {% if row.thing.link %}<a href="{{ row.thing.link }}">{{ row.thing.name }}</a>{% else %}<b>{{ row.thing.name }}</b>{% endif %}{% endif %}</p></div>
+        <div class="row-more">{{ person(row) }}{{ when(row.when, day=true) }}</div></th>
+      <td class="cell-person"><div class="who">{{ person(row) }}</div></td>
+      <td class="cell-when">{{ when(row.when) }}</td></tr>{% endfor %}
+    </tbody>
+  </table>{% endif %}
+</div>
+{% if not page.rows %}{% call empty(t("found-nothing"), t("log-nothing-text")) %}{% if page.filtered or not page.is_first %}<a class="button button-line" href="{{ page.start }}">{{ t("show-all") }}</a>{% endif %}{% endcall %}{% endif %}
+{% if page.newer or page.older %}<nav class="turn" aria-label="{{ t("pagination") }}">{% if page.newer %}<a class="button button-line" href="{{ page.newer }}" rel="prev">{{ icon("back") }}{{ t("newer") }}</a>{% endif %}{% if page.older %}<a class="button button-line" href="{{ page.older }}" rel="next">{{ t("older") }}{{ icon("forward") }}</a>{% endif %}</nav>{% endif %}
+<p class="help log-kept">{{ t("log-kept") }} <a class="link" href="/dashboard/log/report">{{ t("report-copy") }}</a></p>{% endblock %}

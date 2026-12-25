@@ -1,0 +1,45 @@
+[package]
+name = "componentor-control-plane"
+description = "The componentor.com service: accounts, organizations, billing, marketplace, site creation and the capacity gate."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+# Not `app`, the name Laravel expects: the server already uses it, and two libraries with one name
+# overwrite each other's build output (record 0003, Decision 10). `src/providers.rs` makes up for it.
+[lib]
+name = "componentor_control_plane"
+
+[dependencies]
+componentor-accounts.workspace = true
+componentor-email = { path = "../../plugins/email" }
+componentor-migrations.workspace = true
+# Every database, as for the server (record 0001, Decisions 18 and 19).
+laravel-rust = { workspace = true, features = ["database-postgres", "database-mysql", "database-sqlite", "minijinja"] }
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+sha2 = "0.11"
+# For what a device is asked, which `src/passkeys.rs` passes on.
+webauthn-rs-proto = "0.6.3"
+tower-http = { version = "0.7", features = ["compression-br", "compression-gzip"] }
+tracing = "0.1"
+pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
+
+[dev-dependencies]
+async-trait = "0.1"
+componentor-accounts = { workspace = true, features = ["testing"] }
+# For the stand-in providers. Already part of laravel-rust too.
+base64 = "0.23"
+hmac = "0.13"
+# For the codes that an authenticator app shows.
+totp-rs = { version = "6", default-features = false, features = ["gen_secret", "otpauth", "std", "zeroize"] }
+tokio = { version = "1", features = ["macros", "net", "sync"] }
+tracing-subscriber = "0.3"
+url = "2"
+
+[lints]
+workspace = true

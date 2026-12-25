@@ -1,0 +1,10 @@
+{% extends "server::dashboard.alone" %}
+{% block title %}{{ t("sign-in-lost") }}{% endblock %}
+{% block content %}<p>{{ t("sign-in-code-text") }}</p>
+<form class="form" method="post" action="/dashboard/sign-in/code">
+  <div class="field"><label for="email">{{ t("your-email") }}</label><input class="input" id="email" name="email" type="email" required autocomplete="email"></div>
+  <div class="field"><label for="code">{{ t("recovery-code") }}</label><input class="input input-code" id="code" name="code" required autocomplete="off" autocapitalize="none" spellcheck="false"></div>
+  <div class="form-end"><button class="button button-solid">{{ t("sign-in") }}</button></div>
+</form>
+<div class="notice"><div class="wide"><b>{{ t("no-codes-title") }}</b><p>{{ t("no-codes-text") }}</p><p><code>componentor-server login</code></p></div></div>
+<p class="help"><a class="link" href="/dashboard/sign-in">{{ t("sign-in-with-passkey") }}</a></p>{% endblock %}

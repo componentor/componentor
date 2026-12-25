@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %}</title>
+<meta name="description" content="{% block description %}{% endblock %}">
+{% if path is none -%}
+<meta name="robots" content="noindex">
+{% else -%}
+<link rel="canonical" href="https://componentor.com{{ path }}">
+<meta property="og:url" content="https://componentor.com{{ path }}">
+{% endif -%}
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Componentor">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="{{ self.title() }}">
+<meta property="og:description" content="{{ self.description() }}">
+<meta property="og:image" content="https://componentor.com/social.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The words “The new standard CMS, built for AI” above a preview of the Componentor dashboard.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121518" media="(prefers-color-scheme: dark)">
+<link rel="preload" href="{{ assets.font }}" as="font" type="font/woff2" crossorigin>
+<script src="{{ assets.enter }}"></script>
+<link rel="stylesheet" href="{{ assets.css }}">
+{% block structured_data %}{% endblock %}
+{% if analytics %}<script src="{{ assets.ga }}" data-ga-id="{{ analytics }}" defer></script>
+{% endif -%}
+<script src="{{ assets.js }}" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+{% if analytics %}{% include "site::partials.cookies" %}
+{% endif -%}
+{% include "site::partials.icons" %}
+{% include "site::partials.header" %}
+<main id="main" tabindex="-1">
+{% block content %}{% endblock %}
+</main>
+{% include "site::partials.footer" %}
+</body>
+</html>

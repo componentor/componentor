@@ -1,0 +1,43 @@
+# Words that insult or threaten people (record 0003, Decision 22). Someone who is refused because of this list can ask
+# a person to look at it.
+#
+# One word on each line, in lower case and without hyphens. It's refused as a word anywhere in a name, but never as a
+# part of another word: Scunthorpe is a town. So a word that is also a name, or harmless in another language, doesn't
+# belong here.
+
+cunt
+cunts
+faggot
+faggots
+fitte
+fitta
+fuck
+fucked
+fucker
+fuckers
+fucking
+fuckyou
+gasthejews
+heilhitler
+hitler
+kike
+kikes
+kkk
+knulla
+motherfucker
+nazi
+nazis
+neger
+nigga
+nigger
+niggers
+pedofil
+pedophile
+rapist
+shit
+siegheil
+slut
+sluts
+tranny
+whore
+whores

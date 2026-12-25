@@ -1,0 +1,179 @@
+//! What a request is answered with, also when it goes wrong.
+
+use componentor_core::Error;
+use laravel::http::StatusCode;
+use laravel::prelude::*;
+use serde_json::{Value as Json, json};
+
+use super::callers::Callers;
+use super::endpoints::{Endpoint, Method, Operation};
+use super::host::ServerHost;
+use super::perform::{Asked, perform};
+use super::pictures;
+use crate::limits::{self, Counted};
+use crate::refusals;
+
+/// Answer a request to `endpoint`. Who is calling comes first, before anything in the request is looked at.
+pub(super) async fn to(
+    endpoint: &Endpoint,
+    callers: &dyn Callers,
+    host: &ServerHost,
+    request: Request,
+) -> laravel::Result<Response> {
+    let Some(caller) = callers.caller(&request).await? else {
+        return Ok(signed_out());
+    };
+    if endpoint.method != Method::Get && !is_json(&request) {
+        // A page of another site can't send this type without asking the browser first, so it can't make the
+        // browser of someone who is signed in do something here.
+        let message = "send `content-type: application/json` with everything that changes something";
+        let error = json!({ "code": "not_json", "message": message });
+        return Ok(respond(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            Some(&json!({ "error": error })),
+        ));
+    }
+    let _turns = match limits::enter(&caller).await? {
+        Ok(turns) => turns,
+        Err(too_many) => {
+            let wait = too_many.wait.as_secs();
+            return Ok(refused(&Error::TooMuch { wait }));
+        }
+    };
+    let asked = Asked::read(endpoint, &request);
+    if let Operation::Pictures(wanted) = endpoint.operation
+        && endpoint.gives_file
+    {
+        let file = match asked {
+            Ok(asked) => pictures::send(&Counted::new(), host, &caller, wanted, &asked).await,
+            Err(error) => Err(error),
+        };
+        return Ok(match file {
+            Ok(file) => file,
+            Err(error) => {
+                log(endpoint.name, &error).await;
+                refused(&error)
+            }
+        });
+    }
+    let result = match asked {
+        Ok(asked) => perform(&Counted::new(), host, &caller, endpoint.operation, &asked).await,
+        Err(error) => Err(error),
+    };
+    Ok(match result {
+        Ok(Some(json)) if endpoint.operation == Operation::Create => respond(StatusCode::CREATED, Some(&json)),
+        Ok(Some(json)) => respond(StatusCode::OK, Some(&json)),
+        Ok(None) => respond(StatusCode::NO_CONTENT, None),
+        Err(error) => {
+            log(endpoint.name, &error).await;
+            refused(&error)
+        }
+    })
+}
+
+pub(super) fn signed_out() -> Response {
+    let error = json!({ "code": "signed_out", "message": "sign in first" });
+    respond(StatusCode::UNAUTHORIZED, Some(&json!({ "error": error })))
+}
+
+fn refused(error: &Error) -> Response {
+    let (status, json) = describe(error);
+    let wait = match error {
+        Error::TooMuch { wait } => Some(*wait),
+        _ => None,
+    };
+    wrong(status, &json, wait)
+}
+
+/// What is wrong, and after how many seconds it can be tried again.
+pub(super) fn wrong(status: StatusCode, error: &Json, wait: Option<u64>) -> Response {
+    let response = respond(status, Some(&json!({ "error": error })));
+    match wait {
+        Some(wait) => response.with_header("retry-after", wait.to_string()),
+        None => response,
+    }
+}
+
+fn is_json(request: &Request) -> bool {
+    let ty = request.header("content-type").unwrap_or_default();
+    let ty = ty.split(';').next().unwrap_or_default().trim();
+    ty.eq_ignore_ascii_case("application/json")
+}
+
+/// What people may see depends on who they are, so no cache may keep an answer.
+pub(super) fn respond(status: StatusCode, json: Option<&Json>) -> Response {
+    let headers = [("cache-control", "no-store")];
+    match json {
+        Some(json) => (status, headers, Json(json.clone())).into_response(),
+        None => (status, headers).into_response(),
+    }
+}
+
+/// Refusals are written down, so that an owner can see what a tool tried (record 0006, decisions 16 and 19). What
+/// fails on the server's side goes to its own log, because the answer doesn't tell.
+pub async fn log(what: &str, error: &Error) {
+    match error {
+        Error::Refused(refusal) => refusals::note(refusal).await,
+        Error::Port { .. } => tracing::error!(what, %error, "an operation failed"),
+        _ => {}
+    }
+}
+
+/// An error as an answer. `code` is for programs, `message` for people and AI tools.
+pub fn describe(error: &Error) -> (StatusCode, Json) {
+    let (status, code) = match error {
+        Error::NotFound => (StatusCode::NOT_FOUND, "not_found"),
+        Error::Refused(_) | Error::NotAllowed(_) => (StatusCode::FORBIDDEN, "refused"),
+        Error::Overtaken(_) => (StatusCode::CONFLICT, "overtaken"),
+        Error::ReadAgain(_) => (StatusCode::CONFLICT, "read_again"),
+        Error::Conflict { .. } => (StatusCode::CONFLICT, "busy"),
+        Error::Duplicate { .. } | Error::SlugTaken { .. } => (StatusCode::CONFLICT, "taken"),
+        Error::Fields(_) => (StatusCode::UNPROCESSABLE_ENTITY, "fields"),
+        Error::Invalid(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid"),
+        Error::TooMuch { .. } => (StatusCode::TOO_MANY_REQUESTS, "too_much"),
+        Error::NoRoom { .. } => (StatusCode::INSUFFICIENT_STORAGE, "no_room"),
+        _ => {
+            let message = "something went wrong on the server. Nothing was changed";
+            let error = json!({ "code": "failed", "message": message });
+            return (StatusCode::INTERNAL_SERVER_ERROR, error);
+        }
+    };
+    let mut json = match error {
+        Error::Refused(refusal) => refusal.to_json(),
+        Error::Overtaken(overtaken) => overtaken.to_json(),
+        Error::SlugTaken { free, .. } => json!({ "free": free }),
+        Error::TooMuch { wait } => json!({ "wait": wait }),
+        Error::Fields(problems) => json!({
+            "fields": problems
+                .iter()
+                .map(|problem| json!({ "field": problem.field, "label": problem.label, "message": problem.message }))
+                .collect::<Json>(),
+        }),
+        _ => json!({}),
+    };
+    json["code"] = code.into();
+    json["message"] = match error {
+        Error::Conflict { .. } => "others are changing this right now, and nothing was done. Try again".into(),
+        Error::Duplicate { .. } => "something else has this address or language already".into(),
+        error => error.to_string().into(),
+    };
+    (status, json)
+}
+
+#[cfg(test)]
+mod tests {
+    use componentor_core::Error;
+
+    use super::describe;
+
+    /// What a database says about itself is for the log only.
+    #[test]
+    fn a_failure_tells_nothing_about_the_server() {
+        let (status, json) = describe(&Error::Port {
+            port: "storage",
+            message: "password authentication failed".into(),
+        });
+        assert_eq!(status.as_u16(), 500);
+        assert!(!json.to_string().contains("password"), "{json}");
+    }
+}

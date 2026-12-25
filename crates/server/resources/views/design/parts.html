@@ -1,0 +1,203 @@
+{% extends "server::design.layout" %}
+{% from "server::dashboard.parts" import icon, by, status, help, error, menu, pagination, entry, crumbs, empty, app, topbar, notice_line, steps %}
+{% block title %}{{ t("design-title") }}{% endblock %}
+{% block styles %}{# The same stylesheet, where data-show="hover" looks like hovering. #}<link rel="stylesheet" href="/dev/design/parts.css">
+{% endblock %}
+{# One part, and what it's called or which state it's in. #}
+{% macro cell(name, wide=false) %}<div class="cell{% if wide %} cell-wide{% endif %}">{{ caller() }}<p class="cap">{{ name }}</p></div>{% endmacro %}
+{% macro swatch(name) %}<li><i class="swatch swatch-{{ name }}"></i><span>{{ t("color-" ~ name) }}</span><code>{{ name }}</code></li>{% endmacro %}
+{% macro top(id, about) %}<header class="part-top"><h2 id="{{ id }}">{{ t("part-" ~ id) }}</h2><p>{{ about }}</p></header>{% endmacro %}
+{% block body %}
+<header class="head">
+  <p class="head-name"><svg viewBox="0 0 582 737" aria-hidden="true"><use href="#mark"/></svg><b>Componentor</b></p>
+  <form class="look" method="get">
+    <fieldset class="segments"><legend class="hide">{{ t("choose-language") }}</legend>{% for tag, name in [("en", "English"), ("nb", "Norsk")] %}<label lang="{{ tag }}"><input type="radio" name="language" value="{{ tag }}"{% if tag == language %} checked{% endif %}>{{ name }}</label>{% endfor %}</fieldset>
+    <fieldset class="segments"><legend class="hide">{{ t("choose-theme") }}</legend>{% for name in ["system", "light", "dark"] %}<label><input type="radio" name="theme" value="{{ name }}"{% if name == theme %} checked{% endif %}>{{ t("theme-" ~ name) }}</label>{% endfor %}</fieldset>
+    <button class="button button-line look-use">{{ t("use") }}</button>
+  </form>
+</header>
+<main>
+<div class="intro"><h1>{{ t("design-title") }}</h1><p>{{ t("design-lead") }}</p><p><a class="button button-line" href="/dev/design/media?language={{ language }}&theme={{ theme }}">{{ icon("media") }}{{ t("media-design") }}</a></p></div>
+<div class="parts">
+<nav class="index" aria-label="{{ t("contents") }}"><ul>{% for id in ["color", "type", "space", "motion", "buttons", "fields", "choices", "status", "table", "moving", "menus", "messages", "nothing", "history", "account", "frame", "examples"] %}<li><a href="#{{ id }}">{{ t("part-" ~ id) }}</a></li>{% endfor %}</ul></nav>
+<div class="all">
+
+<section aria-labelledby="color">{{ top("color", t("about-color")) }}
+  <div class="show colors">
+    <div class="duo"><p class="duo-you">{{ by("you") }}<span><b>{{ t("color-is-you") }}</b>{{ t("color-is-you-more") }}</span></p><p class="duo-ai">{{ by("ai") }}<span><b>{{ t("color-is-ai") }}</b>{{ t("color-is-ai-more") }}</span></p></div>
+    {% for group, names in [("surfaces", ["page", "block", "raised", "panel"]), ("lines", ["rule", "edge", "field"]), ("texts", ["text", "soft", "faint"]), ("people", ["you", "you-tint", "ai", "ai-tint"]), ("errors", ["danger", "danger-tint"])] %}<div class="swatches"><h3>{{ t("colors-" ~ group) }}</h3><ul>{% for name in names %}{{ swatch(name) }}{% endfor %}</ul></div>{% endfor %}
+  </div>
+</section>
+
+<section aria-labelledby="type">{{ top("type", t("about-type")) }}
+  <div class="show types"><dl>{% for name in ["display", "title", "heading", "read", "base", "small"] %}<div><dt>{{ name }}</dt><dd class="type-{{ name }}">{{ t("type-" ~ name) }}</dd></div>{% endfor %}</dl></div>
+</section>
+
+<section aria-labelledby="space">{{ top("space", t("about-space")) }}
+  <div class="show split space">
+    <div><h3>{{ t("space-steps") }}</h3><ul class="steps">{% for step in [1, 2, 3, 4, 5, 6, 8, 12, 16] %}<li><code>{{ step }}</code><i class="step-{{ step }}"></i><span>{{ step * 4 }}</span></li>{% endfor %}</ul></div>
+    <div><h3>{{ t("space-corners") }}</h3><ul class="corners">{% for name in ["mark", "control", "panel", "window"] %}<li><i class="corner-{{ name }}"></i><span>{{ t("corner-" ~ name) }}</span></li>{% endfor %}</ul>
+    <h3>{{ t("space-shadows") }}</h3><ul class="corners">{% for name in ["low", "float", "stop"] %}<li><i class="shade-{{ name }}"></i><span>{{ t("shadow-" ~ name) }}</span></li>{% endfor %}</ul></div>
+  </div>
+</section>
+
+<section aria-labelledby="motion">{{ top("motion", t("about-motion")) }}
+  <div class="show moves">{% for name, time in [("touch", 120), ("change", 240), ("arrive", 400)] %}<button class="move move-{{ name }}" type="button"><span class="move-name"><b>{{ t("motion-" ~ name) }}</b><small>{{ time }} ms</small></span><span class="track"><i></i></span><span class="move-more">{{ t("motion-" ~ name ~ "-more") }}</span></button>{% endfor %}</div>
+</section>
+
+<section aria-labelledby="buttons">{{ top("buttons", t("about-buttons")) }}
+  <div class="show states">
+    {% for kind, label in [("solid", t("publish")), ("line", t("preview")), ("quiet", t("cancel")), ("danger", t("delete-page"))] %}<div class="state-row"><h3>{{ t("button-" ~ kind) }}</h3><div>
+      {% for state in ["", "hover", "focus-visible", "active"] %}{% call cell(t("state-" ~ (state or "rest"))) %}<button class="button button-{{ kind }}" type="button"{% if state %} data-show="{{ state }}"{% endif %}>{{ label }}</button>{% endcall %}{% endfor %}
+      {% call cell(t("state-disabled")) %}<button class="button button-{{ kind }}" type="button" disabled>{{ label }}</button>{% endcall %}
+      {% call cell(t("state-busy")) %}<button class="button button-{{ kind }}" type="button" aria-busy="true">{{ icon("wait") }}{{ t("busy-" ~ kind) }}</button>{% endcall %}
+    </div></div>{% endfor %}
+    <div class="state-row"><h3>{{ t("button-icon") }}</h3><div>
+      {% for state in ["", "hover", "focus-visible", "active"] %}{% call cell(t("state-" ~ (state or "rest"))) %}<button class="button button-quiet button-icon" type="button" aria-label="{{ t("undo") }}"{% if state %} data-show="{{ state }}"{% endif %}>{{ icon("undo") }}</button>{% endcall %}{% endfor %}
+      {% call cell(t("state-disabled")) %}<button class="button button-quiet button-icon" type="button" aria-label="{{ t("undo") }}" disabled>{{ icon("undo") }}</button>{% endcall %}
+      {% call cell(t("state-busy")) %}<button class="button button-quiet button-icon" type="button" aria-label="{{ t("undo") }}" aria-busy="true">{{ icon("wait") }}</button>{% endcall %}
+    </div></div>
+    <div class="state-row"><h3>{{ t("button-sizes") }}</h3><div class="loose">
+      <button class="button button-line" type="button">{{ t("size-usual") }}</button><button class="button button-line button-small" type="button">{{ t("size-small") }}</button><button class="button button-solid" type="button">{{ icon("plus") }}{{ t("new-page") }}</button><button class="button button-line button-long" type="button">{{ t("long-button") }}</button>
+    </div></div>
+  </div>
+</section>
+
+<section aria-labelledby="fields">{{ top("fields", t("about-fields")) }}
+  <div class="show grid">
+    <div class="field"><label for="f-title">{{ t("field-title") }}</label><input class="input" id="f-title" placeholder="{{ t("field-title-hint") }}"></div>
+    <div class="field"><label for="f-address">{{ t("address") }}</label><input class="input" id="f-address" value="{{ t("example-address") }}" aria-describedby="f-address-help">{{ help("f-address", t("field-address-help")) }}</div>
+    <div class="field"><label for="f-focus">{{ t("field-focus") }}</label><input class="input" id="f-focus" value="{{ t("example-title-visit") }}" data-show="focus-visible"></div>
+    <div class="field"><label for="f-email">{{ t("field-email") }}</label><input class="input" id="f-email" type="email" value="ingrid@" aria-invalid="true" aria-describedby="f-email-error">{{ error("f-email", t("field-email-error")) }}</div>
+    <div class="field"><label for="f-off">{{ t("field-off") }}</label><input class="input" id="f-off" value="{{ t("example-site") }}" disabled></div>
+    <div class="field"><label for="f-read">{{ t("field-read") }}</label><input class="input" id="f-read" value="https://example.com/mcp" readonly aria-describedby="f-read-help">{{ help("f-read", t("field-read-help")) }}</div>
+    <div class="field"><label for="f-long">{{ t("field-long") }}</label><input class="input" id="f-long" value="{{ t("example-title-long") }}"></div>
+    <div class="field"><label for="f-select">{{ t("field-select") }}</label><span class="input-icon"><select class="input" id="f-select"><option>{{ t("role-editor") }}</option><option>{{ t("role-author") }}</option><option>{{ t("role-administrator") }}</option></select>{{ icon("down") }}</span></div>
+    <div class="field"><label for="f-search">{{ t("field-search") }}</label><span class="input-icon"><input class="input" id="f-search" type="search" placeholder="{{ t("search-pages") }}">{{ icon("search") }}</span></div>
+    <div class="field wide"><label for="f-text">{{ t("field-text") }} <small>{{ t("optional") }}</small></label><textarea class="input" id="f-text" rows="3" aria-describedby="f-text-help">{{ t("example-text-1") }}</textarea>{{ help("f-text", t("field-text-help")) }}</div>
+  </div>
+</section>
+
+<section aria-labelledby="choices">{{ top("choices", t("about-choices")) }}
+  <div class="show thirds">
+    <fieldset><legend>{{ t("choice-check") }}</legend>
+      <label class="choice"><input class="check" type="checkbox" checked><span>{{ t("choice-read") }}</span></label>
+      <label class="choice"><input class="check" type="checkbox"><span>{{ t("choice-write") }}</span></label>
+      <label class="choice"><input class="check" type="checkbox" data-show="focus-visible"><span>{{ t("state-focus-visible") }}</span></label>
+      <label class="choice"><input class="check" type="checkbox" data-partly><span>{{ t("choice-partly") }}</span></label>
+      <label class="choice"><input class="check" type="checkbox" disabled checked><span>{{ t("state-disabled") }}</span></label></fieldset>
+    <fieldset><legend>{{ t("choice-radio") }}</legend>
+      <label class="choice"><input class="radio" type="radio" name="who" checked><span>{{ t("choice-everyone") }}</span></label>
+      <label class="choice"><input class="radio" type="radio" name="who"><span>{{ t("choice-members") }}</span></label>
+      <label class="choice"><input class="radio" type="radio" name="focus" data-show="focus-visible"><span>{{ t("state-focus-visible") }}</span></label>
+      <label class="choice"><input class="radio" type="radio" name="off" disabled checked><span>{{ t("state-disabled") }}</span></label></fieldset>
+    <fieldset><legend>{{ t("choice-switch") }}</legend>
+      <label class="choice"><input class="switch" type="checkbox" role="switch" checked aria-describedby="s-help"><span>{{ t("in-search") }}</span></label>
+      <label class="choice"><input class="switch" type="checkbox" role="switch" aria-describedby="s-help"><span>{{ t("choice-publish") }}</span><span class="help" id="s-help">{{ t("choice-publish-help") }}</span></label>
+      <label class="choice"><input class="switch" type="checkbox" role="switch" data-show="focus-visible"><span>{{ t("state-focus-visible") }}</span></label>
+      <label class="choice"><input class="switch" type="checkbox" role="switch" disabled><span>{{ t("state-disabled") }}</span></label></fieldset>
+    <fieldset class="wide"><legend>{{ t("choice-segments") }}</legend><div class="segments">{% for name in ["all", "posts", "pages"] %}<label><input type="radio" name="kind"{% if name == "all" %} checked{% endif %}>{{ t("filter-all") if name == "all" else t("menu-" ~ name) }}</label>{% endfor %}</div></fieldset>
+  </div>
+</section>
+
+<section aria-labelledby="status">{{ top("status", t("about-status")) }}
+  <div class="show split">
+    <div><h3>{{ t("status-heading") }}</h3><dl class="meanings">{% for kind in ["draft", "published", "changed"] %}<div><dt>{{ status(kind) }}</dt><dd>{{ t("status-" ~ kind ~ "-more") }}</dd></div>{% endfor %}<div><dt><span class="tag">{{ t("front-page") }}</span></dt><dd>{{ t("tag-more") }}</dd></div></dl></div>
+    <div><h3>{{ t("people-heading") }}</h3><dl class="meanings"><div><dt>{{ by("you") }}</dt><dd>{{ t("people-you") }}</dd></div><div><dt>{{ by("ai") }}</dt><dd>{{ t("people-ai") }}</dd></div><div><dt>{{ by("JL", "Jonas Lie") }}</dt><dd>{{ t("people-other") }}</dd></div></dl></div>
+  </div>
+</section>
+
+<section aria-labelledby="table">{{ top("table", t("about-table")) }}
+  <c-list class="list"><form>
+    <div class="list-top">
+      <div class="list-filter"><label class="input-icon"><span class="hide">{{ t("search-posts") }}</span><input class="input" type="search" placeholder="{{ t("search-posts") }}">{{ icon("search") }}</label>
+        <label class="input-icon"><span class="hide">{{ t("column-status") }}</span><select class="input"><option>{{ t("any-status") }}</option><option>{{ t("status-draft") }}</option><option>{{ t("status-published") }}</option></select>{{ icon("down") }}</label></div>
+      <div class="list-chosen"><p data-count="{{ t("chosen", count="#") }}"></p><button class="button button-line" type="button">{{ t("publish") }}</button><button class="button button-line" type="button">{{ t("move-to-trash") }}</button><button class="button button-quiet button-icon" type="reset" aria-label="{{ t("choose-none") }}">{{ icon("close") }}</button></div>
+    </div>
+    <table class="table"><caption class="hide">{{ t("menu-posts") }}</caption>
+      <thead><tr><td class="cell-check"><label><input class="check" type="checkbox" data-all aria-label="{{ t("choose-all") }}"></label></td><th class="cell-title" scope="col">{{ t("column-title") }}</th><th class="cell-status" scope="col">{{ t("column-status") }}</th><th class="cell-when" scope="col" aria-sort="descending"><a href="#table">{{ t("column-changed") }}{{ icon("down") }}</a></th><td class="cell-more"></td></tr></thead>
+      <tbody>{% for key, kind, who, person in [("evening", "published", "you", ""), ("long", "draft", "ai", ""), ("winter", "changed", "AB", "Amina Berg")] %}
+        <tr{% if key == "long" %} data-show="hover"{% endif %}><td class="cell-check"><label><input class="check" type="checkbox" data-row aria-label="{{ t("choose-one", title=t("example-title-" ~ key)) }}"></label></td>
+          <th class="cell-title" scope="row"><div><a href="#table">{{ t("example-title-" ~ key) }}</a></div><div class="row-more">{{ status(kind) }}{{ by(who, person) }}<span>{{ t("example-when-" ~ key) }}</span></div></th>
+          <td class="cell-status">{{ status(kind) }}</td><td class="cell-when"><div class="who">{{ by(who, person) }}<span>{{ t("example-when-" ~ key) }}</span></div></td>
+          <td class="cell-more">{% call menu("row-" ~ key, t("more-about", title=t("example-title-" ~ key))) %}<button type="button">{{ t("edit") }}</button><button type="button">{{ t("preview") }}</button><button type="button">{{ t("duplicate") }}</button><hr><button type="button">{{ t("move-to-trash") }}</button>{% endcall %}</td></tr>{% endfor %}
+      </tbody></table>
+  </form></c-list>
+</section>
+
+<section aria-labelledby="moving">{{ top("moving", t("about-moving")) }}
+  <div class="show rows">
+    <div><h3>{{ t("moving-crumbs") }}</h3>{{ crumbs([(t("menu-pages"), "#moving"), (t("example-title-about"), "#moving"), (t("example-title-visit"), "#moving")]) }}</div>
+    <div><h3>{{ t("moving-filter") }}</h3><nav class="tabs" aria-label="{{ t("filter-status") }}">{% for name, count in [("all", 24), ("published", 17), ("draft", 5), ("changed", 2)] %}<a href="#moving"{% if name == "all" %} aria-current="page"{% endif %}>{{ t("filter-" ~ name) }} <small>{{ count }}</small></a>{% endfor %}</nav></div>
+    <div><h3>{{ t("moving-tabs") }}</h3><c-tabs id="demo-tabs"><nav class="tabs" aria-label="{{ t("page-details") }}">{% for name in ["page-settings", "history", "seo"] %}<a href="#tab-{{ name }}">{{ t(name) }}</a>{% endfor %}</nav>{% for name in ["page-settings", "history", "seo"] %}<section id="tab-{{ name }}"><p>{{ t("tab-" ~ name) }}</p></section>{% endfor %}</c-tabs></div>
+    <div><h3>{{ t("moving-pages") }}</h3>{{ pagination(t("pagination"), "#page-", 3, 9, [1, 2, 3, 4, 0, 9]) }}</div>
+  </div>
+</section>
+
+<section aria-labelledby="menus">{{ top("menus", t("about-menus")) }}
+  <div class="show split">
+    <div><h3>{{ t("menus-try") }}</h3><div class="buttons demo-menus">
+      {% call menu("demo-menu", t("actions"), "text") %}<button type="button">{{ t("edit") }}</button><button type="button">{{ t("duplicate") }}</button><button type="button" disabled>{{ t("move-up") }}</button><hr><button class="is-danger" type="button">{{ t("delete-page") }}</button>{% endcall %}
+      <button class="button button-line" type="button" commandfor="demo-dialog" command="show-modal">{{ t("dialog-form") }}</button>
+      <button class="button button-line" type="button" commandfor="demo-delete" command="show-modal">{{ t("dialog-ask") }}</button></div>
+      <p class="tip">{{ t("menus-tip") }}</p></div>
+    <div class="stage" aria-hidden="true" inert><div class="menu"><button type="button">{{ t("edit") }}</button><button type="button" data-show="hover">{{ t("duplicate") }}</button><button type="button" disabled>{{ t("move-up") }}</button><hr><button class="is-danger" type="button">{{ t("delete-page") }}</button></div></div>
+    <div class="stage wide" aria-hidden="true" inert><div class="dialog"><form><h2>{{ t("delete-title") }}</h2><p>{{ t("delete-text") }}</p><div class="dialog-end"><button class="button button-line" type="button">{{ t("cancel") }}</button><button class="button button-danger" type="button">{{ t("delete-page") }}</button></div></form></div></div>
+  </div>
+  <dialog class="dialog" id="demo-dialog" aria-labelledby="demo-dialog-title" closedby="any"><form method="dialog"><h2 id="demo-dialog-title">{{ t("connect-title") }}</h2><p>{{ t("connect-text") }}</p><div class="field"><label for="connect-name">{{ t("connect-name") }}</label><input class="input" id="connect-name" value="Claude"></div><div><label class="choice"><input class="switch" type="checkbox" role="switch" checked><span>{{ t("choice-read") }}</span></label><label class="choice"><input class="switch" type="checkbox" role="switch" checked><span>{{ t("choice-write") }}</span></label></div><div class="dialog-end"><button class="button button-line" type="button" commandfor="demo-dialog" command="close">{{ t("cancel") }}</button><button class="button button-solid">{{ t("connect") }}</button></div></form></dialog>
+  <dialog class="dialog" id="demo-delete" aria-labelledby="demo-delete-title" aria-describedby="demo-delete-text" role="alertdialog"><form method="dialog"><h2 id="demo-delete-title">{{ t("delete-title") }}</h2><p id="demo-delete-text">{{ t("delete-text") }}</p><div class="dialog-end"><button class="button button-line" type="button" commandfor="demo-delete" command="close" autofocus>{{ t("cancel") }}</button><button class="button button-danger">{{ t("delete-page") }}</button></div></form></dialog>
+</section>
+
+<section aria-labelledby="messages">{{ top("messages", t("about-messages")) }}
+  <div class="show split">
+    <div class="stack"><h3>{{ t("messages-notice") }}</h3>
+      <div class="notice">{{ icon("info") }}<div><b>{{ t("notice-title") }}</b><p>{{ t("notice-text") }}</p></div></div>
+      <div class="notice notice-danger">{{ icon("alert") }}<div><b>{{ t("notice-error-title") }}</b><p>{{ t("notice-error-text") }}</p></div><div class="buttons"><button class="button button-line button-small" type="button">{{ t("try-again") }}</button></div></div>
+      <div class="notice notice-ai">{{ by("ai") }}<div><b>{{ t("review-count", count=2) }}</b><p>{{ t("example-review") }}</p></div></div></div>
+    <div class="stack"><h3>{{ t("messages-toast") }}</h3>
+      <div class="toast"><span>{{ t("toast-saved") }}</span></div>
+      <div class="toast"><span>{{ t("toast-trash") }}</span><button type="button">{{ t("undo") }}</button><button type="button" aria-label="{{ t("close") }}">{{ icon("close") }}</button></div>
+      <div class="buttons needs-script"><button class="button button-line" type="button" data-toast="{{ t("toast-saved") }}">{{ t("toast-show") }}</button><button class="button button-line" type="button" data-toast="{{ t("toast-trash") }}" data-action="{{ t("undo") }}" data-after="{{ t("toast-restored") }}">{{ t("toast-show-undo") }}</button></div>
+      <p class="tip">{{ t("toast-tip") }}</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="nothing">{{ top("nothing", t("about-nothing")) }}
+  <div class="halves">
+    <div class="show flush">{% call empty(t("empty-title"), t("empty-text")) %}<button class="button button-solid" type="button">{{ t("new-page") }}</button>{% endcall %}</div>
+    <div class="show flush"><div class="waiting" role="status" aria-busy="true"><span class="hide">{{ t("loading-pages") }}</span>{% for row in range(7) %}<div aria-hidden="true"><i></i><i></i><i></i></div>{% endfor %}</div></div>
+    <div class="card"><div class="card-top"><h3>{{ t("card-drafts") }}</h3><button class="button button-quiet button-small" type="button">{{ t("see-all") }}</button></div><ul class="card-list">{% for key in ["repairs", "bags", "long"] %}<li><a href="#nothing">{{ by("you" if key == "bags" else "ai") }}<span>{{ t("example-title-" ~ key) }}</span><small>{{ t("example-when-" ~ key) }}</small></a></li>{% endfor %}</ul></div>
+    <div class="card"><div class="card-top"><h3>{{ t("card-connections") }}</h3><button class="button button-quiet button-small" type="button">{{ t("connect") }}</button></div><ul class="card-list"><li><a href="#nothing">{{ by("ai") }}<span>Claude</span><small>{{ t("connection-used") }}</small></a></li><li><a href="#nothing">{{ by("ai") }}<span>ChatGPT</span><small>{{ t("connection-renew") }}</small></a></li></ul></div>
+  </div>
+</section>
+
+<section aria-labelledby="history">{{ top("history", t("about-history")) }}
+  <div class="show split">
+    <div><h3>{{ t("history") }}</h3><ol>{{ entry("ai", t("did-changed"), t("example-did-hours"), t("example-when-visit")) }}{{ entry("ai", t("did-deleted"), t("example-title-prices-old"), t("example-when-prices"), undone=true) }}{{ entry("you", t("did-published"), t("example-title-evening"), t("example-when-front")) }}{{ entry("AB", t("did-changed"), t("example-title-long"), t("example-when-care"), name="Amina Berg") }}</ol></div>
+    <div><h3>{{ t("history-in-page") }}</h3><div class="edit" data-change="demo"><span class="edit-who">{{ t("ai") }}</span><p>{{ t("example-text-saturday") }} <del>10:00–16:00</del> <ins>10:00–14:00</ins></p><div class="edit-end"><span><span class="if-done">{{ t("example-edit-1") }}</span><span class="if-undone">{{ t("undone-by-you") }}</span></span><button class="button button-line button-small" type="button" data-undo><span class="if-done">{{ t("undo") }}</span><span class="if-undone">{{ t("redo") }}</span></button><button class="button button-line button-small" type="button" data-keep>{{ t("keep") }}</button></div></div><p class="tip">{{ t("history-tip") }}</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="account">{{ top("account", t("about-account")) }}
+  <div class="halves">
+    <div class="show"><div class="alone-main">{{ steps(1, 2) }}{{ notice_line({"text": t("account-notice")}) }}<h3>{{ t("account-card") }}</h3><p>{{ t("account-card-text") }}</p><div class="form-end"><button class="button button-solid" type="button">{{ icon("key") }}{{ t("sign-in-with-passkey") }}</button></div><details class="more"><summary>{{ t("confirm-with-code") }}</summary><p>{{ t("account-more-text") }}</p></details></div></div>
+    <div class="show stack"><h3>{{ t("account-things") }}</h3><ul class="card things"><li><div><b>{{ t("account-thing-phone") }}</b><small>{{ t("added-on", date="22 Dec 2026") if language == "en" else t("added-on", date="22. des. 2026") }}</small></div><button class="button button-line button-small" type="button">{{ t("remove") }}</button></li><li><div><b>{{ t("account-thing-laptop") }}</b><small>{{ t("this-browser") }}</small></div></li></ul>
+      <h3>{{ t("account-facts") }}</h3><dl class="facts"><div><dt>{{ t("role") }}</dt><dd><b>{{ t("role-editor") }}</b><span class="help">{{ t("role-editor-more") }}</span></dd></div></dl>
+      <h3>{{ t("codes") }}</h3><ul class="codes" aria-label="{{ t("codes") }}">{% for code in ["k7mq-29xd", "w4fa-8hzt", "p3rn-6vye", "c8js-5bgu"] %}<li>{{ code }}</li>{% endfor %}</ul></div>
+  </div>
+</section>
+
+<section aria-labelledby="frame">{{ top("frame", t("about-frame")) }}
+  {% from "server::design.menu" import items %}
+  <div class="frames">
+    {% for size in ["wide", "middle", "narrow"] %}<div class="frame frame-{{ size }}"><p class="cap">{{ t("frame-" ~ size) }}</p><div class="window">{% call app("frame-" ~ size, items, "#posts", name=t("frame-" ~ size), site=t("example-site"), me={"name": t("example-person"), "initials": "IM"}, works=false) %}{% call topbar("frame-" ~ size, [(t("menu-posts"), "#frame"), (t("example-title-evening"), "#frame")], name=t("frame-" ~ size)) %}{% if size == "wide" %}<button class="button button-line" type="button">{{ t("preview") }}</button>{% endif %}<button class="button button-solid" type="button">{{ t("publish") }}</button>{% endcall %}<div class="waiting">{% for row in range(5) %}<div aria-hidden="true"><i></i><i></i><i></i></div>{% endfor %}</div>{% endcall %}</div></div>{% endfor %}
+  </div>
+</section>
+</div></div>
+
+<section class="examples" aria-labelledby="examples">{{ top("examples", t("about-examples")) }}
+  <div class="example"><p class="example-top"><span class="tag">{{ t("example") }}</span><b>{{ t("design-example-list") }}</b><a class="link" href="/dev/design/pages?language={{ language }}&theme={{ theme }}">{{ t("open-alone") }}</a></p><div class="window">{% include "server::design.example-list" %}</div></div>
+  <div class="example"><p class="example-top"><span class="tag">{{ t("example") }}</span><b>{{ t("design-example-edit") }}</b><a class="link" href="/dev/design/edit?language={{ language }}&theme={{ theme }}">{{ t("open-alone") }}</a></p><div class="window">{% include "server::design.example-edit" %}</div></div>
+</section>
+</main>
+{% endblock %}

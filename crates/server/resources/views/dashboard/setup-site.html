@@ -1,0 +1,19 @@
+{% extends "server::dashboard.alone" %}
+{% from "server::dashboard.parts" import icon, help, steps, passkey_form, contact_switch %}
+{% macro fields(page) %}
+  <div class="field"><label for="title">{{ t("setup-title-label") }}</label><input class="input" id="title" name="title" value="{{ page.title or "" }}" maxlength="100" required autocomplete="off"></div>
+  <div class="field"><label for="name">{{ t("your-name") }}</label><input class="input" id="name" name="name" value="{{ page.name or "" }}" maxlength="100" required autocomplete="name"></div>
+  <div class="field"><label for="email">{{ t("your-email") }}</label><input class="input" id="email" name="email" type="email" value="{{ page.email or "" }}" maxlength="191" required autocomplete="email" aria-describedby="email-help">{{ help("email", t("setup-email-help")) }}</div>
+  {% if page.offers_contact %}{{ contact_switch(page.contact, page.version) }}<p class="help">{{ t("contact-setup") }}</p>{% endif %}
+{% endmacro %}
+{% block title %}{{ t("setup-site-title") }}{% endblock %}
+{% block steps %}{{ steps(2, 2) }}{% endblock %}
+{% block content %}<p>{{ t("setup-site-text") }}</p>
+{% if page.lost %}<div class="notice">{{ icon("info") }}<div><b>{{ t("lost-title") }}</b><p>{{ t("lost-text", folder=page.lost) }}</p></div></div>{% endif %}
+{% if page.passkeys_work %}
+{% call passkey_form("/dashboard/setup/passkey", "/dashboard/setup/site", t("setup-with-passkey"), passkey_texts, page.error or "") %}{{ fields(page) }}<p class="help">{{ t("passkey-about") }}</p>{% endcall %}
+{% else %}
+<div class="notice">{{ icon("info") }}<div><b>{{ t("passkeys-off-title") }}</b><p>{{ t("passkeys-off-setup") }}</p></div></div>
+<form class="form" method="post" action="/dashboard/setup/site">{{ fields(page) }}<p class="error" role="alert">{{ page.error or "" }}</p><div class="form-end"><button class="button button-solid">{{ t("setup-finish") }}</button></div></form>
+{% endif %}
+<p class="help"><a class="link" href="/dashboard/setup">{{ t("setup-back") }}</a></p>{% endblock %}

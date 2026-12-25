@@ -1,0 +1,26 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import moment, not_hosting_yet %}
+{% block title %}Reserve a site name{% endblock %}
+{% block scripts %}{% if page.can %}<script src="{{ assets.names_js }}" defer></script>{% endif %}{% endblock %}
+{% block content %}
+<p>Names are for sites you plan to build. The name becomes the site’s address: if you choose bakery, that is <span class="mono">bakery.{{ page.domain }}</span>.</p>
+{% for one in page.cannot %}{% if one.is_stopped %}<p class="notice notice-problem"><b>{{ one.name }} can’t reserve more names.</b> <a href="/account/organizations/{{ one.id }}/stop">See why, and how to appeal</a></p>
+{% elif page.is_only_personal %}<p class="notice notice-problem"><b>You can’t reserve more names until {{ moment(one.warned_until) }},</b> because we’ve warned you about the names that you have. The warning above says why, and how to answer.</p>
+{% else %}<p class="notice notice-problem"><b>{{ "Your own account" if one.is_personal else one.name }} can’t reserve more names until {{ moment(one.warned_until) }},</b> because we’ve warned about the names that it has. The warning above says why, and how to answer.</p>
+{% endif %}{% endfor %}{% if page.can %}<form class="fields" method="post" action="/account/names" data-check="/account/names/check" data-unknown="We can’t say right now whether it’s free. Press “Reserve” to find out.">
+  <label for="name">Site name</label>
+  <input id="name" name="name" value="{{ page.typed }}" required autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" aria-describedby="answer rules"{% if page.answer and page.answer.problem %} aria-invalid="true"{% endif %}>
+  <p id="rules">3 to 40 characters: a to z, digits and hyphens.</p>
+  {% if page.is_only_personal or page.can|length == 1 and page.can[0].is_personal %}<input type="hidden" name="account" value="{{ page.chosen }}">
+  {% else %}<fieldset>
+    <legend>Who is it for?</legend>
+    {% for one in page.can %}<label class="choice"><input type="radio" name="account" value="{{ one.id }}" required{% if one.id == page.chosen %} checked{% endif %}> <span>{% if one.is_personal %}Only you{% else %}{{ one.name }}{% endif %}</span></label>
+    {% endfor %}
+  </fieldset>
+  <p>You can’t move a name to another account later.</p>{% endif %}
+  <button class="button button-solid" type="submit">Reserve</button>
+</form>
+<div class="answer" id="answer" role="status">{% include "site::account.name-answer" %}</div>
+{{ not_hosting_yet() }}{% endif %}
+<p><a class="link" href="/account">Back to your account</a></p>
+{% endblock %}

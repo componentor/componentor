@@ -1,0 +1,39 @@
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <a class="logo" href="/" aria-label="Componentor, home"><svg viewBox="0 0 7305 738" aria-hidden="true"><use href="#wordmark"/></svg></a>
+        <p>The open-source CMS built for AI, in early alpha.</p>
+      </div>
+      <nav aria-label="Footer">
+        <h2>Componentor</h2>
+        <ul>
+          <li><a href="/#how-it-works">How it works</a></li>
+          <li><a href="/#languages">Languages</a></li>
+          <li><a href="/#plugins">Plugins</a></li>
+          <li><a href="/#security">Security</a></li>
+          <li><a href="/#dashboard">The dashboard</a></li>
+          <li><a href="/#ownership">Owning your site</a></li>
+        </ul>
+      </nav>
+      <nav aria-label="Status">
+        <h2>Status</h2>
+        <ul>
+          <li><a href="/#progress">Progress</a></li>
+          <li><a href="/download">Download</a></li>
+          <li><a href="/#questions">Questions</a></li>
+          <li><a href="/llms.txt">Summary for AI tools</a></li>
+        </ul>
+      </nav>
+    </div>
+    <div class="footer-end">
+      <p class="made">From Norway, for the open web. <span>{% include "site::partials.company" %}</span></p>
+      {% if has_terms or analytics %}<ul class="footer-legal">
+        {% if has_terms %}<li><a href="/terms">Terms of service</a></li>
+        <li><a href="/privacy">Privacy policy</a></li>
+        {% endif %}{% if analytics %}<li><button class="settings" type="button" data-cookie-settings>Cookie settings</button></li>
+        {% endif %}
+      </ul>{% endif %}
+    </div>
+  </div>
+</footer>

@@ -1,0 +1,68 @@
+/* The guide: steps along a line, as on the front page. Blue is what you write, and what the program answers is neutral. */
+.hero-guide { padding-bottom: clamp(2.5rem, 5vw, 4rem); }
+.hero-guide h1 { font-size: clamp(2.5rem, 6.4vw, 4.5rem); line-height: 1.06; }
+.guide { display: grid; gap: 2.5rem 5rem; }
+.guide > * { min-width: 0; }
+.guide-side { display: grid; align-content: start; gap: 2rem; font-size: .9375rem; }
+.guide-side a { display: block; padding: .625rem .875rem; border-radius: 10px; color: var(--soft); transition: background-color var(--change), color var(--change); }
+.guide-side a:hover { background: var(--block); color: var(--text); }
+.guide-pages { display: grid; gap: .25rem; counter-reset: page; }
+.guide-pages a { display: flex; gap: .75rem; }
+.guide-pages a::before { counter-increment: page; content: counter(page); color: var(--faint); font-variant-numeric: tabular-nums; }
+.guide-pages [aria-current] { background: var(--panel); box-shadow: var(--shadow-small); color: var(--text); font-weight: 500; }
+.guide-parts { display: none; }
+.guide-parts h2 { padding-inline: .875rem; color: var(--faint); font-size: .875rem; font-weight: 400; letter-spacing: 0; line-height: 1.6; }
+.guide-parts a { padding-block: .3125rem; }
+
+.guide-text { max-width: 44rem; }
+.guide-text > * + * { margin-top: 1.125rem; }
+.guide-text h2 { margin-top: clamp(3.5rem, 6vw, 5rem); font-size: clamp(1.75rem, 3.4vw, 2.375rem); line-height: 1.12; }
+.guide-text > h2:first-child { margin-top: 0; }
+.guide-text h3 { margin-top: 2.25rem; font-size: 1.1875rem; letter-spacing: -.015em; }
+.guide-text h3 + * { margin-top: .5rem; }
+.guide-text :is(h2, h3) { scroll-margin-top: 6rem; }
+.guide-text p, .guide-text li { color: var(--soft); }
+.guide-text strong { color: var(--text); font-weight: 550; }
+.guide-text :is(p, li) a:not(.button) { color: var(--text); font-weight: 500; text-decoration: underline; text-decoration-color: var(--faint); text-decoration-thickness: 1.5px; text-underline-offset: .25em; }
+.guide-text :is(p, li) a:not(.button):hover { text-decoration-color: var(--ai); }
+.guide-text :is(p, li) code:not(.command code) { padding: .125em .375em; border-radius: 5px; background: var(--block); color: var(--text); font: .875em/1.5 var(--mono); overflow-wrap: anywhere; }
+
+.guide-text ol { counter-reset: step; }
+.guide-text ol > li { position: relative; padding: 0 0 2rem 2.75rem; counter-increment: step; }
+.guide-text ol > li:last-child { padding-bottom: 0; }
+.guide-text ol > li::before { content: counter(step); position: absolute; z-index: 1; top: 0; left: 0; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border: 2px solid var(--text); border-radius: 50%; background: var(--page); color: var(--text); font-size: .875rem; font-weight: 550; line-height: 1; }
+.guide-text ol > li:not(:last-child)::after { content: ""; position: absolute; top: 1.75rem; bottom: 0; left: calc(.875rem - 1px); width: 2px; background: var(--edge); }
+.guide-text li > * + * { margin-top: .875rem; }
+.guide-text ul { display: grid; gap: .625rem; }
+.guide-text ul > li { position: relative; padding-left: 1.5rem; }
+.guide-text ul > li::before { content: ""; position: absolute; top: .6em; left: .125rem; width: .5rem; height: .5rem; border: 1.5px solid var(--text); border-radius: 50%; }
+
+/* Long lines are broken where they must be, never hidden: each command begins at the edge, and goes on further in. */
+.command { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: .75rem; padding: .625rem .625rem .625rem 1.125rem; border-radius: 14px; background: linear-gradient(var(--you), var(--you)) no-repeat 0 / 3px 100% var(--panel); box-shadow: var(--shadow-small); overflow: clip; }
+.command pre { margin: 0; padding-block: .3125rem; }
+.command code { display: grid; gap: .25rem; color: var(--text); font: .875rem/1.6 var(--mono); }
+.command code span { padding-left: 1.5rem; text-indent: -1.5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.command .icon { width: 1.0625rem; height: 1.0625rem; }
+:root:not(.js) .command code { -webkit-user-select: all; user-select: all; }
+.answer { padding: .75rem 1.125rem .875rem; border-radius: 14px; background: var(--block); }
+.answer p { color: var(--faint); font-size: .8125rem; }
+.answer pre { margin: .25rem 0 0; color: var(--text); font: .875rem/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* What you say to the AI, as in the conversation on the front page. */
+.guide-text blockquote { margin: 0; }
+.guide-text li blockquote { margin-top: .875rem; }
+.guide-text blockquote p { width: fit-content; padding: .75rem .875rem; border-radius: 12px; background: var(--you-tint); color: var(--text); line-height: 1.45; }
+.guide-text .guide-next { margin-top: clamp(3.5rem, 6vw, 5rem); }
+
+@media (max-width: 29.99rem) {
+  /* The pointer stays inside the narrowest windows. */
+  .hero-guide h1 .cursor { right: 0; left: auto; }
+  .command { grid-template-columns: minmax(0, 1fr); }
+  .command .button { justify-self: end; min-height: 2.75rem; }
+}
+@media (min-width: 30rem) and (max-width: 61.99rem) { .guide-pages { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 62rem) {
+  .hero-guide { grid-template-columns: 2fr 1fr; }
+  .guide { grid-template-columns: 16rem minmax(0, 1fr); }
+  .guide-side { position: sticky; top: 6rem; max-height: calc(100vh - 7rem); overflow-y: auto; margin: -.5rem; padding: .5rem; }
+  .guide-parts { display: block; }
+}

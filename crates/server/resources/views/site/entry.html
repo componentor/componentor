@@ -1,0 +1,25 @@
+{% extends "server::site.layout" %}
+{% block title %}{{ page.title }} · {{ page.frame.site }}{% endblock %}
+{% block head %}{% if page.preview %}<meta name="robots" content="noindex">{% else %}{% if page.description %}<meta name="description" content="{{ page.description }}">
+{% endif %}<link rel="canonical" href="{{ page.canonical }}">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="{{ page.frame.site }}">
+<meta property="og:title" content="{{ page.title }}">
+<meta property="og:url" content="{{ page.canonical }}">
+{% if page.description %}<meta property="og:description" content="{{ page.description }}">
+{% endif %}{% if page.shared %}<meta property="og:image" content="{{ page.shared.address }}">
+<meta property="og:image:type" content="image/webp">
+<meta property="og:image:width" content="{{ page.shared.width }}">
+<meta property="og:image:height" content="{{ page.shared.height }}">
+{% if page.shared.description %}<meta property="og:image:alt" content="{{ page.shared.description }}">
+{% endif %}<meta name="twitter:card" content="summary_large_image">
+{% endif %}{% if page.versions %}<link rel="alternate" hreflang="{{ page.frame.language }}" href="{{ page.canonical }}">
+{% for other in page.versions %}<link rel="alternate" hreflang="{{ other.tag }}" href="{{ other.whole }}">
+{% endfor %}{% endif %}{% endif %}{% endblock %}
+{% block content %}<article>
+  {% if page.picture %}<figure class="main-picture">{{ page.picture|safe }}</figure>{% endif %}
+  <h1>{{ page.title or t("no-title") }}</h1>
+  {% if page.date %}<p class="date"><time datetime="{{ page.date[0] }}">{{ page.date[1] }}</time></p>{% endif %}
+  {% if page.versions %}<ul class="versions">{% for other in page.versions %}<li><a href="{{ other.href }}" hreflang="{{ other.tag }}" lang="{{ other.tag }}">{{ other.name }}</a></li>{% endfor %}</ul>{% endif %}
+  <div class="text">{{ page.html|safe }}</div>
+</article>{% endblock %}

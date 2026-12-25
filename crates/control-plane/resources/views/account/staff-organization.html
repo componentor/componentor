@@ -1,0 +1,80 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import act, after_looking, check_first, explain, moment, past, reason, role_name, stands_alone, will_be_deleted, words %}
+{% block title %}An organization{% endblock %}
+{% block content %}
+{% set here = "/staff/organizations/" ~ page.id %}
+<dl class="facts">
+  <div><dt>Name</dt><dd>{{ page.name }}</dd></div>
+  <div><dt>ID</dt><dd class="mono">{{ page.id }}</dd></div>
+  <div><dt>Created</dt><dd>{{ moment(page.created_at) }}</dd></div>
+  <div><dt>Members need two-factor sign-in</dt><dd>{{ "Yes" if page.needs_two_factor else "No" }}</dd></div>
+</dl>
+<section>
+  <h2>Members</h2>
+  <ul class="logins">
+    {% for one in page.people %}<li>
+      <p><b>{{ one.name }}</b> <span>{{ one.email }}</span> <small>{{ role_name(one.role) }}{% if one.is_blocked %}. Blocked{% endif %}{% if one.is_asked %}. Asked to be the owner, no answer yet{% elif one.said_no %}. Said no to being the owner{% endif %}</small></p>
+      <a class="button button-line button-small" href="/staff/people/{{ one.id }}">Open<span class="hide"> {{ one.name }}</span></a>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% if page.without_owner %}<section>
+  <h2>No owner can act</h2>
+  <p>Every owner is blocked. The other members carry on, but nobody can change roles or delete the organization, and an only owner can’t delete their account. The first member who says yes to being the owner becomes it, and then this is over. It’s also over if the block of an owner is lifted. The owners from before stay owners.</p>
+  {% if page.is_held %}<p class="notice"><b>An owner has appealed against the block, and waits for our answer.</b> The organization can’t be deleted before the appeal is answered. If the block stays, the members have at least 7 days after that.</p>{% endif %}
+  {% if page.end %}<p><b>It {{ will_be_deleted(page.end) }}.</b> Until then, everyone who could be asked can still become the owner, also after a no. Nobody new can join.</p>
+  {% elif page.is_nobody_left %}<h3>Nobody wants to be the owner</h3>
+  <p>You can tell the members that the organization will be deleted in 30 days. Its site names are released then. Until that day, everyone who could be asked can still become the owner, and you can change your mind.</p>
+  {% elif page.has_asked %}<p>{% if page.asks_admins %}All its admins are asked.{% else %}All its members who aren’t admins are asked.{% endif %} They have until {{ moment(page.asked_until) }}, and {{ page.waits_for }} of them can still answer.{% if page.asks_admins %} If nobody says yes, we ask the other members by ourselves, and they have 14 days too.{% endif %}</p>
+  {% else %}<p>You can ask its members who wants to be the owner. We ask all admins at the same moment, and they have 14 days. If nobody says yes, we ask all the others, and they have 14 days too. We ask only those who belong to it now. If you have a part in this, you can’t become the owner yourself.</p>{% endif %}
+  {% if not page.fresh %}{{ check_first(here) }}
+  {% else %}{% if not page.has_asked %}{{ after_looking(here ~ "/owner", "Ask its members") }}
+  {% else %}{% if page.is_nobody_left and not page.end and not page.is_held %}{{ after_looking(here ~ "/end", "Delete it in 30 days") }}{% endif %}
+  <div class="choices">{{ act(here ~ "/owner/stop", "Don’t delete it" if page.end else "Stop asking") }}</div>{% endif %}{% endif %}
+</section>{% endif %}
+<section>
+  <h2>Site names</h2>
+  {% if page.names %}<ul class="logins">
+    {% for name in page.names %}<li><p><b>{{ name.name }}</b> <small>Reserved {{ moment(name.reserved_at) }}{% if name.free_from %}. Released{% if name.released_in %} by us{% endif %}, {% if name.waits %}and waits for the answer to the appeal{% else %}and free for others from {{ moment(name.free_from) }}{% endif %}{% endif %}{% if name.frozen_in %}. Frozen by us{% endif %}</small></p></li>
+    {% endfor %}
+  </ul>
+  {% if page.names_count > page.names|length %}<p>These are the newest {{ page.names|length }}. It has {{ page.names_count }}.</p>{% endif %}
+  {% else %}<p>None.</p>{% endif %}
+</section>
+<section>
+  <h2>Reviews, warnings and complaints about names</h2>
+  {{ past(page.past) }}
+</section>
+{% for stop in page.stops %}<section>
+  <h2>{{ "Can’t reserve names now" if not stop.lifted_at else "Couldn’t reserve names before" }}</h2>
+  <p>Since {{ moment(stop.since) }}{% if stop.by_you %}, by you{% endif %}. {% if stop.lifted_at %}Until {{ moment(stop.lifted_at) }}. {% endif %}The reason:</p>
+  {{ words(stop.reason) }}
+  {% if stop.appeal %}<h3>The appeal</h3>
+  <p>Written on {{ moment(stop.appealed_at) }}.{% if stop.due %} <b>To be answered by {{ moment(stop.due) }}.</b>{% endif %}</p>
+  {{ words(stop.appeal) }}{% endif %}
+  {% if stop.answer %}<h3>Our answer</h3>
+  <p>It stayed so, on {{ moment(stop.answered_at) }}:</p>
+  {{ words(stop.answer) }}{% endif %}
+  {% if stop.lifted_at %}<h3>Why it can again</h3>
+  {{ words(stop.lift_reason) }}
+  {% elif page.fresh %}
+  {{ explain("/staff/stops/" ~ stop.id ~ "/lift", "Why it can reserve names again. The owners see this.", "Let it reserve names", "reason", page.longest) }}
+  {% if stop.due %}{% if stop.someone_else_decides %}<p>You decided this, so another member of staff must answer if it is to stay. You can still end it.</p>
+  {% else %}{% if stop.by_you %}<p>You decided this, and there’s nobody else who can answer. Look at it again with fresh eyes. The owners are told that you did.</p>{% endif %}
+  {{ explain("/staff/stops/" ~ stop.id ~ "/keep", "Why it stays so. The owners see this.", "Answer that it stays so", "reason", page.longest, solid=false) }}{% endif %}{% endif %}
+  {% else %}{{ check_first(here) }}{% endif %}
+</section>
+{% endfor %}
+{% if not page.is_stopped %}<section>
+  <h2>Stop it from reserving names</h2>
+  <p>It keeps the names that it has, and its members can do everything else. An organization itself is never blocked: block the people who abuse it.</p>
+  {% if page.fresh %}<form class="fields" method="post" action="{{ here }}/stop">
+    {{ reason("Why. The owners see this, so write it to them.", page.longest) }}
+    {% if page.needs_own_reason %}{{ stands_alone() }}{% endif %}
+    <button class="button button-solid" type="submit">Stop it</button>
+  </form>
+  {% else %}{{ check_first(here) }}{% endif %}
+</section>{% endif %}
+<p><a class="link" href="/staff">Back to the staff page</a></p>
+{% endblock %}

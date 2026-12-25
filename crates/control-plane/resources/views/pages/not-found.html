@@ -1,0 +1,12 @@
+{% extends "site::layouts.site" %}
+{% from "site::partials.ui" import cursor %}
+{% block title %}Page not found | Componentor{% endblock %}
+{% block description %}This page doesn’t exist on componentor.com.{% endblock %}
+{% block content %}
+<section class="hero wrap hero-missing">
+  <div class="glow" data-loop aria-hidden="true"><i class="glow-ai"></i><i class="glow-you" data-follow></i></div>
+  <h1><span class="line">This page</span> <span class="line"><span class="gone" aria-hidden="true">is here</span> <span class="pick">isn’t here{{ cursor("AI") }}</span></span></h1>
+  <div class="hero-side"><p class="lead">It may have moved, or the address may have a typo.</p>
+  <p class="hero-links"><a class="button button-solid" href="/">Go to the front page</a></p></div>
+</section>
+{% endblock %}

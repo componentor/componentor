@@ -1,0 +1,19 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import code %}
+{% block title %}Set up an authenticator app{% endblock %}
+{% block content %}
+<ol class="steps">
+  <li>
+    <p>Scan this with an authenticator app on your phone. If you’re on that phone now, <a class="link" href="{{ page.setup.url }}">open it in the app</a>.</p>
+    <svg class="qr" viewBox="-4 -4 {{ page.setup.size + 8 }} {{ page.setup.size + 8 }}" role="img" aria-label="QR code for your authenticator app" shape-rendering="crispEdges"><path d="{{ page.setup.drawing }}"/></svg>
+    <details>
+      <summary>Type a key instead</summary>
+      <p class="key">{{ page.setup.key }}</p>
+    </details>
+  </li>
+  <li>{{ code("/account/two-factor/app", "The 6 digits that your app shows now", "Continue", digits=true) }}</li>
+</ol>
+<p>{{ "If you had an app before, its codes stop working." if page.is_on else "After this you get recovery codes, and then two-factor sign-in turns on." }}</p>
+{% if page.begins %}<p>For the first 7 days, a login that you’ve connected before is enough to undo this, in case someone else sets it up.</p>{% endif %}
+<p><a class="link" href="/account">Back to your account</a></p>
+{% endblock %}

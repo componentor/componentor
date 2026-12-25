@@ -1,0 +1,28 @@
+//! The limits (record 0003, Decision 31), with those that only this app has.
+
+use std::time::Duration;
+
+pub use componentor_accounts::rate_limits::*;
+
+const A_DAY: Duration = Duration::from_hours(24);
+
+/// Downloading everything we store about a person, for each person.
+pub const DOWNLOAD: Limit = Limit::new("download", 5, A_DAY);
+
+/// Changing one's name, for each person.
+pub const RENAME: Limit = Limit::new("rename", 10, A_DAY);
+
+/// Choosing another contact address, for each person.
+pub const CONTACT: Limit = Limit::new("contact", 10, A_DAY);
+
+/// Asking whether a site name is free, for each person.
+pub const CHECK_SITE_NAME: Limit = Limit::new("check-site-name", 30, Duration::from_mins(1));
+
+/// Reserving a site name, releasing it or taking it back, for each person.
+pub const CHANGE_SITE_NAME: Limit = Limit::new("change-site-name", 10, Duration::from_hours(1));
+
+/// Creating an organization or an invitation to one, for each person. Both count together.
+pub const ORGANIZE: Limit = Limit::new("organize", 10, A_DAY);
+
+/// Opening an invitation link, for each IP address.
+pub const OPEN_INVITATION: Limit = Limit::new("open-invitation", 20, Duration::from_hours(1));

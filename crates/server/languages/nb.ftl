@@ -1,0 +1,1043 @@
+# Tekstene i kontrollpanelet, på norsk bokmål. Samme navn i samme rekkefølge som i languages/en.ftl.
+# Kort og enkelt: skriv hva som skjer, ikke hvordan det virker.
+
+## Hvem som gjorde det. Vises i et lite merke, så høyst tre bokstaver.
+you = Du
+ai = KI
+
+## Menyen
+main-menu = Hovedmeny
+open-menu = Åpne menyen
+menu-dashboard = Oversikt
+menu-posts = Innlegg
+menu-pages = Sider
+menu-users = Brukere
+menu-log = Hendelseslogg
+menu-settings = Innstillinger
+your-account = Kontoen din
+your-profile = Profilen din
+your-look = Språk og farger
+sign-out = Logg ut
+
+## Hvor langt et innlegg er kommet
+status-draft = Utkast
+status-published = Publisert
+status-changed = Endret
+
+## Det du kan gjøre
+publish = Publiser
+preview = Forhåndsvis
+edit = Rediger
+duplicate = Lag en kopi
+cancel = Avbryt
+close = Lukk
+undo = Angre
+redo = Gjør om
+keep = Behold
+undo-all = Angre alle
+keep-all = Behold alle
+move-to-trash = Legg i papirkurven
+delete-page = Slett siden
+new-page = Ny side
+connect = Koble til
+try-again = Prøv igjen
+see-all = Se alle
+actions = Handlinger
+saved = Lagret
+
+## Lister
+column-title = Tittel
+column-status = Status
+column-changed = Sist endret
+search-pages = Søk i sider
+search-posts = Søk i innlegg
+filter-status = Vis etter status
+filter-all = Alle
+filter-published = Publisert
+filter-draft = Utkast
+filter-changed = Endret
+filter-trash = Papirkurv
+filter-who = Endret av
+filter-anyone = Av alle
+filter-you = Av deg
+filter-ai = Av KI
+any-status = Alle statuser
+choose-all = Velg alle
+choose-one = Velg { $title }
+choose-none = Velg ingen
+chosen = { $count } valgt
+more-about = Mer for { $title }
+front-page = Forside
+pagination = Sidetall
+page-number = Side { $page }
+page-of = Side { $page } av { $last }
+previous-page = Forrige side
+next-page = Neste side
+loading-pages = Henter sider
+
+## Skriving
+breadcrumbs = Hvor du er
+page-details = Om denne siden
+page-settings = Side
+history = Historikk
+address = Adresse
+parent-page = Ligger under
+parent-none = Ingen side
+in-search = Vis i søkemotorer
+formatting = Formatering
+text-style = Tekststil
+style-text = Tekst
+style-heading = Overskrift
+style-small-heading = Liten overskrift
+format-bold = Fet
+format-italic = Kursiv
+format-link = Lenke
+format-list = Liste
+format-quote = Sitat
+review-count = { $count ->
+    [one] 1 endring av KI
+   *[other] { $count } endringer av KI
+}
+undone-by-you = Angret av deg
+did-changed = Endret
+did-added = La til
+did-deleted = Slettet
+did-published = Publiserte
+optional = Valgfritt
+role-administrator = Administrator
+role-editor = Redaktør
+role-author = Forfatter
+
+## Kontrollpanelets egne sider
+column-name = Navn
+role = Rolle
+no-role = Ingen rolle
+email = E-postadresse
+language = Språk
+colors = Farger
+colors-as-system = Som enheten
+colors-as-light = Lyst
+colors-as-dark = Mørkt
+save = Lagre
+remove = Fjern
+confirm = Bekreft
+copy = Kopier
+copied = Kopiert
+not-now = Ikke nå
+never = Aldri
+unknown = Ukjent
+to-dashboard = Til kontrollpanelet
+step-of = Trinn { $step } av { $last }
+your-name = Navnet ditt
+your-name-help = Andre på nettstedet ser det.
+your-email = E-postadressen din
+name-error = Skriv et navn på høyst 100 tegn.
+email-error = Det er ikke en e-postadresse.
+link-title = Åpne lenken din
+link-text = Lim inn lenken her hvis den ikke åpnet seg selv.
+link-code = Lenke
+link-over = Den lenken virker ikke lenger. Den er brukt eller for gammel. Be om en ny.
+continue = Fortsett
+changed-meanwhile = Noen andre endret dette i samme øyeblikk. Prøv igjen.
+missing-title = Ingenting her
+missing-text = Denne siden finnes ikke, eller er borte.
+refused-title = Du kan ikke gjøre dette
+refused-text = Rollen din gir ikke lov til det. Spør en administrator på nettstedet.
+slow-down-title = For mange forsøk
+slow-down-text = { $minutes ->
+    [one] Vent et minutt, og prøv igjen.
+   *[other] Vent { $minutes } minutter, og prøv igjen.
+}
+
+## Oppsett
+setup-closed-title = Dette nettstedet er ikke klart ennå
+setup-closed-text = Er det ditt? Da setter du det opp med en lenke fra serveren.
+setup-closed-more = Kjør dette på serveren for å få en:
+setup-language-title = Velkommen
+setup-language-text = Hvilket språk vil du bruke? Det blir også det første språket på nettstedet.
+setup-site-title = Nettstedet ditt
+setup-site-text = Du blir den første administratoren.
+setup-title-label = Navnet på nettstedet
+setup-title-error = Skriv et navn på høyst 100 tegn til nettstedet.
+setup-email-help = Du trenger den hvis du mister passnøkkelen. Ingen ser den på nettstedet.
+setup-with-passkey = Lag nettstedet med en passnøkkel
+setup-finish = Lag nettstedet
+setup-back = Velg et annet språk
+setup-too-late = Nettstedet er allerede satt opp, eller lenken er for gammel.
+setup-done = Nettstedet ditt er klart.
+setup-done-codes = Nettstedet ditt er klart. Ta vare på gjenopprettingskodene, så er du ferdig.
+
+## Innlogging
+sign-in = Logg inn
+sign-in-text = Ansiktet, fingeravtrykket eller PIN-koden til enheten er nok.
+sign-in-with-passkey = Logg inn med passnøkkel
+sign-in-lost = Jeg har mistet passnøkkelen
+sign-in-code-text = Bruk en av gjenopprettingskodene du tok vare på. Hver av dem virker én gang.
+sign-in-link-title = Logg inn som { $name }
+sign-in-link-over = Den lenken er brukt eller for gammel. Lag en ny på serveren.
+signed-in-with-code = Du er logget inn, og koden er brukt opp. Legg til en ny passnøkkel nå, og fjern den du har mistet.
+no-codes-title = Har du ingen koder heller?
+no-codes-text = Den som driver serveren, kan lage en innloggingslenke:
+recovery-code = Gjenopprettingskode
+code-wrong = Det stemte ikke. Se over, og prøv igjen.
+confirm-title = Er det fortsatt deg?
+confirm-text = Dette er en viktig endring, så vi sjekker først.
+confirm-with-passkey = Bekreft med passnøkkel
+confirm-with-code = Bruk en gjenopprettingskode i stedet
+confirm-by-link = Du har ingen passnøkkel. Lag en ny innloggingslenke på serveren, og åpne den:
+
+## Passnøkler og gjenopprettingskoder
+passkey = Passnøkkel
+passkeys = Passnøkler
+passkey-about = En passnøkkel er ansiktet, fingeravtrykket eller PIN-koden til enheten. Det finnes ikke noe passord som kan stjeles.
+passkey-not-chosen = Ingenting ble valgt, eller det tok for lang tid. Prøv igjen.
+passkey-already-there = Denne enheten har allerede en passnøkkel for deg.
+passkey-wrong-address = Passnøkler virker ikke på denne adressen. Åpne nettstedet på dets egen adresse.
+passkey-unsupported = Denne nettleseren kan ikke bruke passnøkler. Prøv en annen.
+passkey-other = Det gikk ikke. Prøv igjen om litt.
+passkey-needs-script = Passnøkler trenger JavaScript. Slå det på i nettleseren.
+passkey-wait = Du har prøvd mange ganger. Vent noen minutter.
+passkey-too-late = Det tok for lang tid. Prøv igjen.
+passkey-wrong = Den passnøkkelen virker ikke her. Prøv en annen.
+passkey-copied = Passnøkkelen ble avvist, fordi noen kan ha kopiert den. Logg inn på en annen måte, og fjern den etterpå.
+passkey-none = Du har ingen passnøkkel her.
+passkey-needed = Du trenger en passnøkkel. Nettleseren spør om den når JavaScript er på.
+passkey-not-made = Passnøkkelen kunne ikke lages. Prøv igjen.
+passkey-added = Passnøkkelen er klar.
+passkey-added-codes = Passnøkkelen er klar. Ta vare på gjenopprettingskodene nå.
+passkey-removed = Passnøkkelen virker ikke her lenger. Du kan slette den fra enheten også.
+passkey-last = Det er den eneste passnøkkelen din. Legg til en annen først.
+passkey-not-there = Du har ingen slik passnøkkel.
+passkeys-full = Du har så mange passnøkler som én person kan ha. Fjern en først.
+passkey-name = Navn
+passkey-name-help = Så du kjenner den igjen, for eksempel «Mobilen min».
+new-passkey = Legg til passnøkkel
+new-passkey-make = Lag passnøkkelen
+remove-passkey = Fjern { $name }
+add-a-passkey = Du er logget inn. Legg til en passnøkkel, så kan du logge inn selv neste gang.
+passkeys-off-title = Passnøkler virker ikke på denne adressen
+passkeys-off-setup = De trenger HTTPS og et domenenavn. Du kan gå videre uten. For å logge inn igjen senere kjører du «componentor-server login» på serveren.
+passkeys-off-invitation = De trenger HTTPS og et domenenavn. Be den som driver nettstedet, om å ordne det. Invitasjonen din virker fortsatt.
+passkeys-off-profile = Passnøkler trenger HTTPS og et domenenavn, og det har ikke dette nettstedet ennå.
+codes = Gjenopprettingskoder
+new-codes = Få nye gjenopprettingskoder
+codes-title = Ta vare på gjenopprettingskodene
+codes-text = Hvis du mister passnøkkelen, logger hver av disse deg inn én gang. Skriv dem ut, eller legg dem i en passordbok. Du kan ikke se dem igjen.
+codes-type-one = Skriv inn en av dem, for å vise at du har dem
+codes-not-yet = De virker når du har gjort dette.
+codes-old = Da virker disse, og de gamle slutter å virke.
+codes-done = Jeg har tatt vare på dem
+codes-saved = Gjenopprettingskodene er lagret.
+codes-not-one = Det er ikke en av kodene. Skriv av en nøyaktig som den er.
+codes-too-late = Det tok for lang tid. Her er nye koder.
+codes-left = { $count ->
+    [0] Du har ingen. Uten dem er det bare den som driver serveren, som kan slippe deg inn hvis du mister passnøkkelen.
+    [one] Du har 1 igjen. Den logger deg inn én gang, hvis du mister passnøkkelen.
+   *[other] Du har { $count } igjen. Hver av dem logger deg inn én gang, hvis du mister passnøkkelen.
+}
+needs-passkey-title = Du har ingen passnøkkel
+needs-passkey-text = Uten den trenger du en ny lenke fra serveren hver gang du skal logge inn.
+needs-codes-title = { $count ->
+    [0] Du har ingen gjenopprettingskoder
+    [one] Du har 1 gjenopprettingskode igjen
+   *[other] Du har { $count } gjenopprettingskoder igjen
+}
+needs-codes-text = De slipper deg inn hvis du mister passnøkkelen.
+proxy-title = Står det en proxy foran dette nettstedet?
+proxy-text = Denne siden kom til serveren gjennom { $address }, slik proxyer sender sider videre. Serveren stoler ikke på den adressen.
+proxy-if-yours = Er det din proxy, bør den som driver serveren, legge adressen inn i TRUSTED_PROXIES. Til det er gjort, deler alle besøkende én grense for innlogging, og en fremmed kan bruke den opp.
+proxy-if-not = Er det ikke det, eller er du usikker, skal du ikke endre noe. Nettstedet virker, og å stole på feil adresse er verre.
+
+## Startsiden
+home-title = Velkommen, { $name }
+home-text = Det har ikke skjedd noe på nettstedet ditt ennå.
+
+## Brukere
+invite = Inviter noen
+invite-text = Du får en lenke som du sender selv. Den virker én gang, i 7 dager.
+invite-make = Lag lenken
+their-email = E-postadressen til den du inviterer
+already-a-user = Noen med denne adressen er allerede bruker.
+choose-a-role = Velg en rolle.
+invited-title = Invitasjonen er klar
+invited-text = Send denne lenken selv. Du kan ikke se den igjen når du går fra denne siden.
+invited-link = Lenken
+invitations = Invitasjoner
+works-until = virker til { $date }
+cancel-invitation = Trekk tilbake invitasjonen til { $email }
+invitation-cancelled = Invitasjonen virker ikke lenger.
+invitation-not-there = Den invitasjonen er allerede borte.
+last-signed-in = Sist logget inn
+invitation-title = Du er invitert til { $site }
+invitation-accept = Godta med passnøkkel
+invitation-over-title = Denne invitasjonen virker ikke lenger
+invitation-over-text = Den er brukt, trukket tilbake eller for gammel. Be om en ny.
+welcome-codes = Velkommen. Ta vare på gjenopprettingskodene, så er du ferdig.
+role-changed = Rollen er endret.
+own-role = Dette er din egen rolle. Med en mindre rolle kan du kanskje ikke endre den tilbake.
+last-administrator = Nettstedet trenger en administrator, og dette er den eneste. Gjør noen andre til administrator først.
+remove-user = Fjern fra nettstedet
+remove-user-ask = Vil du fjerne { $name }?
+remove-user-text = { $name } blir logget ut overalt, og kan ikke logge inn igjen. Alt som er skrevet, blir stående med navnet.
+user-removed = { $name } er fjernet fra nettstedet.
+role-contributor = Bidragsyter
+role-subscriber = Abonnent
+role-administrator-more = Kan gjøre alt, også med brukere og innstillinger.
+role-editor-more = Skriver og publiserer, også det andre har skrevet.
+role-author-more = Skriver og publiserer egne innlegg.
+role-contributor-more = Skriver innlegg som andre publiserer.
+role-subscriber-more = Har en profil, og ikke noe mer.
+
+## Nettleserne dine
+browsers = Her er du logget inn
+browser-on-system = { $browser } på { $system }
+this-browser = Denne nettleseren
+added-on = Lagt til { $date }
+used-on = sist brukt { $date }
+sign-out-browser = Logg ut { $name }
+sign-out-others = Logg ut alle andre steder
+browser-signed-out = Den nettleseren er logget ut.
+others-signed-out = Du er logget ut alle andre steder.
+
+## Det besøkende ser rundt innholdet på et nettsted
+site-skip = Hopp til innholdet
+site-menu = Sider
+site-more = Flere innlegg
+site-older = Eldre innlegg
+site-newest = Nyeste innlegg
+site-no-posts = Her er det ikke noe ennå.
+site-missing-title = Her er det ingenting
+site-missing-text = Denne adressen har ingen side. Den kan være flyttet, eller det kan være en skrivefeil i adressen.
+site-to-front = Gå til forsiden
+no-title = Uten tittel
+
+## Innlegg og sider
+status-pending = Venter på godkjenning
+status-scheduled = Planlagt
+status-private = Privat
+status-trash = I papirkurven
+new-post = Nytt innlegg
+new-entry = Ny
+search-in = Søk i { $name }
+filter-author = Vis etter forfatter
+author-anyone = Av alle
+author-you = Av deg
+any-language = Alle språk
+sort = Rekkefølge
+sort-changed = Sist endret først
+sort-created = Nyeste først
+show = Vis
+show-all = Vis alle
+newer = Nyere
+older = Eldre
+restore = Gjenopprett
+delete = Slett for godt
+unpublish = Ta av nettstedet
+choose-first = Velg noe først.
+found-nothing = Fant ingenting
+found-nothing-text = Prøv andre ord, eller vis alt.
+trash-empty = Papirkurven er tom
+nothing-written = Her er det ikke noe ennå
+nothing-written-text = Det du skriver, er et utkast til du publiserer det.
+delete-ask = { $count ->
+    [one] Slette dette for godt?
+   *[other] Slette disse { $count } for godt?
+}
+delete-lasts = Det kan ikke angres, og historikken forsvinner også.
+done-publish = { $count ->
+    [one] 1 er publisert.
+   *[other] { $count } er publisert.
+}
+done-unpublish = { $count ->
+    [one] 1 er tatt av nettstedet.
+   *[other] { $count } er tatt av nettstedet.
+}
+done-trash = { $count ->
+    [one] 1 er lagt i papirkurven.
+   *[other] { $count } er lagt i papirkurven.
+}
+done-restore = { $count ->
+    [one] 1 er et utkast igjen.
+   *[other] { $count } er utkast igjen.
+}
+done-delete = { $count ->
+    [one] 1 er slettet for godt.
+   *[other] { $count } er slettet for godt.
+}
+one-publish = Det er publisert.
+one-unpublish = Det er tatt av nettstedet, og er et utkast nå.
+one-discard = Endringene er forkastet.
+one-trash = Det ligger i papirkurven.
+one-restore = Det er et utkast igjen.
+changed-since = Noen har endret dette siden du åpnet det. Se på det på nytt først.
+address-taken = Noe annet har den adressen. Denne er ledig: { $free }
+address-taken-now = Noe annet har den adressen. Velg en annen.
+address-wrong = Bruk små bokstaver, tall og bindestreker.
+field-missing = Fyll ut «{ $field }» først.
+field-wrong = «{ $field }» har en verdi som ikke passer.
+too-much = { $minutes ->
+    [one] Du har gjort mye på kort tid, og dette ble ikke gjort. Vent et minutt, og prøv igjen.
+   *[other] Du har gjort mye på kort tid, og dette ble ikke gjort. Vent { $minutes } minutter, og prøv igjen.
+}
+not-possible = Det går ikke nå. Gjelder det publisering, kan det mangle en tittel, eller siden over er ikke publisert.
+
+## Siden der du skriver
+title = Tittel
+title-hint = Tittel
+write-hint = Skriv her
+content = Innhold
+needs-script = Du trenger JavaScript for å skrive. Slå det på i nettleseren.
+nothing-yet = Det er ikke skrevet noe ennå.
+saving = Lagrer
+not-saved = Ikke lagret
+offline-title = Du er uten nett
+offline-text = Det du skriver, tas vare på i denne nettleseren og lagres når forbindelsen er tilbake.
+offline-kept = Nettstedet svarer ikke. Det du skriver, tas vare på i denne nettleseren.
+offline-unkept = Denne nettleseren kan ikke ta vare på det du skriver. La siden stå åpen til det er lagret.
+stopped-title = Dette blir ikke lagret
+signed-out-text = Du er logget ut. Logg inn i en annen fane, og prøv igjen. Det du skrev, er tatt vare på i denne nettleseren.
+may-not-text = Du har ikke lenger lov til å endre dette. Kopier det du vil beholde.
+gone-text = Noen har slettet dette. Kopier det du vil beholde.
+in-trash-text = Noen har lagt dette i papirkurven. Gjenopprett det for å skrive videre. Det du skrev, er tatt vare på i denne nettleseren.
+save-failed-text = Nettstedet klarte ikke å lagre dette. Det du skrev, er tatt vare på i denne nettleseren.
+overwritten-title = Du skrev over noe nytt
+overwritten-text = { $name } endret den samme teksten mens du skrev. Dette stod der:
+overwritten-own = Du endret den samme teksten i et annet vindu. Dette stod der:
+overwritten-ai = { $name } (KI) endret den samme teksten mens du skrev. Dette stod der:
+overwritten-someone = En annen
+overwritten-removed = Den var fjernet.
+see-history = Se historikken
+view-page = Se det på nettstedet
+restored-text = Det du skrev sist i denne nettleseren, var ikke lagret. Det er tilbake, og lagres nå.
+too-long = Dette er for mye for én side. Kort det ned for å lagre resten.
+too-much-text = Du har lagret mye på kort tid. Det du skriver, tas vare på i denne nettleseren og lagres så snart nettstedet tar imot mer.
+cant-edit-this = Denne delen kan ikke redigeres her ennå. Den blir stående som den er.
+moved-up = Flyttet opp
+moved-down = Flyttet ned
+publish-changes = Publiser endringene
+undone-step = Angret
+redone-step = Gjort om igjen
+status-help-draft = Bare de som arbeider med nettstedet, ser det.
+status-help-published = Besøkende ser det.
+status-help-changed = Besøkende ser det uten de nyeste endringene.
+status-help-trash = Gjenopprett det for å endre det.
+status-help-other = Besøkende ser det ikke.
+by-author = Skrevet av { $name }
+published-on = Publisert
+address-help = Lar du den stå tom, lages den av tittelen når du publiserer.
+address-change-help = Hvis du endrer den, slutter den gamle adressen å virke når du publiserer.
+later-fields = Kan ikke fylles ut her ennå: { $names }
+choose = Velg
+link-address = Adresse
+link-words = Tekst
+yes = Ja
+discard = Forkast endringene
+discard-ask = Forkaste endringene?
+discard-text = Alt som er endret siden det ble publisert, forsvinner for alle. Du finner det fortsatt i historikken.
+more-actions = Mer
+style-level = Overskrift { $level }
+format-numbers = Nummerert liste
+format-in = Rykk inn
+format-out = Rykk ut
+format-up = Flytt opp
+format-down = Flytt ned
+format-redo = Gjør om
+link-add = Lenke
+link-hint = https:// eller /om
+link-remove = Fjern lenken
+link-wrong = Skriv en nettadresse, en e-postadresse eller en adresse på dette nettstedet som begynner med /.
+done = Ferdig
+keys = Hurtigtaster
+keys-leave = Tab går videre til neste felt.
+key-new = Nytt avsnitt
+key-line = Ny linje i samme avsnitt
+preview-note = Forhåndsvisning. Bare de som arbeider med nettstedet, ser dette.
+preview-back = Tilbake til redigeringen
+
+## Historikken
+history-create = Laget
+history-edit = Redigert
+history-publish = Publisert
+history-unpublish = Tatt av nettstedet
+history-discard = Forkastet endringene
+history-trash = Lagt i papirkurven
+history-restore = Gjenopprettet
+history-undo = Tok tilbake en endring
+history-keep = Beholdt det KI-verktøy hadde endret
+history-delete = Slettet for godt
+history-follow = Endret sammen med et annet språk
+show-change = Hva ble endret
+hide-change = Skjul
+change-first = Her begynte det.
+change-nothing = Ingenting i teksten ble endret.
+was = Før
+now = Etter
+part-block = Tekst
+part-added = lagt til
+part-removed = fjernet
+part-moved = flyttet
+part-marks = fet eller kursiv endret
+part-links = lenke endret
+link-on = Lenke på
+link-goes-to = går til { $host }
+link-none = Ingen lenke
+part-style = stil endret
+value-empty = Ingenting
+value-not-there = Det er fjernet
+value-yes = Ja
+value-no = Nei
+undo-change = Ta tilbake denne endringen
+undo-sitting = Ta tilbake hele økten
+undo-sitting-help = En økt er alt samme person eller verktøy gjorde uten en pause på 30 minutter, også på andre sider.
+undone = Det er tatt tilbake. Det er også en endring, så du kan ta den tilbake igjen.
+undo-refused-title = Dette kan ikke tas tilbake alene
+undo-refused-text = Noen har endret de samme delene siden. Ingenting er endret. Her er begge, så du kan bestemme.
+is-now = Nå
+would-be = Hvis det tas tilbake
+open-to-edit = Åpne det, og endre det selv
+
+## Startsiden, når det er noe på nettstedet
+home-waiting = Ikke publisert ennå
+home-recent = Sist endret
+
+## Innstillingene, og KI-verktøyene som er koblet til
+ai-connections = KI-tilkoblinger
+ai-connections-text = Koble til Claude eller et annet KI-verktøy, og be det skrive og endre ting på nettstedet. Du ser hva det gjør, og kan angre det det endrer i innholdet.
+connection-address = Adressen du limer inn i verktøyet
+connection-https-title = KI-verktøy kan ikke kobles til ennå
+connection-https-text = Nettstedet trenger HTTPS og en egen adresse. Den som driver serveren, setter den som APP_URL.
+connection-local-title = Bare programmer på denne maskinen når denne adressen
+connection-local-text = Claude Code kan kobles til. Claude, ChatGPT og Gemini i nettleseren kan ikke det, fordi de trenger en offentlig adresse med HTTPS.
+how-to-connect = Slik kobler du til
+how-to-connect-text = Trinnene kommer fra verktøyenes egne hjelpesider. Navnene på ting endrer seg nå og da.
+how-claude-1 = Åpne Claude i nettleseren. Gå til Customize, og så Connectors.
+how-claude-2 = Velg Add, og så Add custom connector.
+how-claude-3 = Lim inn adressen over, og velg Add.
+how-claude-4 = Velg Connect. Du kommer tilbake hit, og bestemmer hva Claude får gjøre.
+how-code-1 = Kjør dette i en terminal:
+how-code-2 = Logg så inn med dette. Nettleseren åpnes, og du bestemmer hva Claude Code får gjøre:
+how-code-3 = Start Claude Code, og be om noe på my-site.
+how-chatgpt-1 = Åpne ChatGPT i nettleseren. Gå til Plugins, og legg til en egen MCP-server. I et arbeidsområde kan det hende at en administrator må tillate det først.
+how-chatgpt-2 = Gi den et navn, lim inn adressen over, og velg OAuth.
+how-chatgpt-3 = Koble til. Du kommer tilbake hit, og bestemmer hva ChatGPT får gjøre.
+how-gemini-1 = Åpne Gemini i nettleseren. Gå til Settings, og så Connected Apps. Foreløpig tilbyr Google dette bare i USA og på engelsk.
+how-gemini-2 = Legg til en egen app, og lim inn adressen over.
+how-gemini-3 = Koble til. Du kommer tilbake hit, og bestemmer hva Gemini får gjøre.
+your-connections = Dine tilkoblinger
+no-connections = Ingenting er koblet til ennå.
+others-connections = Andres tilkoblinger
+connection-of = { $tool }, for { $name }
+connection-from = fra { $host }
+this-computer = et program på denne maskinen
+connection-last-used = sist brukt { $date }
+connection-renew-by = forny innen { $date }
+connection-manage = Endre
+connection-manage-one = Endre { $tool }
+disconnect = Koble fra
+disconnect-one = Koble fra { $tool }
+disconnected = { $tool } er koblet fra, og kan ikke gjøre noe her lenger.
+connection-not-there = Den tilkoblingen var allerede over.
+connections-full = Du har { $most } tilkoblinger, og det er det meste én person kan ha. Koble fra en av dem først.
+right-read = Lese innhold
+right-read-help = Også utkast.
+right-write = Skrive i utkast
+right-write-help = Og lage nye. Besøkende ser ingenting før det er publisert.
+right-trash = Flytte til papirkurven
+right-trash-help = Du kan gjenopprette det. Ingenting slettes for godt.
+right-upload = Laste opp bilder
+right-upload-help = Til biblioteket. De merkes som lagt inn av KI, og du kan fjerne dem.
+right-upload-off = Rollen din kan ikke laste opp bilder.
+right-types = Lage innholdstyper
+right-types-help = For eksempel oppskrifter eller arrangementer, med egne felter.
+right-types-off = Bare en administrator kan tillate dette.
+right-publish = Publisere
+right-publish-help = Besøkende ser det med en gang.
+right-publish-off = Dette nettstedet lar ikke KI-verktøy publisere.
+right-publish-where = Du kan endre det under KI-tilkoblinger i innstillingene.
+right-read-short = leser
+right-write-short = skriver utkast
+right-trash-short = flytter til papirkurven
+right-upload-short = laster opp bilder
+right-types-short = lager innholdstyper
+right-publish-short = publiserer
+right-nothing = får ikke gjøre noe
+rights = Hva det får gjøre
+rights-limits = Det får aldri gjøre mer enn du kan. Det kan ikke endre brukere, innlogging eller andre tilkoblinger, og det kan ikke slette noe for godt.
+connection-until = Når den er over
+connection-until-text = Forny den før { $date }. Hvis ingen bruker den, er den over allerede { $unused }. Hver gang den brukes, får den 7 dager til.
+connection-renew-now = Forny i 30 dager
+connection-renewed = Tilkoblingen er fornyet i 30 dager.
+connected-on = Koblet til
+sent-back-to = Sender folk tilbake til
+ai-publishing = Publisering med KI-verktøy
+ai-publishing-text = Av betyr at ingen KI-verktøy kan publisere eller ta noe av nettstedet, uansett hva tilkoblingen sier. Når det er på, trenger hver tilkobling fortsatt tillatelse.
+ai-publishing-allow = KI-verktøy får publisere
+ai-publishing-on = KI-verktøy kan publisere nå, hvis tilkoblingen har tillatelse.
+ai-publishing-off = Ingen KI-verktøy kan publisere nå.
+
+## Å koble til et KI-verktøy
+join-title = Koble til et KI-verktøy?
+join-text = Det vil arbeide med dette nettstedet som deg ({ $email }).
+join-name = Det kaller seg
+join-no-name = Det oppgir ikke noe navn
+join-name-from = Det sier { $host }.
+join-name-unchecked = Ingen har sjekket det.
+join-goes-to = Svaret ditt går til
+join-false-title = Dette er kanskje ikke { $name }
+join-false-text = Det bruker det navnet, men hører til { $host }. Koble det til bare hvis du vet hva det er.
+join-false-computer = Et program på maskinen din bruker det navnet. Koble det til bare hvis du startet det selv akkurat nå.
+join-computer-title = Dette er et program på maskinen din
+join-computer-text = Koble det til bare hvis du selv startet det akkurat nå.
+join-ends = Du må fornye den innen 30 dager, og du kan avslutte den når som helst.
+join-no = Ikke koble til
+join-problem-title = Dette kan ikke kobles til
+join-no-https = KI-verktøy kan ikke kobles til dette nettstedet ennå, fordi det ikke har en egen adresse med HTTPS.
+join-over = Dette tok for lang tid, eller ble startet i en annen nettleser. Begynn på nytt i KI-verktøyet.
+join-not-registered = Nettstedet kjenner ikke verktøyet lenger. Fjern tilkoblingen i KI-verktøyet, og legg den til på nytt.
+join-no-document = Verktøyet forteller hvem det er på en egen side, og den siden kan ikke leses eller stemmer ikke. Prøv igjen senere.
+join-no-way-back = Verktøyet vil sende deg til en adresse som ikke er dets egen. Ingenting er koblet til. Hvis noen sendte deg en lenke som førte hit, bør du ikke bruke den.
+join-wrong = Verktøyet spurte på en måte som nettstedet ikke forstår.
+join-other-site = Verktøyet spurte etter et annet nettsted enn dette. Sjekk at adressen i verktøyet er riktig.
+join-back = Tilbake til { $host }
+preview-over-title = Denne forhåndsvisningen er over
+preview-over-text = Lenker til forhåndsvisning virker i 15 minutter. Be KI-verktøyet om en ny.
+preview-shared-note = Forhåndsvisning. Besøkende ser ikke dette.
+preview-shared-open = Åpne i oversikten
+
+## Endringer av KI og fra andre mens en side er åpen
+live-said = Siden er oppdatert med det noen andre nettopp endret.
+heard-change = { $name } endret denne siden.
+marks = Endringer av KI
+review-text = Les dem, og behold eller angre hver av dem.
+mark-by = Koblet til av { $name }
+mark-added = la til dette
+mark-removed = fjernet dette
+mark-moved = flyttet dette
+mark-text = endret teksten
+mark-link = endret en lenke
+mark-setting = endret utseendet
+mark-value = endret dette
+mark-clash-title = Det er endret igjen
+mark-clash-text = Noen endret det samme etter at du så det, så ingenting ble gjort. Se på det slik det er nå, og bestem deg på nytt.
+kept = Beholdt
+
+## Det KI-verktøyene gjorde, på startsiden
+home-ai = KI-verktøy siden sist du var her
+home-ai-first = Det KI-verktøyene gjorde
+home-ai-times = { $count } endringer
+home-ai-all = Hendelseslogg
+
+## Hendelsesloggen
+log-search = Søk i titler
+log-what = Hva
+log-what-any = Alt
+log-what-content = Innhold
+log-what-sign-in = Innlogging
+log-what-users = Brukere
+log-what-settings = Innstillinger
+log-what-connections = KI-tilkoblinger
+log-what-refused = Ikke tillatt
+log-person = Hvem
+log-person-any = Alle
+log-through = Hvordan
+log-through-any = Folk og KI-verktøy
+log-through-people = Folk selv
+log-through-ai = KI-verktøy
+log-happened = Hva som skjedde
+log-who = Hvem
+log-when = Når
+log-for = for { $name }
+log-times = { $count } ganger
+log-someone = Noen som har sluttet
+log-server = Serveren
+log-entry-hidden = Noe du ikke kan se
+log-nothing-text = Ingenting fra de siste 12 månedene passer med dette.
+log-kept = Loggen går 12 måneder tilbake. Ingen kan endre eller slette enkelte linjer.
+log-other = Endret noe
+log-create-type = Laget en innholdstype
+log-signed-in = Logget inn
+log-confirmed = Bekreftet identiteten sin
+log-confirm-failed = Klarte ikke å bekrefte identiteten sin
+log-second-step-failed = Kom ikke forbi det andre trinnet ved innlogging
+log-signed-out-everywhere = Logget ut alle andre nettlesere
+log-sign-in-link-made = En innloggingslenke ble laget på serveren
+log-passkey-added = La til en passnøkkel
+log-passkey-removed = Fjernet en passnøkkel
+log-passkey-refused = En passnøkkel ble avvist, fordi den kan være kopiert
+log-two-factor-on = Slo på det andre trinnet
+log-two-factor-off = Slo av det andre trinnet
+log-app-added = La til en autentiseringsapp
+log-app-removed = Fjernet en autentiseringsapp
+log-recovery-codes-added = Laget gjenopprettingskoder
+log-recovery-codes-replaced = Laget nye gjenopprettingskoder
+log-recovery-code-used = Brukte en gjenopprettingskode
+log-user-invited = Inviterte noen
+log-invitation-cancelled = Trakk tilbake en invitasjon
+log-invitation-accepted = Tok imot en invitasjon
+log-role-changed = Endret rollen til en bruker
+log-user-removed = Fjernet en bruker
+log-name-changed = Endret navnet sitt
+log-site-set-up = Satte opp nettstedet
+log-site-restored = Gjenopprettet nettstedet fra en sikkerhetskopi
+log-everyone-signed-out = Logget ut alle
+log-old-copy-deleted = Slettet en gammel kopi fra før en oppgradering
+log-replaced-site-deleted = Slettet et gammelt nettsted som en sikkerhetskopi hadde erstattet
+log-ai-publishing-on = Lot KI-verktøy publisere
+log-ai-publishing-off = Stoppet KI-verktøy fra å publisere
+log-contact-on = Lot componentor.com telle nettstedet
+log-contact-off = Stanset at componentor.com teller nettstedet
+log-connection-added = Koblet til et KI-verktøy
+log-connection-changed = Endret hva et KI-verktøy kan gjøre
+log-connection-renewed = Fornyet tilkoblingen til et KI-verktøy
+log-connection-ended = Koblet fra et KI-verktøy
+log-connection-stolen = En tilkobling ble avsluttet, fordi nøkkelen kan være stjålet
+log-with-passkey = med en passnøkkel
+log-with-app = med en autentiseringsapp
+log-with-recovery-code = med en gjenopprettingskode
+log-with-invitation = med en invitasjon
+log-with-setup = da nettstedet ble satt opp
+log-with-server-link = med en lenke fra serveren
+log-picture-upload = Lastet opp et bilde:
+log-picture-change = Endret det som beskriver et bilde:
+log-picture-replace = Byttet ut et bilde:
+log-picture-bring-back = Hentet tilbake en tidligere versjon av et bilde:
+log-picture-trash = Flyttet et bilde til papirkurven:
+log-picture-restore = Gjenopprettet et bilde:
+log-picture-delete = Slettet et bilde for godt:
+log-refused-find = Fikk ikke lov til å søke
+log-refused-read = Fikk ikke lov til å lese
+log-refused-history = Fikk ikke lov til å se historikken
+log-refused-preview = Fikk ikke lov til å forhåndsvise
+log-refused-create = Fikk ikke lov til å lage noe nytt
+log-refused-edit = Fikk ikke lov til å redigere
+log-refused-discard = Fikk ikke lov til å forkaste endringer
+log-refused-publish = Fikk ikke lov til å publisere
+log-refused-unpublish = Fikk ikke lov til å ta noe av nettstedet
+log-refused-trash = Fikk ikke lov til å legge i papirkurven
+log-refused-restore = Fikk ikke lov til å gjenopprette
+log-refused-delete = Fikk ikke lov til å slette
+log-refused-use-picture = Fikk ikke lov til å se bildene
+log-refused-upload-picture = Fikk ikke lov til å laste opp et bilde
+log-refused-change-picture = Fikk ikke lov til å endre et bilde
+log-refused-replace-picture = Fikk ikke lov til å bytte ut et bilde
+log-refused-trash-picture = Fikk ikke lov til å flytte et bilde til papirkurven
+log-refused-restore-picture = Fikk ikke lov til å gjenopprette et bilde
+log-refused-delete-picture = Fikk ikke lov til å slette et bilde
+log-refused-create-type = Fikk ikke lov til å lage en innholdstype
+log-refused-users = Fikk ikke lov til å endre brukere
+log-refused-settings = Fikk ikke lov til å endre innstillingene
+log-refused-connections = Fikk ikke lov til å avslutte tilkoblingen til noen andre
+log-refused-other = Fikk ikke lov til noe
+
+# Opplasting av bilder. `upload-broken` og de etter den er også i svarene fra API-et.
+upload-broken = Forbindelsen ble borte før hele filen var her. Prøv igjen når du har en bedre.
+upload-not-fetched = Vi fant ikke noe bilde på denne adressen. Det virker når adressen er offentlig, starter med https:// og fører rett til et bilde. Du kan også sende selve filen.
+upload-no-place = Du har allerede mange bilder på vei. Dette kan bli med så snart ett av dem er ferdig.
+upload-disk-full = Disken på serveren er nesten full, så det er ikke plass til dette bildet akkurat nå. Prøv igjen om ti minutter. Er den fortsatt full da, kan den som tar seg av serveren lage plass.
+upload-paused = To av bildene dine tok lengre tid enn vi kan vente, så opplastingen tar en pause. Du kan fortsette om { $minutes ->
+    [one] ett minutt
+   *[other] { $minutes } minutter
+}. Det hjelper som regel å lagre de to på nytt i et bildeprogram.
+upload-no-room = Biblioteket er fullt. Slett bilder du ikke trenger, og tøm papirkurven, så blir det plass igjen.
+picture-not-one = Vi fant ikke noe bilde i denne filen. JPEG, PNG, WebP, GIF og SVG virker.
+picture-heic = HEIC vises bare på noen enheter. Lagre bildet som JPEG, så kan alle se det.
+picture-other-format = Denne typen bilde vises bare i noen nettlesere. Lagre det som JPEG eller PNG, så kan alle se det.
+picture-tiff = TIFF-filer og råfiler fra kameraer vises ikke i nettlesere. Lagre bildet som JPEG, så kan alle se det.
+picture-document = Dette er et dokument med bilder i. Lagre siden eller bildet du vil ha, som JPEG eller PNG, og last opp det.
+picture-compressed = Denne filen er pakket. Pakk den ut, og last opp bildene som er i den.
+picture-too-large = En fil kan ha opptil { $most } MB, og denne har mer. Gjør den litt mindre, så får den plass.
+picture-too-many-pixels = Bildet har { $width } × { $height } piksler, og det er plass til { $most } millioner til sammen. Gjør det litt mindre, så får det plass.
+picture-too-heavy = Bildet har { $width } × { $height } piksler, og det er mer enn denne serveren har minne til. Med { $most } millioner piksler til sammen, eller som vanlig JPEG, får det plass.
+picture-too-much-motion = { $frames ->
+    [one] Dette bildet som beveger seg, er større enn det er plass til.
+   *[other] Dette bildet som beveger seg, har { $frames } bilder, og til sammen er de mer enn det er plass til.
+} Gjør det kortere eller mindre, så får det plass.
+picture-too-narrow = Bildet er så langt og smalt at nettlesere ikke kan vise det. Beskjær det, og prøv igjen.
+picture-print-colors = Bildet har farger for trykk (CMYK), og de ser feil ut på en skjerm. Lagre det med RGB-farger, så blir de riktige.
+picture-cut-off = Det ser ut til at slutten av filen mangler. Kopier eller last den ned på nytt, og prøv igjen.
+picture-damaged = Vi klarte ikke å lese hele filen. Åpne den i et bildeprogram, og lagre den på nytt. Det hjelper ofte.
+picture-unusual = Dette er en sjelden type bildefil som vi ikke kan lese ennå. Lagre den som vanlig JPEG eller PNG, så virker det.
+picture-too-slow = Dette bildet tok lengre tid enn vi kan vente, kanskje fordi serveren har mye å gjøre. Prøv igjen om litt, eller gjør det mindre eller enklere.
+picture-no-memory = Serveren ble ikke ferdig med dette bildet. Prøv igjen om litt. Hjelper ikke det, så åpne det i et bildeprogram og lagre det på nytt, eller gjør det mindre.
+drawing-script = Den har et skript inni seg{ $line ->
+    [0] { "" }
+   *[other] , på linje { $line }
+}
+drawing-event-handler = Den kjører kode når noen åpner den eller peker på den{ $line ->
+    [0] { "" }
+   *[other] , på linje { $line }
+}
+drawing-code-link = Den har en lenke som kjører kode{ $line ->
+    [0] { "" }
+   *[other] , på linje { $line }
+}
+drawing-web-page = Den har en bit av en nettside inni seg{ $line ->
+    [0] { "" }
+   *[other] , på linje { $line }
+}
+drawing-external = Den henter noe fra en annen adresse{ $line ->
+    [0] { "" }
+   *[other] , på linje { $line }
+}
+drawing-embedded-file = Den har en fil inni seg som ikke er et bilde{ $line ->
+    [0] { "" }
+   *[other] , på linje { $line }
+}
+drawing-document-type = Den har en uvanlig dokumenttype{ $line ->
+    [0] { "" }
+   *[other] , på linje { $line }
+}
+drawing-definitions = Den bruker korte navn for andre ting, og det forstår ikke alle nettlesere{ $line ->
+    [0] { "" }
+   *[other] , på linje { $line }
+}
+drawing-loop = En del av den inneholder seg selv{ $line ->
+    [0] { "" }
+   *[other] , på linje { $line }
+}
+drawing-too-deep = Den har svært mange deler inni hverandre{ $line ->
+    [0] { "" }
+   *[other] , på linje { $line }
+}
+drawing-too-much = Den har mer enn alle nettlesere kan vise raskt, som tekst, effekter, bilder eller svært mange former{ $line ->
+    [0] { "" }
+   *[other] , på linje { $line }
+}
+drawing-huge-effect = Den har en effekt som nettlesere ville vært trege med å vise{ $line ->
+    [0] { "" }
+   *[other] , på linje { $line }
+}
+drawing-advice-scripts = Vi lar være å ta med slikt for å holde de besøkende trygge. Lagre tegningen på nytt uten skript, eller spør den som laget den.
+drawing-advice-external = Legg alt inn i tegningen, så virker det.
+drawing-advice-text = Noen programmer skriver tekst slik. Gjør teksten om til former, og lagre på nytt, så virker det.
+drawing-advice-embedded = Lagre det som er inni den, som PNG eller JPEG, eller la det være, så virker det.
+drawing-advice-plain = Lagre den som ren SVG, uten ekstra ting for et tegneprogram, så virker det.
+drawing-advice-simpler = Lagre den som PNG, så ser den lik ut.
+
+# The library of pictures (record 0009).
+menu-media = Medier
+media-show = Vis
+search-media = Søk i bilder
+search-none = Ingen bilder passer.
+uploaded-by = Lastet opp av
+moving = Beveger seg
+no-description = Uten beskrivelse
+library-empty = Ingen bilder ennå
+library-empty-more = Slipp noen her, eller velg dem.
+space-used = Plass i bruk
+space-of = { $used } av { $all } er brukt
+space-taken = { $used } er brukt
+files = { $count ->
+    [one] 1 bilde
+   *[other] { $count } bilder
+}
+trash-used-title = Noen av disse er i bruk
+trash-used-text = Disse sidene viser en tom plass til du gjenoppretter dem. Du har 30 dager.
+used-more = { $count ->
+    [one] 1 til
+   *[other] { $count } til
+}
+not-done = Det gikk ikke. Prøv igjen.
+
+# Uploading.
+upload = Last opp
+uploading = Laster opp
+drop-here = Slipp bilder her
+drop-or-choose = eller velg filer
+drop-now = Slipp for å laste opp
+ways-file = Velg en fil
+ways-camera = Ta et bilde
+ways-album = Velg fra albumet
+uploads-left = { $count ->
+    [one] 1 bilde igjen
+   *[other] { $count } bilder igjen
+}
+uploads-over = Ferdig
+upload-progress = Framdrift for { $name }
+upload-cancel = Avbryt { $name }
+upload-cancel-all = Avbryt alle
+upload-remove = Fjern { $name } fra listen
+upload-of = { $done } av { $all } MB
+upload-making = Lager størrelser til alle skjermer
+upload-waiting = Venter i kø
+upload-broke = Forbindelsen ble borte
+upload-failed = Noe gikk galt her hos oss, og bildet er ikke lastet opp ennå. Prøv igjen.
+picture-drawn = Noen nettlesere ville vist tegningen tregt eller annerledes, så vi lagret den som et skarpt bilde.
+picture-made-smaller = Vi gjorde bildet mindre så det fikk plass: { $width } × { $height }.
+upload-same = Finnes allerede, som «{ $name }»
+upload-left-out = Vi utelot noe i tegningen, for eksempel en skrift. Se etter om den fortsatt ser riktig ut.
+upload-files = Bilder du vil laste opp
+upload-files-help = Du kan velge flere. Hvert kan ha { $most } MB, og alle sammen { $together } MB.
+upload-too-much = Det er plass til { $most } MB om gangen, og disse filene har mer til sammen. Velg noen nå og resten etterpå.
+upload-done = { $count ->
+    [one] 1 bilde er lastet opp.
+   *[other] { $count } bilder er lastet opp.
+}
+
+# One picture.
+picture-about = Om bildet
+picture-newer = Nyere bilde
+picture-older = Eldre bilde
+picture-stop = Stopp bevegelsen
+picture-play = Spill av
+description = Beskrivelse
+description-help = Si hva det viser, for dem som ikke kan se det.
+only-decoration = Bare pynt
+caption = Bildetekst
+picture-overtaken = Noen andre endret det samme. Det du skrev, er lagret over det.
+pages-using = Brukt på
+used-nowhere = Ingen sider ennå.
+the-file = Filen
+uploaded = Lastet opp
+picture-written-by-ai = { $tool }, skrev det som beskriver dette bildet.
+original = Original
+dimensions = Størrelse i piksler
+copies = { $count } størrelser til besøkende
+copy-width = { $width } piksler bredt
+copy-drawing = Besøkende får én kopi, som passer alle skjermer.
+download = Last ned
+download-original = Last ned originalen
+hidden-data = { $what ->
+    [place] Originalen sier hvor bildet er tatt
+    [camera] Originalen sier hvilket kamera som tok bildet
+   *[both] Originalen har sted og kameradata
+}
+hidden-data-more = Besøkende får det aldri.
+replace = Bytt ut
+replace-title = Bytt ut «{ $name }»
+replace-text = { $count ->
+    [0] Det gamle kan hentes tilbake i 30 dager.
+    [one] Siden som bruker det, får det nye. Det gamle kan hentes tilbake i 30 dager.
+   *[other] De { $count } sidene som bruker det, får det nye. Det gamle kan hentes tilbake i 30 dager.
+}
+replace-now = Nå
+replace-new = Nytt
+replaced = Bildet er byttet ut
+replaced-text = Bildet er byttet ut. Du kan hente tilbake det gamle i 30 dager.
+earlier-version = Tidligere versjon
+earlier-replaced = Byttet ut
+days-left = { $count ->
+    [one] 1 dag igjen
+   *[other] { $count } dager igjen
+}
+bring-back = Hent tilbake
+brought-back = Den tidligere versjonen er tilbake.
+picture-in-trash = { $days ->
+    [one] Dette bildet er i papirkurven, og er borte for godt om 1 dag. Gjenopprett det for å bruke eller endre det.
+   *[other] Dette bildet er i papirkurven, og er borte for godt om { $days } dager. Gjenopprett det for å bruke eller endre det.
+}
+picture-restored = Bildet er tilbake i biblioteket.
+delete-picture-title = Slette «{ $name }» for godt?
+delete-picture-text = Originalen og alle kopiene forsvinner, og ingen kan få dem tilbake.
+picture-deleted = Bildet er slettet for godt.
+
+# The trash.
+media-trash = Bilder i papirkurven
+trash-title = Legge «{ $name }» i papirkurven?
+trash-text = Du kan gjenopprette det i 30 dager.
+trash-text-used = { $count ->
+    [one] Denne siden viser en tom plass til du gjenoppretter det. Du har 30 dager.
+   *[other] Disse { $count } sidene viser en tom plass til du gjenoppretter det. Du har 30 dager.
+}
+trashed = { $count ->
+    [one] Bildet er i papirkurven
+   *[other] { $count } bilder er i papirkurven
+}
+restored-all = De er tilbake
+trash-about = Etter 30 dager er et bilde borte for godt, med originalen og alle kopiene.
+trash-used = { $count ->
+    [one] 1 side mangler det
+   *[other] { $count } sider mangler det
+}
+deleted = Slettet
+restore-one = Gjenopprett { $name }
+empty-trash = Tøm papirkurven
+empty-trash-title = { $count ->
+    [one] Slette 1 bilde for godt?
+   *[other] Slette { $count } bilder for godt?
+}
+empty-trash-text = Originalene og alle kopiene forsvinner, og ingen kan få dem tilbake.
+trash-is-empty = Papirkurven er tom.
+delete-for-good = Slett for godt
+
+# Bilder i innlegg og på sider.
+menu-pictures = Bilder
+picture = Bilde
+picture-main = Hovedbilde
+picture-tools = Det du kan gjøre med bildet
+picture-move = Flytt: dra, eller bruk piltastene
+picture-moved = Flyttet
+picture-remove = Fjern bildet
+picture-removed = Bildet er fjernet fra siden
+picture-gone = «{ $name }» ligger i papirkurven. Besøkende ser ingenting her.
+width-text = Like bredt som teksten
+width-wide = Bredere enn teksten
+description-hint = Hva viser det?
+caption-hint = Skriv en bildetekst
+ways-drop = Slipp eller lim inn et bilde
+ways-library = Fra biblioteket
+upload-new = Last opp et nytt
+picker-title = Velg et bilde
+picker-use = Bruk det
+missing = { $count ->
+    [0] Alle har en beskrivelse
+    [one] 1 uten beskrivelse
+   *[other] { $count } uten beskrivelse
+}
+when-shared = Når noen deler det
+when-shared-more = Hovedbildet står også øverst, og i lister.
+reminder-title = { $count ->
+    [one] 1 bilde har ingen beskrivelse
+   *[other] { $count } bilder har ingen beskrivelse
+}
+reminder-text = { $count ->
+    [one] De som ikke kan se det, og søkemotorer, vet ikke hva det viser.
+   *[other] De som ikke kan se dem, og søkemotorer, vet ikke hva de viser.
+}
+publish-without = Publiser likevel
+picture-is-deleted = Bildet er slettet for godt. Besøkende ser ingenting her.
+picture-replaced = Bildet er byttet her
+picture-uploaded = Bildet er lastet opp
+picture-not-uploaded = Et bilde er ikke lastet opp ennå. Prøv igjen, eller fjern det.
+waiting-for-pictures = Dette fortsetter når bildene er lastet opp.
+may-not-upload = Du kan bruke bildene i biblioteket, men ikke laste opp nye.
+pictures-left-out-one = Et bilde ble utelatt, fordi det ligger på et annet nettsted. Lagre det på enheten din, og legg det til her.
+pictures-left-out = { $count } bilder ble utelatt, fordi de ligger på et annet nettsted. Lagre dem på enheten din, og legg dem til her.
+pictures-lost = Et bilde ble slettet for godt før siden ble lagret, så det er tatt bort her.
+history-picture-width = Bredde
+history-picture-changed = Et annet bilde
+history-picture-unnamed = Et bilde som er slettet
+
+## Versjonen, og telling av installasjoner (record 0008, Decision 17)
+version = Versjon
+version-here = Dette nettstedet kjører Componentor { $version }.
+lost-title = Ingenting på dette nettstedet varer
+lost-text = Nettstedet kjører i en container uten et volum, så alt på det er borte når containeren er det, for eksempel etter en oppgradering. Den som driver serveren, bør starte den med et volum på { $folder }.
+newer-title = Componentor { $newest } er ute
+newer-text = Dette nettstedet har { $version }. Ingenting installeres av seg selv.
+newer-more = Slik oppgraderer du
+newer-how = Ta en sikkerhetskopi først. Start så den nye versjonen på serveren. Ingenting installeres av seg selv.
+contact = Telling av installasjoner
+contact-why = Da vet vi hvor mange som bruker Componentor, og hvor mange som har en gammel versjon. Du får beskjed her når det finnes en nyere.
+contact-allow = La oss telle dette nettstedet
+contact-what = En gang i døgnet sender nettstedet da to ting til componentor.com: et tilfeldig tall som bare er laget for dette, og versjonen, { $version }. Aldri adressen, navnet, innholdet, brukerne eller innstillingene. Vi lagrer ikke IP-adressen som kallet kommer fra. Svaret er nummeret på den nyeste versjonen.
+contact-setup = Ingenting sendes før nettstedet er satt opp. Du kan endre dette i innstillingene når som helst.
+contact-sent = Dette er alt som sendes:
+contact-off-for-server = Dette er slått av for hele serveren, så ingenting sendes.
+contact-on = Nettstedet telles fra nå av.
+contact-off = Nettstedet sender ingenting nå.
+report = Melde fra om en feil
+report-text = Kopier versjonen og det som har skjedd i det siste, og legg det ved når du melder fra. Det har ikke noe innhold, ingen navn og ingen adresser.
+report-copy = Kopier den til en feilmelding
+report-open = Se hva du kan kopiere
+report-title = Til en feilmelding
+report-about = Versjonen, hva slags database og datamaskin det er, og de siste { $count } hendelsene. Folk, verktøy og innlegg har numre i stedet for navn. Les gjennom det før du deler det.
+report-label = Versjon og hendelser
+
+# For den som åpner nettstedet på en annen adresse enn dets egen.
+other-address-title = Dette nettstedet har en annen adresse
+other-address-is = På maskinen det kjører på, åpner du det her:
+other-address-change = Skal det virke på adressen du nettopp åpnet? Sett APP_URL til den adressen, og start nettstedet på nytt. APP_URL er en av innstillingene til nettstedet: i filen settings.env, eller i kommandoen som starter containeren.
+other-address-none = Det er ikke noe nettsted på denne adressen
+other-address-typo = Se etter en skrivefeil i adressen.
+other-address-server = Er det du som driver serveren? Da må innstillingen APP_URL være adressen som folk åpner. Er det en proxy foran nettstedet, må den sende adressen videre. Loggen til nettstedet sier hva APP_URL er nå.

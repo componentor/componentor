@@ -1,0 +1,7 @@
+{% extends "server::dashboard.inside" %}
+{% set here = page.base %}{% set trail = [(page.name, page.back), (t("delete"), "#")] %}
+{% block title %}{{ t("delete") }}{% endblock %}
+{% block content %}<div class="page"><h1>{{ t("delete-ask", count=page.count) }}</h1><p>{{ t("delete-lasts") }}</p>
+<ul class="card things delete-these">{% for title in page.titles %}<li><b>{{ title or t("no-title") }}</b></li>{% endfor %}</ul>
+<form class="form" method="post" action="{{ page.base }}"><input type="hidden" name="back" value="{{ page.query }}"><input type="hidden" name="do" value="delete"><input type="hidden" name="sure" value="yes">{% for entry in page.chosen %}<input type="hidden" name="entry" value="{{ entry }}">{% endfor %}
+<div class="form-end"><button class="button button-danger">{{ t("delete") }}</button><a class="button button-line" href="{{ page.back }}">{{ t("cancel") }}</a></div></form></div>{% endblock %}

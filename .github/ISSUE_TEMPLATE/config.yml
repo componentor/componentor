@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: A security hole
+    url: https://github.com/componentor/componentor/security/policy
+    about: Please don't write about it here, where everyone can read it. This page says how to tell us in private.

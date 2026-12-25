@@ -1,0 +1,92 @@
+{# Shown once there is something to download: see src/guide.rs. Until then it's download-not-yet.html. What is tested, and
+   what isn't, is the list in record 0008, Decision 20. Move a line when it has been tested. #}
+{% extends "site::layouts.site" %}
+{% from "site::partials.ui" import icon %}
+{% block title %}Download Componentor: the first test version{% endblock %}
+{% block description %}Try the first test version of Componentor on a Mac, on Linux or with Docker. It’s free, and it’s for people who are curious, not for real websites yet.{% endblock %}
+{% block structured_data %}
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Componentor","item":"https://componentor.com/"},{"@type":"ListItem","position":2,"name":"Download","item":"https://componentor.com/download"}]}
+</script>
+{% endblock %}
+{% block content %}
+<section class="hero wrap hero-download">
+  <div class="glow" data-loop aria-hidden="true"><i class="glow-ai"></i><i class="glow-you" data-follow></i></div>
+  <h1><span class="line">Download the</span> <span class="line">test version</span></h1>
+  <div class="hero-side"><p class="lead">Componentor {{ facts.version }} is for people who are curious. Look around and try things, but don’t use it for a real website yet. It’s free, and you don’t need an account.</p>
+  <p class="hero-links"><a class="button button-solid" href="/guide/install">Read how to install it</a> <a class="link" href="#tested">What we’ve tested</a></p></div>
+</section>
+<section class="wrap" id="get">
+  <div class="block get">
+    <h2>Choose your way</h2>
+    <ul class="ways">
+      <li>{{ icon("desktop") }}<h3>Mac</h3><p>macOS 11 and newer, with a processor from Apple or Intel.</p><p><a class="button button-line" href="/guide/install#on-a-mac">Install on a Mac</a></p></li>
+      <li>{{ icon("server") }}<h3>Linux</h3><p>Debian 10, Ubuntu 20.04 and newer, and most others from the same years.</p><p><a class="button button-line" href="/guide/install#on-linux">Install on Linux</a></p></li>
+      <li>{{ icon("box") }}<h3>Docker</h3><p>For a server with its own address. Also for Windows, which has no program of its own yet.</p><p><a class="button button-line" href="/guide/install#on-a-server-with-its-own-address">Install on a server</a> <a class="button button-line" href="/guide/install#on-windows">Install on Windows</a></p></li>
+    </ul>
+    <div class="files">
+      <div><h3>Only the files</h3><p>The guide gets the right one for you, so you don’t need these links. The checksums tell whether a file is whole.</p></div>
+      <ul>
+        {% for file, what in [("mac.tar.gz", "Mac"), ("linux-x86_64.tar.gz", "Linux, Intel or AMD"), ("linux-arm64.tar.gz", "Linux, ARM")] %}<li><a class="link" href="{{ facts.downloads }}/componentor-{{ facts.version }}-{{ file }}">{{ what }}</a></li>
+        {% endfor %}
+        <li><a class="link" href="{{ facts.downloads }}/SHA256SUMS">Checksums</a></li>
+        <li>Docker image: <code>{{ facts.image }}:{{ facts.version }}</code></li>
+      </ul>
+    </div>
+  </div>
+</section>
+<section class="progress wrap" id="can">
+  <h2>What it can do</h2>
+  <div class="phase phase-done"><h3>In it today</h3><ul>{% for item in [
+    "Setup in English or Norwegian", "Sign-in with a passkey instead of a password",
+    "Posts and pages: write, preview, publish, and go back", "Pictures, and a library for them",
+    "Users with different rights", "A log of who did what",
+    "AI tools that connect to your site, and undo for what they change", "An API for developers",
+    "Backup, restore and upgrade", "SQLite, PostgreSQL, MySQL and MariaDB"
+  ] %}<li class="in in-tick">{{ item }}</li>{% endfor %}</ul></div>
+  <div class="phase phase-next"><h3>Not yet</h3><ul>{% for item in [
+    "Themes and menus", "A website builder", "Plugins", "Scheduled publishing", "Translation", "Video",
+    "Statistics", "Emails from your site", "A program for Windows", "Apps for the desktop and the phone"
+  ] %}<li class="in in-tick">{{ item }}</li>{% endfor %}</ul></div>
+</section>
+<section class="progress wrap" id="tested">
+  <h2>What we’ve tested</h2>
+  <div class="phase phase-done"><h3>Tested</h3><ul>{% for item in [
+    "Claude Code, with a site on the same computer",
+    "The program on a Mac and on Linux, from nothing to a published page",
+    "The Docker image, on Intel and ARM processors",
+    "Backup, restore and upgrade",
+    "The browser engines of Chrome, Firefox and Safari, on a computer",
+    "All four databases"
+  ] %}<li class="in in-tick">{{ item }}</li>{% endfor %}</ul></div>
+  <div class="phase phase-next"><h3>Not tested yet</h3><ul>{% for item in [
+    "Claude on the web, ChatGPT and Gemini",
+    "Real phones, both iPhone and Android",
+    "A screen reader",
+    "A security key, and an authenticator app",
+    "A server with HTTPS and an address of its own",
+    "Docker on Windows",
+    "Somebody new who has only the guide"
+  ] %}<li class="in in-tick">{{ item }}</li>{% endfor %}</ul></div>
+</section>
+<section class="wrap know">
+  <h2>Before you start</h2>
+  <div class="own">
+  <dl>
+    <div class="in in-rise"><dt>Keep a backup</dt><dd>What you write can move on to the next test version. There’s no promise that you can go back to an older one. <a class="link" href="/guide/backup-and-upgrade">Back up and upgrade</a></dd></div>
+    <div class="in in-rise"><dt>Use the newest version</dt><dd>Only the newest test version gets security fixes. Updating is done by hand for now.</dd></div>
+    <div class="in in-rise"><dt>It tells us that it’s there</dt><dd>Once a day, your site sends us a random number and its version, so that we can count. You can turn it off when you set it up. <a class="link" href="/guide/install#what-your-site-tells-us">What your site tells us</a></dd></div>
+  </dl>
+  </div>
+</section>
+<section class="wrap">
+  <div class="block closing in in-grow">
+    {% if facts.source %}<h2>The source code is open</h2>
+    <div><p>Componentor is under the MIT License. You can read all of the code on GitHub, and what we’ve decided and why. If something doesn’t work, tell us there.</p>
+    <p class="actions"><a class="button button-solid" href="{{ facts.source }}">See the source code</a> <a class="button button-line" href="{{ facts.source }}/issues/new/choose">Report a problem</a></p></div>
+    {% else %}<h2>The source code comes later</h2>
+    <div><p>It isn’t public yet. When the repository opens, it will be under the MIT License and linked from here.</p></div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,18 @@
+{# The pictures in the examples, newest first. All are drawn for this. `when` names a text of the other examples,
+   and `used` names pages by their title and status. #}
+{% set samples = [
+  {"key": "workshop", "who": "you", "when": "visit", "width": 4032, "height": 2688, "megabytes": 5, "described": true, "used": [("evening", "draft"), ("front", "published")], "hidden": true},
+  {"key": "snow", "who": "you", "when": "visit", "width": 1080, "height": 720, "megabytes": 8, "described": true, "moves": true, "used": [("evening", "draft")]},
+  {"key": "boots", "who": "you", "when": "prices", "width": 6000, "height": 4000, "megabytes": 9, "described": true, "used": [("care", "published"), ("repairs", "draft"), ("visit", "changed")], "hidden": true, "earlier": true},
+  {"key": "buttons", "who": "you", "when": "repairs", "width": 4032, "height": 2688, "megabytes": 6, "used": [], "hidden": true},
+  {"key": "mug", "who": "ai", "when": "repairs", "width": 2400, "height": 1600, "megabytes": 2, "described": true, "used": []},
+  {"key": "threads", "who": "JL", "person": "Jonas Lie", "when": "front", "width": 4032, "height": 2688, "megabytes": 5, "described": true, "used": [("about", "published")], "hidden": true},
+  {"key": "bag", "who": "you", "when": "front", "width": 4032, "height": 2688, "megabytes": 4, "described": true, "used": [("bags", "draft")], "hidden": true},
+  {"key": "sign", "who": "you", "when": "about", "drawing": true, "described": true, "used": [("front", "published")]},
+  {"key": "fjord", "who": "AB", "person": "Amina Berg", "when": "about", "width": 4032, "height": 2688, "megabytes": 5, "described": true, "used": [], "hidden": true},
+  {"key": "birches", "who": "AB", "person": "Amina Berg", "when": "bags", "width": 3024, "height": 4536, "megabytes": 6, "described": true, "used": [], "tall": true, "hidden": true},
+  {"key": "tools", "who": "you", "when": "bags", "width": 4032, "height": 2688, "megabytes": 5, "described": true, "used": [("repairs", "draft")], "hidden": true},
+  {"key": "evening", "who": "JL", "person": "Jonas Lie", "when": "care", "width": 4032, "height": 2688, "megabytes": 4, "used": [], "hidden": true},
+  {"key": "forest", "who": "AB", "person": "Amina Berg", "when": "care", "width": 4032, "height": 2688, "megabytes": 4, "described": true, "used": [], "hidden": true},
+  {"key": "aurora", "who": "you", "when": "privacy", "width": 4032, "height": 2688, "megabytes": 3, "described": true, "used": [("about", "published")], "hidden": true},
+] %}

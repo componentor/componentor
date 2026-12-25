@@ -1,0 +1,15 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import site_names %}
+{% block title %}Your site names{% endblock %}
+{% block content %}
+{% if page.names %}<p>{{ page.count }} {{ "name" if page.count == 1 else "names" }}, in alphabetical order.</p>
+{{ site_names(page.names) }}
+{% elif page.is_first %}<p>You have no names yet.</p>
+{% else %}<p>There are no more names.</p>{% endif %}
+<div class="choices">
+  {% if page.next %}<a class="button button-line" href="/account/names?after={{ page.next }}">More names</a>{% endif %}
+  {% if not page.is_first %}<a class="button button-line" href="/account/names">Back to the first names</a>{% endif %}
+  <a class="button button-line" href="/account/names/new">Reserve a site name</a>
+</div>
+<p><a class="link" href="/account">Back to your account</a></p>
+{% endblock %}

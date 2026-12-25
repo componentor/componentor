@@ -1,0 +1,39 @@
+//! Every test of this crate that can share a program with the others. Each program holds a copy of
+//! Laravel, so one for each file would take gigabytes.
+
+mod api;
+mod backup;
+mod backup_ages;
+mod backup_content;
+mod backup_keeps;
+mod backup_overwrites;
+mod backup_refuses;
+mod client_schema;
+mod connections;
+mod contact;
+mod content_api;
+mod dashboard;
+mod dashboard_api;
+mod design;
+mod editors;
+mod event_log;
+mod files;
+mod library;
+mod limits;
+mod live;
+mod mcp;
+mod media;
+mod migrations;
+mod photos;
+mod picture_tools;
+mod pictures;
+mod races;
+mod screens;
+mod setup;
+mod start;
+mod storage;
+mod support;
+mod tool;
+mod users;
+mod visitors;
+mod web;

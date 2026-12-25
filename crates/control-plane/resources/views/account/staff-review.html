@@ -1,0 +1,71 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import check_first, moment, of_organization, past, people, reason, sign, words %}
+{% block title %}{{ "A closed review" if page.closed_at else "An account to review" }}{% endblock %}
+{% block content %}
+<p>On the list since {{ moment(page.listed_at) }}. A sign is not proof: it only says that a person should look.</p>
+{% if page.closed_at %}<section>
+  <h2>How it ended</h2>
+  {% if page.reason %}<p>Reviewed and fine, on {{ moment(page.closed_at) }}:</p>
+  {{ words(page.reason) }}
+  {% else %}<p>With a warning, and what was decided on {{ moment(page.closed_at) }}.</p>{% endif %}
+</section>{% endif %}
+<section>
+  <h2>What we saw</h2>
+  <ul class="logins">
+    {% for one in page.signs %}<li><p><b>{{ sign(one) }}</b> <small>Last seen {{ moment(one.at) }}</small></p></li>
+    {% endfor %}
+  </ul>
+  {% if page.shares_address %}<p class="notice"><b>Many people can share an IP address.</b> Offices, schools and mobile networks do. That accounts were made from the same one is never a reason by itself.</p>{% endif %}
+</section>
+{% if page.shares_address %}<section>
+  <h2>Accounts from the same address</h2>
+  {% if page.connected %}<ul class="logins">
+    {% for one in page.connected %}<li>
+      <p><b>{{ one.names }} {{ "name" if one.names == 1 else "names" }}</b> <small>Made {{ moment(one.made_at) }}</small> <small class="mono">{{ one.account }}</small></p>
+      {% for person in one.people %}<a class="button button-line button-small" href="/staff/people/{{ person }}">Open<span class="hide"> {{ person }}</span></a>{% endfor %}
+    </li>
+    {% endfor %}
+  </ul>{% else %}<p>We don’t know them any more. The log keeps addresses for 30 days.</p>{% endif %}
+</section>{% endif %}
+<section>
+  <h2>The account</h2>
+  {{ of_organization(page.account, page.organization) }}
+  {{ people(page.people) }}
+  <p>Its ID: <span class="mono">{{ page.account }}</span></p>
+</section>
+<section>
+  <h2>{{ page.names_count }} {{ "site name" if page.names_count == 1 else "site names" }}</h2>
+  {% if page.names %}<ul class="logins">
+    {% for name in page.names %}<li><p><b>{{ name.name }}</b> <small>Reserved {{ moment(name.reserved_at) }}{% if name.is_frozen %}. Frozen by us{% endif %}</small></p></li>
+    {% endfor %}
+  </ul>
+  {% if page.names_count > page.names|length %}<p>These are the newest {{ page.names|length }}.</p>{% endif %}{% endif %}
+  {% if page.names_of_the_owner > page.names_count %}<p>All accounts of the owner have {{ page.names_of_the_owner }} names together.</p>{% endif %}
+</section>
+<section>
+  <h2>Before this</h2>
+  {{ past(page.past) }}
+</section>
+{% if page.case and not page.closed_at %}<section>
+  <h2>The owner has a warning</h2>
+  <p>{% if page.closes_with_it %}What is decided about it closes this review too.{% else %}It’s about a complaint. This review can be closed after that is decided.{% endif %}</p>
+  <div class="choices"><a class="button button-solid" href="/staff/cases/{{ page.case }}">Open the warning</a></div>
+</section>
+{% elif not page.closed_at %}<section>
+  <h2>If all is well</h2>
+  <p>The account goes off the list. It comes back if it gets twice as many names, or shows a kind of sign that it hasn’t shown before.</p>
+  {% if page.fresh %}<form class="fields" method="post" action="/staff/reviews/{{ page.id }}/fine">
+    {% for one in page.signs %}<input type="hidden" name="signs[]" value="{{ one.kind }}">{% endfor %}
+    <input type="hidden" name="names" value="{{ page.names_of_the_owner }}">
+    {{ reason("Why it’s fine. Only staff see this, unless the person was blocked.", page.longest) }}
+    <button class="button button-line" type="submit">Reviewed and fine</button>
+  </form>
+  {% else %}{{ check_first("/staff/reviews/" ~ page.id) }}{% endif %}
+</section>
+<section>
+  <h2>If something is wrong</h2>
+  <p>The owner gets a warning about the names you choose, and 14 days to explain. No name is released before that.</p>
+  <div class="choices"><a class="button button-line" href="/staff/reviews/{{ page.id }}/warn">Warn the owner</a></div>
+</section>{% endif %}
+<p><a class="link" href="/staff">Back to the staff page</a></p>
+{% endblock %}

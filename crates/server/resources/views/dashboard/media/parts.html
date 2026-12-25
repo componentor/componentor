@@ -1,0 +1,99 @@
+{# The parts for pictures: in the library, on their way, and one at a time. The pages of the design are made of them
+   too. A picture itself is given as finished HTML, `shot`, from `photo` or `moving`. What is inside `needs-script` is
+   for doing something; everything can be read without it. #}
+{% from "server::dashboard.parts" import icon, by, status %}
+
+{# A picture that stands still. In the library its description isn't read, because its name is. #}
+{% macro photo(src, width, height, alt="", srcset="", sizes="", eager=false) %}<img src="{{ src }}"{% if srcset %} srcset="{{ srcset }}" sizes="{{ sizes }}"{% endif %} width="{{ width }}" height="{{ height }}" alt="{{ alt }}"{% if not eager %} loading="lazy"{% endif %}>{% endmacro %}
+
+{# One that moves. It stands still from the start for those who asked for less motion, also without scripts. #}
+{% macro moving(src, still, width, height, alt="") %}<picture><source media="(prefers-reduced-motion: reduce)" srcset="{{ still }}"><img src="{{ src }}" width="{{ width }}" height="{{ height }}" alt="{{ alt }}" data-moving="{{ src }}" data-still="{{ still }}"></picture>
+<button class="over over-stop needs-script" type="button" data-stop aria-label="{{ t("picture-stop") }}" data-pause="{{ t("picture-stop") }}" data-play="{{ t("picture-play") }}">{{ icon("pause") }}{{ icon("play") }}</button>{% endmacro %}
+
+{# Choosing files. The field itself is on the button, so the keyboard and a press without scripts reach it. `field` is
+   its name in a form that works without scripts. #}
+{% macro choose(label, kind="line", many=false, camera=false, name="upload", picture="", small=false, field="") %}<label class="button button-{{ kind }}{% if small %} button-small{% endif %} choose">{% if picture %}{{ icon(picture) }}{% endif %}{{ label }}<input type="file" accept="image/*"{% if many %} multiple{% endif %}{% if camera %} capture="environment"{% endif %}{% if field %} name="{{ field }}"{% endif %} data-files="{{ name }}"></label>{% endmacro %}
+
+{# A picture in the library. `data` is for scripts. #}
+{% macro tile(key, link, name, shot, who, when, drawing=false, moves=false, missing=false, may=true, data={}) %}<li class="tile" data-tile data-key="{{ key }}"{% if missing %} data-undescribed{% endif %}{% for name, value in data|items %} data-{{ name }}="{{ value }}"{% endfor %}>
+  <a href="{{ link }}"><span class="tile-view{% if drawing %} is-drawing{% endif %}">{{ shot }}</span><b>{{ name }}</b></a>
+  <span class="tile-tags">{% if moves %}<span class="over">{{ t("moving") }}</span>{% endif %}{% if missing %}<span class="over">{{ t("no-description") }}</span>{% endif %}</span>
+  <span class="who">{{ who }}<span>{{ when }}</span></span>
+  {% if may %}<label class="tile-check"><input class="check" type="checkbox" name="picture" value="{{ key }}" data-row aria-label="{{ t("choose-one", title=name) }}"></label>{% endif %}
+</li>{% endmacro %}
+
+{# The first place among the pictures, for dropping files or choosing them. #}
+{% macro drop_tile() %}<li class="tile tile-drop not-on-phone needs-script" data-key="drop"><label class="choose">{{ icon("upload") }}<b>{{ t("drop-here") }}</b><span>{{ t("drop-or-choose") }}</span><input type="file" accept="image/*" multiple data-files="library"></label></li>{% endmacro %}
+
+{# The button at the top. A phone asks where from. #}
+{% macro upload_button() %}<span class="as-is not-on-phone">{{ choose(t("upload"), kind="solid", many=true, name="library", picture="upload") }}</span><c-menu class="menu-holder on-phone"><button class="button button-solid" type="button" popovertarget="upload-from">{{ icon("upload") }}{{ t("upload") }}</button><div class="menu" id="upload-from" popover aria-label="{{ t("upload") }}"><button type="button" data-pick="camera">{{ icon("camera") }}{{ t("ways-camera") }}</button><button type="button" data-pick="library">{{ icon("album") }}{{ t("ways-album") }}</button></div></c-menu>{% endmacro %}
+
+{# What the buttons that pick something press. #}
+{% macro pick_fields() %}<input type="file" accept="image/*" capture="environment" data-files="library" data-from="camera" aria-label="{{ t("ways-camera") }}" hidden><input type="file" accept="image/*" multiple data-files="library" data-from="library" aria-label="{{ t("ways-album") }}" hidden>{% endmacro %}
+
+{# A library with nothing in it. #}
+{% macro nothing_yet(may) %}<div class="{{ "drop-area" if may }}"><div class="empty"><svg viewBox="0 0 160 112" aria-hidden="true"><rect class="paper" x="1" y="1" width="158" height="110" rx="10"/><circle cx="116" cy="36" r="9"/><path class="line" d="M14 92l38-42 30 32 18-17 46 27"/></svg><p class="empty-title">{{ t("library-empty") }}</p>{% if may %}<p class="not-on-phone needs-script">{{ t("library-empty-more") }}</p><div class="buttons needs-script"><span class="as-is not-on-phone">{{ choose(t("ways-file"), many=true, name="library") }}</span><button class="button button-line on-phone" type="button" data-pick="camera">{{ icon("camera") }}{{ t("ways-camera") }}</button><button class="button button-line on-phone" type="button" data-pick="library">{{ icon("album") }}{{ t("ways-album") }}</button></div>{% endif %}</div></div>{% endmacro %}
+
+{# How much is used, in words, and as a bar when there's a limit. #}
+{% macro space(text, used, most) %}<p class="space-used">{% if most %}<progress class="bar" value="{{ used }}" max="{{ most }}" aria-label="{{ t("space-used") }}"></progress>{% endif %}<span>{{ text }}</span></p>{% endmacro %}
+
+{# Files on their way. The rows go inside `call`. `most` is how many megabytes a file can have. #}
+{% macro uploads(most, left=0) %}<section class="card uploads needs-script" aria-labelledby="uploads-title" data-uploads{% if not left %} hidden{% endif %} data-largest="{{ most * 1048576 }}" data-many="{{ t("uploads-left", count="#") }}" data-one="{{ t("uploads-left", count=1) }}" data-over="{{ t("uploads-over") }}" data-waiting="{{ t("upload-waiting") }}" data-making="{{ t("upload-making") }}" data-sending="{{ t("uploading") }}" data-of="{{ t("upload-of", done="DONE", all="ALL") }}" data-same="{{ t("upload-same", name="NAME") }}" data-left-out="{{ t("upload-left-out") }}" data-broke="{{ t("upload-broke") }}" data-failed="{{ t("upload-failed") }}" data-large="{{ t("picture-too-large", most=most) }}" data-other="{{ t("picture-not-one") }}" data-heic="{{ t("picture-heic") }}" data-cancel="{{ t("upload-cancel", name="NAME") }}" data-removes="{{ t("upload-remove", name="NAME") }}">
+  <div class="card-top"><h2 id="uploads-title" aria-live="polite">{{ t("uploads-left", count=left) if left else "" }}</h2><button class="button button-quiet button-small" type="button" data-cancel-all>{{ t("upload-cancel-all") }}</button></div>
+  <ul>{{ caller() }}</ul>
+</section>
+<template data-upload-row>{{ upload("waiting", "NAME") }}</template>{% endmacro %}
+
+{# One of them. `state` is `sending`, `making`, `waiting`, `failed`, `blocked`, `same` or `changed`. `found` is the line of a drawing
+   that was blocked. A script keeps it up to date, so everything it can say has its place. #}
+{% macro upload(state, name, shot="", drawing=false, value=0, says="", error="", line="", found="", link="", show="/dashboard/media/") %}<li class="upload" data-state="{{ state }}">
+  <span class="upload-view{% if drawing %} is-drawing{% endif %}">{{ shot or icon("media") }}</span>
+  <div class="upload-about"><b>{{ name }}</b><progress class="bar"{% if state == "sending" %} value="{{ value }}"{% endif %} max="100" aria-label="{{ t("upload-progress", name=name) }}"{% if state not in ["sending", "making"] %} hidden{% endif %}></progress><p class="error"{% if not error %} hidden{% endif %}>{{ icon("alert") }}<span>{{ error }}</span></p><code class="found"{% if not found %} hidden{% endif %}><b>{{ line }}</b><span>{{ found }}</span></code><small data-says{% if not says %} hidden{% endif %}>{{ says }}</small></div>
+  <div class="buttons"><button class="button button-line button-small" type="button" data-again{% if state != "failed" %} hidden{% endif %}>{{ t("try-again") }}</button><a class="button button-line button-small" href="{{ link or show }}" data-show-picture="{{ show }}"{% if not link %} hidden{% endif %}>{{ t("show") }}</a><button class="button button-quiet button-icon" type="button" data-cancel aria-label="{{ t("upload-cancel", name=name) if state in ["sending", "making", "waiting"] else t("upload-remove", name=name) }}">{{ icon("close") }}</button></div>
+</li>{% endmacro %}
+
+{# The whole window while files are over it, and what scripts say. #}
+{% macro drop_window() %}<div class="drop-window" data-drop-window hidden><p>{{ icon("upload") }}{{ t("drop-now") }}</p></div>{% endmacro %}
+{% macro words() %}<div data-words-for-script hidden data-files="{{ t("files", count="#") }}" data-file="{{ t("files", count=1) }}" data-trashed="{{ t("trashed", count="#") }}" data-trashed-one="{{ t("trashed", count=1) }}" data-undo="{{ t("undo") }}" data-restored="{{ t("restored-all") }}" data-replaced="{{ t("replaced") }}" data-failed="{{ t("not-done") }}" data-saved="{{ t("saved") }}" data-saving="{{ t("saving") }}" data-not-saved="{{ t("not-saved") }}" data-overtaken="{{ t("picture-overtaken") }}" data-smaller="{{ t("picture-made-smaller", width="WIDTH", height="HEIGHT") }}" data-drawn="{{ t("picture-drawn") }}"></div>{% endmacro %}
+
+{# The pages that use a picture, and where each stands. `more` is how many aren't named. #}
+{% macro used(pages, more=0) %}<ul class="used">{% for page in pages %}<li>{% if page.link %}<a href="{{ page.link }}">{{ page.title }}</a>{% else %}<span>{{ page.title }}</span>{% endif %}{{ status(page.state) }}</li>{% endfor %}{% if more %}<li class="help">{{ t("used-more", count=more) }}</li>{% endif %}</ul>{% endmacro %}
+
+{# Something about the file. What it is goes inside `call`. #}
+{% macro fact(name) %}<div><dt>{{ name }}</dt><dd>{{ caller() }}</dd></div>{% endmacro %}
+{% macro hidden_data(what) %}<div class="notice">{{ icon("place") }}<div><p><b>{{ t("hidden-data", what=what) }}</b>{{ t("hidden-data-more") }}</p></div></div>{% endmacro %}
+
+{# A file that the picture had before. The way back goes inside `call`. #}
+{% macro earlier(shot, when, days) %}<div class="earlier"><span class="upload-view">{{ shot }}</span><p>{{ t("earlier-replaced") }} {{ when }}<small>{{ t("days-left", count=days) }}</small></p>{{ caller() }}</div>{% endmacro %}
+
+{# One in the trash. The way back goes inside `call`. #}
+{% macro thrown_away(key, name, shot, who, when, days, pages=0, drawing=false, link="") %}<li data-key="{{ key }}">
+  <span class="upload-view{% if drawing %} is-drawing{% endif %}">{{ shot }}</span>
+  <div>{% if link %}<a href="{{ link }}"><b>{{ name }}</b></a>{% else %}<b>{{ name }}</b>{% endif %}<small class="who">{{ who }}<span>{{ t("deleted") }} {{ when }}</span></small>{% if pages %}<small>{{ t("trash-used", count=pages) }}</small>{% endif %}</div>
+  <p class="days{% if days < 4 %} is-soon{% endif %}"><progress class="bar" value="{{ days }}" max="30" aria-hidden="true"></progress>{{ t("days-left", count=days) }}</p>
+  <div class="buttons">{{ caller() }}</div>
+</li>{% endmacro %}
+
+{# Dialogs that ask first. With `action` they are forms for the server, which work without scripts. #}
+{% macro ask(id, title, text, action="", close="") %}<dialog class="dialog" id="{{ id }}" role="alertdialog" aria-labelledby="{{ id }}-title" aria-describedby="{{ id }}-text"><form method="{{ "post" if action else "dialog" }}"{% if action %} action="{{ action }}"{% endif %}><h2 id="{{ id }}-title">{{ title }}</h2><p id="{{ id }}-text">{{ text }}</p>{{ caller() }}</form></dialog>{% endmacro %}
+{% macro cancel(id) %}<button class="button button-line" type="button" commandfor="{{ id }}" command="close" autofocus>{{ t("cancel") }}</button>{% endmacro %}
+
+{% macro ask_trash(name, pages, more=0, action="") %}{% set count = pages|length + more %}{% call ask("trash", t("trash-title", name=name), t("trash-text-used", count=count) if count else t("trash-text"), action) %}{% if count %}{{ used(pages, more) }}{% endif %}<div class="dialog-end">{{ cancel("trash") }}<button class="button button-solid" value="trash" data-toast-after="{{ t("trashed", count=1) }}">{{ t("move-to-trash") }}</button></div>{% endcall %}{% endmacro %}
+
+{# Several at once, when some are in use. A script fills in the pages. #}
+{% macro ask_trash_many() %}{% call ask("trash-many", t("trash-used-title"), t("trash-used-text")) %}<ul class="used" data-used-by></ul><p class="help" data-used-more="{{ t("used-more", count="#") }}" hidden></p><div class="dialog-end">{{ cancel("trash-many") }}<button class="button button-solid" value="trash">{{ t("move-to-trash") }}</button></div>{% endcall %}{% endmacro %}
+
+{% macro ask_empty(count, action="") %}{% call ask("empty-trash", t("empty-trash-title", count=count), t("empty-trash-text"), action) %}<div class="dialog-end">{{ cancel("empty-trash") }}<button class="button button-danger" value="empty">{{ t("delete-for-good") }}</button></div>{% endcall %}{% endmacro %}
+
+{# Another file for the same picture: how it is now beside the new one. `most` is how many megabytes it can have. #}
+{% macro ask_replace(name, shot, pages=0, drawing=false, action="", most=25) %}<dialog class="dialog dialog-replace" id="replace" aria-labelledby="replace-title" closedby="any"><form method="{{ "post" if action else "dialog" }}"{% if action %} action="{{ action }}" enctype="multipart/form-data"{% endif %}><h2 id="replace-title">{{ t("replace-title", name=name) }}</h2>
+  <p>{{ t("replace-text", count=pages) }}</p>
+  <div class="before-after"><figure><span class="tile-view{% if drawing %} is-drawing{% endif %}">{{ shot }}</span><figcaption>{{ t("replace-now") }}</figcaption></figure>{{ icon("forward") }}<figure><label class="tile-view tile-new choose" data-new-version data-largest="{{ most * 1048576 }}" data-large="{{ t("picture-too-large", most=most) }}">{{ icon("upload") }}<span>{{ t("ways-file") }}</span><input type="file" name="file" accept="image/*" required data-files="version" aria-label="{{ t("ways-file") }}"></label><figcaption>{{ t("replace-new") }}</figcaption></figure></div>
+  <div class="replace-says" role="status" data-replace-says hidden>{{ caller() }}</div>
+  <div class="dialog-end"><button class="button button-line" type="button" commandfor="replace" command="close">{{ t("cancel") }}</button><button class="button button-solid" value="replace" data-use data-toast-after="{{ t("replaced") }}">{{ t("replace") }}</button></div></form></dialog>{% endmacro %}
+
+{# What describes a picture. `for_form` is the form that saves it without scripts. #}
+{% macro describe(description, caption, name, decorative=false, may=true) %}<div class="describe-field"><div class="field"><label for="description">{{ t("description") }}</label><textarea class="input" id="description" name="description" rows="3" aria-describedby="description-help" data-description{% if not may %} readonly{% endif %}>{{ description }}</textarea><p class="help" id="description-help">{{ t("description-help") }}</p></div>
+<label class="choice"><input class="check" type="checkbox" name="decorative" value="yes" data-decoration{% if decorative %} checked{% endif %}{% if not may %} disabled{% endif %}><span>{{ t("only-decoration") }}</span></label></div>
+<div class="field"><label for="caption">{{ t("caption") }} <small>{{ t("optional") }}</small></label><input class="input" id="caption" name="caption" value="{{ caption }}"{% if not may %} readonly{% endif %}></div>
+<div class="field"><label for="name">{{ t("column-name") }}</label><input class="input" id="name" name="name" maxlength="255" value="{{ name }}"{% if not may %} readonly{% endif %}></div>{% endmacro %}

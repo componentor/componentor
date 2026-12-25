@@ -1,0 +1,10 @@
+{% extends "server::site.layout" %}
+{% block head %}<link rel="canonical" href="{{ page.canonical }}">{% endblock %}
+{% block content %}{% if not page.is_first %}<h1>{{ t("site-older") }}</h1>{% endif %}
+{% if page.posts %}<ul class="posts">{% for post in page.posts %}<li>
+  {% if post.picture %}<a class="main-picture" href="{{ post.href }}" tabindex="-1" aria-hidden="true">{{ post.picture|safe }}</a>{% endif %}
+  <h2><a href="{{ post.href }}">{{ post.title or t("no-title") }}</a></h2>
+  {% if post.date %}<p class="date"><time datetime="{{ post.date[0] }}">{{ post.date[1] }}</time></p>{% endif %}
+  {% if post.start %}<p>{{ post.start }}</p>{% endif %}
+</li>{% endfor %}</ul>{% else %}<p>{{ t("site-no-posts") }}</p>{% endif %}
+{% if page.older or not page.is_first %}<nav class="more" aria-label="{{ t("site-more") }}">{% if not page.is_first %}<a href="{{ page.frame.home }}">{{ t("site-newest") }}</a>{% endif %}{% if page.older %}<a href="{{ page.older }}" rel="next">{{ t("site-older") }}</a>{% endif %}</nav>{% endif %}{% endblock %}

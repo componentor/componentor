@@ -1,0 +1,24 @@
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.parts" import icon, settings_tabs %}
+{% from "server::dashboard.rights" import place %}
+{% set here = "/dashboard/settings" %}{% set trail = [(t("menu-settings"), "/dashboard/settings"), (t("ai-connections"), "")] %}
+{% block title %}{{ t("ai-connections") }}{% endblock %}
+{% macro one(it, mine) %}<li><div><b>{{ it.tool if mine else t("connection-of", tool=it.tool, name=it.person) }}</b><small>{{ t("connection-from", host=place(it.host, it.this_computer)) }} · {{ t("connection-last-used", date=date(it.last_used_at)) }} · {{ t("connection-renew-by", date=date(it.renew_by)) }}</small><small>{{ it.may }}</small></div>
+<div class="buttons">{% if mine %}<a class="button button-line button-small" href="/dashboard/settings/connections/{{ it.id }}" aria-label="{{ t("connection-manage-one", tool=it.tool) }}">{{ t("connection-manage") }}</a>{% endif %}<form method="post" action="/dashboard/settings/connections/{{ it.id }}/end"><button class="button button-line button-small" aria-label="{{ t("disconnect-one", tool=it.tool if mine else t("connection-of", tool=it.tool, name=it.person)) }}">{{ t("disconnect") }}</button></form></div></li>{% endmacro %}
+{% macro way(name, steps) %}<details class="more"><summary>{{ name }}</summary><ol class="numbered">{% for step in steps %}<li>{{ step }}</li>{% endfor %}</ol></details>{% endmacro %}
+{% block content %}<div class="page">{% if page.may_change_site %}{{ settings_tabs("connections") }}{% endif %}<h1>{{ t("ai-connections") }}</h1><p>{{ t("ai-connections-text") }}</p>
+{% if page.address %}<div class="form"><div class="field"><label for="address">{{ t("connection-address") }}</label><div class="notice-field"><input class="input input-code" id="address" value="{{ page.address }}" readonly><button class="button button-line" type="button" data-copy="address" data-copied="{{ t("copied") }}" hidden>{{ t("copy") }}</button></div></div>
+{% if page.this_computer %}<div class="notice">{{ icon("info") }}<div><b>{{ t("connection-local-title") }}</b><p>{{ t("connection-local-text") }}</p></div></div>{% endif %}</div>
+{% else %}<div class="form"><div class="notice">{{ icon("info") }}<div><b>{{ t("connection-https-title") }}</b><p>{{ t("connection-https-text") }}</p></div></div></div>{% endif %}
+<section class="group" aria-labelledby="yours"><h2 id="yours">{{ t("your-connections") }}</h2>
+{% if page.mine %}<ul class="card things">{% for it in page.mine %}{{ one(it, true) }}{% endfor %}</ul>{% else %}<p>{{ t("no-connections") }}</p>{% endif %}</section>
+{% if page.others %}<section class="group" aria-labelledby="others"><h2 id="others">{{ t("others-connections") }}</h2>
+<ul class="card things">{% for it in page.others %}{{ one(it, false) }}{% endfor %}</ul></section>{% endif %}
+{% if page.address %}<section class="group" aria-labelledby="how"><h2 id="how">{{ t("how-to-connect") }}</h2><p>{{ t("how-to-connect-text") }}</p>
+<div class="card ways">{{ way("Claude", [t("how-claude-1"), t("how-claude-2"), t("how-claude-3"), t("how-claude-4")]) }}
+<details class="more"><summary>Claude Code</summary><ol class="numbered"><li>{{ t("how-code-1") }}<code class="command">claude mcp add --scope user --transport http my-site {{ page.address }}</code></li><li>{{ t("how-code-2") }}<code class="command">claude mcp login my-site</code></li><li>{{ t("how-code-3") }}</li></ol></details>
+{{ way("ChatGPT", [t("how-chatgpt-1"), t("how-chatgpt-2"), t("how-chatgpt-3")]) }}
+{{ way("Gemini", [t("how-gemini-1"), t("how-gemini-2"), t("how-gemini-3")]) }}</div></section>{% endif %}
+{% if page.may_change_site %}<section class="group" aria-labelledby="publishing"><h2 id="publishing">{{ t("ai-publishing") }}</h2><p>{{ t("ai-publishing-text") }}</p>
+<form class="form" method="post" action="/dashboard/settings/ai-publishing"><label class="choice"><input class="switch" type="checkbox" role="switch" name="allowed" value="on"{% if page.ai_may_publish %} checked{% endif %}><span>{{ t("ai-publishing-allow") }}</span></label>
+<div class="form-end"><button class="button button-line">{{ t("save") }}</button></div></form></section>{% endif %}</div>{% endblock %}

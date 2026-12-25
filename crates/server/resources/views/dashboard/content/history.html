@@ -1,0 +1,26 @@
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.parts" import icon, by, when %}
+{% set title = page.title or t("no-title") %}
+{% set here = page.list %}{% set trail = [(page.list_name, page.list), (title, page.page), (t("history"), page.base)] %}
+{% block title %}{{ t("history") }}: {{ title }}{% endblock %}
+{# An address as text. The website stands out, since the rest can be made to look like another one. #}
+{% macro address(to) %}{% if to %}<span class="link-address" dir="ltr">{{ to.before }}<b>{{ to.host }}</b>{{ to.after }}</span>{% if to.goes_to %} <small>{{ t("link-goes-to", host=to.goes_to) }}</small>{% endif %}{% else %}{{ t("link-none") }}{% endif %}{% endmacro %}
+{# What a change did to one thing. The words say what happened too, not only the colors. #}
+{% macro changed(part) %}<li><h2>{{ part.name }}{% if part.did %} <small>{{ part.did }}</small>{% endif %}</h2>
+  {% if part.words %}<p class="words">{% for what, text in part.words %}{% if what == "added" %}<ins>{{ text }}</ins>{% elif what == "removed" %}<del>{{ text }}</del>{% else %}{{ text }}{% endif %}{% endfor %}</p>{% endif %}
+  {% if part.now is defined and part.now is not none %}<dl class="was-now"><div><dt>{{ t("was") }}</dt><dd>{{ part.was }}</dd></div><div><dt>{{ t("now") }}</dt><dd>{{ part.now }}</dd></div></dl>{% endif %}
+  {% for link in part.links %}<h3 class="link-on">{{ t("link-on") }} <bdi>“{{ link.text }}”</bdi></h3><dl class="was-now"><div><dt>{{ t("was") }}</dt><dd>{{ address(link.was) }}</dd></div><div><dt>{{ t("now") }}</dt><dd>{{ address(link.now) }}</dd></div></dl>{% endfor %}</li>{% endmacro %}
+{% block content %}<div class="page"><h1>{{ t("history") }}</h1><p>{{ title }}</p>
+{% if page.was_refused %}<section class="notice both" role="alert" aria-labelledby="both">{{ icon("alert") }}<div><h2 id="both">{{ t("undo-refused-title") }}</h2><p>{{ t("undo-refused-text") }}</p></div>
+  {% for both in page.both %}<div class="wide"><h3>{{ both.name }}</h3><dl class="was-now"><div><dt>{{ t("is-now") }}{% if both.who %} <span class="who">{{ by(both.who.mark, both.who.name) }}{% if both.when %}{{ when(both.when) }}{% endif %}</span>{% endif %}</dt><dd>{{ both.theirs }}</dd></div><div><dt>{{ t("would-be") }}</dt><dd>{{ both.yours }}</dd></div></dl></div>{% endfor %}
+  <div class="wide buttons"><a class="button button-line" href="{{ page.page }}">{{ t("open-to-edit") }}</a></div></section>{% endif %}
+<ol class="card changes">{% for line in page.lines %}<li id="change-{{ line.change }}"{% if line.is_open %} class="is-open"{% endif %}>
+  <div class="change">{{ by(line.who.mark, line.who.name) }}<p><b>{{ line.did }}</b><small>{% if line.who.name and line.who.mark != "you" %}{{ line.who.name }} · {% endif %}{{ when(line.when) }}</small></p>
+    <a class="button button-quiet button-small" href="{{ line.link }}"{% if line.is_open %} aria-current="true"{% endif %}>{{ t("hide-change") if line.is_open else t("show-change") }}<span class="hide">: {{ line.did }}, {{ line.when.moment }}</span></a></div>
+  {% if line.is_open %}<div class="change-more">
+    {% if line.parts %}<ul class="parts">{% for part in line.parts %}{{ changed(part) }}{% endfor %}</ul>{% else %}<p>{{ t("change-first") if loop.last and not page.older else t("change-nothing") }}</p>{% endif %}
+    {% if page.may_undo %}<form method="post" action="{{ page.page }}/undo"><input type="hidden" name="change" value="{{ line.change }}"><div class="buttons"><button class="button button-line button-small">{{ icon("undo") }}{{ t("undo-change") }}</button><button class="button button-line button-small" name="all" value="yes">{{ t("undo-sitting") }}</button></div><p class="help">{{ t("undo-sitting-help") }}</p></form>{% endif %}
+  </div>{% endif %}
+</li>{% endfor %}</ol>
+{% if page.newer or page.older %}<nav class="turn" aria-label="{{ t("pagination") }}">{% if page.newer %}<a class="button button-line" href="{{ page.newer }}" rel="prev">{{ icon("back") }}{{ t("newer") }}</a>{% endif %}{% if page.older %}<a class="button button-line" href="{{ page.older }}" rel="next">{{ t("older") }}{{ icon("forward") }}</a>{% endif %}</nav>{% endif %}
+</div>{% endblock %}

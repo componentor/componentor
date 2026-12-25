@@ -1,0 +1,156 @@
+/* The parts for pictures (record 0009): files on their way, the library, one picture and the trash.
+   They are made of the tokens and the parts of the dashboard. */
+
+:root {
+  /* Drawings are often dark on nothing, so they always lie on something light. */
+  --behind-drawing: light-dark(#fff, #dfe3e7);
+  --shadow-over: 0 0 0 1px #15181c1f, 0 2px 6px #15181c33;
+}
+
+/* How far something has come, or how much is used. Neutral: it isn't about who did it. */
+.bar { display: block; width: 100%; height: .25rem; border: 0; border-radius: 1rem; background: var(--edge); overflow: hidden; appearance: none; }
+.bar::-webkit-progress-bar { background: var(--edge); }
+.bar::-webkit-progress-value { border-radius: 1rem; background: var(--text); transition: inline-size var(--change) linear; }
+.bar::-moz-progress-bar { border-radius: 1rem; background: var(--text); }
+/* Nobody knows how long this takes, so it isn't a length. */
+.bar:indeterminate { background: linear-gradient(var(--field), var(--field)) no-repeat 0 0 / 100% 100% var(--edge); }
+.bar:indeterminate::-webkit-progress-bar { background: none; } .bar:indeterminate::-moz-progress-bar { background: none; }
+
+/* A button that opens the device's own way to choose files. The field covers it, and is only its frame when focused. */
+.choose { position: relative; overflow: hidden; }
+.choose input { position: absolute; inset: 0; width: 100%; height: 100%; font-size: 0; opacity: 0; cursor: pointer; }
+.choose input::file-selector-button { cursor: pointer; }
+.choose:has(:focus-visible) { outline: 2px solid var(--you); outline-offset: 2px; }
+
+/* What lies over a picture has its own ground, so it can be read on any of them. */
+.over { display: inline-flex; align-items: center; gap: .25rem; min-height: 1.375rem; padding-inline: .4375rem; border-radius: var(--round-mark); background: var(--panel); box-shadow: var(--shadow-over); color: var(--text); font-size: .75rem; font-weight: 500; line-height: 1; white-space: nowrap; }
+
+/* Stops a picture that moves. */
+.over-stop { position: absolute; right: .625rem; bottom: .625rem; justify-content: center; width: 2.25rem; height: 2.25rem; padding: 0; border-radius: 50%; } .over-stop:hover { background: var(--raised); }
+.over-stop .icon:last-child { display: none; } .over-stop[data-stopped] .icon { display: none; } .over-stop[data-stopped] .icon:last-child { display: block; }
+
+/* Without scripts, the browser's own field says which files were chosen. */
+@media (scripting: none) {
+  .choose { overflow: visible; } .choose input { position: static; width: auto; height: auto; max-width: 100%; font-size: inherit; opacity: 1; }
+}
+
+/* The library: pictures in rows of the same height, with their names under them. */
+.library .list-filter { display: flex; align-items: center; } .library .list-filter > .input-icon:first-child { flex: 0 1 18rem; } .library .list-filter > .space-used { margin-left: auto; }
+.space-used { display: flex; align-items: center; gap: .625rem; color: var(--soft); font-size: var(--size-small); white-space: nowrap; font-variant-numeric: tabular-nums; } .space-used .bar { width: 6rem; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); gap: var(--space-5) var(--space-4); }
+.tile { position: relative; min-width: 0; }
+.tile > a { display: block; text-decoration: none; }
+.tile > a:focus-visible { outline-offset: 4px; border-radius: 10px; }
+.tile-view { position: relative; display: block; overflow: hidden; aspect-ratio: 4 / 3; border-radius: var(--round); background: var(--block); }
+.tile-view > :is(img, canvas) { display: block; width: 100%; height: 100%; object-fit: cover; }
+.tile-view::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px light-dark(#15181c14, #ffffff1f); pointer-events: none; }
+.tile-view > .icon { position: absolute; inset: 0; width: 1.5rem; height: 1.5rem; margin: auto; color: var(--faint); }
+.is-drawing { background: var(--behind-drawing); } .is-drawing :is(img) { object-fit: contain; }
+.tile-view.is-drawing > img { padding: 12%; }
+.tile b { display: block; margin-top: .5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile > a:hover b { text-decoration: underline; text-underline-offset: .25em; }
+.tile .who { margin-top: .1875rem; color: var(--soft); font-size: var(--size-small); }
+.tile-tags { position: absolute; top: 0; right: 0; left: 0; display: flex; flex-wrap: wrap; align-content: flex-end; gap: .25rem; aspect-ratio: 4 / 3; padding: .5rem; pointer-events: none; }
+/* Selecting: the box shows up under the pointer, and stays when something is selected. */
+.tile-check { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; cursor: pointer; }
+.tile-check .check { width: 1.25rem; height: 1.25rem; border-color: var(--soft); box-shadow: 0 1px 4px #15181c40; transition: opacity var(--touch), background-color var(--touch); }
+.tile-check .check::before { top: 2px; left: 6px; }
+@media (hover: hover) and (pointer: fine) {
+  .list:not(:has([data-row]:checked)) .tile:not(:hover, :focus-within) .tile-check .check { opacity: 0; }
+}
+.tile .tile-view { transition: box-shadow var(--touch); }
+.tile:has([data-row]:checked) .tile-view { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--you); }
+.tile:has([data-row]:checked) :is(img, canvas) { opacity: .82; }
+.tile-all { display: grid; place-items: center; width: 2.75rem; height: var(--control); margin-inline-start: -.8125rem; cursor: pointer; }
+.library .list-chosen p { margin-left: calc(-1 * var(--space-2)); }
+.tiles-none { padding-block: var(--space-8); text-align: center; }
+.tiles-end { justify-content: center; margin-top: var(--space-6); }
+
+/* Where to drop: a place of its own among the pictures, and the whole window while files are over it. */
+.tile-drop > label { display: grid; justify-items: center; align-content: center; gap: .125rem; aspect-ratio: 4 / 3; padding: var(--space-3); border: 1.5px dashed var(--field); border-radius: var(--round); color: var(--soft); text-align: center; cursor: pointer; transition: border-color var(--touch), background-color var(--touch); }
+.tile-drop > label:hover { border-color: var(--text); background: var(--raised); }
+.tile-drop b { margin-top: .375rem; color: var(--text); white-space: normal; } .tile-drop .choose > span { font-size: var(--size-small); }
+.drop-area { border-radius: var(--round-panel); border: 1.5px dashed var(--field); } .drop-area .buttons { justify-content: center; margin-top: var(--space-5); } .drop-area .empty .button { margin: 0; } .drop-area circle { stroke: var(--you); stroke-width: 2; }
+.drop-window { position: fixed; z-index: 25; inset: 0; display: grid; place-items: end center; padding: var(--space-8); background: color-mix(in srgb, var(--panel) 60%, transparent); pointer-events: none; }
+.drop-window::before { content: ""; position: absolute; inset: var(--space-2); border: 2px dashed var(--you); border-radius: var(--round-window); }
+.drop-window p { display: flex; align-items: center; gap: .625rem; padding: .625rem 1rem; border-radius: 10px; background: var(--solid); box-shadow: var(--shadow-window); color: var(--solid-text); font-weight: 500; }
+
+/* Files on their way. What went wrong stays until it's answered. */
+.uploads { margin-bottom: var(--space-5); }
+.uploads .card-top h2 { font-variant-numeric: tabular-nums; }
+.upload { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); min-height: 3.75rem; padding: .5rem .5rem .5rem 1rem; border-top: 1px solid var(--rule); }
+.upload-view { position: relative; display: grid; flex: none; place-items: center; width: 3.5rem; height: 2.625rem; overflow: hidden; border-radius: var(--round-mark); background: var(--block); color: var(--faint); }
+.upload-view :is(img, canvas) { width: 100%; height: 100%; object-fit: cover; }
+.upload[data-state="waiting"] .upload-view :is(img, canvas) { opacity: .5; }
+.upload-about { display: grid; gap: .1875rem; min-width: 0; }
+.upload-about > b { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.upload-about .bar { max-width: 24rem; margin-block: .125rem; }
+.upload small { color: var(--faint); font-variant-numeric: tabular-nums; }
+.upload:is([data-state="blocked"], [data-state="failed"]) { align-items: start; } .upload[data-state="failed"] > .buttons { align-self: center; }
+.found { display: flex; gap: .75rem; width: fit-content; max-width: 100%; margin-block: .125rem; padding: .3125rem .625rem; border-radius: var(--round-mark); background: var(--raised); color: var(--text); font: 400 .75rem/1.5 var(--mono); }
+.found b { flex: none; color: var(--faint); font-weight: 400; } .found span { overflow-wrap: anywhere; }
+
+/* The same without scripts: the browser's own field, and an answer on the next page. */
+.upload-plain { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-5); padding: var(--space-4); }
+.upload-plain .field { flex: 1 1 18rem; min-width: 0; } .upload-plain input { max-width: 100%; font: inherit; }
+.upload-plain input::file-selector-button { min-height: var(--control); margin-inline-end: .75rem; padding-inline: .875rem; border: 1px solid var(--edge); border-radius: var(--round); background: var(--panel); color: var(--text); font: inherit; font-weight: 500; cursor: pointer; }
+
+/* One picture, and what is known about it. */
+.look-at .write-side { padding-top: var(--space-4); }
+.look-at .write-side > section { margin-top: var(--space-6); padding-top: var(--space-5); border-top: 1px solid var(--rule); }
+.look-at .write-side h2 { margin-bottom: var(--space-2); font-size: var(--size-base); font-weight: 550; }
+.look-stage { display: grid; min-width: 0; padding: var(--space-6); background: var(--page); }
+.look-stage.is-drawing { background: var(--behind-drawing); }
+.look-view { position: sticky; top: calc(3.25rem + var(--space-6)); display: grid; place-items: center; align-self: start; height: calc(100dvh - 3.25rem - 2 * var(--space-6)); min-height: 0; }
+.look-view :is(img, canvas) { display: block; max-width: 100%; max-height: calc(100dvh - 3.25rem - 2 * var(--space-6)); width: auto; height: auto; border-radius: 4px; box-shadow: var(--shadow-float); }
+.is-drawing .look-view img { width: min(30rem, 100%); box-shadow: none; }
+.describe-field .choice { width: fit-content; }
+.describe-field:has([data-decoration]:checked) [data-description] { opacity: .5; }
+.used { display: grid; } .used li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--control); }
+.used li + li { border-top: 1px solid var(--rule); } .used a { min-width: 0; line-height: var(--control); overflow: hidden; font-weight: 500; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; } .used a:hover { text-decoration: underline; text-underline-offset: .25em; }
+.used li > span:not(.status) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.used .status { flex: none; font-size: var(--size-small); }
+.file-facts { display: grid; gap: .375rem; } .file-facts > div { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 1.5rem; } .file-facts dt { color: var(--soft); font-weight: 400; } .file-facts dt { flex: none; } .file-facts dd { min-width: 0; font-variant-numeric: tabular-nums; } .file-facts .who > span { overflow-wrap: anywhere; text-align: end; white-space: normal; }
+.look-at .more { margin-block: .25rem; } .copies { padding-bottom: var(--space-3); font-size: var(--size-small); }
+.look-at section > .notice { margin-top: var(--space-2); } .look-at [data-live="notices"] > .notice { margin-bottom: var(--space-4); }
+.earlier { display: flex; align-items: center; gap: var(--space-3); } .earlier p { flex: 1; min-width: 0; line-height: 1.4; } .earlier small { display: block; color: var(--faint); }
+.dialog-replace { width: min(34rem, calc(100vw - 2rem)); }
+.before-after { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--space-3); } .before-after figcaption { margin-top: .375rem; color: var(--faint); font-size: var(--size-small); } .before-after > .icon { margin-bottom: 1.5rem; color: var(--faint); }
+.replace-says { display: grid; gap: .375rem; }
+.tile-new { display: grid; align-content: center; justify-items: center; gap: .375rem; border: 1.5px dashed var(--field); background: none; color: var(--soft); font-weight: 500; text-align: center; cursor: pointer; } .tile-new:hover { background: var(--raised); color: var(--text); } .tile-new > .icon { position: static; margin: 0; }
+.tile-new:has(canvas) { display: block; border: 0; } .tile-new:has(canvas) > :is(span, .icon) { display: none; } .tile-new::after { display: none; }
+
+/* The trash: how long each has left. */
+.trash-about { margin-bottom: var(--space-4); }
+.trash > li { display: grid; grid-template-columns: auto minmax(0, 1fr) 8rem auto; gap: var(--space-4); padding: .75rem .75rem .75rem 1rem; }
+.trash .upload-view { width: 5.5rem; height: 4.125rem; border-radius: var(--round); } .trash img { filter: grayscale(.6); opacity: .8; }
+.trash > li > div > a { font-weight: 550; text-decoration: none; } .trash > li > div > a:hover { text-decoration: underline; text-underline-offset: .25em; }
+.trash .who { display: flex; margin-top: .25rem; } .trash small + small { margin-top: .25rem; }
+.days { color: var(--soft); font-size: var(--size-small); font-variant-numeric: tabular-nums; } .days .bar { margin-bottom: .375rem; } .days.is-soon { color: var(--text); font-weight: 550; }
+
+/* What is dragged follows the pointer as a ghost. */
+.ghost { position: fixed; z-index: 40; top: 0; left: 0; width: 11rem; overflow: hidden; border-radius: 10px; box-shadow: 0 0 0 2px var(--you), var(--shadow-window); pointer-events: none; } .ghost :is(img, canvas) { display: block; width: 100%; height: auto; }
+.ghost-files { width: auto; padding: .5rem .75rem; background: var(--panel); font-weight: 500; }
+
+/* Fingers: what is pressed is bigger, and always there. */
+@media (pointer: coarse), (max-width: 40rem) {
+  .over-stop { width: 2.75rem; height: 2.75rem; }
+  .trash > li > div > a { display: block; margin-block: -.6875rem; padding-block: .6875rem; }
+}
+@container app (max-width: 60rem) {
+  .look-stage { padding: var(--space-5) var(--space-6); } .look-view { position: static; height: auto; } .look-view :is(img, canvas) { max-height: 56dvh; }
+}
+@container app (max-width: 40rem) {
+  .library .list-filter { flex-wrap: wrap; } .library .list-filter > .input-icon:first-child { flex: 1; } .library .list-filter > .space-used { display: none; }
+  .library .list-filter > .button.without-script { display: inline-flex; width: 100%; }
+  .library .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4) var(--space-3); }
+  .look-stage { padding: 0; } .look-view :is(img, canvas) { border-radius: 0; box-shadow: none; } .look-view.is-tall img { max-height: 64dvh; }
+  .trash > li { grid-template-columns: auto minmax(0, 1fr); gap: var(--space-3); align-items: start; } .trash .days { align-self: center; } .trash .days .bar { width: 5.5rem; } .trash .buttons { justify-self: end; }
+  .upload { padding-left: .75rem; }
+}
+@media (max-width: 40rem) { .dialog-replace { width: 100%; } }
+@media (prefers-reduced-motion: no-preference) {
+  .bar:indeterminate { background-size: 30% 100%; animation: along 1.4s ease-in-out infinite; } @keyframes along { from { background-position-x: -43%; } to { background-position-x: 143%; } }
+  .tile.is-new .tile-view { animation: arrive var(--arrive) var(--glide); } @keyframes arrive { from { opacity: 0; scale: .96; } }
+  .ghost { animation: lift var(--change) var(--glide); } @keyframes lift { from { scale: 1.15; opacity: 0; } }
+}

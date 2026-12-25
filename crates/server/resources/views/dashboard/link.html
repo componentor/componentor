@@ -1,0 +1,7 @@
+{% extends "server::dashboard.alone" %}
+{% block title %}{{ t("link-title") }}{% endblock %}
+{% block content %}<p>{{ t("link-text") }}</p>
+<form class="form" method="post" action="/dashboard/link" data-from-address>
+  <div class="field"><label for="code">{{ t("link-code") }}</label><input class="input input-code" id="code" name="code" required autocomplete="off" autocapitalize="none" spellcheck="false"></div>
+  <div class="form-end"><button class="button button-solid">{{ t("continue") }}</button></div>
+</form>{% endblock %}

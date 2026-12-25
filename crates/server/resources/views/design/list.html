@@ -1,0 +1,3 @@
+{% extends "server::design.layout" %}
+{% block title %}{{ t("example-pages") }}{% endblock %}
+{% block body %}{% set alone = true %}<div class="whole">{% include "server::design.example-list" %}</div>{% endblock %}

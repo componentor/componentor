@@ -1,0 +1,126 @@
+//! The post types of a site: the two built-in ones, and those that are registered as data (record 0002,
+//! decisions 4 and 6).
+
+use serde_json::{Value as Json, json};
+
+use super::{Reader, all, is_name};
+use crate::ports::Storage;
+use crate::record::{Kind, Scalar};
+use crate::{Error, Id, Query, Record, Result};
+
+/// The most content types of its own that a site has. Every page of the dashboard reads them.
+pub const MOST: usize = 100;
+/// The most characters in the name of one.
+const LONGEST_NAME: usize = 20;
+/// The most characters in what people call one.
+const LONGEST_LABEL: usize = 60;
+
+/// A post type, as far as its entries and their screens need to know it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PostType {
+    /// Its name, such as `page`.
+    pub name: String,
+    /// What people call its entries, such as `Recipes`. Empty for the built-in ones, whose names the dashboard
+    /// has in every language.
+    pub label: String,
+    /// Whether its entries can be under each other.
+    pub hierarchical: bool,
+    /// Whether it's only for programs. Then it has no screen of its own and its entries have no address.
+    pub hidden: bool,
+}
+
+/// The post types that every site has, and whether their entries can be under each other.
+pub const BUILT_IN: [(&str, bool); 2] = [("post", false), ("page", true)];
+
+impl PostType {
+    fn built_in((name, hierarchical): (&str, bool)) -> Self {
+        Self {
+            name: name.to_owned(),
+            label: String::new(),
+            hierarchical,
+            hidden: false,
+        }
+    }
+
+    /// The type that a row describes.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when it isn't a valid post type.
+    pub fn from_record(record: &Record) -> Result<Self> {
+        let read = Reader::new(record, Kind::PostType)?;
+        let name = read.text("name")?;
+        let settings = read.json("settings").unwrap_or_default();
+        let labels = read.json("labels").unwrap_or_default();
+        Ok(Self {
+            label: labels["plural"].as_str().unwrap_or(&name).to_owned(),
+            hierarchical: settings["hierarchical"] == Json::Bool(true),
+            hidden: settings["hidden"] == Json::Bool(true),
+            name,
+        })
+    }
+}
+
+/// The record of a new post type, made in the admin. Whether anything else has its name is up to the caller.
+///
+/// # Errors
+///
+/// Returns [`Error::Invalid`] when it can't have this name or label.
+pub fn new_record(id: Id, name: &str, label: &str, hierarchical: bool) -> Result<Record> {
+    if !is_name(name, LONGEST_NAME) || name.ends_with('-') {
+        return Err(Error::Invalid(format!(
+            "the name of a content type has at most {LONGEST_NAME} lowercase letters, digits, hyphens and \
+             underscores, with a letter first, such as `recipe`"
+        )));
+    }
+    let label = label.trim();
+    if label.is_empty() || label.chars().count() > LONGEST_LABEL || label.chars().any(char::is_control) {
+        return Err(Error::Invalid(format!(
+            "`label` is what people call the entries, such as `Recipes`, in 1 to {LONGEST_LABEL} characters"
+        )));
+    }
+    Ok(Record::new(Kind::PostType, id)
+        .with("name", Scalar::Text(name.to_owned()))
+        .with("labels", Scalar::Json(json!({ "plural": label })))
+        .with("settings", Scalar::Json(json!({ "hierarchical": hierarchical })))
+        .with("source", Scalar::Text("admin".into()))
+        .with("schema_version", Scalar::Int(1)))
+}
+
+/// Every post type of the site: the built-in ones, then its own by name.
+///
+/// # Errors
+///
+/// Returns an error when storage fails or a stored row isn't a valid post type.
+pub async fn list<S: Storage>(storage: &S) -> Result<Vec<PostType>> {
+    let mut own = Vec::new();
+    for record in all(storage, Query::new(Kind::PostType)).await? {
+        let ty = PostType::from_record(&record)?;
+        if !BUILT_IN.iter().any(|(name, _)| *name == ty.name) {
+            own.push(ty);
+        }
+    }
+    own.sort_by(|one, other| one.name.cmp(&other.name));
+    Ok(BUILT_IN.into_iter().map(PostType::built_in).chain(own).collect())
+}
+
+/// The post type called `name`.
+///
+/// # Errors
+///
+/// Returns [`Error::Invalid`] with the names there are when the site doesn't have it.
+pub async fn find<S: Storage>(storage: &S, name: &str) -> Result<PostType> {
+    if let Some(found) = BUILT_IN.into_iter().find(|(built_in, _)| *built_in == name) {
+        return Ok(PostType::built_in(found));
+    }
+    let types = list(storage).await?;
+    if let Some(found) = types.iter().find(|ty| ty.name == name) {
+        return Ok(found.clone());
+    }
+    let names: Vec<_> = types.iter().map(|ty| ty.name.as_str()).collect();
+    Err(Error::Invalid(format!(
+        "this site has no content type {:?}. It has `{}`",
+        name.chars().take(40).collect::<String>(),
+        names.join("`, `")
+    )))
+}

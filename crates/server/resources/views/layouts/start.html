@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="{% block language %}en{% endblock %}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{% block title %}{% endblock %}</title>
+<meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14171a" media="(prefers-color-scheme: dark)">
+{% block style %}<link rel="preload" href="/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/start.css">{% endblock %}
+</head>
+<body>
+<main>
+<div class="words">{% block content %}{% endblock %}</div>
+{# An empty page: outlines where content will be, and a cursor where writing starts. #}
+<svg class="sheet" viewBox="0 0 440 520" aria-hidden="true">
+  <rect class="paper" x="1" y="1" width="438" height="518" rx="22"/>
+  <g class="outline">
+    <circle pathLength="1" cx="48" cy="47" r="11"/>
+    <path pathLength="1" d="M280 47h28M328 47h28M376 47h28"/>
+    <rect pathLength="1" x="36" y="184" width="368" height="150" rx="14"/>
+    <path pathLength="1" d="M36 372h368M36 398h340M36 424h354M36 450h190"/>
+  </g>
+  <path class="rule" d="M1 92h438"/>
+  <path class="cursor" d="M38 120v36"/>
+</svg>
+</main>
+<footer>Componentor</footer>
+</body>
+</html>

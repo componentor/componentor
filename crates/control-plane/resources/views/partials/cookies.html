@@ -1,0 +1,14 @@
+{# Hidden until ga.js has a question to ask, so nothing is asked, or loaded, without scripts. #}
+<section class="cookies" id="cookies" aria-label="Cookies" tabindex="-1" hidden>
+  <div data-question>
+    <p>May we, Siglar Development AS, use Google Analytics to see which pages are read? It sets cookies that last up to 2 years. You can change your answer under “Cookie settings” at the bottom of the page.</p>
+    <div class="cookies-actions">
+      <button class="button button-line" type="button" data-answer="no">Decline</button>
+      <button class="button button-line" type="button" data-answer="yes">Accept</button>
+    </div>
+  </div>
+  <div data-signalled hidden>
+    <p>Your browser asks sites not to track you (Global Privacy Control), so Google Analytics stays off here.</p>
+    <div class="cookies-actions"><button class="button button-line" type="button" data-answer="close">Close</button></div>
+  </div>
+</section>

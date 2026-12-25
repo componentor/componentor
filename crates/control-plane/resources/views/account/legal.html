@@ -1,0 +1,7 @@
+{% extends "site::layouts.account" %}
+{% block title %}{{ page.text.title }}{% endblock %}
+{% block content %}
+{% if page.version %}<p>{% if lang == "nb" %}Versjon{% else %}Version{% endif %} {{ page.version }}</p>{% endif %}
+{# Made from our own file by src/legal.rs, which lets no HTML through. #}
+<div class="text">{{ page.text.html|safe }}</div>
+{% endblock %}

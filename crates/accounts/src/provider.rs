@@ -1,0 +1,97 @@
+use laravel::config::app::{App, Environment};
+use laravel::config::session::{Driver, Session};
+use laravel::config::{Config, Env};
+use laravel::container::Registrar;
+use laravel::cookie::SameSite;
+use laravel::crypt::{Cipher, Encrypter};
+use laravel::foundation::ServiceProvider;
+use laravel::lottery::Lottery;
+use laravel::time::ToSpan;
+
+use crate::http::short_cookies;
+use crate::session::{self, DRIVER, UNUSED_FOR};
+use crate::{Proxies, audit, proxies, rate_limits};
+
+/// Adds everything here to an app: the session store, its settings, the encryption, the cookies' longest
+/// life, the proxies that may say who a visitor is, and the hourly clean-up.
+///
+/// The rules in record 0003, Decisions 18 to 20, are fixed here, so no `SESSION_*` variable can weaken them
+/// in one installation.
+#[derive(Debug)]
+pub struct Accounts {
+    /// The name of the session's cookie. Two apps on one host, such as `localhost`, need two names.
+    pub cookie: &'static str,
+    /// Hears about each entry in the log, in the same transaction.
+    pub listener: Option<audit::Listener>,
+}
+
+impl ServiceProvider for Accounts {
+    fn config(&self, config: &mut Config, env: &Env) {
+        // Laravel finds the settings of a library named `app` by itself, and others when asked.
+        config.discover(env!("CARGO_CRATE_NAME"), env);
+        // AES-256-GCM, whatever `APP_CIPHER` says (record 0001, Decision 51). Laravel for Rust would
+        // otherwise use AES-256-CBC wherever the variable is forgotten.
+        config.app.cipher = Cipher::Aes256Gcm;
+        config.session = session_settings(self.cookie, env);
+    }
+
+    fn register(&self, app: &mut Registrar) {
+        app.sessions().extend(DRIVER, |app| async move {
+            Ok(session::Store::new(Encrypter::from_config(&app.config().app)?))
+        });
+
+        // An address that can't be read stops the app, instead of trusting nobody silently.
+        let trusted = app.config().section::<Proxies>().addresses();
+        app.instance(audit::Listening(self.listener));
+        app.instance(proxies::Said::default());
+        app.middleware().prepend(proxies::say_once);
+        app.middleware().prepend(short_cookies);
+        app.middleware().trust_proxies(&trusted);
+
+        // What has ended or is too old to keep.
+        let ticks = app.ticks();
+        ticks
+            .every(1.hour(), session::clean_up)
+            .name("sessions:clean-up")
+            .jitter(5.minutes())
+            .when(|host| host.is_server());
+        ticks
+            .every(1.hour(), rate_limits::clean_up)
+            .name("rate-limits:clean-up")
+            .jitter(5.minutes())
+            .when(|host| host.is_server());
+        ticks
+            .every(1.hour(), audit::clean_up)
+            .name("audit-log:clean-up")
+            .jitter(5.minutes())
+            .when(|host| host.is_server());
+    }
+}
+
+fn session_settings(name: &str, env: &Env) -> Session {
+    let app = App::from_env(env);
+    // `localhost` has no HTTPS, and a browser refuses the `__Host-` prefix without it. Anywhere
+    // else the cookie always needs HTTPS, also when `APP_URL` is wrong.
+    let plain_http = matches!(app.env, Environment::Local | Environment::Testing) && !app.url.starts_with("https:");
+
+    Session {
+        driver: Driver::Custom(DRIVER.to_owned()),
+        lifetime: UNUSED_FOR.into(),
+        // The store encrypts by itself, always, and binds the content to its row.
+        encrypt: false,
+        // `sessions:clean-up` does this at fixed times instead.
+        lottery: Lottery::odds(0, 1),
+        cookie: if plain_http {
+            name.to_owned()
+        } else {
+            format!("__Host-{name}")
+        },
+        path: "/".to_owned(),
+        domain: None,
+        secure: Some(!plain_http),
+        http_only: true,
+        same_site: SameSite::Lax,
+        expire_on_close: false,
+        ..Session::from_env(env)
+    }
+}

@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+<svg
+   width="120mm"
+   height="80mm"
+   viewBox="0 0 120 80"
+   version="1.1"
+   id="svg5"
+   inkscape:version="1.3.2 (091e20e, 2023-11-25, custom)"
+   sodipodi:docname="Ann's secret plan.svg"
+   inkscape:export-filename="/Users/ann/Desktop/plan.png"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns:xlink="http://www.w3.org/1999/xlink"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg"
+   xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+   xmlns:cc="http://creativecommons.org/ns#"
+   xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <title id="title1">Ann's secret plan</title>
+  <sodipodi:namedview
+     id="namedview7"
+     pagecolor="#ffffff"
+     inkscape:document-units="mm"
+     inkscape:zoom="0.74653479"
+     inkscape:current-layer="layer1">
+    <inkscape:grid type="xygrid" id="grid1" />
+  </sodipodi:namedview>
+  <defs id="defs2">
+    <linearGradient inkscape:collect="always" id="linearGradient1">
+      <stop style="stop-color:#ff7f2a;stop-opacity:1;" offset="0" id="stop1" />
+      <stop style="stop-color:#2a7fff;stop-opacity:1;" offset="1" id="stop2" />
+    </linearGradient>
+    <linearGradient
+       inkscape:collect="always"
+       xlink:href="#linearGradient1"
+       id="linearGradient3"
+       x1="10" y1="10" x2="60" y2="50"
+       gradientUnits="userSpaceOnUse" />
+    <inkscape:path-effect effect="spiro" id="path-effect9" is_visible="true" />
+    <marker style="overflow:visible" id="Triangle" refX="0" refY="0" orient="auto-start-reverse"
+       inkscape:stockid="Triangle arrow" markerWidth="1" markerHeight="1" viewBox="0 0 1 1"
+       inkscape:isstock="true" inkscape:collect="always" preserveAspectRatio="xMidYMid">
+      <path transform="scale(0.5)" style="fill:context-stroke;fill-rule:evenodd;stroke:none"
+         d="M 5.77,0 -2.88,5 V -5 Z" id="path135" />
+    </marker>
+    <filter inkscape:collect="always" style="color-interpolation-filters:sRGB" id="filter5"
+       x="-0.1" y="-0.1" width="1.2" height="1.2">
+      <feGaussianBlur inkscape:collect="always" stdDeviation="1.5" id="feGaussianBlur5" />
+    </filter>
+    <clipPath clipPathUnits="userSpaceOnUse" id="clipPath8">
+      <circle id="circle8" cx="90" cy="40" r="18" />
+    </clipPath>
+  </defs>
+  <g inkscape:label="Lag 1 - not for Bo" inkscape:groupmode="layer" id="layer1">
+    <rect style="fill:#000000;fill-opacity:0.4;stroke:none;filter:url(#filter5)"
+       id="shadow" width="50" height="40" x="13" y="13" ry="4" />
+    <rect
+       style="fill:url(#linearGradient3);fill-opacity:1;fill-rule:evenodd;stroke:#1a1a1a;stroke-width:1;stroke-linejoin:round;-inkscape-stroke:none"
+       id="rect31" width="50" height="40" x="10" y="10" ry="4" />
+    <path
+       style="fill:none;stroke:#d40000;stroke-width:0.8;stroke-linecap:butt;stroke-dasharray:3, 1.5;stroke-dashoffset:0;marker-end:url(#Triangle)"
+       d="m 15,70 c 10,-20 30,10 45,-8"
+       id="path99"
+       inkscape:original-d="m 15,70 45,-8"
+       sodipodi:nodetypes="cc" />
+    <g id="g8" clip-path="url(#clipPath8)" transform="matrix(0.9,0,0,0.9,8,4)">
+      <rect style="fill:#5fd35f" id="rect8" width="40" height="20" x="70" y="20" />
+      <rect style="fill:#d35fbc" id="rect9" width="40" height="20" x="70" y="40" />
+    </g>
+    <use x="0" y="0" xlink:href="#rect8" id="use10" transform="translate(10,40) scale(0.5)" width="100%" height="100%" />
+  </g>
+  <metadata id="metadata1">
+    <rdf:RDF>
+      <cc:Work rdf:about="">
+        <dc:creator><cc:Agent><dc:title>Ann Berg</dc:title></cc:Agent></dc:creator>
+        <cc:license rdf:resource="http://creativecommons.org/licenses/by/4.0/" />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+</svg>

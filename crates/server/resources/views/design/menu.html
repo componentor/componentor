@@ -1,0 +1,10 @@
+{# The menu in the examples, with everything that the dashboard will have. #}
+{% set items = [
+  {"name": t("menu-dashboard"), "icon": "dashboard", "link": "#dashboard"},
+  {"name": t("menu-posts"), "icon": "posts", "link": "#posts"},
+  {"name": t("menu-pages"), "icon": "pages", "link": "/dev/design/pages?language=" ~ language ~ "&theme=" ~ theme},
+  {"name": t("menu-media"), "icon": "media", "link": "/dev/design/media/library?language=" ~ language ~ "&theme=" ~ theme},
+  {"name": t("menu-users"), "icon": "users", "link": "#users"},
+  {"name": t("menu-log"), "icon": "log", "link": "#log"},
+  {"name": t("menu-settings"), "icon": "settings", "link": "#settings"},
+] %}

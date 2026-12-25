@@ -1,0 +1,61 @@
+//! The server's clock and random source, as the core's operations need them.
+
+use std::sync::{Mutex, PoisonError};
+
+use componentor_core::operations::Host;
+use componentor_core::ports::{Clock, Rng};
+use componentor_core::{Hlc, HlcClock, NodeId, Result, Timestamp};
+
+use crate::changes::{SystemClock, SystemRandom};
+
+/// One for the whole server, so that its clock never gives the same value twice.
+#[derive(Debug)]
+pub struct ServerHost {
+    clock: Mutex<HlcClock>,
+}
+
+impl ServerHost {
+    /// A host with a node number of its own. Each start of the server is a new node, which is enough to tell
+    /// apart what two servers do in the same millisecond.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operating system gives no random bytes.
+    pub fn start() -> Result<Self> {
+        let mut node = [0; 8];
+        SystemRandom.fill_bytes(&mut node)?;
+        // The clocks it takes in are the site's own, from its database. A row that was written while a clock
+        // was wrong must not make its entry impossible to edit.
+        let clock = HlcClock::new(NodeId(u64::from_be_bytes(node))).with_max_drift(i64::MAX);
+        Ok(Self {
+            clock: Mutex::new(clock),
+        })
+    }
+}
+
+impl Clock for ServerHost {
+    fn now(&self) -> Timestamp {
+        SystemClock.now()
+    }
+}
+
+impl Rng for ServerHost {
+    fn fill_bytes(&self, buffer: &mut [u8]) -> Result<()> {
+        SystemRandom.fill_bytes(buffer)
+    }
+}
+
+impl Host for ServerHost {
+    fn tick(&self, after: Option<Hlc>) -> Result<Hlc> {
+        // The clock is whole after every step, so one that panicked did no harm.
+        let mut clock = self.clock.lock().unwrap_or_else(PoisonError::into_inner);
+        match after {
+            Some(after) => clock.observe(after, self.now()),
+            None => clock.tick(self.now()),
+        }
+    }
+
+    fn origin(&self) -> &'static str {
+        "server"
+    }
+}

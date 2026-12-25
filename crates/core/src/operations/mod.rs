@@ -1,0 +1,158 @@
+//! What people and AI tools can do with content. The dashboard, the API and the AI tools all call this, so
+//! they share one set of rules (record 0001, decision 48, and record 0006).
+//!
+//! [`Content`] has one function for each operation. Each one:
+//!
+//! 1. asks [`Access`] whether the caller may do it
+//! 2. works out the entry as it will be
+//! 3. writes everything in one changeset, with who did it and through which tool
+//!
+//! Everyone edits the working copy (record 0005, decision 9). An entry's [`Version`] names both the entry
+//! and its working copy, and an edit says which version it started from.
+//!
+//! | Module | What it does |
+//! |---|---|
+//! | `body` | what a working copy says, and what differs between two |
+//! | `input` | reads what callers send |
+//! | `entry` | loads an entry, and writes it back |
+//! | `past` | an entry as it was at any version |
+//! | `library` | [`Library`]: the same for pictures (record 0009) |
+//! | `matches` | where a search is found |
+//! | `edit`, `lifecycle`, `undo`, `marks`, `news`, `find`, `history`, `site` | the operations |
+
+mod body;
+mod edit;
+mod entry;
+mod find;
+mod history;
+mod input;
+pub mod library;
+mod lifecycle;
+mod marks;
+mod matches;
+mod news;
+mod past;
+mod site;
+mod states;
+mod undo;
+
+pub use body::{Clash, Overtaken, Part};
+pub use edit::{EditedEntry, MAX_EDITS};
+pub use entry::{EntryView, Preview, Version};
+pub use find::{Find, Found, FoundEntry, Sort};
+pub use history::HistoryItem;
+pub use input::{EntryEdit, NewEntry, NewType};
+pub use library::Library;
+pub use marks::{KEEP, Mark, Marks, Place, Unmarked};
+pub use matches::{Found as FoundIn, FoundPlace};
+pub use news::{Called, News};
+pub use past::{MOST_BEHIND, MOST_BEHIND_FOR_AI};
+pub use site::{SiteView, TypeView};
+pub use undo::{QUIET_MINUTES, UndoneSession};
+
+use crate::access::{Access, Caller};
+use crate::ports::{Clock, Rng, Storage};
+use crate::{Error, Hlc, Result};
+
+/// How often an operation starts over because someone else wrote at the same moment. Each time, someone
+/// else got through.
+const ATTEMPTS: u32 = 20;
+
+/// What the operations need from the program they run in, besides storage.
+pub trait Host: Clock + Rng {
+    /// The next value of this device's [`HlcClock`](crate::HlcClock), higher than `after`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the clock can't go on.
+    fn tick(&self, after: Option<Hlc>) -> Result<Hlc>;
+
+    /// Where changes are made, such as `server` or a device's name.
+    fn origin(&self) -> &str;
+}
+
+/// The operations on posts, pages and every other post type.
+#[derive(Debug)]
+pub struct Content<'a, S, H> {
+    storage: &'a S,
+    host: &'a H,
+}
+
+impl<'a, S: Storage, H: Host> Content<'a, S, H> {
+    /// The operations on the content in `storage`.
+    #[must_use]
+    pub const fn new(storage: &'a S, host: &'a H) -> Self {
+        Self { storage, host }
+    }
+
+    async fn access(&self, caller: &Caller) -> Result<Access> {
+        Access::load(self.storage, caller).await
+    }
+}
+
+/// Run `$attempt` again while someone else keeps writing the same rows first.
+macro_rules! until_written {
+    ($attempt:expr) => {{
+        let mut tried = 1;
+        loop {
+            match $attempt.await {
+                Err($crate::Error::Conflict { .. }) if tried < $crate::operations::ATTEMPTS => tried += 1,
+                result => break result,
+            }
+        }
+    }};
+}
+use until_written;
+
+/// Check a slug that someone typed. An empty one is none.
+fn check_slug(slug: &str) -> Result<()> {
+    let fits = |character: char| {
+        character == '-' || (character.is_alphanumeric() && character.to_lowercase().eq(std::iter::once(character)))
+    };
+    if slug.chars().count() > 200 || !slug.chars().all(fits) || slug.starts_with('-') || slug.ends_with('-') {
+        return Err(Error::Invalid(format!(
+            "{:?} can't be the last part of an address: use at most 200 lowercase letters, digits and hyphens, with a \
+             letter or digit first and last",
+            slug.chars().take(60).collect::<String>()
+        )));
+    }
+    Ok(())
+}
+
+/// A slug made from a title: `Our bread!` becomes `our-bread`. Letters of every language stay.
+fn slug_from(title: &str) -> String {
+    let mut slug = String::new();
+    for character in title.chars().flat_map(char::to_lowercase) {
+        if character.is_alphanumeric() {
+            slug.push(character);
+        } else if !slug.is_empty() && !slug.ends_with('-') {
+            slug.push('-');
+        }
+    }
+    let short: String = slug.chars().take(80).collect();
+    short.trim_end_matches('-').to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{check_slug, slug_from};
+
+    #[test]
+    fn a_title_becomes_a_slug_that_fits() {
+        for (title, slug) in [
+            ("Our bread!", "our-bread"),
+            ("  Blåbærsyltetøy & rømme ", "blåbærsyltetøy-rømme"),
+            ("ÅPENT 10–16", "åpent-10-16"),
+            ("🫐", ""),
+            ("パン", "パン"),
+            ("İstanbul", "i-stanbul"),
+        ] {
+            assert_eq!(slug_from(title), slug, "{title}");
+            check_slug(slug).unwrap();
+        }
+        check_slug(&slug_from(&"word ".repeat(100))).unwrap();
+        for bad in ["Bread", "a b", "a/b", "-a", "a-", "a?b", "../a", &"a".repeat(201)] {
+            assert!(check_slug(bad).is_err(), "{bad}");
+        }
+    }
+}

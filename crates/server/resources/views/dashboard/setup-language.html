@@ -1,0 +1,9 @@
+{% extends "server::dashboard.alone" %}
+{% from "server::dashboard.parts" import icon, steps %}
+{% block title %}{{ t("setup-language-title") }}{% endblock %}
+{% block steps %}{{ steps(1, 2) }}{% endblock %}
+{% block content %}<p>{{ t("setup-language-text") }}</p>
+<form class="choices" method="post" action="/dashboard/setup">
+  {% for one in page.languages %}<button class="button {{ "button-solid" if one.tag == language else "button-line" }}" name="language" value="{{ one.tag }}" lang="{{ one.tag }}">{{ one.name }}{{ icon("forward") }}</button>
+  {% endfor %}
+</form>{% endblock %}

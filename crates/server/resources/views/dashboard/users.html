@@ -1,0 +1,18 @@
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.parts" import icon, by, pagination %}
+{% set here = "/dashboard/users" %}{% set trail = [(t("menu-users"), "/dashboard/users")] %}
+{% block title %}{{ t("menu-users") }}{% endblock %}
+{% block actions %}{% if page.may_invite %}<a class="button button-solid" href="/dashboard/users/invite">{{ t("invite") }}</a>{% endif %}{% endblock %}
+{% block content %}<h1 class="hide">{{ t("menu-users") }}</h1>
+{% if page.new_link %}<div class="notice" role="status">{{ icon("link") }}<div><b>{{ t("invited-title") }}</b><p>{{ t("invited-text") }}</p></div>
+<div class="notice-field"><label class="hide" for="link">{{ t("invited-link") }}</label><input class="input" id="link" value="{{ page.new_link }}" readonly><button class="button button-line" type="button" data-copy="link" data-copied="{{ t("copied") }}" hidden>{{ t("copy") }}</button></div></div>{% endif %}
+<div class="list"><table class="table"><caption class="hide">{{ t("menu-users") }}</caption>
+  <thead><tr><th class="cell-title" scope="col">{{ t("column-name") }}</th><th class="cell-status" scope="col">{{ t("role") }}</th><th class="cell-when" scope="col">{{ t("last-signed-in") }}</th></tr></thead>
+  <tbody>{% for user in page.rows %}
+    <tr><th class="cell-title" scope="row"><div><a href="/dashboard/users/{{ user.id }}">{{ user.name }}</a>{% if user.is_you %}{{ by("you") }}{% endif %}</div><small class="cell-under">{{ user.email }}</small><div class="row-more"><span>{{ user.role_name or t("no-role") }}</span></div></th>
+      <td class="cell-status">{{ user.role_name or t("no-role") }}</td>
+      <td class="cell-when">{{ date(user.last_signed_in_at) if user.last_signed_in_at else t("never") }}</td></tr>{% endfor %}
+  </tbody></table></div>
+{% if page.last > 1 %}<div class="list-end">{{ pagination(t("pagination"), "/dashboard/users?page=", page.number, page.last, page.numbers) }}</div>{% endif %}
+{% if page.waiting %}<section class="group" aria-labelledby="waiting"><h2 id="waiting">{{ t("invitations") }}</h2>
+<ul class="card things">{% for one in page.waiting %}<li><div><b>{{ one.email }}</b><small>{{ one.role_name }} · {{ t("works-until", date=date(one.until)) }}</small></div>{% if one.may_cancel %}<form method="post" action="/dashboard/users/invitations/{{ one.id }}/cancel"><button class="button button-line button-small" aria-label="{{ t("cancel-invitation", email=one.email) }}">{{ t("cancel") }}</button></form>{% endif %}</li>{% endfor %}</ul></section>{% endif %}{% endblock %}

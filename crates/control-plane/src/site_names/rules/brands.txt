@@ -1,0 +1,74 @@
+# Well-known brands that people could be tricked with (record 0003, Decision 22). Someone who is refused because of
+# this list can ask a person to look at it.
+#
+# One name on each line, in lower case and without hyphens. It's refused as a word anywhere in a name
+# (`my-paypal-login`). With `alone` after it, it's also an ordinary word or somebody's name, so then it's refused only
+# by itself or together with nothing but words from the lists: `apple` and `apple-support`, but not `apple-farm`.
+
+adidas
+adobe alone
+airbnb
+altinn
+amazon alone
+android alone
+anthropic
+apple alone
+bankid
+binance
+chatgpt
+cocacola
+coinbase
+discord alone
+disney alone
+dropbox
+ebay
+equinor
+facebook
+firefox
+github
+gitlab
+gmail
+google
+helsenorge
+icloud
+ikea
+instagram
+ipad
+iphone
+klarna
+lego
+linkedin
+mastercard
+microsoft
+mobilepay
+netflix
+nike alone
+nordea
+openai
+paypal
+pinterest
+politiet
+posten
+reddit
+revolut
+rolex
+samsung
+skatteetaten
+skatteverket
+slack alone
+snapchat
+spotify
+stripe alone
+telegram alone
+telenor
+tesla alone
+tiktok
+twitch alone
+twitter
+vipps
+visa alone
+whatsapp
+wikipedia
+windows alone
+youtube
+zoom alone

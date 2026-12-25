@@ -1,0 +1,564 @@
+//! The Event log: what happened on the site, who did it and through what. Everything in it works without scripts, and
+//! what is shown is in the address.
+
+use std::collections::{BTreeMap, HashMap};
+
+use componentor_accounts::audit::Line;
+use componentor_core::access::Action;
+use componentor_core::content::{PostType, all_with_ids};
+use componentor_core::operations::library::{FindPictures, PictureCalled};
+use componentor_core::operations::{Called, Content, Find, KEEP, Library};
+use componentor_core::ports::StoredChange;
+use componentor_core::{ActorKind, Error, Id, Kind};
+use componentor_store_laravel::LaravelStore;
+use fluent_bundle::FluentArgs;
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use serde::Serialize;
+
+use super::content::{Names, When, Who, caller, page_of, types_for, user_of};
+use super::media::page_of as page_of_picture;
+use super::settings::CONNECTIONS;
+use super::visit::{Visit, initials};
+use crate::api::ServerHost;
+use crate::changes::{id, uuid};
+use crate::event_log::{self, Event, Place, Through, What};
+use crate::people::{self, Person};
+use crate::refusals::Refused;
+use crate::{connections, event_log::Cursor};
+
+pub const LOG: &str = "/dashboard/log";
+
+/// The filters, as they are in the address.
+#[derive(Debug, Clone, Default, Serialize)]
+#[laravel::query]
+pub struct Asked {
+    search: Option<String>,
+    person: Option<String>,
+    through: Option<String>,
+    what: Option<String>,
+    before: Option<String>,
+    after: Option<String>,
+}
+
+impl Asked {
+    /// Without what was left empty in the form.
+    fn cleaned(self) -> Self {
+        let given = |value: Option<String>| value.map(|text| text.trim().to_owned()).filter(|text| !text.is_empty());
+        Self {
+            search: given(self.search),
+            person: given(self.person),
+            through: given(self.through),
+            what: given(self.what),
+            before: given(self.before),
+            after: given(self.after),
+        }
+    }
+
+    fn is_filtered(&self) -> bool {
+        [&self.search, &self.person, &self.through, &self.what]
+            .iter()
+            .any(|value| value.is_some())
+    }
+
+    /// The address of this page of the log, or of the one that is there.
+    fn link(&self, there: Option<(&str, Cursor)>) -> String {
+        let mut query = form_urlencoded::Serializer::new(String::new());
+        for (name, value) in [
+            ("search", &self.search),
+            ("person", &self.person),
+            ("through", &self.through),
+            ("what", &self.what),
+        ] {
+            if let Some(value) = value {
+                query.append_pair(name, value);
+            }
+        }
+        if let Some((name, cursor)) = there {
+            query.append_pair(name, &cursor.to_string());
+        }
+        let query = query.finish();
+        if query.is_empty() {
+            LOG.into()
+        } else {
+            format!("{LOG}?{query}")
+        }
+    }
+
+    /// What it means. `None` when an address says something that doesn't exist.
+    fn read(&self) -> Option<event_log::Asked> {
+        Some(event_log::Asked {
+            person: match &self.person {
+                Some(person) => Some(person.parse().ok()?),
+                None => None,
+            },
+            through: match &self.through {
+                Some(through) => Some(Through::ALL.into_iter().find(|one| one.as_str() == through)?),
+                None => None,
+            },
+            what: match &self.what {
+                Some(what) => Some(What::ALL.into_iter().find(|one| one.as_str() == what)?),
+                None => None,
+            },
+            entries: None,
+            at: match (&self.before, &self.after) {
+                (Some(before), None) => Place::Before(before.parse().ok()?),
+                (None, Some(after)) => Place::After(after.parse().ok()?),
+                (None, None) => Place::Newest,
+                (Some(_), Some(_)) => return None,
+            },
+        })
+    }
+}
+
+/// What an event is about. Without a link when there is nothing to open any more.
+#[derive(Debug, Serialize)]
+struct Thing {
+    name: String,
+    link: Option<String>,
+}
+
+/// One event, as the page shows it.
+#[derive(Debug, Serialize)]
+struct Row {
+    key: String,
+    who: Who,
+    /// For whom, when a tool did it.
+    acts_for: Option<String>,
+    did: String,
+    /// A few more words about it.
+    more: Option<String>,
+    thing: Option<Thing>,
+    is_refused: bool,
+    when: When,
+}
+
+pub async fn show(host: Inject<ServerHost>, session: Session, request: Request) -> laravel::Result<Response> {
+    let visit = Visit::begin(session, request).await?;
+    let Some(person) = &visit.person else {
+        return visit.sign_in_first();
+    };
+    visit.follow().await?;
+    if !event_log::may_read(&person.access) {
+        return visit.refused().await;
+    }
+    let storage = LaravelStore::new();
+    let content = Content::new(&storage, &*host);
+    let asked: Asked = visit.request.query::<Asked>().await?.cleaned();
+    let Some(mut wanted) = asked.read() else {
+        return visit.missing().await;
+    };
+    if let Some(search) = &asked.search {
+        wanted.entries = match called(&content, &host, person, search).await {
+            Ok(entries) => Some(entries),
+            // It's too long to be a title.
+            Err(error) if matches!(error.downcast_ref(), Some(Error::Invalid(_))) => return visit.missing().await,
+            Err(error) => return Err(error),
+        };
+    }
+    let page = event_log::read(&wanted).await?;
+    let known = Known::of(&content, &host, person, &page.events).await?;
+    let mut rows = Vec::new();
+    for event in &page.events {
+        rows.push(known.row(&visit, person, event)?);
+    }
+    let people: Vec<_> = people::list()
+        .await?
+        .into_iter()
+        .map(|user| data! { value => user.id.to_string(), name => user.name })
+        .collect();
+    let data = data! {
+        rows, people, filtered => asked.is_filtered(), is_first => page.newer.is_none(), start => LOG,
+        through => Through::ALL.map(Through::as_str), what => What::ALL.map(What::as_str),
+        newer => page.newer.map(|cursor| asked.link(Some(("after", cursor)))),
+        older => page.older.map(|cursor| asked.link(Some(("before", cursor)))),
+        asked,
+    };
+    visit.page("log", data).await
+}
+
+/// What someone can copy into a report to us.
+pub async fn report(session: Session, request: Request) -> laravel::Result<Response> {
+    let visit = Visit::begin(session, request).await?;
+    let Some(person) = &visit.person else {
+        return visit.sign_in_first();
+    };
+    if !event_log::may_read(&person.access) {
+        return visit.refused().await;
+    }
+    let (text, count) = event_log::report::make().await?;
+    visit.page("log-report", data! { text, count }).await
+}
+
+/// The entries with this in their title or address: of each type, the hundred that changed last. And the last hundred
+/// pictures with it in their name or description.
+async fn called(
+    content: &Content<'_, LaravelStore, ServerHost>,
+    host: &ServerHost,
+    person: &Person,
+    search: &str,
+) -> laravel::Result<Vec<Id>> {
+    use componentor_core::content::PostStatus;
+    let mut entries = Vec::new();
+    for ty in types_for(person).await? {
+        // What is in the trash is only found when someone asks for it.
+        for status in [None, Some(PostStatus::Trash)] {
+            let find = Find {
+                post_type: ty.name.clone(),
+                status,
+                search: Some(search.to_owned()),
+                limit: Some(100),
+                ..Find::default()
+            };
+            let found = content.list(&caller(person), &find).await?;
+            entries.extend(found.entries.into_iter().map(|entry| entry.id));
+        }
+    }
+    let storage = LaravelStore::new();
+    let library = Library::new(&storage, host);
+    for trash in [false, true] {
+        let find = FindPictures {
+            search: Some(search.to_owned()),
+            trash,
+            limit: Some(100),
+            ..FindPictures::default()
+        };
+        let found = library.list(&caller(person), &find).await?;
+        entries.extend(found.pictures.into_iter().map(|view| view.picture.id));
+    }
+    Ok(entries)
+}
+
+/// The names of what the events mention.
+struct Known {
+    people: Names,
+    /// Who can use the site now, and so has a page.
+    users: HashMap<Uuid, String>,
+    entries: BTreeMap<Id, Called>,
+    pictures: BTreeMap<Id, PictureCalled>,
+    /// The content types that the site has.
+    types: HashMap<Id, String>,
+    connections: HashMap<Uuid, String>,
+}
+
+impl Known {
+    async fn of(
+        content: &Content<'_, LaravelStore, ServerHost>,
+        host: &ServerHost,
+        person: &Person,
+        events: &[Event],
+    ) -> laravel::Result<Self> {
+        let (mut people, mut entries) = (Vec::new(), Vec::new());
+        let (mut types, mut pictures, mut has_connections) = (Vec::new(), Vec::new(), false);
+        for event in events {
+            match event {
+                Event::Changed(StoredChange { event, .. }) => {
+                    people.extend(user_of(&event.actor));
+                    if event.action.as_deref() == Some(CREATE_TYPE) {
+                        types.push(event.entity_id);
+                    } else if event.kind == Kind::Media {
+                        pictures.push(event.entity_id);
+                    } else {
+                        entries.push(event.entity_id);
+                    }
+                }
+                Event::Audited(line) => {
+                    people.push(id(line.person_id));
+                    if event_log::is_about_a_user(line) {
+                        people.extend(line.target_id.map(id));
+                    }
+                    has_connections |= is_about_a_connection(line);
+                }
+                Event::Refused(refused) => {
+                    people.push(id(refused.person_id));
+                    if is_about_a_picture(refused) {
+                        pictures.extend(refused.entry_id.map(id));
+                    } else {
+                        entries.extend(refused.entry_id.map(id));
+                    }
+                }
+            }
+        }
+        let types = all_with_ids(&LaravelStore::new(), Kind::PostType, types).await?;
+        let types = types.iter().map(|ty| Ok((ty.id, PostType::from_record(ty)?.label)));
+        let connections = if has_connections {
+            let all = connections::list(None).await?;
+            all.into_iter().map(|one| (one.id, one.tool)).collect()
+        } else {
+            HashMap::new()
+        };
+        Ok(Self {
+            people: Names::of(people).await?,
+            users: people::list()
+                .await?
+                .into_iter()
+                .map(|user| (user.id, user.name))
+                .collect(),
+            entries: content.called(&caller(person), entries).await?,
+            pictures: Library::new(&LaravelStore::new(), host)
+                .called(&caller(person), pictures)
+                .await?,
+            types: types.collect::<componentor_core::Result<_>>()?,
+            connections,
+        })
+    }
+
+    fn row(&self, visit: &Visit, person: &Person, event: &Event) -> laravel::Result<Row> {
+        let when = When::new(visit, event.at());
+        Ok(match event {
+            Event::Changed(StoredChange { event, .. }) => {
+                let action = event.action.as_deref().unwrap_or("edit");
+                let did = if action == CREATE_TYPE {
+                    visit.text("log-create-type")?
+                } else if event.kind == Kind::Media {
+                    visit
+                        .text(&name_of("log-picture", action))
+                        .or_else(|_| visit.text("log-picture-change"))?
+                } else {
+                    super::content::did(visit, Some(action))?
+                };
+                let thing = if action == CREATE_TYPE {
+                    self.types.get(&event.entity_id).map(|name| Thing {
+                        name: name.clone(),
+                        link: None,
+                    })
+                } else if event.kind == Kind::Media {
+                    Some(self.picture(visit, event.entity_id)?)
+                } else {
+                    let change = event.operation_id;
+                    let link = |entry| match action {
+                        // It changed nothing on the page, so the history doesn't have it.
+                        KEEP => page_of(entry),
+                        _ => format!("{}/history?change={change}#change-{change}", page_of(entry)),
+                    };
+                    Some(self.entry(visit, event.entity_id, link)?)
+                };
+                let who = match user_of(&event.actor) {
+                    Some(user) if event.actor.kind == ActorKind::User => self.person(visit, person, uuid(user))?,
+                    _ => self.people.who(person, &event.actor),
+                };
+                Row {
+                    key: format!("{change}-{}", event.entity_id, change = event.operation_id),
+                    who,
+                    acts_for: match event.actor.kind {
+                        ActorKind::User => None,
+                        _ => event.actor.acts_for.map(|user| self.name(visit, user)).transpose()?,
+                    },
+                    did,
+                    more: None,
+                    thing,
+                    is_refused: false,
+                    when,
+                }
+            }
+            Event::Audited(line) => Row {
+                key: line.id.to_string(),
+                who: self.person(visit, person, line.person_id)?,
+                acts_for: None,
+                did: visit
+                    .text(&name_of("log", &line.action))
+                    .or_else(|_| visit.text("log-other"))?,
+                more: line
+                    .provider
+                    .as_deref()
+                    .and_then(|with| visit.text(&name_of("log-with", with)).ok()),
+                thing: self.target(visit, line)?,
+                is_refused: false,
+                when,
+            },
+            Event::Refused(refused) => self.refused(visit, person, refused, when)?,
+        })
+    }
+
+    fn refused(&self, visit: &Visit, person: &Person, refused: &Refused, when: When) -> laravel::Result<Row> {
+        let who = self.person(visit, person, refused.person_id)?;
+        let (who, acts_for) = if refused.is_by_ai() {
+            let tool = Who {
+                mark: "ai".into(),
+                name: refused.tool.clone().unwrap_or_default(),
+            };
+            (tool, Some(who.name))
+        } else {
+            (who, None)
+        };
+        let times = FluentArgs::from_iter([("count", refused.times)]);
+        let entry = refused.entry_id.map(id);
+        Ok(Row {
+            key: refused.id.to_string(),
+            who,
+            acts_for,
+            did: visit
+                .text(&name_of("log-refused", &refused.action))
+                .or_else(|_| visit.text("log-refused-other"))?,
+            more: (refused.times > 1)
+                .then(|| visit.text_with("log-times", &times))
+                .transpose()?,
+            thing: entry
+                .map(|entry| {
+                    if is_about_a_picture(refused) {
+                        self.picture(visit, entry)
+                    } else {
+                        self.entry(visit, entry, page_of)
+                    }
+                })
+                .transpose()?,
+            is_refused: true,
+            when,
+        })
+    }
+
+    fn name(&self, visit: &Visit, person: Id) -> laravel::Result<String> {
+        let name = self.people.get(person);
+        if name.is_empty() {
+            visit.text("log-someone")
+        } else {
+            Ok(name)
+        }
+    }
+
+    fn person(&self, visit: &Visit, me: &Person, person: Uuid) -> laravel::Result<Who> {
+        if person.is_nil() {
+            // Whoever runs it typed a command, and it doesn't know who that is.
+            return Ok(Who {
+                mark: "–".into(),
+                name: visit.text("log-server")?,
+            });
+        }
+        let mark = match initials(&self.people.get(id(person))) {
+            _ if person == me.id => "you".into(),
+            // The name goes when someone is taken off the site.
+            initials if initials.is_empty() => "–".into(),
+            initials => initials,
+        };
+        Ok(Who {
+            mark,
+            name: self.name(visit, id(person))?,
+        })
+    }
+
+    fn entry(&self, visit: &Visit, entry: Id, link: impl Fn(Id) -> String) -> laravel::Result<Thing> {
+        Ok(match self.entries.get(&entry) {
+            Some(called) => Thing {
+                name: if called.title.is_empty() {
+                    visit.text("no-title")?
+                } else {
+                    called.title.clone()
+                },
+                link: called.is_there.then(|| link(entry)),
+            },
+            None => Thing {
+                name: visit.text("log-entry-hidden")?,
+                link: None,
+            },
+        })
+    }
+
+    fn picture(&self, visit: &Visit, picture: Id) -> laravel::Result<Thing> {
+        Ok(match self.pictures.get(&picture) {
+            Some(called) => Thing {
+                name: called.name.clone(),
+                link: called.is_there.then(|| page_of_picture(picture)),
+            },
+            None => Thing {
+                name: visit.text("log-entry-hidden")?,
+                link: None,
+            },
+        })
+    }
+
+    /// Whom or what a line in the audit log is about, when that has a name.
+    fn target(&self, visit: &Visit, line: &Line) -> laravel::Result<Option<Thing>> {
+        let Some(target) = line.target_id else { return Ok(None) };
+        Ok(if event_log::is_about_a_user(line) {
+            Some(match self.users.get(&target) {
+                Some(name) => Thing {
+                    name: name.clone(),
+                    link: Some(format!("/dashboard/users/{target}")),
+                },
+                None => Thing {
+                    name: self.name(visit, id(target))?,
+                    link: None,
+                },
+            })
+        } else if is_about_a_connection(line) {
+            self.connections.get(&target).map(|tool| Thing {
+                name: tool.clone(),
+                link: Some(format!("{CONNECTIONS}/{target}")),
+            })
+        } else {
+            None
+        })
+    }
+}
+
+const CREATE_TYPE: &str = componentor_core::access::Action::CreateType.as_str();
+
+/// The name of a text about an action, such as `log-signed-in`.
+fn name_of(kind: &str, action: &str) -> String {
+    format!("{kind}-{}", action.replace('_', "-"))
+}
+
+fn is_about_a_picture(refused: &Refused) -> bool {
+    Action::PICTURES.iter().any(|action| action.as_str() == refused.action)
+}
+
+fn is_about_a_connection(line: &Line) -> bool {
+    line.action.starts_with("connection_")
+}
+
+#[cfg(test)]
+mod tests {
+    use componentor_core::access;
+
+    use super::*;
+    use crate::languages::Language;
+    use crate::refusals;
+
+    /// Everything that can be in the log says what it is, in every language.
+    #[test]
+    fn every_event_has_a_text() {
+        let audited = What::ALL.iter().flat_map(|what| what.actions());
+        let mut names: Vec<String> = audited.map(|action| name_of("log", action.as_str())).collect();
+        let actions = access::Action::ALL.map(access::Action::as_str);
+        names.extend(actions.map(|action| name_of("log-refused", action)));
+        names.extend(Action::PICTURES.map(|action| name_of("log-refused", action.as_str())));
+        names.push(name_of("log-refused", CREATE_TYPE));
+        names.extend(refusals::Place::ALL.map(|place| name_of("log-refused", place.as_str())));
+        names.extend(What::ALL.map(|what| name_of("log-what", what.as_str())));
+        names.extend(Through::ALL.map(|through| name_of("log-through", through.as_str())));
+        for did in [
+            "create",
+            "edit",
+            "publish",
+            "unpublish",
+            "discard",
+            "trash",
+            "restore",
+            "delete",
+            "undo",
+            KEEP,
+        ] {
+            names.push(name_of("history", did));
+        }
+        for did in [
+            "upload",
+            "change",
+            "replace",
+            "bring_back",
+            "trash",
+            "restore",
+            "delete",
+        ] {
+            names.push(name_of("log-picture", did));
+        }
+        for with in ["passkey", "app", "recovery_code", "invitation", "setup", "server_link"] {
+            names.push(name_of("log-with", with));
+        }
+        for tag in ["en", "nb"] {
+            let language = Language::from_tag(tag).unwrap();
+            for name in &names {
+                assert!(language.text(name, &FluentArgs::new()).is_ok(), "{name} in {tag}");
+            }
+        }
+    }
+}

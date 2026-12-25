@@ -1,0 +1,45 @@
+//! The migrations, in the order they run. `docs/migrations.md` explains how to write one.
+
+componentor_migrations::sequence! {
+    /// The site's tables, under the release that brings each change.
+    pub static SITE = "site" {
+        "0.1.0" => [
+            "2026_12_21_100000_create_options_table.rs",
+            "2026_12_21_100100_create_users_table.rs",
+            "2026_12_21_100200_create_user_identities_table.rs",
+            "2026_12_21_100300_create_roles_table.rs",
+            "2026_12_21_100400_create_role_capabilities_table.rs",
+            "2026_12_21_100500_create_user_roles_table.rs",
+            "2026_12_21_100600_create_post_types_table.rs",
+            "2026_12_21_100700_create_posts_table.rs",
+            "2026_12_21_100800_create_revisions_table.rs",
+            "2026_12_21_100900_create_changes_table.rs",
+            "2026_12_21_101000_create_change_log_head_table.rs",
+            "2026_12_22_200000_create_languages_table.rs",
+            "2026_12_22_200100_add_language_to_posts.rs",
+            "2026_12_22_200200_create_text_translations_table.rs",
+            "2026_12_22_200300_create_translations_table.rs",
+            "2026_12_22_210000_create_taxonomies_table.rs",
+            "2026_12_22_210100_create_terms_table.rs",
+            "2026_12_22_210200_create_term_relationships_table.rs",
+            "2026_12_22_210300_create_field_groups_table.rs",
+            "2026_12_22_210400_create_relations_table.rs",
+            "2026_12_22_210500_move_shared_fields_to_field_groups.rs",
+            "2026_12_22_220000_create_drafts_table.rs",
+            "2026_12_22_220100_add_tool_and_action_to_history.rs",
+            "2026_12_22_230000_create_sign_in_tables.rs",
+            "2026_12_22_230100_create_setup_table.rs",
+            "2026_12_22_230200_create_links_table.rs",
+            "2026_12_22_231000_create_connection_tables.rs",
+            "2026_12_22_232000_create_kept_changes_table.rs",
+            "2026_12_22_233000_create_refusals_table.rs",
+            "2026_12_22_233100_add_visits_to_people.rs",
+            "2026_12_23_100000_create_amounts_table.rs",
+            "2026_12_23_110000_create_media_table.rs",
+            "2026_12_23_110100_create_media_files_table.rs",
+            "2026_12_23_110200_create_unused_files_table.rs",
+            "2026_12_23_120000_create_contact_table.rs",
+            "2026_12_24_120000_add_may_upload_to_connections.rs",
+        ],
+    }
+}

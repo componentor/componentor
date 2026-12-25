@@ -1,0 +1,10 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import second_step, act, undo %}
+{% block title %}One more step{% endblock %}
+{% block content %}
+<p>{{ page.login }} says it’s you. This account has two-factor sign-in on, so show it here as well.</p>
+{{ second_step("/sign-in/second-step", "second-step", page) }}
+<p>{% if page.has_passkey %}A passkey on any of your devices works. {% endif %}{% if not page.undo_until %}If you’ve lost everything that we ask for here, nobody can open the account, not even us.{% endif %}</p>
+{{ undo(page.undo_until) }}
+{{ act("/sign-in/second-step/forget", "Cancel") }}
+{% endblock %}

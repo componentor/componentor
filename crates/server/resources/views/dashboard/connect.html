@@ -1,0 +1,17 @@
+{# Whoever gets the answer gets the connection, so its address is never left out. The name is only what the tool says. #}
+{% extends "server::dashboard.alone" %}
+{% from "server::dashboard.parts" import icon %}
+{% from "server::dashboard.rights" import rights, place %}
+{% block title %}{{ t("join-title") }}{% endblock %}
+{% block content %}<p>{{ t("join-text", email=page.email) }}</p>
+{% if page.pretends %}<div class="notice notice-danger" role="alert">{{ icon("alert") }}<div><b>{{ t("join-false-title", name=page.name) }}</b><p>{{ t("join-false-computer") if page.this_computer and not page.vouched_by else t("join-false-text", host=page.vouched_by or page.host) }}</p></div></div>{% endif %}
+<dl class="card facts facts-box">
+  <div><dt>{{ t("join-goes-to") }}</dt><dd><b>{{ place(page.host, page.this_computer) }}</b></dd></div>
+  <div><dt>{{ t("join-name") if page.name else t("join-no-name") }}</dt><dd>{% if page.name %}<span>{{ page.name }}</span>{% endif %}<small>{{ t("join-name-from", host=page.vouched_by) if page.vouched_by else t("join-name-unchecked") }}</small></dd></div>
+</dl>
+{% if page.this_computer and (page.vouched_by or not page.pretends) %}<div class="notice">{{ icon("info") }}<div><b>{{ t("join-computer-title") }}</b><p>{{ t("join-computer-text") }}</p></div></div>{% endif %}
+<form class="form" method="post" action="/dashboard/connect/{{ page.id }}">
+  {{ rights(page.rights, page.can, page.may_change_site) }}
+  <p class="help">{{ t("rights-limits") }} {{ t("join-ends") }}</p>
+  <div class="form-end"><button class="button button-line" name="answer" value="deny">{{ t("join-no") }}</button><button class="button button-solid" name="answer" value="allow">{{ t("connect") }}</button></div>
+</form>{% endblock %}

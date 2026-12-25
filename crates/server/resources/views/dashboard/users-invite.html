@@ -1,0 +1,11 @@
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.parts" import help, error %}
+{% from "server::dashboard.roles" import roles %}
+{% set here = "/dashboard/users" %}{% set trail = [(t("menu-users"), "/dashboard/users"), (t("invite"), "")] %}
+{% block title %}{{ t("invite") }}{% endblock %}
+{% block content %}<div class="page"><h1>{{ t("invite") }}</h1><p>{{ t("invite-text") }}</p>
+<form class="form" method="post" action="/dashboard/users/invite">
+  <div class="field"><label for="email">{{ t("their-email") }}</label><input class="input" id="email" name="email" type="email" value="{{ page.email or "" }}" maxlength="191" required autocomplete="off"{% if page.error %} aria-invalid="true" aria-describedby="email-error"{% endif %}>{% if page.error %}{{ error("email", page.error) }}{% endif %}</div>
+  {{ roles(page.roles, page.role, t("role")) }}
+  <div class="form-end"><button class="button button-solid">{{ t("invite-make") }}</button></div>
+</form></div>{% endblock %}

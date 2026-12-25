@@ -1,0 +1,132 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import go_to, act, decisions, moment, role_name, site_names, will_be_deleted, words %}
+{% block title %}Your account{% endblock %}
+{% macro day(at) %}<time datetime="{{ at }}">{{ at|date("%B %-d, %Y") }}</time>{% endmacro %}
+{% macro used(at) %}{% if at %}last used {{ day(at) }}{% else %}not used yet{% endif %}{% endmacro %}
+{% block content %}
+{% if page.lifted %}<section class="first">
+  <h2>Your account was blocked</h2>
+  <p>From {{ moment(page.lifted.since) }} until {{ moment(page.lifted.until) }}. The block is lifted, and your account works as before. Why it was lifted:</p>
+  {{ words(page.lifted.lift_reason) }}
+  <details>
+    <summary>Why it was blocked</summary>
+    {{ words(page.lifted.why) }}
+  </details>
+</section>{% endif %}
+{% for one in page.organizations if one.end %}<div class="notice notice-problem deletion">
+  <p><b>The organization {{ one.name }} {{ will_be_deleted(one.end) }}.</b> Nobody can act as its owner.{% if one.can_say_yes %} If you become the owner, it stays.{% endif %}</p>
+  <p><a href="/account/organizations/{{ one.id }}">{% if one.can_say_yes %}See how to keep {{ one.name }}{% else %}Read more about {{ one.name }}{% endif %}</a></p>
+</div>
+{% endfor %}{% if page.is_staff %}<p><a class="link" href="/staff">Go to the staff page</a></p>{% endif %}
+<dl class="facts">
+  <div><dt>Name</dt><dd>{{ page.name }}</dd></div>
+  <div><dt>Email address</dt><dd>{{ page.email }}</dd></div>
+</dl>
+<p><a class="link" href="/account/details">Change your name or email address</a></p>
+{% if page.undo_until %}<section>
+  <h2>Your account has new protection</h2>
+  <p>It got its first passkey or second step in the last 7 days. If that was you, all is well. If it wasn’t, or you’ve changed your mind, a login that you connected earlier is enough to <a class="link" href="/sign-in/undo">undo it</a> until {{ moment(page.undo_until) }}. After that, it takes a passkey, a second step or a recovery code to change how you sign in.</p>
+</section>{% endif %}
+<section>
+  <h2>Site names</h2>
+  {% if page.names %}{{ site_names(page.names) }}
+  {% if page.names_count > page.names|length %}<p><a class="link" href="/account/names">See all {{ page.names_count }} names</a></p>{% endif %}
+  {% else %}<p>Reserve a name for a site you plan to build. It costs nothing.</p>{% endif %}
+  <div class="choices"><a class="button button-line" href="/account/names/new">{{ "Reserve another name" if page.names else "Reserve a site name" }}</a></div>
+</section>
+<section>
+  <h2>Organizations</h2>
+  {% if page.organizations %}<ul class="logins">
+    {% for one in page.organizations %}<li>
+      <p><b>{{ one.name }}</b> <small>{{ role_name(one.role) }}{% if not one.is_open %}. Needs two-factor sign-in{% endif %}{% if one.asks_you %}. Asks you to be the owner{% endif %}{% if one.end %}. It {{ will_be_deleted(one.end) }}{% endif %}</small></p>
+      <a class="button button-line button-small" href="/account/organizations/{{ one.id }}">Open<span class="hide"> {{ one.name }}</span></a>
+    </li>
+    {% endfor %}
+  </ul>{% else %}<p>With an organization, several people can take care of the same site names.</p>{% endif %}
+  <div class="choices"><a class="button button-line" href="/account/organizations/new">Create an organization</a></div>
+</section>
+{% if page.decisions %}{{ decisions(page.decisions) }}{% endif %}
+<section>
+  <h2>How you sign in</h2>
+  <ul class="logins">
+    {% for login in page.logins %}<li>
+      <p><b>{{ login.provider }}</b> <span>{{ login.email or "No email address" }}</span></p>
+      {% if page.logins|length > 1 %}<form method="post" action="/account/logins/{{ login.id }}/remove">
+        <button class="button button-line button-small" type="submit">Disconnect<span class="hide"> {{ login.provider }} {{ login.email or "" }}</span></button>
+      </form>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if page.logins|length > 1 %}<p>When you disconnect one, every other browser is signed out.</p>{% endif %}
+  {% if page.logins|length == 1 %}<p>{% if page.passkeys %}This is your only login, so it can’t be disconnected. Connect one more, so a lost device never means a lost account.{% else %}This is your only way in, so it can’t be disconnected. Connect one more: if you lose your only login, nobody can open your account again, not even us.{% endif %}</p>{% endif %}
+  <div class="choices">
+    {% for provider in providers %}{{ go_to(provider, "Connect " ~ ("another " ~ provider.name if provider.name in page.logins|map(attribute="provider") else provider.name), "connect", solid=false) }}
+    {% endfor %}
+  </div>
+</section>
+<section>
+  <h2>Passkeys</h2>
+  {% if page.passkeys %}<ul class="logins">
+    {% for passkey in page.passkeys %}<li>
+      <p><b>{{ passkey.name }}</b> <small>Added {{ day(passkey.added_at) }}, {{ used(passkey.last_used_at) }}</small></p>
+      <form method="post" action="/account/passkeys/{{ passkey.id }}/remove">
+        <button class="button button-line button-small" type="submit">Remove<span class="hide"> {{ passkey.name }}</span></button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if page.passkeys|length == 1 %}<p>Add one on another device too. We ask for a passkey before you change how you sign in, so you’ll need one that you still have, or a recovery code.</p>{% endif %}
+  {% else %}<p>Sign in with your face, fingerprint or device PIN. It’s the safest way, and the quickest.</p>{% endif %}
+  <div class="choices"><a class="button button-line" href="/account/passkeys/new">Add a passkey</a></div>
+</section>
+<section>
+  <h2>Two-factor sign-in</h2>
+  {% if page.second_step %}<p>It’s on. After a login we ask for {{ "a passkey, a code from your app" if page.second_step.app and page.passkeys else ("a code from your app" if page.second_step.app else "a passkey") }} or a recovery code.</p>
+  {% if page.second_step.app %}<ul class="logins">
+    <li>
+      <p><b>Authenticator app</b> <small>Added {{ day(page.second_step.app.added_at) }}, {{ used(page.second_step.app.last_used_at) }}</small></p>
+      {% if page.passkeys %}<form method="post" action="/account/two-factor/app/remove">
+        <button class="button button-line button-small" type="submit">Remove<span class="hide"> the authenticator app</span></button>
+      </form>{% endif %}
+    </li>
+  </ul>{% endif %}
+  <div class="choices">
+    <a class="button button-line" href="/account/two-factor/app">{{ "Use another app" if page.second_step.app else "Add an authenticator app" }}</a>
+    {{ act("/account/two-factor/off", "Turn it off") }}
+  </div>
+  {% else %}<p>With it on, someone who gets into one of your logins still can’t open your account: we ask for a second step as well.</p>
+  <div class="choices">
+    <a class="button button-line" href="/account/two-factor/app">Turn on with an app</a>
+    {% if page.passkeys %}<a class="button button-line" href="/account/two-factor/codes">Turn on with your passkey{{ "s" if page.passkeys|length > 1 }}</a>{% endif %}
+  </div>{% endif %}
+</section>
+{% if page.passkeys or page.second_step %}{% set lost = "app or passkeys" if page.passkeys and page.second_step and page.second_step.app else ("app" if not page.passkeys else ("passkeys" if page.passkeys|length > 1 else "passkey")) %}<section>
+  <h2>Recovery codes</h2>
+  <p>{% if page.second_step %}For when you lose your {{ lost }}. After a login, each of them gets you in once.{% else %}For when you lose your {{ lost }}. Each of them lets you change how you sign in, once. You still sign in with a login first.{% endif %}</p>
+  {% if page.few_codes %}<p class="notice notice-problem">{% if page.codes_left == 0 %}You have no recovery codes. If you lose your {{ lost }}, you can’t {{ "sign in with a new device" if page.second_step else "change how you sign in" }}, and we can’t do it for you.{% else %}Only {{ page.codes_left }} {{ "recovery code is" if page.codes_left == 1 else "recovery codes are" }} left. Get new ones before you run out.{% endif %}</p>{% endif %}
+  <ul class="logins">
+    <li>
+      <p><b>{{ page.codes_left }} of 10 left</b></p>
+      <a class="button button-line button-small" href="/account/recovery-codes">{{ "Get new codes" if page.codes_left else "Get recovery codes" }}</a>
+    </li>
+  </ul>
+</section>{% endif %}
+{% if page.changes or page.failures %}<section>
+  <h2>In the last 30 days</h2>
+  <ul class="changes">
+    {% for failure in page.failures %}<li><b>{% if failure.login %}Someone got past your {{ failure.login }} login, but not past the second step{% else %}Someone at a browser where you’re signed in couldn’t show that they are you{% endif %}</b>{% if failure.days > 1 %}, on {{ failure.days }} days{% endif %}. Last time: <time datetime="{{ failure.at }}">{{ failure.at|date("%B %-d, %Y at %H:%M") }} UTC</time>. {% if failure.login %}If it wasn’t you, someone else can use that login. Change its password at {{ failure.login }}, and sign out its other devices there.{% else %}If it wasn’t you, sign out everywhere.{% endif %}</li>
+    {% endfor %}
+    {% for change in page.changes %}<li>{{ change.text }}{% if change.times > 1 %}, {{ change.times }} times. Last time{% endif %}: <time datetime="{{ change.at }}">{{ change.at|date("%B %-d, %Y at %H:%M") }} UTC</time></li>
+    {% endfor %}
+  </ul>
+  <p>Wasn’t it you? Remove what you don’t recognize, and then sign out everywhere.</p>
+</section>{% endif %}
+{% include "site::account.your-data" %}
+<section>
+  <h2>Sign out</h2>
+  <div class="choices">
+    {{ act("/sign-out", "Sign out") }}
+    {{ act("/sign-out-everywhere", "Sign out everywhere") }}
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,36 @@
+{# The library of pictures. The filters are one form and the pictures another, as in the lists of posts and pages. Without
+   scripts a form uploads files, and the rest works too. #}
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.parts" import icon, by, when, toasts %}
+{% from "server::dashboard.media.parts" import upload_button, pick_fields, uploads, nothing_yet, space, drop_tile, drop_window, words, tile, photo, ask_trash_many %}
+{% set here = page.base %}{% set trail = [(t("menu-media"), page.base)] %}
+{% block title %}{{ t("menu-media") }}{% endblock %}
+{% block scripts %}<link rel="stylesheet" href="/dashboard/media.css"><script type="module" src="/dashboard/media/library.js"></script>{% endblock %}
+{% block actions %}{% if page.may_upload %}<div class="as-is needs-script">{{ upload_button() }}</div>{% endif %}{% endblock %}
+{% block content %}<div class="library" data-library-page>
+  <h1 class="hide">{{ t("menu-media") }}</h1>
+  <nav class="tabs list-tabs" aria-label="{{ t("media-show") }}">{% for tab in page.tabs %}<a href="{{ tab.link }}"{% if tab.is_here %} aria-current="page"{% endif %}>{{ t(tab.name) }}{% if tab.count %} <small>{{ tab.count }}</small>{% endif %}</a>{% endfor %}</nav>
+  {% if page.may_upload %}{{ pick_fields() }}{% call uploads(page.largest) %}{% endcall %}
+  <form class="card without-script upload-plain" method="post" action="{{ page.base }}/upload" enctype="multipart/form-data"><div class="field"><label for="files">{{ t("upload-files") }}</label><input id="files" type="file" name="files[]" accept="image/*" multiple required aria-describedby="files-help"><p class="help" id="files-help">{{ t("upload-files-help", most=page.largest, together=page.together) }}</p></div><button class="button button-solid">{{ t("upload") }}</button></form>{% endif %}
+  <form id="filter" autocomplete="off" method="get" action="{{ page.base }}" role="search" aria-label="{{ t("search-media") }}">{% if page.asked.show %}<input type="hidden" name="show" value="{{ page.asked.show }}">{% endif %}</form>
+  {% if page.is_empty %}{{ nothing_yet(page.may_upload) }}{% else %}<c-list class="list"><form method="post" action="{{ page.base }}">
+    <input type="hidden" name="back" value="{{ page.back }}">
+    <div class="list-top">
+      <div class="list-filter">
+        <label class="input-icon"><span class="hide">{{ t("search-media") }}</span><input class="input" form="filter" type="search" name="search" maxlength="200" value="{{ page.asked.search or "" }}" placeholder="{{ t("search-media") }}" data-search>{{ icon("search") }}</label>
+        <label class="input-icon"><span class="hide">{{ t("uploaded-by") }}</span><select class="input" form="filter" name="by" data-send><option value="">{{ t("filter-anyone") }}</option><option value="me"{% if page.asked.by == "me" %} selected{% endif %}>{{ t("filter-you") }}</option>{% for person in page.people %}<option value="{{ person.value }}"{% if page.asked.by == person.value %} selected{% endif %}>{{ person.name }}</option>{% endfor %}</select>{{ icon("down") }}</label>
+        <button class="button button-line without-script" form="filter">{{ t("show") }}</button>
+        {{ space(page.space.text, page.space.used, page.space.most) }}
+      </div>
+      <div class="list-chosen"><label class="tile-all"><input class="check" type="checkbox" data-all aria-label="{{ t("choose-all") }}"></label><p data-count="{{ t("chosen", count="#") }}" role="status"></p><button class="button button-line not-on-phone needs-script" type="button" data-download-chosen>{{ t("download") }}</button><button class="button button-line" name="do" value="trash" data-trash-chosen>{{ t("move-to-trash") }}</button><button class="button button-quiet button-icon" type="reset" aria-label="{{ t("choose-none") }}">{{ icon("close") }}</button></div>
+    </div>
+    <ul class="tiles">
+      {% if page.may_upload and page.is_first %}{{ drop_tile() }}{% endif %}
+      {% for one in page.tiles %}{{ tile(one.id, one.link, one.name, photo(one.shot.src, one.shot.width, one.shot.height, srcset=one.shot.srcset, sizes="(max-width: 40rem) 45vw, 18rem"), by(one.who.mark, one.who.name), when(one.when, day=true), drawing=one.is_drawing, moves=one.moves, missing=one.is_missing, may=one.may_trash) }}{% endfor %}
+    </ul>
+    {% if not page.tiles %}<p class="help tiles-none">{{ t("search-none") }}</p>{% endif %}
+    <div class="on-phone tiles-end">{{ space(page.space.text, page.space.used, page.space.most) }}</div>
+  </form></c-list>{% endif %}
+  {% if page.next or page.previous %}<nav class="turn" aria-label="{{ t("pagination") }}">{% if page.previous %}<a class="button button-line" href="{{ page.previous }}" rel="prev">{{ icon("back") }}{{ t("newer") }}</a>{% endif %}{% if page.next %}<a class="button button-line" href="{{ page.next }}" rel="next">{{ t("older") }}{{ icon("forward") }}</a>{% endif %}</nav>{% endif %}
+  {{ ask_trash_many() }}{% if page.may_upload %}{{ drop_window() }}{% endif %}{{ words() }}
+</div>{{ toasts() }}{% endblock %}

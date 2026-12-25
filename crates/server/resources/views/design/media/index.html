@@ -1,0 +1,43 @@
+{# Where the design of the library and of pictures in pages starts: every screen, and the picture element in every state. #}
+{% extends "server::design.media.layout" %}
+{% block title %}{{ t("media-design") }}{% endblock %}
+{% macro state(name) %}<section class="show" aria-labelledby="state-{{ name }}"><h3 id="state-{{ name }}">{{ t("element-" ~ name) }}</h3>{{ caller() }}</section>{% endmacro %}
+{% block body %}
+{% from "server::dashboard.parts" import icon, by %}
+{% from "server::design.media.samples" import samples %}
+{% from "server::design.media.parts" import picture, sample_picker, sample %}
+{% from "server::dashboard.media.parts" import words %}
+{% set look = "?language=" ~ language ~ "&theme=" ~ theme %}
+<header class="head">
+  <p class="head-name"><svg viewBox="0 0 582 737" aria-hidden="true"><use href="#mark"/></svg><b>Componentor</b></p>
+  <form class="look" method="get">
+    <fieldset class="segments"><legend class="hide">{{ t("choose-language") }}</legend>{% for tag, name in [("en", "English"), ("nb", "Norsk")] %}<label lang="{{ tag }}"><input type="radio" name="language" value="{{ tag }}"{% if tag == language %} checked{% endif %}>{{ name }}</label>{% endfor %}</fieldset>
+    <fieldset class="segments"><legend class="hide">{{ t("choose-theme") }}</legend>{% for name in ["system", "light", "dark"] %}<label><input type="radio" name="theme" value="{{ name }}"{% if name == theme %} checked{% endif %}>{{ t("theme-" ~ name) }}</label>{% endfor %}</fieldset>
+    <button class="button button-line look-use">{{ t("use") }}</button>
+  </form>
+</header>
+<main>
+  <div class="intro"><h1>{{ t("media-design") }}</h1><p>{{ t("media-lead") }}</p></div>
+  <div class="all">
+    <section aria-labelledby="screens"><header class="part-top"><h2 id="screens">{{ t("media-screens") }}</h2></header>
+      <ul class="screens">{% for name, path, key in [("library", "library", "fjord"), ("uploading", "uploading", "threads"), ("picture", "picture/boots", "boots"), ("ai", "picture/mug", "mug"), ("post", "post", "workshop"), ("trash", "trash", "birches"), ("empty", "empty", "")] %}<li><a href="/dev/design/media/{{ path }}{{ look }}"><span class="tile-view">{% if key %}{{ sample(key) }}{% else %}{{ icon("media") }}{% endif %}</span><span><b>{{ t("screen-" ~ name) }}</b><small>{{ t("screen-" ~ name ~ "-more") }}</small></span></a></li>{% endfor %}</ul>
+    </section>
+    <section aria-labelledby="element"><header class="part-top"><h2 id="element">{{ t("media-element") }}</h2><p>{{ t("media-element-more") }}</p></header>
+      <div class="element-states" data-states>
+        {% call state("empty") %}{{ picture(state="empty") }}{% endcall %}
+        {% call state("gone") %}{{ picture("evening", state="gone") }}{% endcall %}
+        {% call state("uploading") %}{{ picture("threads", state="uploading", described=false, value=42, still=true) }}{% endcall %}
+        {% call state("failed") %}{{ picture("aurora", state="failed", described=false) }}{% endcall %}
+        {% call state("placed") %}{{ picture("fjord", caption=t("captioned-fjord")) }}{% endcall %}
+        {% call state("selected") %}{{ picture("bag", selected=true, still=true) }}{% endcall %}
+        {% call state("describing") %}{{ picture("tools", selected=true, open=true, described=false, still=true) }}{% endcall %}
+        {% call state("ai") %}<div class="edit"><span class="edit-who">{{ t("ai") }}</span>{{ picture("mug") }}<div class="edit-end"><span><span class="if-done">{{ t("example-edit-1") }}</span><span class="if-undone">{{ t("undone-by-you") }}</span></span><button class="button button-line button-small" type="button" data-undo><span class="if-done">{{ t("undo") }}</span><span class="if-undone">{{ t("redo") }}</span></button><button class="button button-line button-small" type="button" data-keep>{{ t("keep") }}</button></div></div>{% endcall %}
+        {% call state("moves") %}{{ picture("snow", moves=true) }}{% endcall %}
+        {% call state("dragged") %}<div class="dragging text"><p>{{ t("post-1") }}</p><div class="drop-line"></div><p>{{ t("post-2") }}</p><div class="ghost">{{ sample("boots") }}</div></div>{% endcall %}
+      </div>
+    </section>
+  </div>
+</main>
+{{ sample_picker(samples) }}
+{{ words() }}<div data-more-words hidden data-picture-removed="{{ t("picture-removed") }}"></div>
+{% endblock %}

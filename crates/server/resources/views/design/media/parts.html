@@ -1,0 +1,21 @@
+{# The parts of the library and of a picture in a page, with sample pictures in them. #}
+{% from "server::dashboard.parts" import by %}
+{% from "server::dashboard.media.parts" import photo, moving, tile, used %}
+{% from "server::dashboard.content.picture" import frame, picker, picker_tile %}
+
+{# A sample picture. In the library it's small, and the description isn't read there: the name is. #}
+{% macro sample(key, size=480, alt="", eager=false) %}{% set at = "/dev/design/pictures/" ~ key %}{% if key == "sign" %}{{ photo(at ~ ".svg", 480, 360, alt, eager=true) }}{% elif key == "snow" %}{{ photo(at ~ "-still.webp", 720, 480, alt, eager=true) }}{% elif key == "birches" %}{{ photo(at ~ "-" ~ size ~ ".webp", (size / 3 * 2)|int, size, alt, eager=eager) }}{% else %}{{ photo(at ~ "-" ~ size ~ ".webp", size, (size / 3 * 2)|int, alt, eager=eager) }}{% endif %}{% endmacro %}
+{% macro sample_moving(key, alt) %}{{ moving("/dev/design/pictures/" ~ key ~ ".webp", "/dev/design/pictures/" ~ key ~ "-still.webp", 720, 480, alt) }}{% endmacro %}
+
+{# A sample in the library. What it's found by, and the pages that use it, are there for the script. #}
+{% macro sample_tile(one, look) %}{% set ns = namespace(pages=[]) %}{% for page, _ in one.used %}{% set ns.pages = ns.pages + [t("example-title-" ~ page)] %}{% endfor %}{% set name = t("sample-" ~ one.key) %}
+{{ tile(one.key, "/dev/design/media/picture/" ~ one.key ~ look, name, sample(one.key), by(one.who, one.person), t("example-when-" ~ one.when), drawing=one.drawing, moves=one.moves, missing=not one.described, data={"words": name ~ " " ~ t("described-" ~ one.key), "used": ns.pages|join("|")}) }}{% endmacro %}
+
+{# The pages that use a sample. #}
+{% macro sample_used(pages) %}{% set ns = namespace(pages=[]) %}{% for page, state in pages %}{% set ns.pages = ns.pages + [{"title": t("example-title-" ~ page), "link": "#", "state": state}] %}{% endfor %}{{ used(ns.pages) }}{% endmacro %}
+
+{# A sample in a page, for writing, in one of its states. #}
+{% macro picture(key="", state="placed", wide=false, main=false, caption=none, described=true, selected=false, open=false, moves=false, value=0, still=false) %}{% set text = t("described-" ~ key) if key and described else "" %}{% set shot %}{% if moves %}{{ sample_moving(key, text) }}{% elif key and state != "gone" %}{{ sample(key, 1200, text, true) }}{% endif %}{% endset %}{{ frame(state, t("picture-main") if main else t("picture"), shot|trim, text, "is-main" if main else "", wide, caption, t("picture-gone", name=t("sample-" ~ key)) if state == "gone" else "", state == "placed" and not described, key == "sign", selected, still, open, value) }}{% endmacro %}
+
+{# The samples in a dialog, to pick one from. #}
+{% macro sample_picker(samples) %}{% call picker() %}{% for one in samples %}{% set name = t("sample-" ~ one.key) %}{{ picker_tile(one.key, name, sample(one.key), one.drawing, t("described-" ~ one.key) if one.described else "", name ~ " " ~ t("described-" ~ one.key)) }}{% endfor %}{% endcall %}{% endmacro %}

@@ -1,0 +1,21 @@
+[package]
+name = "componentor-migrations"
+description = "Database migrations that go both ways, one release at a time, on top of Laravel for Rust."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[dependencies]
+laravel-rust = { workspace = true, features = ["database-postgres", "database-mysql", "database-sqlite"] }
+tokio = { version = "1", features = ["rt", "time"] }
+tracing = "0.1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+
+[lints]
+workspace = true

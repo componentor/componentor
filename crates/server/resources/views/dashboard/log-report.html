@@ -1,0 +1,6 @@
+{% extends "server::dashboard.inside" %}
+{% set here = "/dashboard/log" %}{% set trail = [(t("menu-log"), "/dashboard/log"), (t("report-title"), "")] %}
+{% block title %}{{ t("report-title") }}{% endblock %}
+{% block content %}<div class="page"><h1>{{ t("report-title") }}</h1><p>{{ t("report-about", count=page.count) }}</p>
+<div class="form"><div class="field"><label for="report">{{ t("report-label") }}</label><textarea class="input input-code" id="report" rows="18" readonly spellcheck="false" wrap="off">{{ page.text }}</textarea></div>
+<div class="buttons"><button class="button button-line" type="button" data-copy="report" data-copied="{{ t("copied") }}" hidden>{{ t("copy") }}</button></div></div></div>{% endblock %}

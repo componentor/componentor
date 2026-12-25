@@ -1,0 +1,14 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import code %}
+{% block title %}Save your recovery codes{% endblock %}
+{% block content %}
+{% if page.turns_on %}<p class="notice notice-problem"><b>Two-factor sign-in isn’t on yet.</b> Save these codes, and type one of them below to turn it on.</p>
+{% endif %}<p>{% if page.turns_on or page.is_on %}If you lose your phone, each of these gets you in once, after your login.{% else %}If you lose your passkey, each of these lets you change how you sign in, once. You still sign in with a login first.{% endif %} Print them or keep them in a password manager. We never show them again.</p>
+<ul class="codes" aria-label="Recovery codes">
+  {% for code in page.codes %}<li>{{ code }}</li>
+  {% endfor %}
+</ul>
+{{ code(page.address, "Type one of them, to show that you have them", "Turn on two-factor sign-in" if page.turns_on else "I’ve saved them") }}
+<p>{% if page.turns_on %}Every other browser is signed out when it turns on.{% if page.has_old %} The recovery codes you had before stop working.{% endif %}{% elif page.has_old %}Your old codes work until you’ve done this, and never after it.{% else %}They work once you’ve done this.{% endif %}</p>
+<p><a class="link" href="/account">{{ "Back to your account" if page.turns_on or page.has_old else "Not now" }}</a></p>
+{% endblock %}

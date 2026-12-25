@@ -1,0 +1,15 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import go_to, passkey %}
+{% block title %}Sign in{% endblock %}
+{% block content %}
+<p>Use an account you already have. We only ask for your name and email address, and you don’t need a new password.</p>
+<div class="choices">
+  {% for provider in providers %}{{ go_to(provider, "Continue with " ~ provider.name, "sign-in", page.next) }}
+  {% endfor %}
+</div>
+<section>
+  <h2>Have you added a passkey?</h2>
+  <p>Then your face, fingerprint or device PIN is enough.</p>
+  {{ passkey("sign-in", next=page.next) }}
+</section>
+{% endblock %}

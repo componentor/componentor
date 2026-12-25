@@ -1,0 +1,65 @@
+use componentor_accounts::Accounts;
+use componentor_accounts::http::{promises_https, strict_transport_security};
+use componentor_migrations::Migrations;
+use laravel::Application;
+use laravel::foundation::ApplicationBuilder;
+use laravel::http::layer;
+use tower_http::compression::CompressionLayer;
+
+use crate::api::ApiServiceProvider;
+use crate::backup::BackupServiceProvider;
+use crate::backup::upgrade::BeforeMigrating;
+use crate::config::https::Https;
+use crate::http::other_address;
+use crate::live::LiveServiceProvider;
+use crate::media::MediaServiceProvider;
+use crate::migrations::SITE;
+use crate::providers::{
+    ConnectionsServiceProvider, DashboardServiceProvider, DesignServiceProvider, ViewServiceProvider,
+};
+use crate::routes;
+use crate::start::StartServiceProvider;
+
+laravel::db::migrations!(fn laravel_migrations = "database/migrations/laravel");
+
+pub fn configure() -> ApplicationBuilder {
+    Application::configure()
+        .with_providers(|providers| {
+            // First, so that nothing touches the database while a backup takes its place.
+            providers.add(BackupServiceProvider);
+            // Not the name that componentor.com uses: on `localhost`, both apps would get the same cookie.
+            providers.add(Accounts {
+                cookie: "componentor_site_session",
+                listener: None,
+            });
+            providers.add(StartServiceProvider);
+            providers.add(ViewServiceProvider);
+            providers.add(DashboardServiceProvider);
+            providers.add(ApiServiceProvider);
+            providers.add(LiveServiceProvider);
+            providers.add(MediaServiceProvider);
+            providers.add(ConnectionsServiceProvider);
+            providers.add(DesignServiceProvider);
+            providers.add(
+                Migrations::of(&SITE)
+                    .keeping(&BeforeMigrating)
+                    .repaired_by(&["restore", "restore:clean-up"]),
+            );
+        })
+        .with_middleware(|middleware, config| {
+            middleware.append(layer(CompressionLayer::new()));
+            if promises_https(&config.app) && config.section::<Https>().always {
+                middleware.append(strict_transport_security);
+            }
+        })
+        .with_errors(other_address::explain)
+        .with_migrations(laravel_migrations())
+        .with_schema(laravel::db::schema!("database/schema"))
+        .with_routing(|routing, _| {
+            routing.web(routes::web::routes).api(routes::api::routes).health("/up");
+        })
+}
+
+pub fn create() -> Application {
+    configure().create()
+}

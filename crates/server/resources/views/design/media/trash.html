@@ -1,0 +1,24 @@
+{# The trash: how long each picture has left, and the way back. #}
+{% extends "server::design.media.layout" %}
+{% block title %}{{ t("media-trash") }}{% endblock %}
+{% block body %}
+{% from "server::dashboard.parts" import app, topbar, icon, by %}
+{% from "server::design.menu" import items %}
+{% from "server::design.media.parts" import sample %}
+{% from "server::dashboard.media.parts" import thrown_away, ask_empty, words %}
+{% set look = "?language=" ~ language ~ "&theme=" ~ theme %}
+{% set library = "/dev/design/media/library" ~ look %}
+<div class="whole">{% call app("media", items, library, site=t("example-site"), me={"name": t("example-person"), "initials": "IM"}, works=false) %}
+{% call topbar("media", [(t("menu-media"), library), (t("filter-trash"), "#")]) %}<button class="button button-line" type="button" commandfor="empty-trash" command="show-modal">{{ t("empty-trash") }}</button>{% endcall %}
+<main class="app-content library">
+  <h1 class="hide">{{ t("media-trash") }}</h1>
+  <nav class="tabs list-tabs" aria-label="{{ t("media-show") }}"><a href="{{ library }}">{{ t("filter-all") }} <small>14</small></a><a href="{{ library }}#undescribed">{{ t("no-description") }} <small>2</small></a><a href="#" aria-current="page">{{ t("filter-trash") }} <small data-trash-count>3</small></a></nav>
+  <p class="help trash-about">{{ t("trash-about") }}</p>
+  <ul class="card things trash" data-trash>
+    {% for key, days, who, person, pages in [("birches", 29, "you", "", 0), ("evening", 21, "JL", "Jonas Lie", 1), ("forest", 1, "ai", "", 0)] %}{% call thrown_away(key, t("sample-old-" ~ key), sample(key), by(who, person), t("deleted-" ~ key), days, pages) %}<button class="button button-line" type="button" data-restore data-said="{{ t("restored", name=t("sample-old-" ~ key)) }}" aria-label="{{ t("restore-one", name=t("sample-old-" ~ key)) }}">{{ t("restore") }}</button>{% endcall %}{% endfor %}
+  </ul>
+  <p class="help" data-trash-empty hidden>{{ t("trash-is-empty") }}</p>
+</main>
+{% endcall %}</div>
+{{ ask_empty(3) }}{{ words() }}
+{% endblock %}

@@ -1,0 +1,81 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import explain, moment, names_answer, names_rule, names_time, words %}
+{% block title %}{{ "What we decided about your site names" if page.is_decided else "A warning about your site names" }}{% endblock %}
+{% block content %}
+{% set warning = page.warning %}
+{% if not page.is_decided %}
+<p class="notice notice-problem"><b>{{ names_time(warning) }}</b></p>
+<p>{{ names_rule(warning.after_complaint) }}</p>
+<section>
+  <h2>Why we write to you</h2>
+  <p>Someone at Componentor wrote this on {{ moment(page.warned_at) }}:</p>
+  {{ words(warning.reason) }}
+</section>
+<section>
+  <h2>{{ "Your answer" if warning.answered_at else "What do you say?" }}</h2>
+  {{ names_answer(warning) }}
+</section>
+<section>
+  <h2>{{ "The name" if page.names|length == 1 else "The names" }}</h2>
+  <ul class="list site-name">
+    {% for name in page.names %}<li>{{ name.name }}</li>
+    {% endfor %}
+  </ul>
+</section>
+<section>
+  <h2>What happens next</h2>
+  <ul class="list">
+    <li>A person reads what you write, and decides about each name: you keep it, or we release it. If you don’t answer, that alone releases nothing.</li>
+    <li>If we release a name, others can have it after 7 days. You see why here, and can appeal. If you do that within the 7 days, nobody else can have it until we’ve answered.</li>
+    <li>You can’t reserve more names during the 14 days. Everything else works as before. You can also <a class="link" href="/account/names">release names yourself</a>.</li>
+  </ul>
+</section>
+{% else %}
+<p>Someone at Componentor decided this on {{ moment(page.decided_at) }}.{% if warning.after_complaint %} It began with a complaint about the name.{% endif %}</p>
+<section>
+  <h2>Why</h2>
+  {{ words(page.decision_reason) }}
+</section>
+<section>
+  <h2>{{ "The name" if page.names|length == 1 else "The names" }}</h2>
+  <ul class="logins">
+    {% for name in page.names %}<li><p><b>{{ name.name }}</b> <small>{% if name.undone_at %}We undid what we decided on {{ moment(name.undone_at) }}. It’s yours, as before{% elif name.outcome == "kept" %}You keep it{% elif name.outcome == "frozen" %}Frozen{% elif name.outcome == "gone" %}You didn’t have it any more when we decided{% elif page.free_from %}Released{% else %}Released, and free for everyone now{% endif %}</small>{% if name.undo_reason %} <span class="lines">{{ name.undo_reason }}</span>{% endif %}</p></li>
+    {% endfor %}
+  </ul>
+  {% if page.any_released and page.free_from %}<p>{% if page.waits %}Nobody else can have what we released until we’ve answered your appeal, and never before {{ moment(page.free_from) }}.{% else %}What we released is free for everyone from {{ moment(page.free_from) }}.{% endif %} You can’t take it back yourself.</p>{% elif page.any_released and not page.appeal_decided_at %}<p>What we released is free for everyone now, so it can’t come back, also if we agree with an appeal.</p>{% endif %}
+  {% if page.any_frozen %}<p>What is frozen is still yours, and nobody else can have it. But you can’t release it or use it for a site until we end that.</p>{% endif %}
+</section>
+{% if page.appeal_decided_at %}<section>
+  <h2>Our answer to your appeal</h2>
+  {% if page.appeal_answer %}<p>We looked at it again, and what we decided stays. We answered on {{ moment(page.appeal_decided_at) }}:</p>
+  {{ words(page.appeal_answer) }}
+  {% if page.by_the_same %}<p>The person who decided about your names also answered the appeal, because nobody else could.</p>{% else %}<p>Someone other than the person who decided about your names answered.</p>{% endif %}
+  {% else %}<p>You were right. We changed what we decided on {{ moment(page.appeal_decided_at) }}. The names above say what we did and why.</p>{% endif %}
+  <details>
+    <summary>What you wrote</summary>
+    {{ words(page.appeal) }}
+  </details>
+</section>
+{% elif page.appealed_at %}<section>
+  <h2>Your appeal</h2>
+  <p>You sent it on {{ moment(page.appealed_at) }}. We answer on this page by {{ moment(page.due) }}.</p>
+  {{ words(page.appeal) }}
+</section>
+{% elif page.can_appeal %}<section>
+  <h2>Do you think this is wrong?</h2>
+  <p>Tell us why. You can send one appeal, and we answer on this page within 14 days. {% if page.nobody_else %}We have nobody else who can decide right now, so the person who decided looks at it again.{% else %}Someone other than the person who decided looks at it.{% endif %}</p>
+  {% if page.any_released and page.free_from %}<p>Write before {{ moment(page.free_from) }}. Then what we released waits: nobody else can have it until we’ve answered. After that, it can’t come back.</p>{% endif %}
+  {{ explain("/account/cases/" ~ warning.id ~ "/appeal", "Why should we change it?", "Send the appeal", "text", page.longest) }}
+</section>{% endif %}
+{% if page.warned_at %}<section>
+  <details>
+    <summary>The warning before this, and your answer</summary>
+    <p>We warned you on {{ moment(page.warned_at) }}:</p>
+    {{ words(warning.reason) }}
+    {% if warning.answered_at %}<p>You answered on {{ moment(warning.answered_at) }}:</p>
+    {{ words(warning.answer) }}{% else %}<p>You didn’t answer.</p>{% endif %}
+  </details>
+</section>{% endif %}
+{% endif %}
+<p><a class="link" href="/account">Back to your account</a></p>
+{% endblock %}

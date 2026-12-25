@@ -1,0 +1,29 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import go_to, act, moment %}
+{% block title %}Undo your new protection?{% endblock %}
+{% block content %}
+<p>This account got its first passkey or second step a short while ago. If that was you, there’s nothing to do here.</p>
+<p>If it wasn’t you, someone else can use one of your logins. Undo it now, so that they can’t keep you out. You can do that until {{ moment(page.until) }}.</p>
+<section>
+  <h2>What will be removed</h2>
+  <ul class="changes">
+    {% for passkey in page.passkeys %}<li>The passkey “{{ passkey.name }}”</li>
+    {% endfor %}
+    {% if page.second_step %}<li>Two-factor sign-in{% if page.second_step.app %}, with its authenticator app{% endif %}</li>{% endif %}
+    {% if page.codes_left %}<li>{{ page.codes_left }} recovery {{ "code" if page.codes_left == 1 else "codes" }}</li>{% endif %}
+  </ul>
+  <p>Every other browser is signed out too. Your logins, and everything else in your account, stay.{% if deletion %} The account won’t be deleted.{% endif %}</p>
+</section>
+{% if page.can_undo %}
+<div class="choices">{{ act("/sign-in/undo", "Undo it all", solid=true) }}</div>
+{% elif page.logins %}
+<p>{% if page.too_new %}The login that you used is too new for this. {% endif %}First sign in once more with a login that was connected before that.</p>
+<div class="choices">
+  {% for login in page.logins %}{{ go_to(login, "Continue with " ~ login.name, "undo") }}
+  {% endfor %}
+</div>
+{% else %}
+<p>This takes a login that was connected before that, and this account has none.</p>
+{% endif %}
+<p><a class="link" href="{{ page.back }}">Leave it as it is</a></p>
+{% endblock %}

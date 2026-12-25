@@ -1,0 +1,31 @@
+// The servers that the tests start, and what the tests need to know about them.
+import { fileURLToPath } from 'node:url';
+
+export const PORT = Number(process.env.BROWSER_TEST_PORT ?? 18600);
+
+/** The site that is set up already, and its first administrator. */
+export const SITE = { title: 'Harbour Workshop', name: 'Ann Example', email: 'ann@example.com' };
+
+const crate = new URL('../../', import.meta.url);
+export const CRATE = fileURLToPath(crate);
+export const databaseOf = (port) => fileURLToPath(new URL(`storage/app/browser-${port}.sqlite`, crate));
+
+// The same in every process, so that a test can run a command for a server that runs already.
+export const APP_KEY = Buffer.alloc(32, 'only for tests');
+
+/** Every setting that a result could depend on, because the server also reads a developer's own .env. */
+export const serverEnv = (port) => ({
+  APP_ENV: 'local',
+  APP_KEY: `base64:${APP_KEY.toString('base64')}`,
+  APP_URL: `http://localhost:${port}`,
+  SERVER_HOST: '127.0.0.1',
+  SERVER_PORT: String(port),
+  LOG_LEVEL: 'warn',
+  DB_CONNECTION: 'default',
+  DATABASE_URL: `sqlite://${databaseOf(port)}?mode=rwc`,
+  // Less than usual, so that a test can choose a picture that is too large without making 50 million pixels.
+  PICTURE_MAX_MEGABYTES: '2',
+  PICTURE_MAX_MEGAPIXELS: '2',
+  // Every test says it's another visitor, or they would use up each other's tries.
+  TRUSTED_PROXIES: '127.0.0.1,::1',
+});

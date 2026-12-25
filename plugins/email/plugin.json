@@ -1,0 +1,23 @@
+{
+  "name": "Email",
+  "slug": "email",
+  "version": "0.1.0",
+  "description": "Sends email through the supplier you choose.",
+  "license": "MIT",
+  "permissions": {
+    "settings": "own",
+    "database": false,
+    "files": false,
+    "log": true,
+    "network": {
+      "only": "the chosen supplier",
+      "suppliers": {
+        "sendgrid": ["https://api.sendgrid.com", "https://api.eu.sendgrid.com"],
+        "smtp": ["smtp://{host}:{port}"],
+        "log": []
+      }
+    }
+  },
+  "hooks": [],
+  "admin": []
+}

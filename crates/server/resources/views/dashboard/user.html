@@ -1,0 +1,15 @@
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.parts" import icon %}
+{% from "server::dashboard.roles" import roles %}
+{% set here = "/dashboard/users" %}{% set trail = [(t("menu-users"), "/dashboard/users"), (page.name, "")] %}
+{% block title %}{{ page.name }}{% endblock %}
+{% block content %}<div class="page"><h1>{{ page.name }}</h1><p>{{ page.email }}</p>
+{% if page.may_change %}<form class="form" method="post" action="/dashboard/users/{{ page.id }}/role">
+  {{ roles(page.roles, page.role, t("role")) }}
+  {% if page.is_you %}<p class="help">{{ t("own-role") }}</p>{% endif %}
+  <div class="form-end"><button class="button button-solid">{{ t("save") }}</button></div>
+</form>{% else %}<dl class="facts"><div><dt>{{ t("role") }}</dt><dd>{{ page.role_name or t("no-role") }}</dd></div></dl>{% endif %}
+{% if page.may_remove %}<section class="group" aria-labelledby="remove"><h2 id="remove">{{ t("remove-user") }}</h2><p>{{ t("remove-user-text", name=page.name) }}</p>
+<button class="button button-line needs-script" type="button" commandfor="remove-dialog" command="show-modal">{{ t("remove-user") }}</button>
+<noscript><form method="post" action="/dashboard/users/{{ page.id }}/remove"><button class="button button-danger">{{ t("remove-user") }}</button></form></noscript></section>
+<dialog class="dialog" id="remove-dialog" aria-labelledby="remove-title" aria-describedby="remove-text" role="alertdialog"><form method="post" action="/dashboard/users/{{ page.id }}/remove"><h2 id="remove-title">{{ t("remove-user-ask", name=page.name) }}</h2><p id="remove-text">{{ t("remove-user-text", name=page.name) }}</p><div class="dialog-end"><button class="button button-line" type="button" commandfor="remove-dialog" command="close" autofocus>{{ t("cancel") }}</button><button class="button button-danger">{{ t("remove") }}</button></div></form></dialog>{% endif %}</div>{% endblock %}

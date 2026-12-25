@@ -1,0 +1,44 @@
+{# The sign-in and account pages. They load nothing from other sites and no analytics, have no links into
+   the public pages' menu, and need a script only for passkeys. The page for a new site name has one more, which it works without. Only the terms and the policy give a `lang`. They're in Norwegian too. #}
+{% set norwegian = lang is defined and lang == "nb" %}
+<!doctype html>
+<html lang="{% if norwegian %}nb{% else %}en{% endif %}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %} | Componentor</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121518" media="(prefers-color-scheme: dark)">
+<link rel="preload" href="{{ assets.font }}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{ assets.css }}">
+<link rel="stylesheet" href="{{ assets.account_css }}">
+<script src="{{ assets.account_js }}" defer></script>
+{% block scripts %}{% endblock %}</head>
+<body class="account">
+<a class="skip" href="#main">{% if norwegian %}Hopp til innholdet{% else %}Skip to the content{% endif %}</a>
+<svg class="sprite" aria-hidden="true">{% include "site::partials.wordmark" %}</svg>
+<header class="wrap bar">
+  <a class="logo" href="/" aria-label="Componentor, {% if norwegian %}forsiden{% else %}home{% endif %}"><svg viewBox="0 0 7305 738" aria-hidden="true"><use href="#wordmark"/></svg></a>
+</header>
+<main class="wrap" id="main" tabindex="-1">
+  <div class="card-account">
+    <h1>{{ self.title() }}</h1>
+    {% if deletion %}<div class="notice notice-problem deletion">
+      <p><b>This account will be deleted on <time datetime="{{ deletion.at }}">{{ deletion.at|date("%B %-d, %Y at %H:%M") }} UTC</time>.</b> {% if deletion.can_keep and deletion.is_blocked %}Until then you can still keep it. After that, nobody can get it back.{% elif deletion.can_keep %}Until then it works as before. After that, nobody can get it back.{% else %}Finish signing in to keep it. If you can’t, undo the new protection with a login that you connected earlier: that keeps the account too.{% endif %}</p>
+      {% if deletion.can_keep %}<form method="post" action="/account/keep"><button class="button button-solid" type="submit">Keep my account</button></form>{% endif %}
+    </div>{% endif %}
+    {% if notice %}<p class="notice{% if notice.problem %} notice-problem{% endif %}" role="status">{{ notice.text }}{% if notice.link %} <a class="link" href="{{ notice.link.path }}">{{ notice.link.text }}</a>{% endif %}</p>{% endif %}
+    {% if unreachable %}<div class="notice notice-problem deletion">
+      <p><b>Our emails don’t reach you at {{ unreachable }}.</b> We use that address to tell you when something changes in your account. <a class="link" href="/account/details">Choose another address</a>, or say so if it works now.</p>
+      <form method="post" action="/account/reachable"><button class="button button-line" type="submit">It works now</button></form>
+    </div>{% endif %}
+    {% if news %}{% for one in news %}{% include "site::account.news" %}{% endfor %}{% endif %}
+    {% if warnings %}{% for warning in warnings %}{% include "site::account.warning" %}{% endfor %}{% endif %}
+    {% block content %}{% endblock %}
+  </div>
+</main>
+<footer class="wrap account-end"><p>{% include "site::partials.company" %}</p>{% if norwegian %}<p><a href="/terms/no">Vilkår for bruk</a></p><p><a href="/privacy/no">Personvernerklæring</a></p>{% else %}<p><a href="/terms">Terms of service</a></p><p><a href="/privacy">Privacy policy</a></p>{% endif %}</footer>
+</body>
+</html>

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="{{ language }}" data-theme="{{ theme }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{% block title %}{% endblock %}{% if site %} · {{ site }}{% endif %}</title>
+<link rel="icon" href="/dashboard/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/dashboard/tokens.css">
+<link rel="stylesheet" href="/dashboard/parts.css">
+<link rel="stylesheet" href="/dashboard/content.css">
+{% if live is not none %}<script type="module" src="/dashboard/live.js"></script>
+{% endif %}<script type="module" src="/dashboard/parts.js"></script>
+{% block scripts %}{% endblock %}
+</head>
+<body class="screen"{% if live is not none %} data-after="{{ live }}" data-me="{{ me.id }}"{% endif %}>
+{% include "server::dashboard.icons" %}
+{% block body %}{% endblock %}
+</body>
+</html>

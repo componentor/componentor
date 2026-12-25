@@ -1,0 +1,19 @@
+{# The trash: how long each picture has left, and the way back. Everything is a form. #}
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.parts" import icon, by, when %}
+{% from "server::dashboard.media.parts" import thrown_away, photo, ask_empty %}
+{% set here = page.base %}{% set trail = [(t("menu-media"), page.base), (t("filter-trash"), "#")] %}
+{% block title %}{{ t("media-trash") }}{% endblock %}
+{% block scripts %}<link rel="stylesheet" href="/dashboard/media.css">{% endblock %}
+{% block actions %}<div class="as-is" data-live="actions">{% if page.may_empty %}<button class="button button-line" type="button" commandfor="empty-trash" command="show-modal">{{ t("empty-trash") }}</button>{% endif %}</div>{% endblock %}
+{% block content %}<div class="library">
+  <h1 class="hide">{{ t("media-trash") }}</h1>
+  <nav class="tabs list-tabs" aria-label="{{ t("media-show") }}">{% for tab in page.tabs %}<a href="{{ tab.link }}"{% if tab.is_here %} aria-current="page"{% endif %}>{{ t(tab.name) }}{% if tab.count %} <small>{{ tab.count }}</small>{% endif %}</a>{% endfor %}</nav>
+  {% if page.rows %}<p class="help trash-about">{{ t("trash-about") }}</p>
+  <ul class="card things trash">
+    {% for row in page.rows %}{% set one = row.one %}{% call thrown_away(one.id, one.name, photo(one.shot.src, one.shot.width, one.shot.height), by(row.who.mark, row.who.name) if row.who else "", when(row.when, day=true), row.days, row.pages, one.is_drawing, one.link) %}{% if one.may_restore %}<form method="post" action="{{ one.link }}/restore"><input type="hidden" name="back" value="trash"><button class="button button-line" aria-label="{{ t("restore-one", name=one.name) }}">{{ t("restore") }}</button></form>{% endif %}{% endcall %}{% endfor %}
+  </ul>
+  {% else %}<p class="help">{{ t("trash-is-empty") }}</p>{% endif %}
+  {% if page.next or page.previous %}<nav class="turn" aria-label="{{ t("pagination") }}">{% if page.previous %}<a class="button button-line" href="{{ page.previous }}" rel="prev">{{ icon("back") }}{{ t("newer") }}</a>{% endif %}{% if page.next %}<a class="button button-line" href="{{ page.next }}" rel="next">{{ t("older") }}{{ icon("forward") }}</a>{% endif %}</nav>{% endif %}
+  {% if page.may_empty %}{{ ask_empty(page.count, page.base ~ "/trash/empty") }}{% endif %}
+</div>{% endblock %}

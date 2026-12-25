@@ -1,0 +1,8 @@
+{% extends "server::dashboard.alone" %}
+{% from "server::dashboard.parts" import icon, passkey_form %}
+{% block title %}{{ t("invitation-title", site=site) }}{% endblock %}
+{% block content %}<dl class="facts"><div><dt>{{ t("role") }}</dt><dd><b>{{ page.role }}</b>{% if page.about %}<span class="help">{{ page.about }}</span>{% endif %}</dd></div><div><dt>{{ t("email") }}</dt><dd>{{ page.email }}</dd></div></dl>
+{% if page.passkeys_work %}{% call passkey_form("/dashboard/invitation/passkey", "/dashboard/invitation", t("invitation-accept"), passkey_texts, page.error or "") %}
+  <div class="field"><label for="name">{{ t("your-name") }}</label><input class="input" id="name" name="name" value="{{ page.name or "" }}" maxlength="100" required autocomplete="name" aria-describedby="name-help"><p class="help" id="name-help">{{ t("your-name-help") }}</p></div>
+  <p class="help">{{ t("passkey-about") }}</p>
+{% endcall %}{% else %}<div class="notice">{{ icon("info") }}<div><b>{{ t("passkeys-off-title") }}</b><p>{{ t("passkeys-off-invitation") }}</p></div></div>{% endif %}{% endblock %}

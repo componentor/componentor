@@ -1,0 +1,6 @@
+{% extends "server::site.layout" %}
+{% block title %}{{ t("site-missing-title") }} · {{ page.frame.site }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}<h1>{{ t("site-missing-title") }}</h1>
+<p>{{ t("site-missing-text") }}</p>
+<p><a class="go" href="{{ page.frame.home }}">{{ t("site-to-front") }}</a></p>{% endblock %}

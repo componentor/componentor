@@ -1,0 +1,161 @@
+{# A button that goes to a provider. `purpose` is one of those in `src/sign_in/kept.rs`. #}
+{% macro go_to(provider, label, purpose, next=none, solid=true) %}<form method="post" action="/auth/{{ provider.key }}">
+  <input type="hidden" name="for" value="{{ purpose }}">
+  {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+  <button class="button {{ "button-solid" if solid else "button-line" }}" type="submit">{{ label }}</button>
+</form>{% endmacro %}
+{% macro act(action, label, solid=false, delete_empty=false) %}<form method="post" action="{{ action }}">
+  {% if delete_empty %}<input type="hidden" name="delete_empty" value="true">{% endif %}
+  <button class="button {{ "button-solid" if solid else "button-line" }}" type="submit">{{ label }}</button>
+</form>{% endmacro %}
+
+{# A button for a passkey. The script turns it on where passkeys work. `purpose` is one of those
+   in the accounts crate's `src/passkeys.rs`. #}
+{% macro passkey(purpose, label="Use a passkey", next=none, solid=false) %}<form class="passkey" method="post" action="/sign-in/passkey/answer" data-passkey="/sign-in/passkey">
+  <input type="hidden" name="for" value="{{ purpose }}">
+  {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+  <input type="hidden" name="reply" value="">
+  <button class="button {{ "button-solid" if solid else "button-line" }}" type="submit" disabled>{{ label }}</button>
+  <p role="alert"></p>
+  <noscript><p>Passkeys need JavaScript, and it’s off in this browser. Everything else works without it.</p></noscript>
+</form>{% endmacro %}
+{# A day and time. #}
+{% macro moment(at) %}<time datetime="{{ at }}">{{ at|date("%B %-d, %Y at %H:%M") }} UTC</time>{% endmacro %}
+{# What someone wrote, with its lines. #}
+{% macro words(text) %}<p class="words">{{ text }}</p>{% endmacro %}
+{# What a notice to everyone says, below its title. #}
+{% macro notice_text(notice) %}<p class="lines">{{ notice.text }}</p>
+{% if notice.applies_at %}<p><b>The new terms apply from <time datetime="{{ notice.applies_at }}">{{ notice.applies_at|date("%B %-d, %Y") }}</time>.</b> <a class="link" href="{{ notice.link }}">Read the new terms</a>, or <a class="link" href="{{ notice.changes_link }}">see what has changed</a>. If you don’t agree, you can <a class="link" href="/account/delete">delete your account</a> before then.</p>
+{% elif notice.link %}<p><a class="link" href="{{ notice.link }}">Read more</a></p>{% endif %}{% endmacro %}
+{# A field for a longer text. #}
+{% macro explain(action, label, button, name, longest, solid=true) %}<form class="fields" method="post" action="{{ action }}">
+  <label>{{ label }} <textarea name="{{ name }}" required rows="5" maxlength="{{ longest }}"></textarea></label>
+  <button class="button {{ "button-solid" if solid else "button-line" }}" type="submit">{{ button }}</button>
+</form>{% endmacro %}
+{# In the safety period: the way out for someone whom a thief has locked out. #}
+{% macro undo(until) %}{% if until %}<section>
+  <h2>Didn’t you set this up?</h2>
+  <p>Then someone else can use one of your logins. Until {{ moment(until) }}, a login that you connected earlier is enough to <a class="link" href="/sign-in/undo">undo it</a>.</p>
+</section>{% endif %}{% endmacro %}
+{# A field for one code. #}
+{% macro code(action, label, button, next=none, digits=false) %}<form class="code" method="post" action="{{ action }}">
+  {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+  <label>{{ label }} <input name="code" required autocapitalize="none" spellcheck="false" {% if digits %}inputmode="numeric" autocomplete="one-time-code" maxlength="10"{% else %}autocomplete="off" maxlength="30"{% endif %}></label>
+  <button class="button button-solid" type="submit">{{ button }}</button>
+</form>{% endmacro %}
+{# The ways to pass a second step. #}
+{% macro second_step(action, purpose, page, next=none) %}{% if page.has_passkey %}{{ passkey(purpose, next=next, solid=true) }}{% endif %}
+{% if page.second_step or page.codes_left %}
+{% if page.second_step.app and page.paused %}<section>
+  <h2>Codes from your app are paused</h2>
+  <p>There were too many wrong ones in the last 24 hours, so someone may be guessing. {% if page.has_passkey and page.codes_left %}Your passkey and your recovery codes still work.{% elif page.has_passkey %}Your passkey still works.{% elif page.codes_left %}Your recovery codes still work.{% endif %} You can try the app again in {{ page.paused }} {{ "hour" if page.paused == 1 else "hours" }}.</p>
+</section>{% elif page.second_step.app %}<section>
+  <h2>Authenticator app</h2>
+  {{ code(action, "The 6 digits that your app shows now", "Continue", next, digits=true) }}
+</section>{% endif %}
+<details{% if page.second_step.app and page.paused %} open{% endif %}>
+  <summary>Use a recovery code</summary>
+  <p>One of the 10 codes that we gave you to save. Each works once.</p>
+  {{ code(action, "Recovery code", "Continue", next) }}
+</details>
+{% endif %}{% endmacro %}
+{# Reserve this name with one press. #}
+{% macro reserve(name, account=none) %}<form method="post" action="/account/names">
+  {% if account %}<input type="hidden" name="account" value="{{ account }}">
+  {% endif %}  <input type="hidden" name="name" value="{{ name }}">
+  <button class="button button-line" type="submit">Reserve {{ name }}</button>
+</form>{% endmacro %}
+{# Decision 28 in record 0003 has these words. They're where someone chooses a name, and where it's reserved. #}
+{% macro not_hosting_yet() %}<p class="notice"><b>This reserves a name. It isn’t hosting yet.</b> Your site can’t be opened until hosting is ready. Hosting will be a paid service. You pay nothing now, we don’t ask for a card, and you’re not committing to buy anything.</p>{% endmacro %}
+{# Names with what can be done to each. `in_one` is for the page of an organization, where all are its own. #}
+{% macro site_names(names, in_one=false) %}<ul class="logins">
+  {% for name in names %}<li>
+    <p><a href="/account/names/{{ name.id }}"><b>{{ name.name }}</b></a> {% if name.is_shared and not in_one %}<span>{{ name.account }}</span> {% endif %}<small>{% if name.free_from %}{{ "Released by us" if name.released_in else "Released" }}. {% if name.waits %}Nobody else can have it until we’ve answered your appeal, and never before{% else %}Free for others from{% endif %} {{ moment(name.free_from) }}{% else %}Reserved <time datetime="{{ name.reserved_at }}">{{ name.reserved_at|date("%B %-d, %Y") }}</time>{% if name.frozen_in %}. Frozen by us{% endif %}{% endif %}</small></p>
+    {% if name.released_in or name.frozen_in %}<a class="button button-line button-small" href="/account/cases/{{ name.released_in or name.frozen_in }}">See why<span class="hide"> for {{ name.name }}</span></a>
+    {% elif name.may_change and name.free_from %}<form method="post" action="/account/names/{{ name.id }}/take-back">
+      <button class="button button-line button-small" type="submit">Take back<span class="hide"> {{ name.name }}</span></button>
+    </form>{% elif name.may_change %}<a class="button button-line button-small" href="/account/names/{{ name.id }}/release">Release<span class="hide"> {{ name.name }}</span></a>{% endif %}
+  </li>
+  {% endfor %}
+</ul>{% endmacro %}
+
+{# The rule that a warning is about (record 0003, Decisions 22 and 27). #}
+{% macro names_rule(after_complaint) %}{% if after_complaint %}Somebody complained about a name that you have. A name must not be there to pass yourself off as someone else, or break someone’s trademark.{% else %}Names are for sites people plan to build. Hoarding names, or holding them for resale, is not allowed.{% endif %}{% endmacro %}
+{# Until when the owner can explain. #}
+{% macro names_time(warning) %}{% if not warning.last_day and warning.answered_at %}You’ve answered. We decide about each name when you’ve had 14 days, which start when we’ve emailed you too.{% elif not warning.last_day %}You have 14 days to explain. They start when we’ve emailed you too, so there’s no last day yet.{% elif warning.is_over %}Your 14 days ended on {{ moment(warning.last_day) }}. We decide about each name soon.{% if not warning.answered_at %} Until we do, you can still explain.{% endif %}{% elif warning.answered_at %}You’ve answered. After {{ moment(warning.last_day) }}, we decide about each name.{% else %}You have until {{ moment(warning.last_day) }} to explain. After that, we decide about each name.{% endif %}{% endmacro %}
+{# What the owner wrote, or the box for it. #}
+{% macro names_answer(warning) %}{% if warning.answered_at %}<p>You answered on {{ moment(warning.answered_at) }}:</p>
+{{ words(warning.answer) }}
+{% else %}{{ explain("/account/cases/" ~ warning.id ~ "/answer", "What do you plan to use the names for? If we’re wrong, tell us why.", "Send the answer", "text", warning.longest) }}{% endif %}{% endmacro %}
+{# What we decided about someone's names. #}
+{% macro decisions(decisions) %}<section>
+  <h2>What we decided about your site names</h2>
+  <ul class="logins">
+    {% for one in decisions %}<li>
+      <p><b>Decided on {{ moment(one.at) }}</b> {% if one.organization %}<span>{{ one.organization }}</span> {% endif %}<small>{% if one.waits_for_us %}You appealed, and we haven’t answered yet{% elif one.stands %}Some names were released or frozen{% else %}Nothing was taken from you, or we gave it back{% endif %}</small></p>
+      <a class="button button-line button-small" href="/account/cases/{{ one.id }}">Open<span class="hide"> what we decided on {{ one.at|date("%B %-d, %Y at %H:%M") }}</span></a>
+    </li>
+    {% endfor %}
+  </ul>
+</section>{% endmacro %}
+
+{# What a role is called, and what it may do (record 0003, Decision 13). #}
+{% macro role_name(role) %}{{ {"owner": "Owner", "admin": "Admin", "member": "Member", "billing": "Billing"}[role] or "Another role" }}{% endmacro %}
+{% macro role_does(role) %}{{ {"owner": "Can do everything, also change roles and delete the organization.", "admin": "Can reserve and release site names, and invite and remove everyone but owners.", "member": "Can see the site names and who belongs to the organization.", "billing": "The same as a member for now. Later, this role takes care of payment."}[role] or "" }}{% endmacro %}
+{# One of these roles. #}
+{% macro roles(roles, now=none) %}<fieldset>
+  <legend>Role</legend>
+  {% for role in roles %}<label class="choice"><input type="radio" name="role" value="{{ role }}" required{% if role == now %} checked{% endif %}> <span><b>{{ role_name(role) }}</b> <small class="line">{{ role_does(role) }}</small></span></label>
+  {% endfor %}
+</fieldset>{% endmacro %}
+
+{# For the staff pages. A sign with its figures: what we saw, and never what to do about it. #}
+{% macro sign(sign) %}{% if sign.kind == "many" %}{{ sign.names }} names{% if sign.accounts > 1 %} in {{ sign.accounts }} accounts of the same owner{% endif %}{% elif sign.kind == "fast" %}{{ sign.names }} names reserved within 24 hours{% elif sign.kind == "connected" %}{{ sign.accounts }} accounts made from the same IP address within 7 days, with {{ sign.names }} names together{% elif sign.kind == "taken_back" %}{{ sign.names }} {{ "name" if sign.names == 1 else "names" }} released and taken back, up to {{ sign.times }} times{% endif %}{% endmacro %}
+{# When all we have is a shared IP address, staff must say that their reason doesn't rest on it. #}
+{% macro stands_alone() %}<p>All we have here is that accounts were made from the same IP address. <b>Offices, schools and mobile networks share addresses</b>, so that can’t be the reason.</p>
+<label class="choice"><input type="checkbox" name="stands_alone" value="true" required> <span>My reason stands without the shared address</span></label>{% endmacro %}
+{# A step towards deleting an organization, whose blocked owners can have appealed where the app doesn't see it. #}
+{% macro after_looking(action, label) %}<form class="fields" method="post" action="{{ action }}">
+  <p>A blocked owner can also appeal by email, and we can’t see that here. <b>If such an appeal waits for our answer, answer it first.</b></p>
+  <label class="choice"><input type="checkbox" name="has_looked" value="true" required> <span>I’ve looked for an appeal by email from the blocked owners, and none waits for our answer</span></label>
+  <button class="button button-line" type="submit">{{ label }}</button>
+</form>{% endmacro %}
+{% macro reason(label, longest) %}<label>{{ label }} <textarea name="reason" required rows="5" maxlength="{{ longest }}"></textarea></label>{% endmacro %}
+{% macro check_first(next) %}<p>First we check that it’s still you.</p>
+<div class="choices"><a class="button button-solid" href="/account/confirm?next={{ next }}">Continue</a></div>{% endmacro %}
+{# The organizations of someone, with what they are there. #}
+{# When an organization will be deleted. It can be held up, for a reason that its members don't read here. #}
+{% macro will_be_deleted(end) %}will be deleted{% if end.is_held %}, but not before {% else %} on {% endif %}{{ moment(end.at) }}{% endmacro %}
+{% macro staff_organizations(organizations) %}<ul class="logins">
+  {% for one in organizations %}<li>
+    <p><b>{{ one.name }}</b>{% if one.role %} <small>{{ role_name(one.role) }}</small>{% elif one.end %} <small>It {{ will_be_deleted(one.end) }}</small>{% elif one.is_nobody_left %} <small>Nobody wants to be the owner. You can go on</small>{% elif one.asked_until %} <small>Its members have until {{ moment(one.asked_until) }} to answer</small>{% else %} <small>Nobody has been asked yet</small>{% endif %}</p>
+    <a class="button button-line button-small" href="/staff/organizations/{{ one.id }}">Open<span class="hide"> {{ one.name }}</span></a>
+  </li>
+  {% endfor %}
+</ul>{% endmacro %}
+{# Whose an account is, if it's an organization's. #}
+{% macro of_organization(id, name) %}{% if name %}<p>It’s the organization <a class="link" href="/staff/organizations/{{ id }}">{{ name }}</a>. Write to its owners and admins: they can answer.</p>{% endif %}{% endmacro %}
+{# Who has an account. #}
+{% macro people(people) %}<ul class="logins">
+  {% for person in people %}<li>
+    <p><b>{{ person.name }}</b> <span>{{ person.email }}</span>{% if person.role %} <small>{{ role_name(person.role) }}</small>{% endif %}</p>
+    <a class="button button-line button-small" href="/staff/people/{{ person.id }}">Open<span class="hide"> {{ person.name }}</span></a>
+  </li>
+  {% endfor %}
+</ul>{% endmacro %}
+{# Earlier reviews, warnings, decisions and complaints. #}
+{% macro past(past) %}{% if past.reviews or past.cases or past.complaints %}<ul class="logins">
+  {% for one in past.cases %}<li>
+    <p><b>{% if one.decided_at %}{{ "Warned, and decided" if one.warned_at else "Decided without a warning" }}{% else %}Warned, not decided yet{% endif %}</b> <small>{{ moment(one.decided_at or one.warned_at) }}{% if one.decided_at %}. Released: {{ one.released }}, frozen: {{ one.frozen }}, kept: {{ one.kept }}{% endif %}</small></p>
+    <a class="button button-line button-small" href="/staff/cases/{{ one.id }}">Open<span class="hide"> this decision or warning</span></a>
+  </li>
+  {% endfor %}{% for one in past.reviews %}<li>
+    <p><b>{% if not one.closed_at %}On the review list{% elif one.reason %}Reviewed and fine{% else %}Reviewed, and the owner was warned{% endif %}</b> <small>{{ moment(one.closed_at or one.listed_at) }}</small>{% if one.reason %} <span class="lines">{{ one.reason }}</span>{% endif %}</p>
+    <a class="button button-line button-small" href="/staff/reviews/{{ one.id }}">Open<span class="hide"> this review</span></a>
+  </li>
+  {% endfor %}{% for one in past.complaints %}<li>
+    <p><b>Complaint about {{ one.name }}</b> <small>{{ moment(one.added_at) }}. {{ {"nothing": "Nothing was done", "warned": "The owner was warned", "frozen": "The name was frozen", "released": "The name was released"}[one.outcome] if one.outcome else "Still open" }}</small></p>
+    <a class="button button-line button-small" href="/staff/complaints/{{ one.id }}">Open<span class="hide"> the complaint about {{ one.name }}</span></a>
+  </li>
+  {% endfor %}
+</ul>{% else %}<p>None.</p>{% endif %}{% endmacro %}

@@ -1,0 +1,50 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import act, decisions, explain, moment, will_be_deleted, words %}
+{% block title %}Your account is blocked{% endblock %}
+{% block content %}
+<p>Someone at Componentor blocked it on {{ moment(page.since) }}. Until the block is lifted, this page is all you can use.</p>
+<section>
+  <h2>Why</h2>
+  {{ words(page.reason) }}
+</section>
+<section>
+  {% if page.answered_at %}<h2>Our answer to your appeal</h2>
+  <p>We looked at it again, and the block stays. We answered on {{ moment(page.answered_at) }}:</p>
+  {{ words(page.answer) }}
+  {% if page.by_the_same %}<p>The person who blocked your account also answered the appeal, because nobody else could.</p>{% else %}<p>Someone other than the person who blocked your account answered.</p>{% endif %}
+  <details>
+    <summary>What you wrote</summary>
+    {{ words(page.appeal) }}
+  </details>
+  {% elif page.appealed_at %}<h2>Your appeal</h2>
+  <p>You sent it on {{ moment(page.appealed_at) }}. We answer on this page by {{ moment(page.due) }}.</p>
+  {{ words(page.appeal) }}
+  {% else %}<h2>Do you think this is wrong?</h2>
+  <p>Tell us why. You can send one appeal, and we answer on this page within 14 days. {% if page.nobody_else %}We have nobody else who can decide right now, so the person who blocked your account looks at it again.{% else %}Someone other than the person who blocked your account decides.{% endif %}</p>
+  {{ explain("/account/blocked/appeal", "Why should we lift the block?", "Send the appeal", "text", page.longest) }}
+  <p>You can also write to the address at the bottom of this page.</p>{% endif %}
+</section>
+{% if page.decisions %}{{ decisions(page.decisions) }}{% endif %}
+{% if page.belongs_to_any %}<section>
+  <h2>Your organizations</h2>
+  <p>You can’t open them while you’re blocked. Their other members carry on.{% if page.is_needed %} At least one of them has no other owner who can act. We can ask its other members who wants to be the owner. If nobody does, we can delete it after telling the members 30 days before. We don’t do that while your appeal waits for an answer.{% endif %}</p>
+  {% for one in page.ends %}<p class="notice notice-problem"><b>{{ one.name }} {{ will_be_deleted(one.end) }}.</b> Nobody we asked wanted to be its owner. Its site names are released then. It stays if one of those we could ask becomes its owner before that{% if one.is_yours %}, or if we lift the block. {% if one.end.is_held %}First, we answer the appeal that waits. If the block stays, there are at least 7 days left after the answer. {% endif %}When it’s gone, it no longer keeps you from deleting your account{% endif %}.</p>
+  {% endfor %}
+</section>{% endif %}
+<section>
+  <h2>Your data</h2>
+  <p>It’s still yours. You can download it, and you can delete your account.</p>
+  {% if page.has_notices %}<p><a class="link" href="/account/notices">Notices from us</a></p>{% endif %}
+  <div class="choices">
+    <a class="button button-line" href="/account/data">Download my data</a>
+    <a class="button button-line" href="/account/delete">Delete my account</a>
+  </div>
+</section>
+<section>
+  <h2>Sign out</h2>
+  <div class="choices">
+    {{ act("/sign-out", "Sign out") }}
+    {{ act("/sign-out-everywhere", "Sign out everywhere") }}
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,10 @@
+<section>
+  <h2>Your data</h2>
+  <p>{% if not page.terms %}We have no note that you accepted the <a class="link" href="/terms">terms of service</a>.{% else %}You accepted the <a class="link" href="/terms">terms of service</a> on <time datetime="{{ page.terms.accepted_at }}">{{ page.terms.accepted_at|date("%B %-d, %Y") }}</time>, in version {{ page.terms.version }}.{% if not page.terms_are_current %} There’s a newer version now.{% endif %}{% endif %} The <a class="link" href="/privacy">privacy policy</a> says how we use your data.</p>
+  <p>Your account ID, if we ever ask for it: <span class="mono">{{ page.id }}</span></p>
+  {% if page.has_notices %}<p><a class="link" href="/account/notices">Notices from us</a></p>{% endif %}
+  <div class="choices">
+    <a class="button button-line" href="/account/data">Download my data</a>
+    <a class="button button-line" href="/account/delete">Delete my account</a>
+  </div>
+</section>

@@ -1,0 +1,18 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import act %}
+{% block title %}Leave the organization{% endblock %}
+{% block content %}
+{% set here = "/account/organizations/" ~ page.id %}
+{% if page.is_needed %}<p class="notice notice-problem"><b>You can’t leave {{ page.name }} yet.</b> An organization always has an owner who can act for it, and there is no other one.</p>
+<p>Make another member an owner first, or delete the organization.</p>
+<div class="choices">
+  <a class="button button-solid" href="{{ here }}">Back to the organization</a>
+  {% if page.is_open %}<a class="button button-line" href="{{ here }}/delete">Delete the organization</a>{% endif %}
+</div>
+{% else %}<p>After this you can’t open {{ page.name }} any more. The site names that you reserved for it stay there, and links that you made to invite others stop working.</p>
+<p>To come back, you need a new invitation.</p>
+<div class="choices">
+  {{ act(here ~ "/leave", "Leave", solid=true) }}
+  <a class="button button-line" href="{{ here if page.is_open else "/account" }}">Stay</a>
+</div>{% endif %}
+{% endblock %}

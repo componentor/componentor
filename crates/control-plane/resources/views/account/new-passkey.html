@@ -1,0 +1,15 @@
+{% extends "site::layouts.account" %}
+{% block title %}Add a passkey{% endblock %}
+{% block content %}
+<p>A passkey is a key that your device keeps for this site. It works only after your face, fingerprint or device PIN, and it can’t be guessed or typed into a false site.</p>
+{% if page.first %}<p>Add one on each of two devices if you can. From your first passkey on, we ask for it before you change how you sign in. You also get recovery codes, for when you lose it.</p>{% endif %}
+{% if page.begins %}<p>For the first 7 days, a login that you’ve connected before is enough to undo this, in case someone else sets it up.</p>{% endif %}
+<form class="passkey" method="post" action="/account/passkeys" data-passkey="/account/passkeys/ask">
+  <input type="hidden" name="reply" value="">
+  <label>A name for it, such as the device <input name="name" maxlength="60" autocomplete="off" placeholder="My phone"></label>
+  <button class="button button-solid" type="submit" disabled>Add a passkey</button>
+  <p role="alert"></p>
+  <noscript><p>Passkeys need JavaScript, and it’s off in this browser. An authenticator app works without it.</p></noscript>
+</form>
+<p><a class="link" href="/account">Back to your account</a></p>
+{% endblock %}

@@ -1,0 +1,49 @@
+{# A post with pictures. The text itself can't be written in here: that part is built already. #}
+{% extends "server::design.media.layout" %}
+{% block title %}{{ t("example-title-evening") }}{% endblock %}
+{% block body %}
+{% from "server::dashboard.parts" import app, topbar, icon, status, by %}
+{% from "server::design.menu" import items %}
+{% from "server::design.media.samples" import samples %}
+{% from "server::design.media.parts" import picture, sample_picker, sample %}
+{% from "server::dashboard.content.picture" import reminder, missing, shared %}
+{% from "server::dashboard.media.parts" import words %}
+{% set look = "?language=" ~ language ~ "&theme=" ~ theme %}
+<div class="whole">{% call app("post", items, "#posts", site=t("example-site"), me={"name": t("example-person"), "initials": "IM"}, works=false) %}
+{% call topbar("post", [(t("menu-posts"), "#"), (t("example-title-evening"), "#")]) %}<span class="who saved"><span>{{ t("saved") }}</span></span><button class="button button-line not-on-phone" type="button">{{ t("preview") }}</button><button class="button button-solid" type="button" data-publish>{{ t("publish") }}</button>{% endcall %}
+<main class="write" data-post>
+  <div class="write-page">
+    <div class="write-top"><div class="tools needs-script" role="group" aria-label="{{ t("formatting") }}">
+      <label class="input-icon"><span class="hide">{{ t("text-style") }}</span><select class="input"><option>{{ t("style-text") }}</option><option>{{ t("style-heading") }}</option><option>{{ t("style-small-heading") }}</option></select>{{ icon("down") }}</label>
+      <button class="button button-quiet button-icon" type="button" data-add-picture aria-label="{{ t("picture") }}" title="{{ t("picture") }}">{{ icon("media") }}</button>
+      {% for name in ["bold", "italic", "link", "list", "quote"] %}<button class="button button-quiet button-icon" type="button" aria-label="{{ t("format-" ~ name) }}" title="{{ t("format-" ~ name) }}">{{ icon(name) }}</button>{% endfor %}
+    </div></div>
+    {{ picture("workshop", main=true) }}
+    <article class="text" data-blocks>
+      <h1>{{ t("example-title-evening") }}</h1>
+      <p>{{ t("post-1") }}</p>
+      {{ picture("boots", caption=t("captioned-boots")) }}
+      <p>{{ t("post-2") }}</p>
+      {{ picture("buttons", described=false, wide=true) }}
+      <h2>{{ t("post-heading") }}</h2>
+      <p>{{ t("post-3") }}</p>
+      {{ picture("snow", moves=true) }}
+      <p>{{ t("post-4") }}</p>
+    </article>
+    <p class="hide" role="status" data-announce data-moved="{{ t("picture-moved") }}"></p>
+  </div>
+  <aside class="write-side" aria-label="{{ t("page-details") }}">
+    <div class="fields">
+      <div class="field"><span class="field-label">{{ t("column-status") }}</span>{{ status("draft") }}</div>
+      {{ missing(1) }}
+      {{ shared(t("example-title-evening"), "corner-workshop.example", sample("workshop")) }}
+    </div>
+  </aside>
+</main>
+{% endcall %}</div>
+{{ sample_picker(samples) }}
+{{ reminder() }}
+<template data-empty-main>{{ picture(state="empty", main=true) }}</template>
+<template data-empty-picture>{{ picture(state="empty") }}</template>
+{{ words() }}<div data-more-words hidden data-picture-removed="{{ t("picture-removed") }}" data-published="{{ t("post-published") }}"></div>
+{% endblock %}

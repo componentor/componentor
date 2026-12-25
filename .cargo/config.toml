@@ -1,0 +1,11 @@
+[alias]
+# `cargo dev` is `componentor dev` without installing anything.
+dev = "run --quiet --package componentor-cli --bin componentor -- dev"
+
+[env]
+# SQLite keeps what it needs for a moment in memory instead of in a temporary file. A container that can only write to its
+# storage has no place for those, and then some changes failed with "disk I/O error". A backup can still ask for a file.
+LIBSQLITE3_FLAGS = "-DSQLITE_TEMP_STORE=2"
+# What `cargo test` and `cargo run` start has 8 MB of stack per thread instead of 2. Without optimizations, one request can
+# take over 2 MB on Linux. The release build needs less than 512 KB for the same.
+RUST_MIN_STACK = "8388608"

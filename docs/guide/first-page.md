@@ -1,0 +1,61 @@
+# Publish your *first page*
+
+You have [installed Componentor](install.md) and have a link. From here on, everything happens in the browser.
+
+## Set up your site
+
+1. Open the link. Choose **English**. It becomes the language of the dashboard, and the first one on your site.
+
+2. Fill in **Name of the site**, **Your name** and **Your email address**. You can keep the email address you always use. Visitors don't see it.
+
+3. Choose **Create the site with a passkey**. Your device asks for your face, your fingerprint or its PIN. That's how you sign in from now on, so there's no password to remember.
+
+4. You get ten recovery codes, for the day you lose that device. Print them or keep them in a password manager. Then type one of them, and choose **I’ve saved them**.
+
+Your site is ready when you see **Dashboard** at the top, and a welcome with your name.
+
+## Write and publish
+
+1. Choose **New page**.
+
+2. Write a title where it says **Title**, such as “Opening hours”, and then some text below it, where it says **Write here**. There's no button to save with. It happens by itself, and **Saved** at the top tells you when.
+
+3. If you like, add a picture: drag one into the text, or choose the button **Picture** above it. Write a **Description** of what it shows, for those who can't see it.
+
+4. Choose **Publish**. You see **It’s published.**
+
+Your page now has an address made from its title, such as `http://localhost:8000/opening-hours`. The front page of your site, `http://localhost:8000`, has it in its menu.
+
+## Change it afterwards
+
+Write in the page again. Visitors keep seeing the old text until you choose **Publish changes**.
+
+Everything can be taken back. The three dots at the top lead to **History**, which has each change that you or anyone else made.
+
+## Who can see it
+
+On your own computer, only you. For others to visit, Componentor must run [on a server with its own address](install.md#on-a-server-with-its-own-address).
+
+## If something doesn't work
+
+### The passkey isn't accepted
+
+Look at the address at the top of your browser. For a site on your own computer, it must start with `localhost`. With numbers such as `127.0.0.1`, you only get a page that shows the right address. If that isn't it, try another browser.
+
+### You can't sign in any more
+
+Get a link that signs you in once. Let Componentor run, open one more terminal window, and write:
+
+```sh mac linux
+~/componentor-{version}/componentor-server login
+```
+
+With Docker:
+
+```sh docker
+docker exec componentor /app/componentor-server login
+```
+
+### The browser can't open the page
+
+Then your site isn't running. [Start it again](install.md) as you did the first time. Your pages are still there.

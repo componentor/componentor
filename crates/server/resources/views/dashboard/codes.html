@@ -1,0 +1,9 @@
+{% extends "server::dashboard.alone" %}
+{% block title %}{{ t("codes-title") }}{% endblock %}
+{% block content %}<p>{{ t("codes-text") }}</p>
+<ul class="codes" aria-label="{{ t("codes") }}">{% for code in page.codes %}<li>{{ code }}</li>{% endfor %}</ul>
+<form class="form" method="post" action="/dashboard/profile/codes">
+  <div class="field"><label for="code">{{ t("codes-type-one") }}</label><input class="input input-code" id="code" name="code" required autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="code-help"><p class="help" id="code-help">{{ t("codes-old") if page.has_old else t("codes-not-yet") }}</p></div>
+  <div class="form-end"><button class="button button-solid">{{ t("codes-done") }}</button></div>
+</form>
+<p class="help"><a class="link" href="/dashboard">{{ t("not-now") }}</a></p>{% endblock %}

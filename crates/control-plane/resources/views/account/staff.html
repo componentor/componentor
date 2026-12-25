@@ -1,0 +1,87 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import moment, sign, staff_organizations %}
+{% block title %}Componentor staff{% endblock %}
+{% block content %}
+<p>You’re signed in as {{ page.name }}. Everything you do here is logged, and so is every account you open.</p>
+{% if page.trouble %}<section class="notice notice-problem">
+  <h2>Something is wrong on the server</h2>
+  {% for problem in page.trouble %}<p>{{ problem }}</p>
+  {% endfor %}
+</section>
+{% endif %}<section>
+  <h2>Find a person</h2>
+  {% if page.found %}<p>These accounts share that address:</p>
+  <ul class="list">
+    {% for person in page.found %}<li><a class="link mono" href="/staff/people/{{ person }}">{{ person }}</a></li>
+    {% endfor %}
+  </ul>{% endif %}
+  <form class="fields" method="post" action="/staff/find">
+    <label>Account ID or email address <input name="who" required maxlength="254" autocapitalize="none" autocomplete="off" spellcheck="false"></label>
+    <button class="button button-solid" type="submit">Find</button>
+  </form>
+  <p>The whole address, as the person’s account or one of their logins has it. An organization has only an ID.</p>
+</section>
+<section>
+  <h2>Appeals that wait</h2>
+  {% if page.appeals or page.names.appeals or page.organizations.appeals %}<ul class="logins">
+    {% for appeal in page.appeals %}<li>
+      <p><b>{{ "Late: due" if appeal.is_late else "Answer by" }} {{ moment(appeal.due) }}</b> <small class="mono">{{ appeal.person }}</small></p>
+      <a class="button button-line button-small" href="/staff/people/{{ appeal.person }}">Open<span class="hide"> {{ appeal.person }}</span></a>
+    </li>
+    {% endfor %}{% for appeal in page.names.appeals %}<li>
+      <p><b>{{ "Late: due" if appeal.is_late else "Answer by" }} {{ moment(appeal.due) }}</b> <span>About site names{% if appeal.waits %}. Nobody can have them until it’s answered{% endif %}</span> <small class="mono">{{ appeal.account }}</small></p>
+      <a class="button button-line button-small" href="/staff/cases/{{ appeal.id }}">Open<span class="hide"> the appeal of {{ appeal.account }}</span></a>
+    </li>
+    {% endfor %}{% for appeal in page.organizations.appeals %}<li>
+      <p><b>{{ "Late: due" if appeal.is_late else "Answer by" }} {{ moment(appeal.due) }}</b> <span>From an organization that can’t reserve names</span> <small class="mono">{{ appeal.account }}</small></p>
+      <a class="button button-line button-small" href="/staff/organizations/{{ appeal.account }}">Open<span class="hide"> the organization {{ appeal.account }}</span></a>
+    </li>
+    {% endfor %}
+  </ul>{% else %}<p>None.</p>{% endif %}
+</section>
+{% if page.organizations.without_owner %}<section>
+  <h2>Organizations without an owner who can act</h2>
+  <p>Every owner is blocked, and other people still belong to them. You can ask those people to be an owner. If nobody wants to, the organization can be deleted.</p>
+  {{ staff_organizations(page.organizations.without_owner) }}
+</section>{% endif %}
+<section>
+  <h2>Warnings about site names</h2>
+  {% if page.names.warnings %}<ul class="logins">
+    {% for one in page.names.warnings %}<li>
+      <p><b>{% if one.needs_email %}Write the email{% elif one.can_decide %}Decide about the names{% elif one.last_day %}The owner has until {{ moment(one.last_day) }}{% else %}Waits until the owner sees it{% endif %}</b>{% if one.is_answered %} <span>The owner has answered</span>{% endif %} <small class="mono">{{ one.account }}</small></p>
+      <a class="button button-line button-small" href="/staff/cases/{{ one.id }}">Open<span class="hide"> the warning of {{ one.account }}</span></a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if page.names.warnings_count > page.names.warnings|length %}<p>These are the oldest {{ page.names.warnings|length }} of {{ page.names.warnings_count }}.</p>{% endif %}
+  {% else %}<p>None.</p>{% endif %}
+</section>
+<section>
+  <h2>Complaints about site names</h2>
+  {% if page.names.complaints %}<ul class="logins">
+    {% for one in page.names.complaints %}<li>
+      <p><b>{{ one.name }}</b> <small>Added {{ moment(one.added_at) }}</small></p>
+      <a class="button button-line button-small" href="/staff/complaints/{{ one.id }}">Open<span class="hide"> the complaint about {{ one.name }}</span></a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if page.names.complaints_count > page.names.complaints|length %}<p>These are the oldest {{ page.names.complaints|length }} of {{ page.names.complaints_count }}.</p>{% endif %}
+  {% else %}<p>None.</p>{% endif %}
+  <div class="choices"><a class="button button-line" href="/staff/complaints/new">Add a complaint</a></div>
+</section>
+<section>
+  <h2>Site names to review</h2>
+  <p>Accounts that show a sign of hoarding. A sign is not proof, and being on this list changes nothing for the account.</p>
+  {% if page.names.reviews %}<ul class="logins">
+    {% for one in page.names.reviews %}<li>
+      <p>{% for seen in one.signs %}<b class="line">{{ sign(seen) }}</b> {% endfor %}<small>Since {{ moment(one.listed_at) }}</small> <small class="mono">{{ one.account }}</small></p>
+      <a class="button button-line button-small" href="/staff/reviews/{{ one.id }}">Open<span class="hide"> the review of {{ one.account }}</span></a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if page.names.reviews_count > page.names.reviews|length %}<p>These are the oldest {{ page.names.reviews|length }} of {{ page.names.reviews_count }}.</p>{% endif %}
+  {% else %}<p>None.</p>{% endif %}
+</section>
+<p><a class="link" href="/staff/installations">Installations of Componentor</a></p>
+<p><a class="link" href="/account">Your account</a></p>
+{% endblock %}

@@ -1,0 +1,45 @@
+[package]
+name = "componentor-accounts"
+description = "Passkeys, recovery codes, two-factor sign-in, sessions, limits and the log, for every Componentor app."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[features]
+# A pretend device with passkeys, and what else the tests of the apps share. Only for dev-dependencies.
+testing = ["dep:base64", "dep:p256", "dep:url", "tokio/sync"]
+
+[dependencies]
+laravel-rust = { workspace = true, features = ["database-postgres", "database-mysql", "database-sqlite"] }
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+# These are already part of laravel-rust. It has no public function for either hash.
+hmac = "0.13"
+sha2 = "0.11"
+# The authenticator app and its QR code (record 0003, Decision 43).
+qrcodegen = "1.8"
+totp-rs = { version = "6", default-features = false, features = ["gen_secret", "otpauth", "std", "zeroize"] }
+# Passkeys (the same decision). `danger-allow-state-serialisation` is for a state kept on the server,
+# as ours is: in the session, encrypted. `conditional-ui` has the functions for signing in without
+# typing who you are.
+webauthn-rs-proto = "0.6.3"
+webauthn-rs = { version = "0.6.3", default-features = false, features = ["conditional-ui", "danger-allow-state-serialisation"] }
+# For `src/testing`.
+tokio = { version = "1", features = ["rt", "time"] }
+tracing = "0.1"
+# For the passkeys of a pretend device. Already part of webauthn-rs and laravel-rust.
+base64 = { version = "0.23", optional = true }
+p256 = { version = "0.14", features = ["ecdsa"], optional = true }
+url = { version = "2", optional = true }
+
+[dev-dependencies]
+componentor-accounts = { path = ".", features = ["testing"] }
+componentor-migrations.workspace = true
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
+
+[lints]
+workspace = true

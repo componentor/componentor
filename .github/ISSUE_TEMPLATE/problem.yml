@@ -1,0 +1,40 @@
+name: Something doesn't work
+description: Tell us what went wrong.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for telling us. Everyone can read what you write here, so **leave out passwords, keys, email addresses and the address of a private site**.
+
+        Is it a security hole? Then [tell us in private](https://github.com/componentor/componentor/security/policy) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: What did you do just before? A picture of the screen helps. Drag it in here.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Which version?
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: How do you run it?
+      options:
+        - The program on a Mac
+        - The program on Linux
+        - The container image
+        - From the source code
+        - I don't know
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: Such as the browser, the kind of database, the AI tool, or what the server wrote. You don't have to fill this in.

@@ -1,0 +1,216 @@
+//! Reads a request, calls the operation, and gives its result as JSON.
+
+use std::collections::BTreeMap;
+
+use componentor_core::access::Caller;
+use componentor_core::operations::{Content, EntryEdit, EntryView, Find, HistoryItem, NewEntry, Place, Sort, Version};
+use componentor_core::ports::Storage;
+use componentor_core::{Error, Id, Result};
+use laravel::prelude::*;
+use serde_json::{Map, Value as Json, json};
+
+use super::endpoints::{Endpoint, Operation};
+use super::host::ServerHost;
+use super::pictures;
+use crate::address;
+
+/// What a request says, before anything is made of it.
+pub(super) struct Asked {
+    /// The type or the id in the address.
+    pub(super) subject: String,
+    /// The name of a file in the address.
+    pub(super) name: String,
+    /// What is after the `?`.
+    pub(super) query: BTreeMap<String, String>,
+    /// The JSON that was sent. Empty when nothing was.
+    pub(super) body: Json,
+}
+
+impl Asked {
+    /// Read a request to `endpoint`. Everything unknown is refused, so that a typing error isn't ignored.
+    pub(super) fn read(endpoint: &Endpoint, request: &Request) -> Result<Self> {
+        let subject = request.route("type").or_else(|| request.route("id"));
+        let mut query = BTreeMap::new();
+        for (name, value) in form_urlencoded::parse(request.uri().query().unwrap_or_default().as_bytes()) {
+            if !endpoint.query.iter().any(|known| known.name == name) {
+                let known: Vec<_> = endpoint.query.iter().map(|known| known.name).collect();
+                return Err(Error::Invalid(if known.is_empty() {
+                    "nothing can be after the `?` here".into()
+                } else {
+                    format!(
+                        "{name:?} isn't known here. After the `?` can be `{}`",
+                        known.join("`, `")
+                    )
+                }));
+            }
+            if query.insert(name.to_string(), value.into_owned()).is_some() {
+                return Err(Error::Invalid(format!("`{name}` is there twice")));
+            }
+        }
+        // The bytes as they were sent: the framework trims texts, and a space at the end can be meant.
+        let body = request.content().map(|body| &body[..]).unwrap_or_default();
+        let body = if body.iter().all(u8::is_ascii_whitespace) {
+            json!({})
+        } else {
+            serde_json::from_slice(body).map_err(|error| Error::Invalid(format!("this isn't JSON: {error}")))?
+        };
+        if endpoint.takes.is_none() && body != json!({}) {
+            return Err(Error::Invalid("nothing is sent along here".into()));
+        }
+        Ok(Self {
+            subject: subject.unwrap_or_default().to_owned(),
+            name: request.route("name").unwrap_or_default().to_owned(),
+            query,
+            body,
+        })
+    }
+
+    /// The entry. An address that has no id in it leads nowhere.
+    pub(super) fn id(&self) -> Result<Id> {
+        self.subject.parse().map_err(|_| Error::NotFound)
+    }
+
+    /// The members of the body, which must be exactly these.
+    pub(super) fn members<const N: usize>(&self, names: [&str; N]) -> Result<[&Json; N]> {
+        let says = || Error::Invalid(format!("send an object with `{}`", names.join("` and `")));
+        let body: &Map<String, Json> = self.body.as_object().ok_or_else(says)?;
+        if body.len() != N {
+            return Err(says());
+        }
+        let mut found = [&Json::Null; N];
+        for (place, name) in found.iter_mut().zip(names) {
+            *place = body.get(name).ok_or_else(says)?;
+        }
+        Ok(found)
+    }
+
+    fn version(json: &Json) -> Result<Version> {
+        let text = json.as_str();
+        text.ok_or_else(|| Error::Invalid("`version` must be text".into()))?
+            .parse()
+    }
+
+    /// The version the caller saw.
+    fn seen(&self) -> Result<Version> {
+        let [version] = self.members(["version"])?;
+        Self::version(version)
+    }
+
+    fn change(&self) -> Result<Id> {
+        let [change] = self.members(["change"])?;
+        let id = change.as_str().and_then(|text| text.parse().ok());
+        id.ok_or_else(|| Error::Invalid("`change` must be the id of a change from the history".into()))
+    }
+
+    /// Marked places as the caller saw them. `None` is everywhere.
+    fn places(&self) -> Result<(Version, Option<Vec<Place>>)> {
+        let [version, places] = self.members(["version", "places"])?;
+        let says =
+            || Error::Invalid("`places` must be a list of the `place` of marks, or `null` for all of them".into());
+        let place = |place: &Json| place.as_str().ok_or_else(says)?.parse();
+        let places = match places {
+            Json::Null => None,
+            Json::Array(places) => Some(places.iter().map(place).collect::<Result<_>>()?),
+            _ => return Err(says()),
+        };
+        Ok((Self::version(version)?, places))
+    }
+
+    fn find(&self) -> Result<Find> {
+        let get = |name: &str| self.query.get(name).cloned();
+        Ok(Find {
+            post_type: self.subject.clone(),
+            status: get("status").map(|status| status.parse()).transpose()?,
+            language: get("language").map(|tag| tag.parse()).transpose()?,
+            author: get("author")
+                .map(|id| id.parse())
+                .transpose()
+                .map_err(|_| Error::Invalid("`author` must be the id of a user".into()))?,
+            changed: match get("changed").as_deref() {
+                None => false,
+                Some("true") => true,
+                Some(_) => return Err(Error::Invalid("`changed` must be `true`, or left out".into())),
+            },
+            search: get("search"),
+            in_texts: false,
+            sort: match get("sort").as_deref() {
+                None | Some("changed") => Sort::Changed,
+                Some("created") => Sort::Created,
+                Some(_) => return Err(Error::Invalid("`sort` must be `changed` or `created`".into())),
+            },
+            limit: get("limit")
+                .map(|limit| limit.parse())
+                .transpose()
+                .map_err(|_| Error::Invalid("`limit` must be a number".into()))?,
+            after: get("after"),
+            before: get("before"),
+        })
+    }
+
+    fn compared(&self, name: &str) -> Result<Version> {
+        let version = self.query.get(name);
+        version
+            .ok_or_else(|| Error::Invalid(format!("`{name}` must be after the `?`")))?
+            .parse()
+    }
+}
+
+/// Do what was asked for. `None` when there is nothing to say about it.
+pub(super) async fn perform<S: Storage>(
+    storage: &S,
+    host: &ServerHost,
+    caller: &Caller,
+    operation: Operation,
+    asked: &Asked,
+) -> Result<Option<Json>> {
+    let content = Content::new(storage, host);
+    let entry = |entry: EntryView| entry.to_json();
+    Ok(Some(match operation {
+        Operation::List => content.list(caller, &asked.find()?).await?.to_json(),
+        Operation::Create => {
+            let new = NewEntry::from_json(&asked.subject, &asked.body)?;
+            entry(content.create(caller, &new).await?)
+        }
+        Operation::Get => entry(content.get(caller, asked.id()?).await?),
+        Operation::Outline => content.get(caller, asked.id()?).await?.to_outline_json(),
+        Operation::Edit => {
+            let [version, edits] = asked.members(["version", "edits"])?;
+            let (version, edits) = (Asked::version(version)?, EntryEdit::list_from_json(edits)?);
+            content.edit(caller, asked.id()?, version, &edits).await?.to_json()
+        }
+        Operation::Preview => content.preview(caller, asked.id()?).await?.to_json(),
+        Operation::Discard => entry(content.discard(caller, asked.id()?, asked.seen()?).await?),
+        Operation::Publish => entry(content.publish(caller, asked.id()?, asked.seen()?).await?),
+        Operation::Unpublish => entry(content.unpublish(caller, asked.id()?).await?),
+        Operation::Trash => entry(content.trash(caller, asked.id()?).await?),
+        Operation::Restore => entry(content.restore(caller, asked.id()?).await?),
+        Operation::Delete => {
+            content.delete(caller, asked.id()?).await?;
+            return Ok(None);
+        }
+        Operation::History => {
+            let changes = content.history(caller, asked.id()?).await?;
+            json!({ "changes": changes.iter().map(HistoryItem::to_json).collect::<Json>() })
+        }
+        Operation::Compare => {
+            let (from, to) = (asked.compared("from")?, asked.compared("to")?);
+            let mut compared = content.compare(caller, asked.id()?, from, to).await?;
+            address::show_links(compared["blocks"].as_array_mut().into_iter().flatten());
+            compared
+        }
+        Operation::Undo => entry(content.undo(caller, asked.id()?, asked.change()?).await?),
+        Operation::UndoSession => content.undo_session(caller, asked.change()?).await?.to_json(),
+        Operation::Marks => address::in_marks(content.marks(caller, asked.id()?).await?.to_json()),
+        Operation::KeepMarks => {
+            let (seen, places) = asked.places()?;
+            let marks = content.keep(caller, asked.id()?, seen, places.as_deref()).await?;
+            address::in_marks(marks.to_json())
+        }
+        Operation::Pictures(wanted) => return pictures::perform(storage, host, caller, wanted, asked).await,
+        Operation::UndoMarks => {
+            let (seen, places) = asked.places()?;
+            let undone = content.undo_marks(caller, asked.id()?, seen, places.as_deref()).await?;
+            undone.to_json()
+        }
+    }))
+}

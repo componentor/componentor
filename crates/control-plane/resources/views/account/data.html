@@ -1,0 +1,9 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import act %}
+{% block title %}Download your data{% endblock %}
+{% block content %}
+<p>You get one file with everything we store about you: your name and address, your logins, your site names, how you protect your account, where you’re signed in, and the security log. If we’ve blocked your account, warned you about your site names or decided about them, that is in it too. It’s in the format JSON, which any text editor can open.</p>
+<p>It has no codes or keys that could open your account. Still, keep it to yourself.</p>
+{{ act("/account/data", "Download my data", solid=true) }}
+<p><a class="link" href="/account">Back to your account</a></p>
+{% endblock %}

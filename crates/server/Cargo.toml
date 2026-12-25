@@ -1,0 +1,68 @@
+[package]
+name = "componentor-server"
+description = "The Componentor server: a Laravel for Rust app with the portable core built in."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+# Laravel imports the application under the library name `app` (vendor/laravel-rust/docs/structure.md).
+[lib]
+name = "app"
+
+[dependencies]
+async-trait = "0.1"
+# The proof that a code belongs to whoever asked for it is in Base64 (PKCE).
+base64 = "0.23"
+componentor-accounts.workspace = true
+componentor-core.workspace = true
+componentor-migrations.workspace = true
+componentor-pictures.workspace = true
+componentor-store-laravel.workspace = true
+# Reads the settings that the program keeps in the folder of a site. Laravel for Rust uses it too.
+dotenvy = "0.15"
+# The texts of the dashboard (record 0004, Decision 24).
+fluent-bundle = { version = "0.16", default-features = false }
+form_urlencoded = "1"
+futures-util = "0.3"
+getrandom = "0.4"
+# All three databases and both kinds of storage, always (Decisions 18, 19 and 76). Inertia is left out: sites and the admin are
+# built from web components with no frontend framework (Decision 46).
+laravel-rust = { workspace = true, features = ["database-postgres", "database-mysql", "database-sqlite", "minijinja", "s3"] }
+# Reads the forms that send files, as the framework does, but without a copy of each file in between.
+multer = { version = "=4.0.0-rc.1", default-features = false }
+percent-encoding = "2"
+# How much room there is on a disk.
+rustix = { version = "1", default-features = false, features = ["fs", "process", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+sha2 = "0.11"
+# The outside of a backup. Only its headers: what a backup may hold is up to us.
+tar = { version = "0.4", default-features = false }
+# Looking up the address of a tool's own document, to refuse those inside the server's network. And telling every
+# open page of the dashboard what happens. And starting the program that makes the copies of a picture.
+tokio = { version = "1", features = ["io-util", "macros", "net", "process", "sync", "time"] }
+tower-http = { version = "0.7", features = ["compression-br", "compression-gzip"] }
+tracing = "0.1"
+unic-langid = { version = "0.9", default-features = false }
+unicode-security = "0.1.3"
+url = "2"
+
+[dev-dependencies]
+componentor-accounts = { workspace = true, features = ["testing"] }
+componentor-storage-conformance.workspace = true
+# A small S3-compatible server that runs inside the tests and checks the signatures.
+hyper-util = { version = "0.1", features = ["server-auto", "tokio"] }
+# Makes the photos of the tests.
+image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png"] }
+s3s = "0.17"
+s3s-fs = "0.17"
+tempfile = "3"
+tokio = { version = "1", features = ["rt-multi-thread", "test-util"] }
+tracing-subscriber = "0.3"
+
+[lints]
+workspace = true

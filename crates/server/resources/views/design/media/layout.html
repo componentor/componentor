@@ -1,0 +1,7 @@
+{# What the pages about pictures share: the styles of the library, of a picture in a page, and of the design alone. #}
+{% extends "server::design.layout" %}
+{% block styles %}{{ super() }}<link rel="stylesheet" href="/dashboard/media.css">
+<link rel="stylesheet" href="/dashboard/picture.css">
+<link rel="stylesheet" href="/dev/design/media.css">
+<script type="module" src="/dev/design/media.js"></script>
+{% endblock %}

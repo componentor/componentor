@@ -1,0 +1,18 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import go_to, second_step, undo %}
+{% block title %}{{ "Is it still you?" if page.has_passkey or page.second_step else "Sign in again" }}{% endblock %}
+{% block content %}
+{% if page.has_passkey or page.second_step %}
+<p>Before you go on, we check that it’s still you.</p>
+{{ second_step("/account/confirm", "confirm", page, page.next) }}
+{% if not page.second_step %}<p>You have a passkey, so signing in with a login again isn’t enough here. That way, someone who got into one of your logins can’t lock you out.</p>{% endif %}
+{{ undo(page.undo_until) }}
+{% else %}
+<p>Before you go on, we check that it’s still you. Sign in once more with a login that’s connected to your account.</p>
+<div class="choices">
+  {% for provider in providers if provider.key in page.theirs %}{{ go_to(provider, "Continue with " ~ provider.name, "confirm", page.next) }}
+  {% endfor %}
+</div>
+{% endif %}
+<p><a class="link" href="/account">Back to your account</a></p>
+{% endblock %}

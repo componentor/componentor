@@ -1,0 +1,13 @@
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.rights" import rights, place %}
+{% set here = "/dashboard/settings" %}{% set trail = [(t("ai-connections"), "/dashboard/settings/connections"), (page.tool, "")] %}
+{% block title %}{{ page.tool }}{% endblock %}
+{% block content %}<div class="page"><h1>{{ page.tool }}</h1>
+<dl class="facts"><div><dt>{{ t("sent-back-to") }}</dt><dd>{{ place(page.it.host, page.it.this_computer) }}</dd></div><div><dt>{{ t("connected-on") }}</dt><dd>{{ date(page.it.agreed_at) }}, {{ t("connection-last-used", date=date(page.it.last_used_at)) }}</dd></div></dl>
+<form class="form" method="post" action="/dashboard/settings/connections/{{ page.it.id }}/rights">
+  {{ rights(page.rights, page.can, page.may_change_site) }}
+  <p class="help">{{ t("rights-limits") }}</p>
+  <div class="form-end"><button class="button button-solid">{{ t("save") }}</button></div>
+</form>
+<section class="group" aria-labelledby="until"><h2 id="until">{{ t("connection-until") }}</h2><p>{{ t("connection-until-text", date=date(page.it.renew_by), unused=date(page.it.unused_until)) }}</p>
+<div class="buttons"><form method="post" action="/dashboard/settings/connections/{{ page.it.id }}/renew"><button class="button button-line">{{ t("connection-renew-now") }}</button></form><form method="post" action="/dashboard/settings/connections/{{ page.it.id }}/end"><button class="button button-danger">{{ t("disconnect") }}</button></form></div></section></div>{% endblock %}

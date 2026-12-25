@@ -1,0 +1,24 @@
+{% extends "site::layouts.account" %}
+{% block title %}{{ "Stop asking for two-factor sign-in" if page.is_on else "Ask for two-factor sign-in" }}{% endblock %}
+{% block content %}
+{% set here = "/account/organizations/" ~ page.id %}
+{% if page.is_on %}<p>Every member of {{ page.name }} needs it now. After this, a login alone is enough to open the organization, for whoever hasn’t turned it on.</p>
+<form method="post" action="{{ here }}/two-factor">
+  <input type="hidden" name="on" value="false">
+  <button class="button button-solid" type="submit">Stop asking for it</button>
+</form>
+{% elif page.has_own %}<p>After this, only members with two-factor sign-in can open {{ page.name }}. So someone who gets into a member’s login can’t get in.</p>
+{% if page.without %}<p class="notice"><b>{{ page.without }} {{ "member doesn’t" if page.without == 1 else "members don’t" }} have it yet.</b> They stay members, but can’t open the organization until they’ve turned it on. We don’t email them, so tell them yourself.</p>
+{% else %}<p>Every member has it already.</p>{% endif %}
+<p>Invitations say it too, before anyone accepts.</p>
+<form method="post" action="{{ here }}/two-factor">
+  <input type="hidden" name="on" value="true">
+  <button class="button button-solid" type="submit">Ask it of every member</button>
+</form>
+{% else %}<p>You can ask it of the members of {{ page.name }} when you use it yourself. Turn it on for your own account first.</p>
+<div class="choices">
+  <a class="button button-solid" href="/account/two-factor/app">Turn on with an app</a>
+  <a class="button button-line" href="/account">See how you sign in</a>
+</div>{% endif %}
+<p><a class="link" href="{{ here }}">Back to the organization</a></p>
+{% endblock %}

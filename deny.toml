@@ -1,0 +1,39 @@
+# Which licenses the packages we use may have. `cargo deny check licenses bans sources` compares them with this list.
+#
+# All of these allow the packages in an MIT program that we give out as files and as a container image. What each asks
+# for in return is beside it. release/notices.sh writes the texts that must come along.
+[graph]
+all-features = false
+
+[licenses]
+version = 2
+confidence-threshold = 0.9
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "CC0-1.0",
+  "ISC",
+  "Unicode-3.0",
+  "Zlib",
+  # A list of certificates, and not a program.
+  "CDLA-Permissive-2.0",
+  # Whoever gives out the program must say where the source code of these packages is, and share changes to their own
+  # files. We have changed none. It doesn't reach our files.
+  "MPL-2.0",
+]
+
+[licenses.private]
+# Our own, which are MIT and are never sent to crates.io.
+ignore = true
+
+[bans]
+multiple-versions = "allow"
+wildcards = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

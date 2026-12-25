@@ -1,0 +1,17 @@
+[package]
+name = "componentor-storage-conformance"
+description = "The test suite every storage adapter must pass, on every database."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[dependencies]
+componentor-core.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,104 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import check_first, explain, moment, of_organization, past, people, reason, sign, stands_alone, words %}
+{% block title %}{{ "A decision about site names" if page.decided_at else "A warning about site names" }}{% endblock %}
+{% block content %}
+{% set here = "/staff/cases/" ~ page.id %}
+<section class="first">
+  <h2>The account</h2>
+  {{ of_organization(page.account, page.organization) }}
+  {{ people(page.people) }}
+  <p>Its ID: <span class="mono">{{ page.account }}</span></p>
+  {% if page.review %}<p><a class="link" href="/staff/reviews/{{ page.review }}">The review that led to this</a>{% if page.signs %}: {% for one in page.signs %}{{ sign(one) }}{% if not loop.last %}; {% endif %}{% endfor %}{% endif %}</p>{% endif %}
+  {% if page.complaint %}<p><a class="link" href="/staff/complaints/{{ page.complaint }}">The complaint that led to this</a></p>{% endif %}
+</section>
+{% if page.warned_at %}<section>
+  <h2>The warning</h2>
+  <p>From {{ moment(page.warned_at) }}:</p>
+  {{ words(page.reason) }}
+  <dl class="facts">
+    <div><dt>Email</dt><dd>{% if page.email_sent_at %}Sent {{ moment(page.email_sent_at) }}{% elif page.email_failed_at %}Couldn’t be sent, or came back. Noted {{ moment(page.email_failed_at) }}{% else %}Not written yet{% endif %}</dd></div>
+    <div><dt>Notice on their pages</dt><dd>{% if page.seen_at %}First seen {{ moment(page.seen_at) }}{% else %}Not seen yet{% endif %}</dd></div>
+    <div><dt>Last day to answer</dt><dd>{% if page.last_day %}{{ moment(page.last_day) }}{% elif page.needs_email %}The 14 days start when you say here how the email went{% else %}The 14 days start when they see the notice{% endif %}</dd></div>
+  </dl>
+</section>
+{% if not page.decided_at %}<section>
+  <h2>{{ "Write the email" if page.needs_email else "The email" }}</h2>
+  {% if page.needs_email %}<p>Write to the address above. Say which names it’s about, your reason, and that they can answer on their account page. Then say here how it went.</p>
+  {% else %}<p>{{ "Did it come back? Then the 14 days count from when they see the notice." if page.email_sent_at else "Did you reach them after all?" }}</p>{% endif %}
+  {% if page.fresh %}<div class="choices">
+    {% if not page.email_sent_at %}<form method="post" action="{{ here }}/email"><button class="button {{ "button-solid" if page.needs_email else "button-line" }}" name="email" value="sent" type="submit">The email was sent</button></form>{% endif %}
+    {% if not page.email_failed_at %}<form method="post" action="{{ here }}/email"><button class="button button-line" name="email" value="failed" type="submit">It couldn’t be sent</button></form>{% endif %}
+  </div>
+  {% else %}{{ check_first(here) }}{% endif %}
+</section>{% endif %}
+<section>
+  <h2>What the owner says</h2>
+  {% if page.answered_at %}<p>On {{ moment(page.answered_at) }}:</p>
+  {{ words(page.answer) }}
+  {% else %}<p>Nothing{{ " yet" if not page.decided_at else "" }}.{% if not page.decided_at %} That alone is no reason to release a name.{% endif %}</p>{% endif %}
+</section>{% endif %}
+{% if page.decided_at %}<section>
+  <h2>What we decided</h2>
+  <p>On {{ moment(page.decided_at) }}{% if page.by_you %}, by you{% endif %}:</p>
+  {{ words(page.decision_reason) }}
+  <ul class="logins">
+    {% for name in page.names %}<li><p><b>{{ name.name }}</b> <small>{% if name.undone_at %}Undone {{ moment(name.undone_at) }}{% else %}{{ {"kept": "Kept", "released": "Released", "frozen": "Frozen", "gone": "The account didn’t have it any more"}[name.outcome] }}{% endif %}</small>{% if name.undo_reason %} <span class="lines">{{ name.undo_reason }}</span>{% endif %}</p></li>
+    {% endfor %}
+  </ul>
+  {% if page.waits %}<p>What was released waits for the answer to the appeal. If that is no, it’s free for everyone, but never before {{ moment(page.free_from) }}.</p>{% elif page.free_from %}<p>What was released is free for everyone from {{ moment(page.free_from) }}.</p>{% elif page.is_free %}<p>What was released is free for everyone now, and can’t come back.</p>{% endif %}
+</section>
+{% if page.appealed_at %}<section>
+  <h2>The appeal</h2>
+  <p>Written on {{ moment(page.appealed_at) }}.{% if page.due %} <b>To be answered by {{ moment(page.due) }}.</b>{% endif %}</p>
+  {{ words(page.appeal) }}
+  {% if page.appeal_answer %}<p>We answered on {{ moment(page.appeal_decided_at) }} that it stays:</p>
+  {{ words(page.appeal_answer) }}
+  {% elif page.appeal_decided_at %}<p>We agreed on {{ moment(page.appeal_decided_at) }}.</p>{% endif %}
+</section>{% endif %}
+{% if page.taken or page.due %}<section>
+  <h2>{{ "Answer, or undo it" if page.due else "Undo it" }}</h2>
+  {% if page.due %}<p>Undoing everything says yes to the appeal.</p>{% endif %}
+  {% if page.fresh %}<form class="fields" method="post" action="{{ here }}/undo">
+    <label>What to undo <select name="name" required>
+      <option value="all">Everything</option>
+      {% for name in page.taken %}<option value="{{ name.site_name_id }}">Only {{ name.name }}</option>
+      {% endfor %}
+    </select></label>
+    {{ reason("Why it’s undone. The owner sees this.", page.longest) }}
+    <button class="button button-solid" type="submit">Undo</button>
+  </form>
+  {% if page.due and page.someone_else_decides %}<p>You made this decision, so another member of staff must answer if it is to stay. You can still undo it.</p>
+  {% elif page.due %}{% if page.by_you %}<p>You made this decision, and there’s nobody else who can answer. Look at it again with fresh eyes. The owner is told that you did.</p>{% endif %}
+  {{ explain(here ~ "/reject", "Why the decision stays. The owner sees this.", "Answer that it stays", "reason", page.longest, solid=false) }}{% endif %}
+  {% else %}{{ check_first(here) }}{% endif %}
+</section>{% endif %}
+{% else %}<section>
+  <h2>Decide about each name</h2>
+  {% if not page.had_time %}<p>{% if page.last_day %}Names can be released from {{ moment(page.last_day) }}.{% else %}Names can be released when the owner has had 14 days.{% endif %} You can end the warning before that.</p>
+  <ul class="list site-name">
+    {% for name in page.names %}<li>{{ name.name }}{% if name.site_name_id not in page.still %} (the account doesn’t have it any more){% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% if page.fresh %}{{ explain(here ~ "/keep-all", "Why every name stays. The owner sees this.", "End the warning, and keep every name", "reason", page.longest, solid=false) }}
+  {% else %}{{ check_first(here) }}{% endif %}
+  {% elif page.fresh %}<form class="fields" method="post" action="{{ here }}/decide">
+    {% if page.answered_at %}<input type="hidden" name="saw_answer" value="true">{% endif %}
+    {% for name in page.names %}<fieldset class="either">
+      <legend>{{ name.name }}{% if name.site_name_id not in page.still %} <small>The owner has released it, or it’s gone</small>{% endif %}</legend>
+      <label class="choice"><input type="radio" name="outcome[{{ name.site_name_id }}]" value="keep" required> <span>Keep</span></label>
+      <label class="choice"><input type="radio" name="outcome[{{ name.site_name_id }}]" value="release" required> <span>Release</span></label>
+    </fieldset>
+    {% endfor %}
+    {{ reason("Why. The owner sees this, so write it to them.", page.longest) }}
+    {% if page.needs_own_reason %}{{ stands_alone() }}{% endif %}
+    <p>The owner can’t take a released name back. You can undo it for 7 days. After that it’s free for everyone, unless they appeal before: then it waits for the answer.</p>
+    <button class="button button-solid" type="submit">Decide</button>
+  </form>
+  {% else %}{{ check_first(here) }}{% endif %}
+</section>{% endif %}
+<section>
+  <h2>More about this account</h2>
+  {{ past(page.past) }}
+</section>
+<p><a class="link" href="/staff">Back to the staff page</a></p>
+{% endblock %}

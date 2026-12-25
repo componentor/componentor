@@ -1,0 +1,16 @@
+{# A page with the menu, for someone who is signed in. `here` is the link in the menu that it belongs to, and
+   `full` leaves the whole space beside the menu to the page. #}
+{% extends "server::dashboard.layout" %}
+{% from "server::dashboard.parts" import app, topbar, notice_line %}
+{% block body %}
+{% set buttons %}{% block actions %}{% endblock %}{% endset %}
+{% set content %}{% block content %}{% endblock %}{% endset %}
+{% call app("page", places, here|default(""), site=site, me=me) %}
+{% call topbar("page", trail) %}{{ buttons }}{% endcall %}
+{% if full %}{{ content }}{% else %}<main class="app-content">
+  {{ notice_line(notice) }}
+  <div class="as-is" data-live="content">{{ content }}</div>
+  {% if live is not none %}<p class="hide" role="status" data-live-said="{{ t("live-said") }}"></p>{% endif %}
+</main>{% endif %}
+{% endcall %}
+{% endblock %}

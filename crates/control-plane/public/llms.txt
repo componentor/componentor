@@ -1,0 +1,35 @@
+# Componentor
+
+> Componentor aims to be the new standard CMS, built for AI: a website that people run from a dashboard, or by asking an AI tool. It is an open-source content management system (CMS), written in Rust. It will be released under the MIT license. It is in early alpha: nothing can be downloaded or installed yet, and the source repository is not public yet. People can already make an account on componentor.com and reserve a site name.
+
+## Works in development
+- A dashboard in English and Norwegian: write, preview and publish posts and pages, with earlier versions to go back to
+- Users with different rights, and sign-in with passkeys
+- Custom post types and fields
+- AI tools connect through MCP (Model Context Protocol). What they change is marked and can be undone
+- Pictures and a library for them
+- Storage on PostgreSQL, MySQL, MariaDB and SQLite
+
+## In use on componentor.com
+- Accounts with Google sign-in, an optional second step, passkeys, and organizations
+- Reserving a site name
+- Connections use the hybrid post-quantum key exchange X25519MLKEM768 (X25519 with ML-KEM-768, FIPS 203) when the browser supports it, so that traffic recorded today is harder to open with a future quantum computer
+
+## Being built now
+- The first test version to download, with backup, restore and upgrades
+
+## Planned
+- An importer for bringing an existing site along
+- Every dashboard action also available to AI tools
+- Translation built into the core: by AI, by hand, or by AI and then checked by a person, with outdated translations found automatically
+- Plugins that run in a sandbox and declare the permissions they need, signed with both Ed25519 and ML-DSA-65 (FIPS 204)
+- Sign-in to componentor.com with GitHub and Apple too. Sign-in with other services relies on the providers' and devices' own cryptography, which is outside Componentor's control
+- Access for apps and AI tools that lasts 15 minutes at a time, and no token valid for more than 30 days
+- 256-bit keys for stored secrets, and algorithms that can be replaced when better ones arrive
+- A marketplace for plugins and element packs
+- Self-hosting, paid hosting, a desktop app, a browser version, and native iOS and Android apps
+- Full export of a site, with no lock-in
+
+## Pages
+- [Home](https://componentor.com/): what Componentor is, how it is meant to work, progress and questions
+- [Download](https://componentor.com/download): what will be available to download, and the state of each version

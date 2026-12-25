@@ -1,0 +1,45 @@
+{# Every email. Its colors are those of site.css. Email programs load no style sheet and no font, and some drop the
+   block in the head, so what matters is on each element too. There are no pictures, and the name is text. #}
+{% set p = "margin:0 0 16px;font:400 16px/1.6 'Instrument Sans',system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;" %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>{{ letter.subject }}</title>
+<style>
+:root { color-scheme: light dark; }
+@media (prefers-color-scheme: dark) {
+  .page { background: #14171a !important; }
+  .card { background: #1f2428 !important; }
+  .page, .text { color: #f2f4f5 !important; }
+  .soft { color: #b0b8bf !important; }
+  .solid { background: #f2f4f5 !important; color: #15181c !important; }
+}
+</style>
+</head>
+<body class="page" style="margin:0;padding:0;background:#f4f5f7;color:#15181c;">
+<table role="presentation" class="page" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f5f7;">
+<tr><td align="center" style="padding:32px 16px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;text-align:left;">
+<tr><td style="padding:0 8px 20px;"><a class="text" href="{{ letter.home }}" style="font:600 20px/1.2 'Instrument Sans',system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;letter-spacing:-.03em;color:#15181c;text-decoration:none;">Componentor</a></td></tr>
+<tr><td class="card" style="padding:32px 28px 16px;background:#ffffff;border-radius:18px;">
+<h1 class="text" style="margin:0 0 20px;font:500 26px/1.2 'Instrument Sans',system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;letter-spacing:-.03em;color:#15181c;overflow-wrap:anywhere;">{{ letter.title }}</h1>
+{% for part in letter.parts %}{% if part.text %}<p class="text" style="{{ p }}color:#15181c;white-space:pre-line;overflow-wrap:anywhere;">{{ part.text }}</p>
+{% elif part.strong %}<p class="text" style="{{ p }}color:#15181c;font-weight:600;">{{ part.strong }}</p>
+{% elif part.list %}<ul class="text" style="{{ p }}color:#15181c;padding:0 0 0 20px;">{% for item in part.list %}<li style="margin:0 0 8px;">{{ item }}</li>{% endfor %}</ul>
+{% elif part.button %}<p style="{{ p }}"><a class="solid" href="{{ part.button.address }}" style="display:inline-block;padding:12px 20px;border-radius:10px;background:#15181c;color:#ffffff;font-weight:600;text-decoration:none;">{{ part.button.text }}</a></p>
+{% elif part.link %}<p style="{{ p }}"><a class="text" href="{{ part.link.address }}" style="color:#15181c;text-decoration:underline;">{{ part.link.text }}</a></p>
+{% endif %}{% endfor %}</td></tr>
+<tr><td class="soft" style="padding:20px 8px 0;font:400 14px/1.6 'Instrument Sans',system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#4c535b;">
+<p style="margin:0 0 12px;">{{ letter.why }}</p>
+<p style="margin:0 0 12px;">No email from us signs you in, and we never ask for a code or a password.</p>
+<p style="margin:0;">Siglar Development AS, org. no. 912&nbsp;000&nbsp;621. <a class="soft" href="mailto:post@siglar.no" style="color:#4c535b;text-decoration:underline;">post@siglar.no</a></p>
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>

@@ -1,0 +1,440 @@
+name: Test, Build & Deploy
+
+# Runs on any Forgejo (or Gitea) Actions runner with the `docker` label whose jobs can reach a
+# Docker daemon, so plain `docker build` works. .github/workflows/ci.yml mirrors the test, browser and coverage jobs.
+#
+#   push to main -> test, browser -> build the image -> (optional) push it -> (optional) notify a deploy
+#
+# The test job is the merge gate (Decision 40, record 0001; Decision 19, record 0002): fmt,
+# clippy -D warnings, the core for wasm32 and wasm64, and every test of the migrations, the server
+# and the control plane on PostgreSQL 18, MySQL 8.4, MariaDB 11.8 and SQLite. One job runs all four
+# database legs in turn so the workspace compiles once. Each leg names the same packages in one
+# command, because Cargo builds the framework again for every other choice. Service containers are
+# reachable by their service name as hostname, and keep their data in memory: the tests change many
+# tables, and most of the time went to waiting for the disk. ./test-databases.sh does the same locally.
+#
+# The browser job tests the website in Chromium, Firefox and WebKit, next to the test job
+# (Decision 83, record 0001). Nothing is built, pushed or deployed unless both pass. The coverage
+# job only informs: its log lists the lines that no test runs, and nothing waits for it.
+# The advisories job compares our packages with the list of known security holes. It fails when it finds one,
+# and nothing waits for it either.
+#
+# When a test fails on main, the end of its log goes to a branch `ci-failed/<commit>-<job>` (.forgejo/keep-log.sh).
+#
+# This repository is infrastructure-agnostic (Decision 59). Publishing and deploying are driven
+# only by repository settings; each step is skipped when its settings are unset, so forks and
+# self-hosters get a working pipeline that just tests and builds:
+#
+#   var    IMAGE              where to push, without tag, e.g. registry.example.com/acme/componentor
+#   var    CONTROL_PLANE_IMAGE  the same for the control plane's image. Only the componentor.com
+#                             service needs it, so without it that image isn't built at all.
+#   var    REGISTRY_USER      registry login user
+#   secret REGISTRY_TOKEN     registry login token (push rights)
+#   secret DEPLOY_HOOK_URL    a workflow_dispatch endpoint (GitHub, Forgejo or Gitea API) of your
+#                             deployment repository, e.g.
+#                             https://git.example.com/api/v1/repos/acme/ops/actions/workflows/deploy.yml/dispatches
+#   secret DEPLOY_HOOK_TOKEN  a token allowed to dispatch that workflow
+#
+# The hook receives {"ref": "main", "inputs": {"image": "<IMAGE>", "tag": "<sha7>"}}.
+# It's sent once for each image that was pushed, and your side decides what to do with each.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  DOCKER_CLI_VERSION: "27.5.1"
+
+jobs:
+  test:
+    runs-on: docker
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: componentor
+        options: --tmpfs /var/lib/postgresql
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: password
+          MYSQL_DATABASE: componentor
+        options: --tmpfs /var/lib/mysql
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: password
+          MARIADB_DATABASE: componentor
+        options: --tmpfs /var/lib/mysql
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: 0
+      DB_CONNECTION: default
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust (version, components and targets from rust-toolchain.toml)
+        run: |
+          set -eu
+          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" show active-toolchain || "$HOME/.cargo/bin/rustup" toolchain install
+          "$HOME/.cargo/bin/rustup" show
+
+      - name: Check formatting
+        run: .forgejo/logged.sh cargo fmt --all --check
+
+      - name: Lint
+        run: .forgejo/logged.sh cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Core for wasm32
+        run: .forgejo/logged.sh cargo build -p componentor-core --target wasm32-unknown-unknown
+
+      - name: Core for wasm64
+        # Rust ships no standard library for this target yet, so it's built here from source, which
+        # needs a nightly compiler. The pin is from the same release cycle as rust-toolchain.toml.
+        env:
+          NIGHTLY: nightly-2026-09-25
+        run: |
+          rustup toolchain install "$NIGHTLY" --profile minimal --component rust-src
+          .forgejo/logged.sh cargo "+$NIGHTLY" build -p componentor-core --target wasm64-unknown-unknown -Z build-std=std,panic_abort
+
+      - name: Core and command-line tool tests
+        run: .forgejo/logged.sh cargo test -p componentor-core -p componentor-cli -p componentor-email -p componentor-pictures
+
+      - name: Run at most 12 tests at once
+        # Each has connections of its own, and PostgreSQL takes 100 in all. ./test-databases.sh does the same.
+        run: |
+          cores=$(nproc)
+          echo "RUST_TEST_THREADS=$((cores < 12 ? cores : 12))" >> "$GITHUB_ENV"
+
+      - name: Wait for the databases
+        run: |
+          set -eu
+          # The official images only open their TCP port once initialisation is done.
+          for target in postgres:5432 mysql:3306 mariadb:3306; do
+            host=${target%:*}; port=${target#*:}
+            for i in $(seq 1 90); do
+              if bash -c "</dev/tcp/${host}/${port}" 2>/dev/null; then echo "${target} is up"; break; fi
+              if [ "$i" = 90 ]; then echo "::error::${target} did not come up"; exit 1; fi
+              sleep 2
+            done
+          done
+
+      # The server, upgrading and going back, and the control plane.
+      - name: Tests on SQLite
+        env:
+          DATABASE_URL: sqlite://storage/app/testing.sqlite?mode=rwc
+        run: .forgejo/logged.sh cargo test --no-fail-fast -p componentor-server -p componentor-migrations -p componentor-accounts -p componentor-control-plane
+
+      - name: Tests on PostgreSQL 18
+        env:
+          DATABASE_URL: postgres://postgres:password@postgres:5432/componentor
+        run: .forgejo/logged.sh cargo test --no-fail-fast -p componentor-server -p componentor-migrations -p componentor-accounts -p componentor-control-plane
+
+      - name: Tests on MySQL 8.4
+        env:
+          DATABASE_URL: mysql://root:password@mysql:3306/componentor
+        run: .forgejo/logged.sh cargo test --no-fail-fast -p componentor-server -p componentor-migrations -p componentor-accounts -p componentor-control-plane
+
+      # Fails when the tests ask far more of a database than they did. The server counts, so a busy
+      # machine makes no difference.
+      - name: The tests stay within their budget
+        env:
+          DATABASE_URL: mysql://root:password@mysql:3306/componentor
+        run: .forgejo/logged.sh cargo test -p componentor-server -p componentor-migrations -p componentor-accounts -p componentor-control-plane --test budget -- --ignored --nocapture
+
+      - name: Tests on MariaDB 11.8
+        env:
+          DATABASE_URL: mysql://root:password@mariadb:3306/componentor
+        run: .forgejo/logged.sh cargo test --no-fail-fast -p componentor-server -p componentor-migrations -p componentor-accounts -p componentor-control-plane
+
+      - name: Keep the log of what failed
+        if: failure() && github.event_name == 'push'
+        run: .forgejo/keep-log.sh test
+
+  browser:
+    runs-on: docker
+    timeout-minutes: 60
+    # The browsers and everything they need, in the same version as in
+    # crates/control-plane/tests/browser/package.json.
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install a C compiler, which the image lacks and Rust needs
+        run: apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev
+
+      - name: Install Rust (version, components and targets from rust-toolchain.toml)
+        run: |
+          set -eu
+          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" show active-toolchain || "$HOME/.cargo/bin/rustup" toolchain install
+          "$HOME/.cargo/bin/rustup" show
+
+      - name: Build the control plane, and the one with stand-ins for Google and GitHub
+        run: $GITHUB_WORKSPACE/.forgejo/logged.sh cargo build -p componentor-control-plane -p componentor-server && $GITHUB_WORKSPACE/.forgejo/logged.sh cargo build -p componentor-control-plane --example stand_in
+
+      - name: Install the test tools
+        working-directory: crates/control-plane/tests/browser
+        run: npm ci
+
+      - name: Test in Chromium, Firefox and WebKit
+        working-directory: crates/control-plane/tests/browser
+        run: $GITHUB_WORKSPACE/.forgejo/logged.sh npm test
+
+      # The parts of the dashboard, with the browsers and tools that are here already.
+      - name: Install the test tools of the dashboard
+        working-directory: crates/server/tests/browser
+        run: npm ci
+
+      - name: Test the dashboard in Chromium, Firefox and WebKit
+        working-directory: crates/server/tests/browser
+        run: $GITHUB_WORKSPACE/.forgejo/logged.sh npm test
+
+      - name: Keep the log of what failed
+        if: failure() && github.event_name == 'push'
+        run: .forgejo/keep-log.sh browser
+
+  coverage:
+    runs-on: docker
+    timeout-minutes: 60
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: 0
+      DB_CONNECTION: default
+      DATABASE_URL: sqlite://storage/app/testing.sqlite?mode=rwc
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust (version, components and targets from rust-toolchain.toml)
+        run: |
+          set -eu
+          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" show active-toolchain || "$HOME/.cargo/bin/rustup" toolchain install
+          "$HOME/.cargo/bin/rustup" show
+
+      - name: Install the coverage tool
+        continue-on-error: true
+        env:
+          VERSION: v0.9.4
+          SHA256: bbb821cd0a04d712d80a667724b86139373fdf534e51cdbf158ece6d90613267
+        run: |
+          set -eu
+          rustup component add llvm-tools
+          file=cargo-llvm-cov-x86_64-unknown-linux-musl.tar.gz
+          curl -fsSL -o "/tmp/$file" "https://github.com/taiki-e/cargo-llvm-cov/releases/download/$VERSION/$file"
+          echo "$SHA256  /tmp/$file" | sha256sum -c -
+          tar -xzf "/tmp/$file" -C "$HOME/.cargo/bin" cargo-llvm-cov
+
+      - name: Run the tests on SQLite
+        continue-on-error: true
+        run: >-
+          cargo llvm-cov --no-report -p componentor-core -p componentor-cli -p componentor-email -p componentor-pictures -p componentor-store-laravel
+          -p componentor-migrations -p componentor-server -p componentor-accounts -p componentor-control-plane
+
+      # `componentor dev` runs until it's stopped, and then reports nothing. So its lines are listed
+      # here, although crates/cli/tests/command_line.rs runs them.
+      - name: Lines that no test runs
+        continue-on-error: true
+        run: cargo llvm-cov report --show-missing-lines --ignore-filename-regex 'vendor/|/tests/|storage-conformance'
+
+  # Known security holes in the packages we use. A job of its own that nothing waits for: an advisory can come
+  # on any day, also when the fix that has to go out is about something else.
+  advisories:
+    runs-on: docker
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust (version, components and targets from rust-toolchain.toml)
+        run: |
+          set -eu
+          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" show active-toolchain || "$HOME/.cargo/bin/rustup" toolchain install
+
+      - name: Install the tool that compares them
+        run: cargo install cargo-audit --version 0.23.0 --locked
+
+      - name: Compare Cargo.lock with the list of known holes
+        run: cargo audit
+
+  build:
+    needs: [test, browser]
+    if: github.event_name != 'pull_request'
+    runs-on: docker
+    outputs:
+      pushed: ${{ steps.push.outputs.pushed }}
+      tag: ${{ steps.tag.outputs.tag }}
+    env:
+      IMAGE: ${{ vars.IMAGE }}
+      REGISTRY_USER: ${{ vars.REGISTRY_USER }}
+      REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install docker CLI
+        run: |
+          set -eu
+          if command -v docker >/dev/null 2>&1; then docker --version; exit 0; fi
+          url="https://download.docker.com/linux/static/stable/x86_64/docker-${DOCKER_CLI_VERSION}.tgz"
+          curl -fsSL "$url" | tar -xz -C /tmp docker/docker
+          install -m0755 /tmp/docker/docker /usr/local/bin/docker
+          docker --version
+
+      - name: Tag
+        id: tag
+        run: echo "tag=$(printf '%s' "${{ github.sha }}" | cut -c1-7)" >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        run: |
+          set -eu
+          ref="${IMAGE:-componentor}"
+          docker build -t "${ref}:${{ steps.tag.outputs.tag }}" -t "${ref}:main" .
+
+      - name: Push
+        id: push
+        run: |
+          set -eu
+          if [ -z "${IMAGE:-}" ] || [ -z "${REGISTRY_USER:-}" ] || [ -z "${REGISTRY_TOKEN:-}" ]; then
+            echo "IMAGE / REGISTRY_USER / REGISTRY_TOKEN not set - image built, not pushed"
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          registry="${IMAGE%%/*}"
+          login() { printf '%s' "$REGISTRY_TOKEN" | docker login "$registry" -u "$REGISTRY_USER" --password-stdin; }
+          push() {
+            for attempt in 1 2 3; do
+              if docker push "$1"; then return 0; fi
+              echo "push of $1 failed (attempt ${attempt}/3) - re-login and retry"
+              sleep $((attempt * 10))
+              login
+            done
+            return 1
+          }
+          login
+          push "${IMAGE}:${{ steps.tag.outputs.tag }}"
+          push "${IMAGE}:main"
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+          echo "pushed ${IMAGE}:${{ steps.tag.outputs.tag }}"
+
+  # A job of its own, so the server's image and deployment never wait for it.
+  build-control-plane:
+    needs: [test, browser]
+    if: github.event_name != 'pull_request' && vars.CONTROL_PLANE_IMAGE != ''
+    runs-on: docker
+    outputs:
+      pushed: ${{ steps.push.outputs.pushed }}
+      tag: ${{ steps.push.outputs.tag }}
+    env:
+      IMAGE: ${{ vars.CONTROL_PLANE_IMAGE }}
+      REGISTRY_USER: ${{ vars.REGISTRY_USER }}
+      REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install docker CLI
+        run: |
+          set -eu
+          if command -v docker >/dev/null 2>&1; then docker --version; exit 0; fi
+          url="https://download.docker.com/linux/static/stable/x86_64/docker-${DOCKER_CLI_VERSION}.tgz"
+          curl -fsSL "$url" | tar -xz -C /tmp docker/docker
+          install -m0755 /tmp/docker/docker /usr/local/bin/docker
+          docker --version
+
+      - name: Build
+        run: |
+          set -eu
+          tag=$(printf '%s' "${{ github.sha }}" | cut -c1-7)
+          docker build -f crates/control-plane/Dockerfile -t "${IMAGE}:${tag}" -t "${IMAGE}:main" .
+
+      - name: Push
+        id: push
+        run: |
+          set -eu
+          if [ -z "${REGISTRY_USER:-}" ] || [ -z "${REGISTRY_TOKEN:-}" ]; then
+            echo "REGISTRY_USER / REGISTRY_TOKEN not set - image built, not pushed"
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          tag=$(printf '%s' "${{ github.sha }}" | cut -c1-7)
+          login() { printf '%s' "$REGISTRY_TOKEN" | docker login "${IMAGE%%/*}" -u "$REGISTRY_USER" --password-stdin; }
+          push() {
+            for attempt in 1 2 3; do
+              if docker push "$1"; then return 0; fi
+              echo "push of $1 failed (attempt ${attempt}/3) - re-login and retry"
+              sleep $((attempt * 10))
+              login
+            done
+            return 1
+          }
+          login
+          push "${IMAGE}:${tag}"
+          push "${IMAGE}:main"
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.pushed == 'true'
+    runs-on: docker
+    steps:
+      - name: Notify the deployment
+        env:
+          IMAGE: ${{ vars.IMAGE }}
+          TAG: ${{ needs.build.outputs.tag }}
+          DEPLOY_HOOK_URL: ${{ secrets.DEPLOY_HOOK_URL }}
+          DEPLOY_HOOK_TOKEN: ${{ secrets.DEPLOY_HOOK_TOKEN }}
+        run: |
+          set -eu
+          if [ -z "${DEPLOY_HOOK_URL:-}" ] || [ -z "${DEPLOY_HOOK_TOKEN:-}" ]; then
+            echo "DEPLOY_HOOK_URL / DEPLOY_HOOK_TOKEN not set - nothing to notify"
+            exit 0
+          fi
+          body=$(printf '{"ref":"main","inputs":{"image":"%s","tag":"%s"}}' "$IMAGE" "$TAG")
+          status=$(curl -sS -o /tmp/hook.out -w '%{http_code}' -X POST \
+            -H "Authorization: token ${DEPLOY_HOOK_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d "$body" "$DEPLOY_HOOK_URL")
+          case "$status" in
+            2??) echo "deploy notified for ${IMAGE}:${TAG} (HTTP ${status})" ;;
+            *) echo "::error::deploy hook answered HTTP ${status}"; cat /tmp/hook.out; exit 1 ;;
+          esac
+
+  deploy-control-plane:
+    needs: build-control-plane
+    if: needs.build-control-plane.outputs.pushed == 'true'
+    runs-on: docker
+    steps:
+      - name: Notify the deployment
+        env:
+          IMAGE: ${{ vars.CONTROL_PLANE_IMAGE }}
+          TAG: ${{ needs.build-control-plane.outputs.tag }}
+          DEPLOY_HOOK_URL: ${{ secrets.DEPLOY_HOOK_URL }}
+          DEPLOY_HOOK_TOKEN: ${{ secrets.DEPLOY_HOOK_TOKEN }}
+        run: |
+          set -eu
+          if [ -z "${DEPLOY_HOOK_URL:-}" ] || [ -z "${DEPLOY_HOOK_TOKEN:-}" ]; then
+            echo "DEPLOY_HOOK_URL / DEPLOY_HOOK_TOKEN not set - nothing to notify"
+            exit 0
+          fi
+          body=$(printf '{"ref":"main","inputs":{"image":"%s","tag":"%s"}}' "$IMAGE" "$TAG")
+          status=$(curl -sS -o /tmp/hook.out -w '%{http_code}' -X POST \
+            -H "Authorization: token ${DEPLOY_HOOK_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d "$body" "$DEPLOY_HOOK_URL")
+          case "$status" in
+            2??) echo "deploy notified for ${IMAGE}:${TAG} (HTTP ${status})" ;;
+            *) echo "::error::deploy hook answered HTTP ${status}"; cat /tmp/hook.out; exit 1 ;;
+          esac

@@ -1,0 +1,10 @@
+/* Only for the design of pictures (record 0009): the page that leads to all of it, and every state side by side. */
+
+/* The page that leads to all of it. */
+.screens { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); gap: var(--space-5); }
+.screens a { display: grid; gap: var(--space-3); text-decoration: none; } .screens a:hover b { text-decoration: underline; text-underline-offset: .25em; } .screens .tile-view { aspect-ratio: 16 / 9; border-radius: var(--round-panel); } .screens b, .screens small { display: block; } .screens small { color: var(--soft); }
+.element-states { display: grid; gap: var(--space-5); align-items: start; } .element-states .edit { margin: .625rem 0 0; } .element-states .dragging { position: relative; padding: var(--space-4) 0; }
+.element-states .dragging .ghost { position: absolute; width: min(11rem, 50%); top: 34%; left: 46%; } .dragging .drop-line { margin-block: 1.5rem; }
+@media (min-width: 64rem) { .element-states { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.media-link { margin-top: var(--space-4); }
+

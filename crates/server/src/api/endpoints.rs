@@ -1,0 +1,499 @@
+//! The one list of what the API can do.
+
+/// What a request does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Method {
+    /// Read.
+    Get,
+    /// Do something.
+    Post,
+    /// Delete for good.
+    Delete,
+}
+
+impl Method {
+    /// The name in the documentation.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Get => "get",
+            Self::Post => "post",
+            Self::Delete => "delete",
+        }
+    }
+}
+
+/// Which of the core's operations an endpoint calls.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(missing_docs)] // They are the operations' own names.
+pub enum Operation {
+    List,
+    Create,
+    Get,
+    Outline,
+    Edit,
+    Preview,
+    Discard,
+    Publish,
+    Unpublish,
+    Trash,
+    Restore,
+    Delete,
+    History,
+    Compare,
+    Undo,
+    UndoSession,
+    Marks,
+    KeepMarks,
+    UndoMarks,
+    /// Something with the library of pictures.
+    Pictures(OnPictures),
+}
+
+/// What can be done with the library of pictures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(missing_docs)] // They are the operations' own names.
+pub enum OnPictures {
+    List,
+    Space,
+    Uses,
+    Upload,
+    Get,
+    Change,
+    Replace,
+    BringBack,
+    Trash,
+    Restore,
+    Delete,
+    EmptyTrash,
+    Original,
+    Copy,
+}
+
+/// A parameter in the address, after the `?`.
+#[derive(Debug, Clone, Copy)]
+pub struct Parameter {
+    /// Its name.
+    pub name: &'static str,
+    /// Whether it must be there.
+    pub required: bool,
+    /// The values it can have, when there is a list of them.
+    pub one_of: &'static [&'static str],
+    /// What it's for.
+    pub about: &'static str,
+}
+
+const fn optional(name: &'static str, about: &'static str) -> Parameter {
+    Parameter {
+        name,
+        required: false,
+        one_of: &[],
+        about,
+    }
+}
+
+const fn required(name: &'static str, about: &'static str) -> Parameter {
+    Parameter {
+        required: true,
+        ..optional(name, about)
+    }
+}
+
+/// One thing the API can do.
+#[derive(Debug, Clone, Copy)]
+pub struct Endpoint {
+    /// How it's called.
+    pub method: Method,
+    /// Where, after `/api/v1`.
+    pub path: &'static str,
+    /// What it does.
+    pub operation: Operation,
+    /// Its name in clients that are made from the documentation.
+    pub name: &'static str,
+    /// What it does, in one sentence.
+    pub about: &'static str,
+    /// What can be after the `?`.
+    pub query: &'static [Parameter],
+    /// The schema of what is sent, if anything is.
+    pub takes: Option<&'static str>,
+    /// The schema of the answer. `None` when there is nothing to say.
+    pub gives: Option<&'static str>,
+    /// Whether it can find that someone changed the same since.
+    pub can_clash: bool,
+    /// Whether a file is sent, as it is, and not JSON.
+    pub takes_file: bool,
+    /// Whether the answer is a file.
+    pub gives_file: bool,
+}
+
+const READ: Endpoint = Endpoint {
+    method: Method::Get,
+    path: "",
+    operation: Operation::Get,
+    name: "",
+    about: "",
+    query: &[],
+    takes: None,
+    gives: Some("Entry"),
+    can_clash: false,
+    takes_file: false,
+    gives_file: false,
+};
+
+const WRITE: Endpoint = Endpoint {
+    method: Method::Post,
+    ..READ
+};
+
+/// Every endpoint for content and for pictures.
+pub static ENDPOINTS: &[Endpoint] = &[
+    Endpoint {
+        path: "/content/{type}",
+        operation: Operation::List,
+        name: "listEntries",
+        about: "List or search the entries of a type, such as `post` or `page`. Only what the caller may read.",
+        query: &[
+            Parameter {
+                one_of: &["draft", "pending", "publish", "future", "private", "trash"],
+                ..optional(
+                    "status",
+                    "Only entries with this status. Otherwise all that aren't in the trash.",
+                )
+            },
+            optional("language", "Only entries in this language, such as `nb`."),
+            optional("author", "Only entries by this author."),
+            Parameter {
+                one_of: &["true"],
+                ..optional("changed", "Only entries with changes that aren't published.")
+            },
+            optional("search", "Only entries with this in their title or slug."),
+            Parameter {
+                one_of: &["changed", "created"],
+                ..optional(
+                    "sort",
+                    "By when they last changed, or by when they were made. Newest first.",
+                )
+            },
+            optional("limit", "How many, 1 to 100. Otherwise 20."),
+            optional("after", "The `next` of the page before."),
+            optional("before", "The `previous` of the page after. Not together with `after`."),
+        ],
+        gives: Some("EntryList"),
+        ..READ
+    },
+    Endpoint {
+        path: "/content/{type}",
+        operation: Operation::Create,
+        name: "createEntry",
+        about: "Make an entry. It's a draft until someone publishes it.",
+        takes: Some("NewEntry"),
+        ..WRITE
+    },
+    Endpoint {
+        path: "/entries/{id}",
+        name: "getEntry",
+        about: "One entry with its whole page: the working copy, or what is live if the caller may not see that.",
+        ..READ
+    },
+    Endpoint {
+        path: "/entries/{id}",
+        method: Method::Delete,
+        operation: Operation::Delete,
+        name: "deleteEntry",
+        about: "Delete an entry for good. It must be in the trash, and AI tools can't.",
+        gives: None,
+        ..WRITE
+    },
+    Endpoint {
+        path: "/entries/{id}/outline",
+        operation: Operation::Outline,
+        name: "outlineEntry",
+        about: "One entry with an outline of its page, which is much smaller: each element with the start of its text.",
+        gives: Some("EntryOutline"),
+        ..READ
+    },
+    Endpoint {
+        path: "/entries/{id}/edits",
+        operation: Operation::Edit,
+        name: "editEntry",
+        about: "Change the working copy. All the edits are done, or none. What others changed elsewhere stays.",
+        takes: Some("Edits"),
+        gives: Some("EditedEntry"),
+        can_clash: true,
+        ..WRITE
+    },
+    Endpoint {
+        path: "/entries/{id}/preview",
+        operation: Operation::Preview,
+        name: "previewEntry",
+        about: "The working copy as safe HTML and as text.",
+        gives: Some("Preview"),
+        ..READ
+    },
+    Endpoint {
+        path: "/entries/{id}/publish",
+        operation: Operation::Publish,
+        name: "publishEntry",
+        about: "Put the working copy live, as the caller saw it.",
+        takes: Some("Seen"),
+        can_clash: true,
+        ..WRITE
+    },
+    Endpoint {
+        path: "/entries/{id}/discard",
+        operation: Operation::Discard,
+        name: "discardDraft",
+        about: "Throw the working copy away, for everyone. What is live stays. AI tools can't.",
+        takes: Some("Seen"),
+        can_clash: true,
+        ..WRITE
+    },
+    Endpoint {
+        path: "/entries/{id}/unpublish",
+        operation: Operation::Unpublish,
+        name: "unpublishEntry",
+        about: "Take an entry off the site. It becomes a draft.",
+        ..WRITE
+    },
+    Endpoint {
+        path: "/entries/{id}/trash",
+        operation: Operation::Trash,
+        name: "trashEntry",
+        about: "Move an entry to the trash.",
+        ..WRITE
+    },
+    Endpoint {
+        path: "/entries/{id}/restore",
+        operation: Operation::Restore,
+        name: "restoreEntry",
+        about: "Take an entry out of the trash, as a draft. If its slug is taken by now it gets another.",
+        ..WRITE
+    },
+    Endpoint {
+        path: "/entries/{id}/history",
+        operation: Operation::History,
+        name: "entryHistory",
+        about: "Every change of an entry that is kept, newest first, with who made it and through which tool.",
+        gives: Some("History"),
+        ..READ
+    },
+    Endpoint {
+        path: "/entries/{id}/compare",
+        operation: Operation::Compare,
+        name: "compareVersions",
+        about: "What differs between two versions of an entry, for each part and each word.",
+        query: &[
+            required("from", "The older version."),
+            required("to", "The newer version."),
+        ],
+        gives: Some("Comparison"),
+        ..READ
+    },
+    Endpoint {
+        path: "/entries/{id}/undo",
+        operation: Operation::Undo,
+        name: "undoChange",
+        about: "Take back one change. If someone changed the same since, nothing is done and both come back.",
+        takes: Some("Change"),
+        can_clash: true,
+        ..WRITE
+    },
+    Endpoint {
+        path: "/entries/{id}/marks",
+        operation: Operation::Marks,
+        name: "entryMarks",
+        about: "What AI tools changed in the entry since a person last kept it, place by place.",
+        gives: Some("Marks"),
+        ..READ
+    },
+    Endpoint {
+        path: "/entries/{id}/marks/keep",
+        operation: Operation::KeepMarks,
+        name: "keepMarks",
+        about: "Keep what AI tools did in some places, or everywhere, as the caller saw it. The page stays as it is, \
+                and the marks go. Only people can.",
+        takes: Some("MarkedPlaces"),
+        gives: Some("Marks"),
+        ..WRITE
+    },
+    Endpoint {
+        path: "/entries/{id}/marks/undo",
+        operation: Operation::UndoMarks,
+        name: "undoMarks",
+        about: "Take back what AI tools did in some places, or everywhere, as the caller saw it. If someone changed \
+                the same since, nothing is done and both come back.",
+        takes: Some("MarkedPlaces"),
+        gives: Some("UndoneMarks"),
+        can_clash: true,
+        ..WRITE
+    },
+    Endpoint {
+        path: "/sessions/undo",
+        operation: Operation::UndoSession,
+        name: "undoSession",
+        about: "Take back everything the same person or tool did around a change, with less than 30 minutes in \
+                between, on all entries. All of it, or nothing.",
+        takes: Some("Change"),
+        gives: Some("UndoneSession"),
+        can_clash: true,
+        ..WRITE
+    },
+    Endpoint {
+        path: "/media",
+        operation: Operation::Pictures(OnPictures::List),
+        name: "listPictures",
+        about: "List or search the pictures in the library. The last one uploaded first.",
+        query: &[
+            optional("search", "Only pictures with this in their name or description."),
+            Parameter {
+                one_of: &["true"],
+                ..optional(
+                    "without_description",
+                    "Only pictures that lack a description and aren't only decoration.",
+                )
+            },
+            optional("uploaded_by", "Only pictures that this person uploaded."),
+            Parameter {
+                one_of: &["true"],
+                ..optional(
+                    "trash",
+                    "Those in the trash, the last one put there first. Otherwise all others.",
+                )
+            },
+            optional("limit", "How many, 1 to 100. Otherwise 20."),
+            optional("after", "The `next` of the page before."),
+            optional("before", "The `previous` of the page after. Not together with `after`."),
+        ],
+        gives: Some("PictureList"),
+        ..READ
+    },
+    Endpoint {
+        path: "/media",
+        operation: Operation::Pictures(OnPictures::Upload),
+        name: "uploadPicture",
+        about: "Upload a picture. The file is sent as it is. JPEG, PNG, WebP, GIF and SVG work, and what a file is \
+                is seen from its content. If the site has the same file already, that picture is the answer. With \
+                `accept: text/event-stream` the answer says how it goes: `in_line` with how many are `ahead`, \
+                `making`, and at last `done` with an `UploadedPicture` or `failed` with an `Error`.",
+        query: &[optional("name", "What the file is called.")],
+        gives: Some("UploadedPicture"),
+        takes_file: true,
+        ..WRITE
+    },
+    Endpoint {
+        path: "/media/space",
+        operation: Operation::Pictures(OnPictures::Space),
+        name: "pictureSpace",
+        about: "How many pictures there are, how much space they take, and how large a file can be.",
+        gives: Some("PictureSpace"),
+        ..READ
+    },
+    Endpoint {
+        path: "/media/uses",
+        operation: Operation::Pictures(OnPictures::Uses),
+        name: "pictureUses",
+        about: "What uses any of some pictures. To ask before all of them go to the trash.",
+        query: &[required(
+            "ids",
+            "The ids of the pictures with commas between them, 100 at most.",
+        )],
+        gives: Some("PictureUses"),
+        ..READ
+    },
+    Endpoint {
+        path: "/media/trash/empty",
+        operation: Operation::Pictures(OnPictures::EmptyTrash),
+        name: "emptyPictureTrash",
+        about: "Delete the pictures in the trash for good that the caller may delete, 100 at a time.",
+        gives: Some("EmptiedTrash"),
+        ..WRITE
+    },
+    Endpoint {
+        path: "/media/{id}",
+        operation: Operation::Pictures(OnPictures::Get),
+        name: "getPicture",
+        about: "One picture, with what uses it and the files that it had before.",
+        gives: Some("PictureDetails"),
+        ..READ
+    },
+    Endpoint {
+        path: "/media/{id}",
+        method: Method::Delete,
+        operation: Operation::Pictures(OnPictures::Delete),
+        name: "deletePicture",
+        about: "Delete a picture for good. It must be in the trash.",
+        gives: None,
+        ..WRITE
+    },
+    Endpoint {
+        path: "/media/{id}/change",
+        operation: Operation::Pictures(OnPictures::Change),
+        name: "changePicture",
+        about: "Change the name of a picture and what describes it. What others changed elsewhere stays.",
+        takes: Some("PictureEdit"),
+        gives: Some("Picture"),
+        can_clash: true,
+        ..WRITE
+    },
+    Endpoint {
+        path: "/media/{id}/replace",
+        operation: Operation::Pictures(OnPictures::Replace),
+        name: "replacePicture",
+        about: "Give a picture another file, as in `uploadPicture`. Everything that uses it shows the new one. The \
+                old one can be brought back for 30 days.",
+        gives: Some("UploadedPicture"),
+        takes_file: true,
+        ..WRITE
+    },
+    Endpoint {
+        path: "/media/{id}/bring-back",
+        operation: Operation::Pictures(OnPictures::BringBack),
+        name: "bringBackPicture",
+        about: "Give a picture a file again that it had before.",
+        takes: Some("EarlierPicture"),
+        gives: Some("Picture"),
+        ..WRITE
+    },
+    Endpoint {
+        path: "/media/{id}/trash",
+        operation: Operation::Pictures(OnPictures::Trash),
+        name: "trashPicture",
+        about: "Move a picture to the trash. It's deleted after 30 days, and what uses it has an empty place.",
+        gives: Some("Picture"),
+        ..WRITE
+    },
+    Endpoint {
+        path: "/media/{id}/restore",
+        operation: Operation::Pictures(OnPictures::Restore),
+        name: "restorePicture",
+        about: "Take a picture out of the trash.",
+        gives: Some("Picture"),
+        ..WRITE
+    },
+    Endpoint {
+        path: "/media/{id}/original",
+        operation: Operation::Pictures(OnPictures::Original),
+        name: "pictureOriginal",
+        about: "The file as it was uploaded, for those who may change the picture. It can say where a photo was taken.",
+        query: &[optional(
+            "earlier",
+            "The id of an earlier file. Otherwise the one it has now.",
+        )],
+        gives: None,
+        gives_file: true,
+        ..READ
+    },
+    Endpoint {
+        path: "/media/{id}/copies/{name}",
+        operation: Operation::Pictures(OnPictures::Copy),
+        name: "pictureCopy",
+        about: "A copy of a picture, also when visitors can't get it: from the trash, or of an earlier file.",
+        query: &[optional(
+            "earlier",
+            "The id of an earlier file. Otherwise the one it has now.",
+        )],
+        gives: None,
+        gives_file: true,
+        ..READ
+    },
+];

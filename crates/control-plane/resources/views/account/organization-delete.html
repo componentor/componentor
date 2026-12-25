@@ -1,0 +1,29 @@
+{% extends "site::layouts.account" %}
+{% block title %}Delete the organization{% endblock %}
+{% block content %}
+{% set here = "/account/organizations/" ~ page.id %}
+<p class="notice notice-problem"><b>{{ page.name }} will be gone at once.</b> Nobody can undo it, not even us.</p>
+<section>
+  <h2>What goes</h2>
+  <ul class="list">
+    <li>The organization and its name</li>
+    {% if page.names_count %}<li>{{ page.names_count }} {{ "site name is" if page.names_count == 1 else "site names are" }} released. You can’t take {{ "it" if page.names_count == 1 else "them" }} back then, and after 7 days anyone can reserve {{ "it" if page.names_count == 1 else "them" }}</li>
+    {% endif %}{% if page.others %}<li>{{ page.others }} other {{ "member loses" if page.others == 1 else "members lose" }} access. We don’t email them about it</li>
+    {% endif %}<li>Links to invite people stop working</li>
+    <li>Warnings, and what we decided about its names</li>
+  </ul>
+</section>
+<section>
+  <h2>What stays for a while</h2>
+  <ul class="list">
+    <li>The security log keeps its entries for 12 months from when each was made. It has a number for the organization, but not its name.</li>
+    <li>If somebody complained to us about one of its site names, we keep the complaint for 12 months after we closed it. It has the name in it, but not whose it was.</li>
+    <li>Backups keep copies until the backups themselves are deleted.</li>
+  </ul>
+</section>
+<p>Your own account, and those of the other members, stay as they are.</p>
+<div class="choices">
+  <form method="post" action="{{ here }}/delete"><button class="button button-solid" type="submit">Delete it now</button></form>
+  <a class="button button-line" href="{{ here }}">Back to the organization</a>
+</div>
+{% endblock %}

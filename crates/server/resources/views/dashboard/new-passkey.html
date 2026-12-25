@@ -1,0 +1,8 @@
+{% extends "server::dashboard.alone" %}
+{% from "server::dashboard.parts" import help, passkey_form %}
+{% block title %}{{ t("new-passkey") }}{% endblock %}
+{% block content %}<p>{{ t("passkey-about") }}</p>
+{% call passkey_form("/dashboard/profile/passkeys/ask", "/dashboard/profile/passkeys", t("new-passkey-make"), passkey_texts) %}
+  <div class="field"><label for="name">{{ t("passkey-name") }} <small>{{ t("optional") }}</small></label><input class="input" id="name" name="name" maxlength="60" autocomplete="off" aria-describedby="name-help">{{ help("name", t("passkey-name-help")) }}</div>
+{% endcall %}
+<p class="help"><a class="link" href="/dashboard/profile">{{ t("cancel") }}</a></p>{% endblock %}

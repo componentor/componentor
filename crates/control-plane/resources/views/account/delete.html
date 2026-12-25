@@ -1,0 +1,60 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import moment, will_be_deleted %}
+{% block title %}Delete your account{% endblock %}
+{% block content %}
+{% if page.held_back_by %}{% if page.is_blocked %}<p class="notice notice-problem"><b>You can’t delete your account yet.</b> These organizations have other members, and no other owner who can act for them. While you’re blocked, you can’t hand them over yourself, so we can ask the members who wants to be the owner. If nobody does, we can delete the organization after telling the members 30 days before. After that, you can delete your account. If you want us to start, write to the address at the bottom of this page.</p>
+{% else %}<p class="notice notice-problem"><b>You can’t delete your account yet.</b> These organizations have no other owner who can act for them. Make someone else an owner, or delete the organization first.</p>{% endif %}
+<ul class="logins">
+  {% for one in page.held_back_by %}<li>
+    <p><b>{{ one.name }}</b>{% if one.end %} <small>It {{ will_be_deleted(one.end) }}, unless it gets an owner before that</small>{% endif %}</p>
+    {% if not page.is_blocked %}<a class="button button-line button-small" href="/account/organizations/{{ one.id }}">Open<span class="hide"> {{ one.name }}</span></a>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% elif page.at_once %}<p class="notice notice-problem">This happens at once, and nobody can undo it, not even us.</p>
+{% elif page.waits %}<p>Someone has asked for that already, so there’s nothing more to do here. Asking again doesn’t change the day. It can take about an hour longer.</p>
+<p>With a passkey or a second step that is older than 7 days, you can delete the account at once.</p>
+{% else %}<p class="notice notice-problem">Your account will be deleted 7 days from now, on {{ moment(page.on) }}. It can take about an hour longer. After that, nobody can undo it, not even us.</p>
+<p>{% if not page.is_blocked %}Until then your account works as before, and every page has a button to keep it.{% else %}Until then every page has a button to keep it. The block stays.{% endif %} Every other browser is signed out now.</p>
+<p>We wait because all we’ve seen from you is a login, or a passkey or second step that is newer than 7 days. If someone else got into your login, you have time to stop them.</p>{% endif %}
+{% if page.emails_arrive and not page.held_back_by %}<p>We email you {% if not page.at_once %}now, and once more {% endif %}when it’s deleted, at every address that belongs to the account or did in the last 30 days.</p>
+{% endif %}<section>
+  <h2>What goes</h2>
+  <ul class="list">
+    <li>your name and email address</li>
+    <li>your logins, passkeys, authenticator app and recovery codes</li>
+    <li>your account here, and the note that you accepted the terms</li>
+    <li>every browser is signed out</li>
+    <li>your site names are released. You can’t take them back then, and after 7 days anyone can reserve them</li>
+    {% if page.belongs_to_any %}<li>you leave every organization. The names that you reserved for them stay there</li>
+    {% endif %}{% for name in page.goes_along if not page.held_back_by %}<li>the organization {{ name }}, because nobody else belongs to it. Its site names are released too</li>
+    {% endfor %}  </ul>
+</section>
+<section>
+  <h2>What stays for a while</h2>
+  <ul class="list">
+    <li>The security log keeps its entries for 12 months from when each was made, and the IP addresses in it for 30 days. It has a number for your account, but not your name or email address.</li>
+    <li>If somebody complained to us about one of your site names, we keep the complaint for 12 months after we closed it. It has the name in it, but not whose it was. Warnings, and what we decided about your names, go with your account.</li>
+    {% if page.is_blocked %}<li>Your account is blocked, so we keep the block for 12 months: the reason, your appeal and our answer. They have a number for your account, but not your name or email address.</li>
+    <li>For the same 12 months, your logins can’t open a new account here. We remember them in a scrambled form that doesn’t show who you are, and use it only to recognize them.</li>{% endif %}
+    <li>The number of your account and the day, for 13 months, in a list outside the database. If we ever restore a backup, it brings deleted accounts back, and with this list we delete them again.</li>
+    {% if page.emails_arrive %}<li>The addresses that we send the last email to, until it’s sent and our email supplier has forgotten them too. That takes about 3 days, and at most 10.</li>
+    {% endif %}<li>Backups keep copies until the backups themselves are deleted.</li>
+  </ul>
+  <p>Your accounts at Google and GitHub don’t change.</p>
+</section>
+<section>
+  <h2>Do you want a copy first?</h2>
+  <p><a class="link" href="/account/data">Download your data</a> before you delete it.</p>
+</section>
+<div class="choices">
+  {% if page.held_back_by %}{% elif page.at_once %}<form method="post" action="/account/delete">
+    <input type="hidden" name="at_once" value="true">
+    <button class="button button-solid" type="submit">Delete my account now</button>
+  </form>
+  {% elif not page.waits %}<form method="post" action="/account/delete">
+    <button class="button button-solid" type="submit">Delete my account in 7 days</button>
+  </form>{% endif %}
+  <a class="button button-line" href="/account">Back to your account</a>
+</div>
+{% endblock %}

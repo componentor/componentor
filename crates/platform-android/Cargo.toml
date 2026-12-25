@@ -1,0 +1,15 @@
+[package]
+name = "componentor-platform-android"
+description = "UniFFI bindings from the Rust core to Kotlin."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

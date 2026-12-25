@@ -1,0 +1,49 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import check_first, moment, of_organization, past, people, reason, words %}
+{% block title %}A complaint about a site name{% endblock %}
+{% block content %}
+<dl class="facts">
+  <div><dt>Site name</dt><dd><b>{{ page.name }}</b>{% if page.state == "frozen" %}, frozen by us{% elif page.state == "gone" %}, which the account doesn’t have any more{% endif %}</dd></div>
+  <div><dt>Who complained</dt><dd class="lines">{{ page.who }}</dd></div>
+  <div><dt>Added</dt><dd>{{ moment(page.added_at) }}</dd></div>
+</dl>
+<section>
+  <h2>What they say</h2>
+  {{ words(page.text) }}
+</section>
+<section>
+  <h2>Who has the name</h2>
+  {% if page.account %}{{ of_organization(page.account, page.organization) }}
+  {{ people(page.people) }}
+  <p>The account’s ID: <span class="mono">{{ page.account }}</span></p>
+  {% else %}<p>That account was deleted.</p>{% endif %}
+</section>
+{% if page.account %}<section>
+  <h2>More about this account</h2>
+  {{ past(page.past) }}
+</section>{% endif %}
+{% if page.closed_at %}<section>
+  <h2>How it ended</h2>
+  <p>{{ {"nothing": "Nothing was done", "warned": "The owner was warned", "frozen": "The name was frozen", "released": "The name was released"}[page.outcome] }}, on {{ moment(page.closed_at) }}.</p>
+  {% if page.note %}{{ words(page.note) }}{% endif %}
+  {% if page.case %}<div class="choices"><a class="button button-line" href="/staff/cases/{{ page.case }}">Open what was decided</a></div>{% endif %}
+</section>
+{% else %}<section>
+  <h2>Decide</h2>
+  {% if page.warned %}<p class="notice">The account has <a href="/staff/cases/{{ page.warned }}">an open warning</a>. It can’t get another before that is decided.</p>{% endif %}
+  {% if page.fresh %}<form class="fields" method="post" action="/staff/complaints/{{ page.id }}/close">
+    <fieldset>
+      <legend>What to do</legend>
+      <label class="choice"><input type="radio" name="decision" value="nothing" required> <span><b>Nothing.</b> The owner isn’t told. Only staff see your reason</span></label>
+      {% if page.state == "held" %}{% if not page.warned %}<label class="choice"><input type="radio" name="decision" value="warn" required> <span><b>Warn the owner.</b> They get 14 days to explain. This is the usual way</span></label>{% endif %}
+      <label class="choice"><input type="radio" name="decision" value="freeze" required> <span><b>Freeze the name.</b> The owner keeps it, but can’t use it or release it, and nobody else gets it</span></label>
+      <label class="choice"><input type="radio" name="decision" value="release" required> <span><b>Release the name now.</b> Only if waiting would cause harm. You can undo it for 7 days, or until an appeal is answered</span></label>{% endif %}
+    </fieldset>
+    {{ reason("Why. Unless you choose “Nothing”, the owner sees this. Don’t write who complained.", page.longest) }}
+    <button class="button button-solid" type="submit">Close the complaint</button>
+  </form>
+  <p>A name can’t be moved to another account yet. Whoever complained can reserve it when it’s free.</p>
+  {% else %}{{ check_first("/staff/complaints/" ~ page.id) }}{% endif %}
+</section>{% endif %}
+<p><a class="link" href="/staff">Back to the staff page</a></p>
+{% endblock %}

@@ -1,0 +1,20 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import moment, role_does, role_name %}
+{% block title %}Your link is ready{% endblock %}
+{% block scripts %}<script src="{{ assets.invitation_js }}" defer></script>{% endblock %}
+{% block content %}
+{% set here = "/account/organizations/" ~ page.id %}
+<p>Send it to one person. The first one who joins with it belongs to <b>{{ page.name }}</b> as <b>{{ role_name(page.role) }}</b>. {{ role_does(page.role) }}</p>
+<div class="fields">
+  <label>Invitation link <input class="mono" id="link" value="{{ page.link }}" readonly></label>
+  <button class="button button-solid" type="button" data-copy="link" hidden>Copy the link</button>
+  <p id="copied" role="status"></p>
+</div>
+<p class="notice"><b>We show it only now.</b> We don’t keep the link, and we don’t send it for you. If you lose it, cancel it and make a new one.</p>
+<ul class="list">
+  <li>It works once, until {{ moment(page.until) }}.</li>
+  <li>Anyone who has it can use it, so don’t post it where others can read it.</li>
+  <li>They see the organization and the role before they join.{% if page.needs_two_factor %} They also see that members need two-factor sign-in.{% endif %}</li>
+</ul>
+<p><a class="link" href="{{ here }}">Back to the organization</a></p>
+{% endblock %}

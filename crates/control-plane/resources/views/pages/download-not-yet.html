@@ -1,0 +1,47 @@
+{% extends "site::layouts.site" %}
+{% from "site::partials.ui" import icon, cursor %}
+{% block title %}Download Componentor: not ready yet, here’s the plan{% endblock %}
+{% block description %}There’s no Componentor download yet. See what is planned for your own server, the desktop, the browser, iOS and Android, and how far each one has come.{% endblock %}
+{% block structured_data %}
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Componentor","item":"https://componentor.com/"},{"@type":"ListItem","position":2,"name":"Download","item":"https://componentor.com/download"}]}
+</script>
+{% endblock %}
+{% block content %}
+<section class="hero wrap hero-download">
+  <div class="glow" data-loop aria-hidden="true"><i class="glow-ai"></i><i class="glow-you" data-follow></i></div>
+  <h1><span class="line">Nothing to</span> <span class="line">download <span class="pick pick-you">yet{{ cursor("You") }}</span></span></h1>
+  <div class="hero-side"><p class="lead">When there’s a version worth installing, you’ll find it here. Until then, this is what we’re making and how far each part has come.</p></div>
+</section>
+<section class="wrap" id="versions">
+  <div class="block server">
+    <div><p class="state state-now">In development</p><h2>Your own server</h2><p>The complete CMS as one program for your own server or web host. Everything else builds on it, and it’s the version we expect to release first.</p></div>
+    <ol class="road">
+      <li class="phase-done"><b>Serves pages</b><span>Works in development</span></li>
+      <li class="phase-done"><b>Stores content on four databases</b><span>Works in development</span></li>
+      <li class="phase-now"><b>Permissions and undo</b><span>Being built</span></li>
+      <li class="phase-now"><b>Sign-in and dashboard</b><span>Being built</span></li>
+      <li class="phase-next"><b>First release</b><span>When it’s good enough to use</span></li>
+    </ol>
+  </div>
+</section>
+<section class="later wrap">
+  <h2>Planned after that</h2>
+  <ul>
+    {% for id, name, text in [
+      ("browser", "Browser", "A complete Componentor in a browser tab, with nothing to install. The shared core already compiles for the browser."),
+      ("desktop", "Desktop", "An app that runs all of Componentor on your computer, so you can work offline and sync your site later."),
+      ("phone", "iPhone and iPad", "A native app for running your site from your pocket."),
+      ("phone", "Android", "The same, built natively for Android.")
+    ] %}<li class="in in-left">{{ icon(id) }}<h3>{{ name }}</h3><p>{{ text }}</p></li>
+    {% endfor %}
+  </ul>
+</section>
+<section class="wrap">
+  <div class="block closing in in-grow">
+    <h2>No waiting list</h2>
+    <div><p>We won’t ask for your email address. This page changes when something real does. The source code isn’t public yet either. When the repository opens, it will be under the MIT license and linked from here.</p>
+    <p class="actions"><a class="button button-solid" href="/#progress">See all progress</a></p></div>
+  </div>
+</section>
+{% endblock %}

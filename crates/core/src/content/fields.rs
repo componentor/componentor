@@ -1,0 +1,252 @@
+//! Field values on their way to storage: checked against the field groups of the site, with the index of
+//! what they point at (record 0002, decisions 4 and 7).
+
+use serde_json::{Map, Value as Json};
+
+use super::{field_group, relation};
+use crate::changeset::conflict;
+use crate::ports::{Clock, Rng, Storage};
+use crate::query::{Filter, MAX_LIMIT, Query, Target};
+use crate::record::{FIELDS, Kind, Record, Scalar};
+use crate::schema::{Field, FieldType, Fields, Location, MAX_PROBLEMS, Moment, Pointer, Problem};
+use crate::{ChangeSetBuilder, Error, Guard, Id, Result};
+
+pub use crate::schema::{CONTENT, MAIN_PICTURE};
+
+/// What the values of an entry were, and what happens to it.
+pub(super) struct Values<'a> {
+    /// The values that count as known. They aren't checked again.
+    pub was: &'a Map<String, Json>,
+    pub moment: Moment,
+}
+
+/// The fields of the entries at `location`.
+///
+/// # Errors
+///
+/// Returns an error when storage fails or a stored field group isn't valid.
+pub async fn of<S: Storage>(storage: &S, location: &Location) -> Result<Fields> {
+    let groups = field_group::all_records(storage).await?;
+    fields_in(&groups, location)
+}
+
+/// The same, for writing the entry `id`. The changeset may only be written while every field group is as
+/// it was read.
+pub(super) async fn load<S: Storage, C: Clock, R: Rng>(
+    storage: &S,
+    builder: &mut ChangeSetBuilder<'_, C, R>,
+    location: &Location,
+    id: Id,
+) -> Result<Fields> {
+    let groups = field_group::all_records(storage).await?;
+    let fields = fields_in(&groups, location)?;
+    let kind = match location {
+        Location::PostType(_) => Kind::Post,
+        Location::Taxonomy(_) => Kind::Term,
+        Location::Users => Kind::User,
+    };
+    builder.require(Guard::still(Query::new(Kind::FieldGroup), &groups, conflict(kind, id)))?;
+    Ok(fields)
+}
+
+fn fields_in(groups: &[Record], location: &Location) -> Result<Fields> {
+    let mut fields = Fields::default();
+    for record in groups {
+        // Most groups are for something else, so their definitions aren't read.
+        let locations = record.at("locations").unwrap_or_default();
+        if field_group::read_locations(&locations).contains(location) {
+            fields.0.extend(field_group::FieldGroup::from_record(record)?.fields);
+        }
+    }
+    if matches!(location, Location::PostType(_)) {
+        // Whatever a definition from before pages says, the main content is one (record 0006, decision 7).
+        match fields.0.iter_mut().find(|field| field.name == CONTENT) {
+            Some(content) => content.ty = FieldType::Page,
+            None => fields.0.push(Field::new(CONTENT, FieldType::Page)),
+        }
+        if ["post", "page"]
+            .map(|ty| Location::PostType(ty.into()))
+            .contains(location)
+            && fields.get(MAIN_PICTURE).is_none()
+        {
+            fields.0.push(Field::new(MAIN_PICTURE, FieldType::Image));
+        }
+    }
+    Ok(fields)
+}
+
+/// Insert `record` with its field values checked, and return it as it will be stored.
+pub(super) async fn insert<S: Storage, C: Clock, R: Rng>(
+    storage: &S,
+    builder: &mut ChangeSetBuilder<'_, C, R>,
+    schema: &Fields,
+    location: &Location,
+    values: &Values<'_>,
+    record: Record,
+) -> Result<Record> {
+    let record = check(storage, builder, schema, location, values, record).await?;
+    builder.fields_are_checked(record.kind, record.id);
+    builder.insert(record.clone())?;
+    relation::index(storage, builder, schema, None, &record).await?;
+    Ok(record)
+}
+
+/// Save `after` over `before` with its field values checked, and return it as it will be stored.
+pub(super) async fn update<S: Storage, C: Clock, R: Rng>(
+    storage: &S,
+    builder: &mut ChangeSetBuilder<'_, C, R>,
+    schema: &Fields,
+    location: &Location,
+    values: &Values<'_>,
+    before: &Record,
+    after: Record,
+) -> Result<Record> {
+    let after = check(storage, builder, schema, location, values, after).await?;
+    builder.fields_are_checked(after.kind, after.id);
+    builder.update(before, after.clone())?;
+    relation::index(storage, builder, schema, Some(before), &after).await?;
+    Ok(after)
+}
+
+async fn check<S: Storage, C: Clock, R: Rng>(
+    storage: &S,
+    builder: &mut ChangeSetBuilder<'_, C, R>,
+    schema: &Fields,
+    location: &Location,
+    values: &Values<'_>,
+    record: Record,
+) -> Result<Record> {
+    let empty = Map::new();
+    let now = record.fields().unwrap_or(&empty);
+    let checked = schema.check(values.was, now, &location.to_string(), values.moment)?;
+    check_targets(
+        storage,
+        builder,
+        &checked.new_pointers,
+        conflict(record.kind, record.id),
+    )
+    .await?;
+    Ok(record.with(FIELDS, Scalar::Json(Json::Object(checked.values))))
+}
+
+/// Check the values of a draft of the post `id`, whatever is still missing. `was` holds the ones that count as
+/// known. Returns the fields of the post, and the values in the form to store.
+pub(super) async fn check_draft<S: Storage, C: Clock, R: Rng>(
+    storage: &S,
+    builder: &mut ChangeSetBuilder<'_, C, R>,
+    location: &Location,
+    id: Id,
+    was: &Map<String, Json>,
+    now: &Map<String, Json>,
+) -> Result<(Fields, Map<String, Json>)> {
+    let schema = load(storage, builder, location, id).await?;
+    let moment = Moment {
+        new: false,
+        complete: false,
+        was_complete: false,
+    };
+    let checked = schema.check(was, now, &location.to_string(), moment)?;
+    check_targets(storage, builder, &checked.new_pointers, conflict(Kind::Draft, id)).await?;
+    builder.fields_are_checked(Kind::Draft, id);
+    Ok((schema, checked.values))
+}
+
+/// The value of one field, if it [may be sent](that_may_be_sent).
+#[must_use]
+pub fn sent(schema: &Fields, name: &str, value: Json) -> Option<Json> {
+    let one = [(name.to_owned(), value)].into_iter().collect();
+    that_may_be_sent(schema, &one).0.remove(name)
+}
+
+/// The values that may leave the site, and the names of the others.
+///
+/// Rich text is stored as it was written, and nothing cleans it yet, so it stays here until something does
+/// (record 0002, "As built"). So does a value whose field is gone, which may be rich text too.
+#[must_use]
+pub fn that_may_be_sent(schema: &Fields, values: &Map<String, Json>) -> (Map<String, Json>, Vec<String>) {
+    fn is_clean(field: &Field) -> bool {
+        match &field.ty {
+            FieldType::RichText | FieldType::Newer(_) => false,
+            FieldType::Group(fields) | FieldType::Repeater { fields, .. } => fields.iter().all(is_clean),
+            FieldType::FlexibleContent { layouts, .. } => {
+                layouts.iter().all(|layout| layout.fields.iter().all(is_clean))
+            }
+            _ => true,
+        }
+    }
+    let mut kept = Vec::new();
+    let mut sent = values.clone();
+    sent.retain(|name, _| {
+        let clean = schema.get(name).is_some_and(is_clean);
+        if !clean {
+            kept.push(name.clone());
+        }
+        clean
+    });
+    (sent, kept)
+}
+
+/// Everything that is newly pointed at must exist, and be of the right post type or taxonomy.
+///
+/// An entry can still be deleted at the same moment, just as it can be deleted later. A field then points at
+/// something that is gone, which [`relation::pointing_at`] finds. A picture can't: `builder` may only write while it's
+/// there, or fails with `refused`. One in the trash is there, and leaves an empty place until it's restored.
+async fn check_targets<S: Storage, C: Clock, R: Rng>(
+    storage: &S,
+    builder: &mut ChangeSetBuilder<'_, C, R>,
+    pointers: &[Pointer],
+    refused: Error,
+) -> Result<()> {
+    let mut problems = Vec::new();
+    for (kind, home) in [
+        (Kind::Post, Some("type")),
+        (Kind::Term, Some("taxonomy")),
+        (Kind::User, None),
+        (Kind::Media, None),
+    ] {
+        let pointers: Vec<_> = pointers.iter().filter(|pointer| pointer.to == kind).collect();
+        let found = super::all_with_ids(storage, kind, pointers.iter().map(|pointer| pointer.id)).await?;
+        for pointer in pointers {
+            if problems.len() == MAX_PROBLEMS {
+                break;
+            }
+            let message = match found.iter().find(|record| record.id == pointer.id) {
+                None if kind == Kind::Media => format!("has the picture {}, which doesn't exist", pointer.id),
+                None => format!("points at the {kind} {}, which doesn't exist", pointer.id),
+                Some(record) => {
+                    let home = home.and_then(|column| record.get(column));
+                    let Some(Scalar::Text(home)) = home else {
+                        continue;
+                    };
+                    if pointer.only.is_empty() || pointer.only.contains(home) {
+                        continue;
+                    }
+                    format!(
+                        "points at a {kind} of `{home}`, and it takes only `{}`",
+                        pointer.only.join("`, `")
+                    )
+                }
+            };
+            problems.push(Problem {
+                field: pointer.place.clone(),
+                label: pointer.label.clone(),
+                message,
+            });
+        }
+        if kind == Kind::Media && !found.is_empty() {
+            let ids: Vec<Id> = found.iter().map(|record| record.id).collect();
+            for ids in ids.chunks(MAX_LIMIT as usize) {
+                let query = Query::new(kind).filter(Filter::In {
+                    target: Target::Column("id".into()),
+                    values: ids.iter().copied().map(Scalar::Id).collect(),
+                });
+                builder.require(Guard::new(query, ids.to_vec(), refused.clone()))?;
+            }
+        }
+    }
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(Error::Fields(problems))
+    }
+}

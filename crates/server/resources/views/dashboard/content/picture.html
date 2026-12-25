@@ -1,0 +1,69 @@
+{# A picture in a page, for writing: every state of it, the dialog to pick one from the library, and the reminder before
+   publishing. The script fills them in, and the pages of the design show them with sample pictures. #}
+{% from "server::dashboard.parts" import icon %}
+{% from "server::dashboard.media.parts" import choose %}
+
+{# The four ways to a picture: drop, paste, a file (or the camera and the album on a phone), and the library. Whoever may not
+   upload has only the last. #}
+{% macro ways(name="", may_upload=true) %}{{ icon("media") }}
+  <p>{% if name %}<b>{{ name }}</b>{% endif %}{% if may_upload %}<span class="not-on-phone">{% if name %}. {% endif %}{{ t("ways-drop") }}</span>{% endif %}</p>
+  <div class="buttons">{% if may_upload %}<span class="as-is not-on-phone">{{ choose(t("ways-file"), name="element") }}</span><span class="as-is on-phone">{{ choose(t("ways-camera"), camera=true, name="element", picture="camera") }}{{ choose(t("ways-album"), name="element", picture="album") }}</span>{% endif %}<button class="button button-line" type="button" data-library>{{ icon("search") }}{{ t("ways-library") }}</button></div>{% endmacro %}
+
+{# What can be done with a picture that is selected. Only one in the text can be moved, and be wider or have a caption. #}
+{% macro tools(wide=false, in_text=true, open=false) %}<div class="picture-tools" role="toolbar" aria-label="{{ t("picture-tools") }}">
+  {% if in_text %}<button class="button button-quiet button-icon grip" type="button" data-grip aria-label="{{ t("picture-move") }}" title="{{ t("picture-move") }}">{{ icon("grip") }}</button>
+  <button class="button button-quiet button-icon" type="button" data-wide="no" aria-pressed="{{ "false" if wide else "true" }}" aria-label="{{ t("width-text") }}" title="{{ t("width-text") }}">{{ icon("width-text") }}</button><button class="button button-quiet button-icon" type="button" data-wide="yes" aria-pressed="{{ "true" if wide else "false" }}" aria-label="{{ t("width-wide") }}" title="{{ t("width-wide") }}">{{ icon("width-wide") }}</button>
+  <i class="picture-tools-line"></i>{% endif %}
+  <button class="button button-quiet" type="button" data-describe aria-expanded="{{ "true" if open else "false" }}" title="{{ t("description") }}">{{ icon("describe") }}<span>{{ t("description") }}</span></button>
+  {% if in_text %}<button class="button button-quiet" type="button" data-caption title="{{ t("caption") }}">{{ icon("caption") }}<span>{{ t("caption") }}</span></button>{% endif %}
+  <button class="button button-quiet" type="button" data-library title="{{ t("replace") }}">{{ icon("replace") }}<span>{{ t("replace") }}</span></button>
+  <button class="button button-quiet button-icon" type="button" data-remove aria-label="{{ t("picture-remove") }}" title="{{ t("picture-remove") }}">{{ icon("trash") }}</button>
+</div>{% endmacro %}
+
+{# The description, or that there is nothing to describe. #}
+{% macro describe(text="", hint="", open=false) %}<div class="picture-describe"{% if not open %} hidden{% endif %}>
+  <label class="field"><span class="field-label">{{ t("description") }}</span><textarea class="input" rows="2" maxlength="2000" data-description placeholder="{{ hint }}">{{ text }}</textarea></label>
+  <p class="help">{{ t("description-help") }}</p>
+  <label class="choice"><input class="check" type="checkbox" data-decoration><span>{{ t("only-decoration") }}</span></label>
+</div>{% endmacro %}
+
+{# The picture itself. `state` is `empty`, `uploading`, `failed`, `placed` or `gone`. `every` has the parts for all of them,
+   for a script that goes from one to the next. `look` is empty in the text, `is-main` above it, or `is-field` at the
+   side, where `name` says which field it is. #}
+{% macro frame(state="empty", name="", shot="", text="", look="", wide=false, caption=none, gone="", missing=false, drawing=false, selected=false, still=false, open=false, value=0, every=false, may_upload=true) %}{% set name = name or t("picture") %}{% set in_text = not look %}<figure class="picture{% if wide %} is-wide{% endif %}{% if look %} {{ look }}{% endif %}" data-picture data-state="{{ state }}"{% if selected %} data-selected{% endif %}{% if still %} data-still{% endif %} tabindex="0" aria-label="{{ name }}{% if text %}: {{ text }}{% endif %}" data-name="{{ name }}">
+  <div class="picture-view{% if drawing %} is-drawing{% endif %}">
+    {% if every or state == "gone" %}<div class="ways-in" data-gone{% if state != "gone" %} hidden{% endif %}>{{ icon("trash") }}<p data-gone-text>{{ gone }}</p><div class="buttons"><button class="button button-line" type="button" data-back>{{ t("restore") }}</button><button class="button button-line" type="button" data-library>{{ t("replace") }}</button>{% if every %}<button class="button button-line" type="button" data-remove>{{ t("picture-remove") }}</button>{% endif %}</div></div>{% endif %}
+    {% if every or state == "empty" %}<div class="ways-in" data-ways{% if state != "empty" %} hidden{% endif %}>{{ ways("" if in_text else name, may_upload) }}</div>{% if in_text %}
+<button class="button button-quiet button-icon ways-close" type="button" data-remove aria-label="{{ t("picture-remove") }}">{{ icon("close") }}</button>{% endif %}{% endif %}
+    {% if every or shot %}<div class="picture-shot"{% if not shot %} hidden{% endif %}>{{ shot }}</div>{% endif %}
+    <button class="over over-missing" type="button" data-describe{% if not missing %} hidden{% endif %}>{{ t("no-description") }}</button>
+    <div class="strip" data-strip{% if state not in ["uploading", "failed"] %} hidden{% endif %}>{% if every or state == "failed" %}<p class="error"{% if state != "failed" %} hidden{% endif %}>{{ icon("alert") }}<span>{{ t("upload-broke") }}</span></p><button class="button button-line button-small" type="button" data-again{% if state != "failed" %} hidden{% endif %}>{{ t("try-again") }}</button>{% endif %}{% if every or state != "failed" %}<progress class="bar" value="{{ value }}" max="100" aria-label="{{ t("uploading") }}"></progress><span data-percent>{{ value }} %</span>{% endif %}<button class="button button-quiet button-icon button-small" type="button" data-{{ "stop-upload" if every else "remove" }} aria-label="{{ t("cancel") }}">{{ icon("close") }}</button></div>
+    {% if every or state in ["placed", "uploading", "empty"] %}{{ tools(wide, in_text, open) }}{% endif %}
+  </div>
+  {% if every or state not in ["gone", "failed"] %}{{ describe(text, open=open) }}{% if in_text %}<figcaption{% if caption is none %} hidden{% endif %}><textarea rows="1" maxlength="2000" data-caption-text aria-label="{{ t("caption") }}" placeholder="{{ t("caption-hint") }}">{{ caption or "" }}</textarea></figcaption>{% endif %}{% endif %}
+</figure>{% endmacro %}
+
+{# The library in a dialog, to pick one picture from. The tiles go inside `call`. #}
+{% macro picker(may_upload=true) %}<dialog class="dialog picker" id="picker" aria-labelledby="picker-title" closedby="any"><form method="dialog">
+  <div class="picker-top"><h2 id="picker-title">{{ t("picker-title") }}</h2><button class="button button-quiet button-icon" type="button" commandfor="picker" command="close" aria-label="{{ t("close") }}">{{ icon("close") }}</button></div>
+  <label class="input-icon"><span class="hide">{{ t("search-media") }}</span><input class="input" type="search" maxlength="200" placeholder="{{ t("search-media") }}" data-search>{{ icon("search") }}</label>
+  <fieldset class="picker-tiles"><legend class="hide">{{ t("menu-media") }}</legend><div class="tiles">{{ caller() }}</div><p class="help" role="status" data-none data-empty="{{ t("library-empty") }}" data-other="{{ t("search-none") }}" hidden>{{ t("search-none") }}</p></fieldset>
+  <div class="dialog-end">{% if may_upload %}{{ choose(t("upload-new"), kind="quiet", name="picker", picture="upload") }}{% endif %}<button class="button button-line" type="button" commandfor="picker" command="close">{{ t("cancel") }}</button><button class="button button-solid" value="use" data-use disabled>{{ t("picker-use") }}</button></div>
+</form></dialog>{% endmacro %}
+{# One of the tiles. #}
+{% macro picker_tile(key="", name="", shot="", drawing=false, description="", words="") %}<label class="tile" data-tile data-words="{{ words }}"><input type="radio" name="picture" value="{{ key }}" data-description="{{ description }}"><span class="tile-view{% if drawing %} is-drawing{% endif %}">{{ shot }}</span><b>{{ name }}</b></label>{% endmacro %}
+
+{# What asks for the descriptions that are missing, once, before something is published. #}
+{% macro reminder() %}<dialog class="dialog reminder" id="reminder" aria-labelledby="reminder-title" aria-describedby="reminder-text" closedby="any"><form method="dialog">
+  <h2 id="reminder-title" data-many="{{ t("reminder-title", count="#") }}" data-one="{{ t("reminder-title", count=1) }}">{{ t("reminder-title", count=1) }}</h2>
+  <p id="reminder-text" data-many="{{ t("reminder-text", count="#") }}" data-one="{{ t("reminder-text", count=1) }}">{{ t("reminder-text", count=1) }}</p>
+  <ul data-reminders></ul>
+  <div class="dialog-end"><button class="button button-line" type="button" commandfor="reminder" command="close">{{ t("cancel") }}</button><button class="button button-solid" value="publish" data-without="{{ t("publish-without") }}" data-with="{{ t("publish") }}">{{ t("publish-without") }}</button></div>
+</form></dialog>
+<template data-reminder><li><span class="tile-view"></span><div><label class="field"><span class="field-label">{{ t("description") }}</span><textarea class="input" rows="2" maxlength="2000" placeholder="{{ t("description-hint") }}"></textarea></label><label class="choice"><input class="check" type="checkbox"><span>{{ t("only-decoration") }}</span></label></div></li></template>{% endmacro %}
+
+{# How many pictures lack a description, as a link to the first. #}
+{% macro missing(count) %}<div class="field needs-script"><span class="field-label">{{ t("menu-pictures") }}</span><button class="link missing" type="button" data-next-missing data-many="{{ t("missing", count="#") }}" data-one="{{ t("missing", count=1) }}" data-none="{{ t("missing", count=0) }}">{{ t("missing", count=count) }}</button></div>{% endmacro %}
+
+{# What people see when someone shares it. #}
+{% macro shared(title, host, shot="") %}<div class="field"><span class="field-label">{{ t("when-shared") }}</span><div class="shared"><span class="tile-view" data-shared>{{ shot }}</span><p><b data-shared-title>{{ title }}</b><small>{{ host }}</small></p></div><p class="help">{{ t("when-shared-more") }}</p></div>{% endmacro %}

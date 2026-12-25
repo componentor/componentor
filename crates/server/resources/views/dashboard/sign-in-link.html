@@ -1,0 +1,4 @@
+{% extends "server::dashboard.alone" %}
+{% block title %}{{ t("sign-in-link-title", name=page.name) }}{% endblock %}
+{% block content %}<p>{{ page.email }}</p>
+<form class="form" method="post" action="/dashboard/sign-in/link"><div class="form-end"><button class="button button-solid">{{ t("sign-in") }}</button></div></form>{% endblock %}

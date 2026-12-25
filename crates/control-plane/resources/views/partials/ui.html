@@ -1,0 +1,4 @@
+{% macro icon(name) %}<svg class="icon" aria-hidden="true"><use href="#i-{{ name }}"/></svg>{% endmacro %}
+{% macro state(kind) %}<p class="state state-{{ kind }}">{{ {"live": "In use on this site", "done": "Works in development", "test": "In the test version", "now": "Being built", "next": "Planned"}[kind] }}</p>{% endmacro %}
+{# A named pointer: orange for the AI, blue for you. #}
+{% macro cursor(who) %}<span class="cursor cursor-{{ who|lower }}" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M3 2.5 17 8.6l-6 2.2-2.6 5.9Z"/></svg><b>{{ who }}</b></span>{% endmacro %}

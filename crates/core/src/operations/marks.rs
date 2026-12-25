@@ -1,0 +1,1263 @@
+//! What AI tools changed since a person last kept it, and keeping it or taking it back (record 0006,
+//! decision 17).
+//!
+//! The marks aren't stored. They are worked out from the history, change by change, and from what people have
+//! [kept](crate::content::Kept). So an undo, also one from the history, takes its marks with it.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::ops::Range;
+use std::str::FromStr;
+use std::sync::Arc;
+
+use serde_json::{Value as Json, json};
+
+use super::body::{Body, Clash, Part, actor_to_json};
+use super::entry::{EntryView, Loaded, State, Version, Writing};
+use super::past::Past;
+use super::undo::{InTheWay, UNDO, check_effect, check_own};
+use super::{Content, Host, until_written};
+use crate::access::{Action, Caller};
+use crate::content::{Kept, fields, kept};
+use crate::page::{Arrangement, BlockId, LinkChange, Page, Text, Trace, What};
+use crate::ports::Storage;
+use crate::schema::{Fields, Location};
+use crate::{Actor, ActorKind, Error, Guard, Hlc, Id, Result, RevisionInfo, Timestamp};
+
+/// What history calls it when someone keeps changes.
+pub const KEEP: &str = "keep";
+
+/// A place in an entry that can have a mark. Everything that was done to it is kept or undone at once. As text
+/// it's `title`, `field:price` or `block:k3v9x2m7qa`.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Place {
+    /// The whole entry, when an AI tool made it.
+    Entry,
+    /// The title.
+    Title,
+    /// The slug.
+    Slug,
+    /// The parent.
+    Parent,
+    /// This field.
+    Field(String),
+    /// This element.
+    Block(BlockId),
+}
+
+impl Place {
+    fn of(part: &Part) -> Self {
+        match part {
+            Part::Live => Self::Entry,
+            Part::Title => Self::Title,
+            Part::Slug => Self::Slug,
+            Part::Parent => Self::Parent,
+            Part::Field(name) => Self::Field(name.clone()),
+            Part::Block(id, _) => Self::Block(*id),
+        }
+    }
+}
+
+impl fmt::Display for Place {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Entry => f.write_str("entry"),
+            Self::Title => f.write_str("title"),
+            Self::Slug => f.write_str("slug"),
+            Self::Parent => f.write_str("parent"),
+            Self::Field(name) => write!(f, "field:{name}"),
+            Self::Block(id) => write!(f, "block:{id}"),
+        }
+    }
+}
+
+impl FromStr for Place {
+    type Err = Error;
+
+    fn from_str(text: &str) -> Result<Self> {
+        match (text, text.split_once(':')) {
+            ("entry", _) => Ok(Self::Entry),
+            ("title", _) => Ok(Self::Title),
+            ("slug", _) => Ok(Self::Slug),
+            ("parent", _) => Ok(Self::Parent),
+            (_, Some(("field", name))) if !name.is_empty() => Ok(Self::Field(name.to_owned())),
+            (_, Some(("block", id))) => Ok(Self::Block(id.parse()?)),
+            _ => Err(Error::Invalid(format!(
+                "{:?} isn't a marked place. Send the `place` of a mark as you got it",
+                text.chars().take(40).collect::<String>()
+            ))),
+        }
+    }
+}
+
+/// What AI tools did in one place, and nobody has kept yet.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Mark {
+    /// Where.
+    pub place: Place,
+    /// The tools, with who connected them.
+    pub by: Vec<Actor>,
+    /// When they last did something.
+    pub at: Timestamp,
+    /// The changes, by their ids in the history.
+    pub changes: BTreeSet<Id>,
+    /// What they did: for each part its `what`, what it `was` and what it is `now`. A text also has its
+    /// `words`, with only what AI tools wrote as added. An element that is gone has the place where it was as
+    /// `at`. Links that go somewhere else than they did, or are new or gone, are in `links`.
+    pub did: Vec<Json>,
+    /// The elements inside this one that share its mark, because they came or went with it.
+    pub inside: Vec<BlockId>,
+}
+
+/// The marks on an entry.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Marks {
+    /// The version they belong to.
+    pub version: Version,
+    /// The marks: the fields first, then the page from top to bottom, then what is gone from it.
+    pub marks: Vec<Mark>,
+}
+
+impl Marks {
+    /// It as JSON, for the API.
+    #[must_use]
+    pub fn to_json(&self) -> Json {
+        let mark = |mark: &Mark| {
+            json!({
+                "place": mark.place.to_string(),
+                "by": mark.by.iter().map(actor_to_json).collect::<Json>(),
+                "at": mark.at.unix_millis(),
+                "changes": mark.changes.iter().map(ToString::to_string).collect::<Json>(),
+                "did": mark.did,
+                "inside": mark.inside.iter().map(|id| id.as_str()).collect::<Json>(),
+            })
+        };
+        json!({
+            "version": self.version.to_string(),
+            "marks": self.marks.iter().map(mark).collect::<Json>(),
+        })
+    }
+}
+
+/// What came of taking marked changes back.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Unmarked {
+    /// The entry after it.
+    pub entry: EntryView,
+    /// The undo in the history, to undo in turn. `None` when there was nothing to take back.
+    pub change: Option<Id>,
+}
+
+impl Unmarked {
+    /// It as JSON, for the API.
+    #[must_use]
+    pub fn to_json(&self) -> Json {
+        json!({
+            "entry": self.entry.to_json(),
+            "change": self.change.map(|change| change.to_string()),
+        })
+    }
+}
+
+/// What AI tools did to one part.
+struct Open {
+    /// The entry before the first of it.
+    was: Arc<State>,
+    by: Vec<Actor>,
+    at: Timestamp,
+    /// The clock of the last of it.
+    last: Hlc,
+    changes: BTreeSet<Id>,
+    trace: Option<Trace>,
+}
+
+/// The marks of an entry, before they are put in a form for others.
+struct Walk {
+    /// The entry at the end of it.
+    now: Arc<State>,
+    open: BTreeMap<Part, Open>,
+    returns: BTreeMap<Id, Return>,
+    /// Where people had everything.
+    had: Arc<State>,
+    /// Whether something is marked in an element that a person took away. It shows again if they bring it back.
+    hides: bool,
+}
+
+/// Elements that a change brought back.
+#[derive(Default)]
+struct Return {
+    /// Each with the last version it was in, and also what some of them belong in and that is still gone.
+    last_in: BTreeMap<Version, Vec<BlockId>>,
+    /// Those that are still gone.
+    missing: BTreeSet<BlockId>,
+    /// Where people had them.
+    had: Arrangement,
+    /// Those that came inside something that is new, because a person had taken that away. Each with what it's in.
+    inside_new: BTreeMap<BlockId, BlockId>,
+}
+
+const fn is_ai(info: &RevisionInfo) -> bool {
+    matches!(info.actor.kind, ActorKind::McpClient)
+}
+
+/// What someone says yes to when they keep `part`. Mostly the whole place. But where an element is, is kept only when
+/// that was marked: of two that change places only one has moved, and changing back can be a move of the other one.
+fn kept_as(part: &Part) -> String {
+    match part {
+        Part::Block(id, What::Moved) => format!("place of {}", Place::Block(*id)),
+        part => Place::of(part).to_string(),
+    }
+}
+
+/// Say yes to `part`, up to the change `last`. Where something new is, is part of that.
+fn keep_part(kept: &mut Kept, part: &Part, last: Hlc) {
+    kept.keep(kept_as(part), last);
+    if let Part::Block(id, What::Added) = part {
+        kept.keep(kept_as(&Part::Block(*id, What::Moved)), last);
+    }
+}
+
+/// The text of a part that is one.
+fn text_of(body: &Body, part: &Part) -> Option<Text> {
+    match (part, body.value(part)) {
+        (Part::Title | Part::Slug | Part::Field(_), Json::String(text)) => Some(Text::plain(text)),
+        // An element that was no text before says nothing.
+        (Part::Block(id, What::Text), _) => Some(
+            body.page
+                .get(*id)
+                .and_then(crate::page::Element::text)
+                .unwrap_or_default(),
+        ),
+        _ => None,
+    }
+}
+
+impl Walk {
+    /// Go through the first `end` revisions. `None` when there is nothing to mark, which is quick to see.
+    async fn through<S: Storage>(past: &Past<'_, S>, kept: &Kept, end: usize) -> Result<Option<Self>> {
+        let infos = &past.infos[..end];
+        let new = |info: &RevisionInfo| is_ai(info) && kept.until < Some(info.hlc);
+        let Some(first) = infos.iter().position(new) else {
+            return Ok(None);
+        };
+        // What one change did can be in two revisions, so start before both.
+        let first = infos[..first]
+            .iter()
+            .rposition(|info| info.operation_id != infos[first].operation_id)
+            .map_or(0, |index| index + 1);
+        let changes = past.whole_changes(first..end);
+        let start = past.version_after(first);
+        let mut states = past.states(start.into_iter().chain(changes.iter().map(|(_, version)| *version)));
+        let mut before = match start {
+            Some(version) => Some((version, states.at(version).await?)),
+            None => None,
+        };
+        let mut open = BTreeMap::new();
+        let mut along = before.as_ref().map(|(_, state)| Along::from(state));
+        for (info, version) in changes {
+            let after = states.at(version).await?;
+            match &before {
+                Some((version, before)) => {
+                    let along = along.get_or_insert_with(|| Along::from(before));
+                    step(&mut open, along, kept, info, (*version, before), &after);
+                }
+                None if new(info) && !kept.has(&kept_as(&Part::Live), info.hlc) => {
+                    did(&mut open, Part::Live, info, &after);
+                }
+                None => {}
+            }
+            before = Some((version, after));
+        }
+        let (Some(along), Some((_, now))) = (along.or_else(|| Some(Along::from(&before.as_ref()?.1))), before) else {
+            return Ok(None);
+        };
+        let mut hides = false;
+        for (id, gone) in along.gone {
+            let is_marked = open.contains_key(&Part::Block(id, What::Removed));
+            hides |= !is_marked && !gone.open.is_empty();
+            // Undoing that it went also takes back what the tools did to it before. Not that they made it.
+            open.extend(gone.open.into_iter().filter(|(part, _)| is_marked && !is_new(part)));
+        }
+        let (returns, had) = (along.returns, along.had);
+        Ok((!open.is_empty() || hides).then_some(Self {
+            now,
+            open,
+            returns,
+            had,
+            hides,
+        }))
+    }
+
+    /// The parts that show, by place, and the place each element shares its mark with.
+    fn shown(&self) -> (BTreeMap<Place, Vec<&Part>>, BTreeMap<BlockId, BlockId>) {
+        let page = &self.now.body.page;
+        let is_open = |id: BlockId, what: What| self.open.contains_key(&Part::Block(id, what));
+        let there: BTreeSet<BlockId> = page.elements().map(crate::page::Element::id).collect();
+        let mut places: BTreeMap<Place, Vec<&Part>> = BTreeMap::new();
+        let mut held = BTreeMap::new();
+        let holders = page.holders();
+        let mut old: BTreeMap<*const State, BTreeMap<BlockId, BlockId>> = BTreeMap::new();
+        for (part, open) in &self.open {
+            if let Part::Block(id, what) = part {
+                let is_there = there.contains(id);
+                let shows = match what {
+                    What::Removed => !is_there,
+                    What::Added => is_there,
+                    _ => is_there && !is_open(*id, What::Added) && !self.is_made_up_for(part),
+                };
+                if !shows {
+                    continue;
+                }
+                let holder = match what {
+                    What::Added => holders.get(id).filter(|holder| is_open(**holder, What::Added)),
+                    What::Removed => old
+                        .entry(Arc::as_ptr(&open.was))
+                        .or_insert_with(|| open.was.body.page.holders())
+                        .get(id)
+                        .filter(|holder| !there.contains(holder) && is_open(**holder, What::Removed)),
+                    _ => None,
+                };
+                if let Some(holder) = holder {
+                    held.insert(*id, *holder);
+                    continue;
+                }
+            }
+            places.entry(Place::of(part)).or_default().push(part);
+        }
+        for (new, id) in self.inside_new() {
+            if !is_open(id, What::Added) {
+                held.insert(id, new);
+            }
+        }
+        // The outermost one has the mark.
+        let top = |mut id: BlockId| {
+            while let Some(holder) = held.get(&id) {
+                id = *holder;
+            }
+            id
+        };
+        let inside = held.keys().map(|id| (*id, top(*id))).collect();
+        (places, inside)
+    }
+
+    /// What a tool put on the page again inside something new, with that. It shares the mark, because it goes with it.
+    fn inside_new(&self) -> Vec<(BlockId, BlockId)> {
+        let holders = self.now.body.page.holders();
+        let mut found = Vec::new();
+        for (part, open) in &self.open {
+            let Part::Block(new, What::Added) = part else { continue };
+            let returns = open.changes.iter().filter_map(|change| self.returns.get(change));
+            for (id, _) in returns
+                .flat_map(|back| &back.inside_new)
+                .filter(|(_, holder)| *holder == new)
+            {
+                let mut around = std::iter::successors(holders.get(id), |id| holders.get(id));
+                if around.any(|holder| holder == new) {
+                    found.push((*new, *id));
+                }
+            }
+        }
+        found
+    }
+
+    fn marks(&self, schema: &Fields) -> Vec<Mark> {
+        let (places, inside) = self.shown();
+        let order: BTreeMap<BlockId, usize> = self.now.body.page.elements().map(|one| one.id()).zip(0..).collect();
+        let gone = self.with_what_is_gone();
+        let mut marks: Vec<Mark> = places
+            .into_iter()
+            .map(|(place, parts)| {
+                let inside: Vec<BlockId> = match &place {
+                    Place::Block(id) => inside.iter().filter(|(_, top)| *top == id).map(|(id, _)| *id).collect(),
+                    _ => Vec::new(),
+                };
+                let own = parts.iter().filter_map(|part| self.open.get(*part));
+                // Everything in the elements that share the mark, and what was done to a new element later.
+                let ids: BTreeSet<BlockId> = match &place {
+                    Place::Block(id) => inside.iter().copied().chain([*id]).collect(),
+                    _ => BTreeSet::new(),
+                };
+                let more = self.open.iter().filter_map(|(part, open)| match part {
+                    Part::Block(id, _) if ids.contains(id) => Some(open),
+                    _ => None,
+                });
+                let all: Vec<&Open> = own.chain(more).collect();
+                let mut by: Vec<Actor> = Vec::new();
+                for actor in all.iter().flat_map(|open| &open.by) {
+                    if !by.contains(actor) {
+                        by.push(actor.clone());
+                    }
+                }
+                Mark {
+                    by,
+                    at: all
+                        .iter()
+                        .map(|open| open.at)
+                        .max()
+                        .unwrap_or(Timestamp::from_unix_millis(0)),
+                    changes: all.iter().flat_map(|open| open.changes.iter().copied()).collect(),
+                    did: parts.into_iter().map(|part| self.did(part, schema, &gone)).collect(),
+                    inside,
+                    place,
+                }
+            })
+            .collect();
+        marks.sort_by_key(|mark| match &mark.place {
+            Place::Block(id) => (1, order.get(id).copied().unwrap_or(usize::MAX)),
+            _ => (0, 0),
+        });
+        marks
+    }
+
+    /// The page with everything the tools took away, as it was before they came.
+    fn with_what_is_gone(&self) -> Page {
+        let page = &self.now.body.page;
+        let gone: BTreeMap<BlockId, &Open> = self
+            .open
+            .iter()
+            .filter_map(|(part, open)| match part {
+                Part::Block(id, What::Removed) => Some((*id, open)),
+                _ => None,
+            })
+            .collect();
+        if gone.is_empty() {
+            return page.clone();
+        }
+        let ids: Vec<_> = gone.iter().map(|(id, open)| (*id, &open.was.body.page)).collect();
+        let (mut parts, mut texts) = (Vec::new(), Vec::new());
+        for (part, open) in &self.open {
+            match (part, &open.trace) {
+                (Part::Block(id, _), _) if !gone.contains_key(id) => {}
+                (Part::Block(id, What::Text), Some(trace)) => texts.extend(trace.original().map(|text| (*id, text))),
+                (Part::Block(id, what), _) => parts.push((*id, what, &open.was.body.page)),
+                _ => {}
+            }
+        }
+        page.with_from(&ids, &Arrangement::default())
+            .0
+            .with_parts(&parts, texts)
+    }
+
+    /// What was done to one part, as JSON. `gone` is the page with what was taken away.
+    fn did(&self, part: &Part, schema: &Fields, gone: &Page) -> Json {
+        let open = &self.open[part];
+        let (was, now) = (&open.was.body, &self.now.body);
+        let what = match part {
+            Part::Live => return json!({ "what": "added" }),
+            Part::Block(_, what) => what.name(),
+            _ => "value".into(),
+        };
+        let mut json = json!({ "what": what });
+        match part {
+            Part::Block(_, What::Moved) => return json,
+            Part::Block(id, What::Added) => {
+                let all = now.page.get(*id).map(links_in).unwrap_or_default();
+                put_links(&mut json, &all);
+                return json;
+            }
+            Part::Block(id, What::Removed) => {
+                json["was"] = whole(gone, *id);
+                json["at"] = was.page.place_on(*id, &now.page);
+                return json;
+            }
+            Part::Field(name) => {
+                let sent = |body: &Body| fields::sent(schema, name, body.value(part));
+                let (Some(was), Some(now)) = (sent(was), sent(now)) else {
+                    json["withheld"] = true.into();
+                    return json;
+                };
+                (json["was"], json["now"]) = (was, now);
+            }
+            _ => (json["was"], json["now"]) = (was.value(part), now.value(part)),
+        }
+        if let Some(trace) = &open.trace {
+            json["words"] = trace.words().iter().map(crate::page::Word::to_json).collect();
+            put_links(&mut json, &trace.links());
+            // Before the tools came isn't always how it was before their first change: others wrote in it since.
+            if let Some(original) = trace
+                .original()
+                .filter(|text| Some(text) != text_of(was, part).as_ref())
+            {
+                json["was"] = match part {
+                    Part::Block(..) => original.to_json(),
+                    _ => original.as_str().into(),
+                };
+            }
+        } else if let (Part::Field(_), Some(link)) = (part, link_field(&json["was"], &json["now"])) {
+            put_links(&mut json, &[link]);
+        }
+        json
+    }
+
+    /// The places that must be undone before `places` can be: what the tools moved into an element that goes, and
+    /// what held an element before they moved it out and took that away.
+    fn with_what_they_need(&self, places: &[Place]) -> Vec<Place> {
+        let holders = self.now.body.page.holders();
+        let is_open = |id: BlockId, what: What| self.open.contains_key(&Part::Block(id, what));
+        let mut all = places.to_vec();
+        let mut next = 0;
+        while let Some(place) = all.get(next).cloned() {
+            next += 1;
+            let Place::Block(id) = place else { continue };
+            let mut needs = Vec::new();
+            if is_open(id, What::Added) {
+                let mine = holders.iter().filter(|(_, holder)| **holder == id);
+                needs.extend(
+                    mine.map(|(id, _)| *id)
+                        .filter(|id| is_open(*id, What::Moved) || is_open(*id, What::Added)),
+                );
+            }
+            if let Some(open) = self.open.get(&Part::Block(id, What::Moved)) {
+                let was = open.was.body.page.holders();
+                needs.extend(was.get(&id).filter(|holder| is_open(**holder, What::Removed)));
+            }
+            for id in needs {
+                if !all.contains(&Place::Block(id)) {
+                    all.push(Place::Block(id));
+                }
+            }
+        }
+        all
+    }
+
+    /// Whether `part` is a move that others, or the tools themselves, have made up for.
+    fn is_made_up_for(&self, part: &Part) -> bool {
+        let is_new = |id| self.open.contains_key(&Part::Block(id, What::Added));
+        part.block().is_some_and(|id| !is_new(id)) && is_back(part, &self.open[part], &self.now.body)
+    }
+
+    /// Everything open in `places`, or all that shows. All moves together also have those that only show in where
+    /// the others are.
+    fn parts_of(&self, places: Option<&[Place]>) -> BTreeSet<Part> {
+        let (shown, inside) = self.shown();
+        let mut parts = BTreeSet::new();
+        let page = &self.now.body.page;
+        if places.is_none() {
+            let moved = |part: &&Part| matches!(part, Part::Block(id, What::Moved) if page.get(*id).is_some());
+            parts.extend(self.open.keys().filter(moved).cloned());
+        }
+        for place in shown
+            .keys()
+            .filter(|place| places.is_none_or(|places| places.contains(place)))
+        {
+            for part in self.open.keys() {
+                let same = match part {
+                    Part::Block(id, _) => {
+                        Place::Block(*id) == *place || inside.get(id).is_some_and(|top| Place::Block(*top) == *place)
+                    }
+                    part => Place::of(part) == *place,
+                };
+                if same {
+                    parts.insert(part.clone());
+                }
+            }
+        }
+        parts
+    }
+}
+
+/// An element with everything inside it.
+fn whole(page: &Page, id: BlockId) -> Json {
+    page.get(id).map_or(Json::Null, crate::page::Element::to_json)
+}
+
+/// The links in an element that is new, and in what is inside it.
+fn links_in(element: &crate::page::Element) -> Vec<LinkChange> {
+    let mut found = Vec::new();
+    let mut waiting = vec![element];
+    while let Some(next) = waiting.pop() {
+        if let Some(text) = next.text() {
+            let mut trace = Trace::new(&Text::default());
+            trace.change(&text, true);
+            found.extend(trace.links());
+        }
+        let inside: Vec<_> = next.children().collect();
+        waiting.extend(inside.into_iter().rev());
+    }
+    found
+}
+
+/// The change of a field that holds a link, when it goes somewhere else.
+fn link_field(was: &Json, now: &Json) -> Option<LinkChange> {
+    let part = |side: &Json, name: &str| side.get(name).and_then(Json::as_str).map(str::to_owned);
+    let (before, after) = (part(was, "url"), part(now, "url"));
+    let text = part(now, "text").or_else(|| part(was, "text")).unwrap_or_default();
+    (before != after).then_some(LinkChange {
+        text,
+        was: before,
+        now: after,
+    })
+}
+
+fn put_links(json: &mut Json, links: &[LinkChange]) {
+    if !links.is_empty() {
+        json["links"] = links.iter().map(LinkChange::to_json).collect();
+    }
+}
+
+/// An element that isn't on the page, as it last was.
+struct Gone {
+    /// The last version it was in.
+    version: Version,
+    was: Arc<State>,
+    /// What the tools had done to it.
+    open: Vec<(Part, Open)>,
+}
+
+/// What going through the changes one by one remembers besides the marks.
+struct Along {
+    /// Where others have worked, so that a new entry isn't only an AI tool's any more.
+    others: BTreeSet<Place>,
+    /// The elements that others have worked on since a tool made them.
+    shared: BTreeSet<BlockId>,
+    /// The entry with every element where people had it, also what is gone. Which of two that changed places has
+    /// moved can only be said for all moves together, and two that are both gone say nothing of which was first. What
+    /// is new by a tool isn't in it: nothing has moved because that did.
+    had: Arc<State>,
+    /// What went, whoever took it away. The ids of elements are no secret and can be used again, so what comes back
+    /// under one is compared with what went.
+    gone: BTreeMap<BlockId, Gone>,
+    returns: BTreeMap<Id, Return>,
+}
+
+impl State {
+    /// The same entry with another page, for comparing.
+    fn with_page(&self, page: Page) -> Arc<Self> {
+        let mut body = self.body.clone();
+        body.page = page;
+        Arc::new(Self {
+            post: Arc::clone(&self.post),
+            body,
+        })
+    }
+}
+
+impl Along {
+    fn from(start: &Arc<State>) -> Self {
+        Self {
+            others: BTreeSet::new(),
+            shared: BTreeSet::new(),
+            had: Arc::clone(start),
+            gone: BTreeMap::new(),
+            returns: BTreeMap::new(),
+        }
+    }
+
+    /// When this change brings elements back: the entry before it, but with them as they last were. Then whatever is
+    /// different about them now is a change like any other, by whoever brought them back.
+    ///
+    /// Something that a person took away is new when a tool puts it there again.
+    fn bring_back(
+        &mut self,
+        open: &mut BTreeMap<Part, Open>,
+        info: &RevisionInfo,
+        marks: impl Fn(&Part) -> bool,
+        before: &Arc<State>,
+        after: &State,
+    ) -> Option<Arc<State>> {
+        if self.gone.is_empty() {
+            return None;
+        }
+        let ids = |state: &State| -> BTreeSet<BlockId> { state.body.page.elements().map(|one| one.id()).collect() };
+        let (was, is) = (ids(before), ids(after));
+        let back = self.gone.keys().copied().filter(|id| {
+            let is_missed =
+                open.contains_key(&Part::Block(*id, What::Removed)) || !marks(&Part::Block(*id, What::Added));
+            is.contains(id) && !was.contains(id) && is_missed
+        });
+        let back: Vec<BlockId> = back.collect();
+        if back.is_empty() {
+            return None;
+        }
+        let arrangement = self.had.body.page.arrangement();
+        // What they belong in can still be gone.
+        let mut missing = BTreeSet::new();
+        let holders = arrangement.holders();
+        for id in &back {
+            let mut next = holders.get(id).copied();
+            while let Some(id) = next.filter(|id| !was.contains(id) && !back.contains(id) && self.gone.contains_key(id))
+            {
+                missing.insert(id);
+                next = holders.get(&id).copied();
+            }
+        }
+        let sources = back.iter().chain(&missing);
+        let sources: Vec<_> = sources.map(|id| (*id, &self.gone[id].was.body.page)).collect();
+        let (page, along) = before.body.page.with_from(&sources, &arrangement);
+        let mut last_in: BTreeMap<Version, Vec<BlockId>> = BTreeMap::new();
+        for id in &missing {
+            last_in.entry(self.gone[id].version).or_default().push(*id);
+        }
+        for id in back {
+            open.remove(&Part::Block(id, What::Removed));
+            if let Some(gone) = self.gone.remove(&id) {
+                last_in.entry(gone.version).or_default().push(id);
+                open.extend(gone.open);
+            }
+        }
+        missing.extend(along);
+        let had = arrangement;
+        let inside_new = BTreeMap::new();
+        self.returns.insert(
+            info.operation_id,
+            Return {
+                last_in,
+                missing,
+                had,
+                inside_new,
+            },
+        );
+        Some(before.with_page(page))
+    }
+}
+
+/// Remember that an AI tool did something to `part`.
+fn did<'a>(open: &'a mut BTreeMap<Part, Open>, part: Part, info: &RevisionInfo, was: &Arc<State>) -> &'a mut Open {
+    let it = open.entry(part).or_insert_with(|| Open {
+        was: Arc::clone(was),
+        by: Vec::new(),
+        at: info.created_at,
+        last: info.hlc,
+        changes: BTreeSet::new(),
+        trace: None,
+    });
+    it.by.retain(|actor| *actor != info.actor);
+    it.by.push(info.actor.clone());
+    (it.at, it.last) = (info.created_at, info.hlc);
+    it.changes.insert(info.operation_id);
+    it
+}
+
+/// Take in one change.
+fn step(
+    open: &mut BTreeMap<Part, Open>,
+    along: &mut Along,
+    kept: &Kept,
+    info: &RevisionInfo,
+    (version, really_before): (Version, &Arc<State>),
+    after: &State,
+) {
+    let marks = |part: &Part| is_ai(info) && !kept.has(&kept_as(part), info.hlc);
+    let with_returned = along.bring_back(open, info, marks, really_before, after);
+    let before = with_returned.as_ref().unwrap_or(really_before);
+    let mut changed = before.body.changes(&after.body);
+    let is_move = |part: &Part| matches!(part, Part::Block(_, What::Moved));
+    if let Some(Return {
+        missing,
+        last_in,
+        inside_new,
+        ..
+    }) = along.returns.get_mut(&info.operation_id)
+    {
+        changed.retain(|part| !matches!(part, Part::Block(id, What::Removed) if missing.contains(id)));
+        // When one that came back is on another side of one that stayed, it isn't the other one that moved.
+        changed.retain(|part| !is_move(part));
+        changed.extend(really_before.body.changes(&after.body).into_iter().filter(is_move));
+        let back = last_in.values().flatten().filter(|id| !missing.contains(id));
+        // It's where people had it when that is so next to what hasn't moved. Next to something that has, it isn't.
+        let known = open.keys().filter(|part| is_move(part)).filter_map(Part::block);
+        let had = along.had.body.page.without(
+            &known
+                .filter(|id| !last_in.values().flatten().any(|one| one == id))
+                .collect(),
+        );
+        let moved = back.filter(|id| {
+            let was = if had.get(**id).is_some() {
+                &had
+            } else {
+                &before.body.page
+            };
+            !after.body.page.is_in_place(**id, was)
+        });
+        changed.extend(moved.map(|id| Part::Block(*id, What::Moved)));
+        // What a person took away is new when a tool puts it there again, also around something that isn't.
+        let page = &after.body.page;
+        let new: BTreeSet<BlockId> = missing.iter().copied().filter(|id| page.get(*id).is_some()).collect();
+        changed.retain(|part| part.block().is_none_or(|id| !new.contains(&id)));
+        changed.extend(new.iter().map(|id| Part::Block(*id, What::Added)));
+        let holders = page.holders();
+        for id in last_in.values().flatten().filter(|id| !missing.contains(id)) {
+            let around = std::iter::successors(holders.get(id), |id| holders.get(id));
+            if let Some(holder) = around.copied().find(|holder| new.contains(holder)) {
+                inside_new.insert(*id, holder);
+            }
+        }
+    }
+    // What others put somewhere is there from now on, also for what the tools have moved.
+    let mut placed = Vec::new();
+    let mut theirs = BTreeSet::new();
+    for part in &changed {
+        let place = Place::of(part);
+        let marks = marks(part);
+        if !marks {
+            along.others.insert(place.clone());
+            along.shared.extend(part.block());
+            // Whoever makes it a heading of another level has chosen a heading.
+            if let Some(style) = style_chosen_with(part, open, &after.body) {
+                open.remove(&style);
+            }
+        }
+        let is_theirs = marks && open.contains_key(&Part::Live) && !along.others.contains(&place);
+        match part {
+            Part::Block(id, What::Removed) => {
+                let its = open.extract_if(Part::Block(*id, What::Added)..=Part::Block(*id, What::Moved), |_, _| {
+                    true
+                });
+                let its: Vec<_> = its.collect();
+                let was_new = its.iter().any(|(part, _)| is_new(part));
+                // What only tools worked on came and went again.
+                if is_theirs || (marks && was_new && !along.shared.contains(id)) {
+                    if is_theirs {
+                        did(open, Part::Live, info, before);
+                    }
+                    continue;
+                }
+                let gone = Gone {
+                    version,
+                    was: Arc::clone(really_before),
+                    open: its,
+                };
+                along.gone.insert(*id, gone);
+            }
+            Part::Block(id, What::Added) => {
+                if marks {
+                    along.shared.remove(id);
+                }
+                if marks && !is_theirs {
+                    theirs.insert(*id);
+                } else {
+                    placed.push((*id, &after.body.page));
+                }
+            }
+            // Someone put it on another side of its neighbour, or the neighbour on another side of it. That a tool had
+            // put it in here is not what they did.
+            Part::Block(id, What::Moved)
+                if !marks && open.contains_key(part) && {
+                    let holder = |page: &Page| page.holders().get(id).copied();
+                    let now = holder(&after.body.page);
+                    now == holder(&before.body.page) && now != holder(&along.had.body.page)
+                } => {}
+            Part::Block(id, What::Moved) if !marks || is_theirs => {
+                open.remove(part);
+                placed.push((*id, &after.body.page));
+            }
+            _ => {
+                // A text can hold words of both. Anything else is whatever the last one made it.
+                match open.get_mut(part).map(|open| open.trace.as_mut()) {
+                    Some(Some(trace)) => trace.change(&text_of(&after.body, part).unwrap_or_default(), marks),
+                    Some(None) if !marks => drop(open.remove(part)),
+                    _ => {}
+                }
+            }
+        }
+        if !marks {
+            continue;
+        }
+        if is_theirs {
+            did(open, Part::Live, info, before);
+            continue;
+        }
+        let was = match part {
+            Part::Block(_, What::Moved) => &along.had,
+            Part::Block(_, What::Added) => really_before,
+            _ => before,
+        };
+        let is_known = open.contains_key(part);
+        let it = did(open, part.clone(), info, was);
+        if !is_known && let (Some(was), Some(now)) = (text_of(&was.body, part), text_of(&after.body, part)) {
+            let mut trace = Trace::new(&was);
+            trace.change(&now, true);
+            it.trace = Some(trace);
+        }
+    }
+    // With a type that is back, so are the settings it doesn't have, whoever chose them for the other one.
+    let back: Vec<Part> = changed
+        .iter()
+        .filter(|part| is_type_back(part, open, &after.body))
+        .cloned()
+        .collect();
+    for part in back {
+        let Some(id) = part.block() else { continue };
+        let was = Arc::clone(&open[&part].was);
+        open.retain(|part, _| match part {
+            Part::Block(other, What::Setting(_)) if *other == id => {
+                after.body.value(part) != was.body.value(part) || !after.body.value(part).is_null()
+            }
+            _ => true,
+        });
+    }
+    // What says the same as without the tools needs no mark. Only what this changed can do so since the last one.
+    open.retain(|part, open| match part {
+        Part::Live | Part::Block(_, What::Added | What::Removed | What::Moved) => true,
+        part if !changed.contains(part) => true,
+        part => match &open.trace {
+            Some(trace) => !trace.is_clean(),
+            None => after.body.value(part) != open.was.body.value(part),
+        },
+    });
+    theirs.retain(|id| along.had.body.page.get(*id).is_some());
+    if !placed.is_empty() || !theirs.is_empty() {
+        let (page, _) = along.had.body.page.with_from(&placed, &Arrangement::default());
+        along.had = along.had.with_page(page.without(&theirs));
+        for (_, open) in open.iter_mut().filter(|(part, _)| is_move(part)) {
+            open.was = Arc::clone(&along.had);
+        }
+    }
+    // Without what stood next to it, an element isn't back yet, whoever took that away: it can come back too.
+    let is_missed = |id: &BlockId| along.had.body.page.get(*id).is_some();
+    if along.gone.keys().any(is_missed) {
+        return;
+    }
+    let news: BTreeSet<BlockId> = open
+        .keys()
+        .filter(|part| is_new(part))
+        .filter_map(Part::block)
+        .collect();
+    let is_old = |part: &Part| part.block().is_some_and(|id| !news.contains(&id));
+    let mut moves = open.iter().filter(|(part, _)| is_move(part) && is_old(part));
+    if moves.all(|(part, open)| is_back(part, open, &after.body)) {
+        open.retain(|part, _| !is_move(part) || !is_old(part));
+    }
+}
+
+/// Whether a part says that an element is new.
+const fn is_new(part: &Part) -> bool {
+    matches!(part, Part::Block(_, What::Added))
+}
+
+/// The type of an element that the tools gave it, when `part` is a setting that it has only with that type.
+fn style_chosen_with(part: &Part, open: &BTreeMap<Part, Open>, now: &Body) -> Option<Part> {
+    let Part::Block(id, What::Setting(_)) = part else {
+        return None;
+    };
+    let style = Part::Block(*id, What::Setting("style".into()));
+    let was = &open.get(&style)?.was.body;
+    (style != *part && was.value(part).is_null() && !now.value(part).is_null()).then_some(style)
+}
+
+/// Whether an element has the type again that it had before the tools gave it another.
+fn is_type_back(part: &Part, open: &BTreeMap<Part, Open>, now: &Body) -> bool {
+    let is_style = matches!(part, Part::Block(_, What::Setting(name)) if name == "style");
+    is_style
+        && open
+            .get(part)
+            .is_some_and(|open| open.was.body.value(part) == now.value(part))
+}
+
+/// Whether an element that was moved is where it was.
+fn is_back(part: &Part, open: &Open, now: &Body) -> bool {
+    matches!(part, Part::Block(id, What::Moved) if now.page.is_in_place(*id, &open.was.body.page))
+}
+
+impl<S: Storage, H: Host> Content<'_, S, H> {
+    /// What AI tools changed in the entry since a person last kept it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Refused`] when the caller may not see the working copy.
+    pub async fn marks(&self, caller: &Caller, id: Id) -> Result<Marks> {
+        until_written!(async {
+            let (_, loaded) = self.load_for(caller, id, Action::History).await?;
+            let past = Past::load(self.storage, id).await?;
+            let (kept, _) = kept::load(self.storage, id).await?;
+            let walk = Walk::through(&past, &kept, past.infos.len()).await?;
+            self.marks_of(&loaded, &past, walk).await
+        })
+    }
+
+    /// What a walk through all of the history found.
+    async fn marks_of(&self, loaded: &Loaded, past: &Past<'_, S>, walk: Option<Walk>) -> Result<Marks> {
+        // The history is read after the entry, so it can be ahead.
+        let version = past.version_after(past.infos.len()).unwrap_or(loaded.version);
+        let marks = match walk {
+            None => Vec::new(),
+            Some(walk) => {
+                let location = Location::PostType(loaded.state.post.post_type.clone());
+                walk.marks(&fields::of(self.storage, &location).await?)
+            }
+        };
+        Ok(Marks { version, marks })
+    }
+
+    /// Keep what AI tools did in `places`, or everywhere. `seen` is the version the caller looked at: what the tools
+    /// did after that stays marked.
+    ///
+    /// Only people keep. A tool that could would hide what it does.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Refused`] when the caller may not edit the entry or is an AI tool, and [`Error::Invalid`]
+    /// when there is no such version.
+    pub async fn keep(&self, caller: &Caller, id: Id, seen: Version, places: Option<&[Place]>) -> Result<Marks> {
+        until_written!(self.try_keep(caller, id, seen, places))
+    }
+
+    async fn try_keep(&self, caller: &Caller, id: Id, seen: Version, places: Option<&[Place]>) -> Result<Marks> {
+        let (access, loaded) = self.load_for(caller, id, Action::Edit).await?;
+        if access.is_ai() {
+            let why = "only a person can keep what an AI tool changed".to_owned();
+            return Err(access.refuse(Action::Edit, &loaded.subject(), why));
+        }
+        let past = Past::load(self.storage, id).await?;
+        let (before, record) = kept::load(self.storage, id).await?;
+        let end = past.position(seen)?;
+        let last = past.infos[..end].last().map(|info| info.hlc).ok_or(Error::NotFound)?;
+        let mut kept = before.clone();
+        let mut left = None;
+        if let Some(walk) = Walk::through(&past, &before, end).await? {
+            match places {
+                Some(places) if !places.contains(&Place::Entry) => {
+                    for part in walk.parts_of(Some(places)) {
+                        keep_part(&mut kept, &part, last);
+                    }
+                }
+                _ => kept.keep_all(last),
+            }
+            // When that was the last of them, everything is kept, which is shorter.
+            left = Walk::through(&past, &kept, end).await?;
+            if left
+                .as_ref()
+                .is_none_or(|walk| !walk.hides && walk.shown().0.is_empty())
+            {
+                left = None;
+                kept.keep_all(last);
+            }
+        }
+        if kept != before {
+            let mut builder = self.builder(access.actor(), &[&loaded])?;
+            builder.does(id, KEEP);
+            builder.require(Guard::unchanged(&loaded.post_record))?;
+            kept::put(&mut builder, record.as_ref(), &kept)?;
+            self.storage.apply(&builder.build()).await?;
+        }
+        let left = match left.filter(|_| end == past.infos.len()) {
+            Some(walk) => Some(walk),
+            None => Walk::through(&past, &kept, past.infos.len()).await?,
+        };
+        self.marks_of(&loaded, &past, left).await
+    }
+
+    /// Take back what AI tools did in `places`, or everywhere it's marked. `seen` is the version the caller looked
+    /// at. What people did elsewhere stays.
+    ///
+    /// A place that isn't marked any more is left alone: someone else was first.
+    ///
+    /// # Errors
+    ///
+    /// The same as for [`undo`](Self::undo), also when a tool changed one of the places after `seen`.
+    pub async fn undo_marks(
+        &self,
+        caller: &Caller,
+        id: Id,
+        seen: Version,
+        places: Option<&[Place]>,
+    ) -> Result<Unmarked> {
+        until_written!(self.try_undo_marks(caller, id, seen, places))
+    }
+
+    async fn try_undo_marks(
+        &self,
+        caller: &Caller,
+        id: Id,
+        seen: Version,
+        places: Option<&[Place]>,
+    ) -> Result<Unmarked> {
+        let (access, before) = self.load_for(caller, id, Action::History).await?;
+        let past = Past::load(self.storage, id).await?;
+        let (kept_before, kept_record) = kept::load(self.storage, id).await?;
+        let seen = past.position(seen)?;
+        let Some(walk) = Walk::through(&past, &kept_before, past.infos.len()).await? else {
+            let entry = self.view(&access, &before).await?;
+            return Ok(Unmarked { entry, change: None });
+        };
+        let places = places.map(|places| walk.with_what_they_need(places));
+        let parts = walk.parts_of(places.as_deref());
+        if parts.is_empty() {
+            let entry = self.view(&access, &before).await?;
+            return Ok(Unmarked { entry, change: None });
+        }
+        // What is where it was needs no undoing, which others could be in the way of. All moves together do: one is
+        // made up for by another.
+        let reverted = |part: &&Part| places.is_none() || !walk.is_made_up_for(part);
+        let last = past.infos[..seen].last().map(|info| info.hlc);
+        let unseen = parts
+            .iter()
+            .filter(reverted)
+            .filter(|part| Some(walk.open[*part].last) > last);
+        let clashes: Vec<Clash> = unseen
+            .map(|part| Clash {
+                theirs: walk.now.body.value(part),
+                yours: walk.open[part].was.body.value(part),
+                by: walk.open[part].by.last().cloned(),
+                at: Some(walk.open[part].at),
+                part: part.clone(),
+            })
+            .collect();
+        if !clashes.is_empty() {
+            return Err(self
+                .overtaken(&before.state.post.post_type, before.version, clashes)
+                .await?);
+        }
+
+        let mut changes: BTreeMap<Id, BTreeSet<Part>> = BTreeMap::new();
+        for part in parts.iter().filter(reverted) {
+            for change in &walk.open[part].changes {
+                changes.entry(*change).or_default().insert(part.clone());
+            }
+        }
+        let its = past
+            .infos
+            .iter()
+            .filter(|info| changes.contains_key(&info.operation_id));
+        for info in its {
+            check_own(&access, &before, &info.actor)?;
+        }
+        let after = if parts.contains(&Part::Live) {
+            // Without the making of it there is no entry, so all of it goes.
+            let all = walk
+                .open
+                .values()
+                .flat_map(|open| open.changes.iter().copied())
+                .collect();
+            self.without(&before, &past, &all).await?
+        } else {
+            self.without_parts(&before, &past, &changes, &walk).await?
+        };
+        let has_effect = check_effect(&access, &before.state, &after)?;
+        let mut builder = self.builder(access.actor(), &[&before])?;
+        let writing = Writing {
+            before: &before,
+            after,
+            action: UNDO,
+            known: true,
+            supersede: false,
+        };
+        let written = self.stage(&access, &mut builder, writing).await?;
+        // A person has said what they think of it, also when others around it have moved, so that it isn't quite
+        // where it was.
+        if !access.is_ai() {
+            // All of it up to now, also what the tools took back themselves: half of that would show as a change.
+            let mut kept = kept_before.clone();
+            let end = past.infos.last().map(|info| info.hlc).ok_or(Error::NotFound)?;
+            for part in &parts {
+                keep_part(&mut kept, part, end);
+            }
+            if places.is_none() {
+                if walk.hides {
+                    let there = walk.now.body.page.elements().map(crate::page::Element::id);
+                    there.for_each(|id| kept.keep(kept_as(&Part::Block(id, What::Moved)), end));
+                } else {
+                    kept.keep_all(end);
+                }
+            }
+            if !has_effect {
+                builder.does(id, UNDO);
+                builder.require(Guard::unchanged(&before.post_record))?;
+            }
+            kept::put(&mut builder, kept_record.as_ref(), &kept)?;
+        }
+        let changes = builder.build();
+        if !changes.is_empty() {
+            self.storage.apply(&changes).await?;
+        }
+        Ok(Unmarked {
+            entry: self.view(&access, &written).await?,
+            change: has_effect.then_some(changes.operation_id),
+        })
+    }
+
+    /// The entry without these parts of these changes, one change at a time from the newest.
+    async fn without_parts(
+        &self,
+        now: &Loaded,
+        past: &Past<'_, S>,
+        changes: &BTreeMap<Id, BTreeSet<Part>>,
+        walk: &Walk,
+    ) -> Result<State> {
+        let nothing = Return::default();
+        let operation = |run: &Range<usize>| past.infos[run.start].operation_id;
+        let returned = |run: &Range<usize>| walk.returns.get(&operation(run)).unwrap_or(&nothing);
+        let mut state = now.state.clone();
+        let steps = past.runs(
+            |info| changes.contains_key(&info.operation_id),
+            |one, other| one.operation_id == other.operation_id,
+        );
+        let version = |count| past.version_after(count).ok_or(Error::NotFound);
+        let mut wanted = Vec::new();
+        for run in &steps {
+            wanted.extend([version(run.end)?, version(run.start)?]);
+            wanted.extend(returned(run).last_in.keys());
+        }
+        let mut states = past.states(wanted);
+        let first = steps.iter().map(|run| run.end).min();
+        for run in steps {
+            let after = states.at(version(run.end)?).await?;
+            let mut before = states.at(version(run.start)?).await?;
+            let mut parts = changes[&operation(&run)].clone();
+            let Return {
+                last_in,
+                missing,
+                had,
+                inside_new,
+            } = returned(&run);
+            // What came inside something new goes with it.
+            let new = |id: &BlockId| {
+                let holder = inside_new.get(id).unwrap_or(id);
+                missing.contains(holder) && parts.contains(&Part::Block(*holder, What::Added))
+            };
+            let new: BTreeSet<BlockId> = last_in.values().flatten().copied().filter(new).collect();
+            parts.extend(new.iter().map(|id| Part::Block(*id, What::Added)));
+            if !last_in.is_empty() {
+                // As when the marks were found: what came back was there all the time.
+                let mut sources = Vec::new();
+                for (version, ids) in last_in {
+                    let state = states.at(*version).await?;
+                    let ids = ids.iter().filter(|id| !new.contains(id));
+                    sources.extend(ids.map(|id| (*id, Arc::clone(&state))));
+                }
+                sources.sort_by_key(|(id, _)| *id);
+                let pages: Vec<_> = sources.iter().map(|(id, state)| (*id, &state.body.page)).collect();
+                before = before.with_page(before.body.page.with_from(&pages, had).0);
+                // An element goes back into what is still gone, so that has to be there first.
+                let gone = missing.iter().map(|id| Part::Block(*id, What::Removed));
+                parts.extend(gone.filter(|part| changes.values().any(|parts| parts.contains(part))));
+            }
+            match state.body.revert(&before.body, &after.body, Some(&parts))? {
+                Ok(body) => state.body = body,
+                Err(parts) => {
+                    let wanted = before.body.clone();
+                    return Err(self.clash(now, past, run.end, InTheWay { wanted, parts }).await?);
+                }
+            }
+        }
+        // Next to what was there then isn't always where people had it: more can be gone or moved.
+        let is_placed = |part: &&Part| matches!(part, Part::Block(_, What::Moved | What::Removed));
+        let placed = changes.values().flatten().filter(is_placed).filter_map(Part::block);
+        let had = walk.had.body.page.arrangement();
+        state.body.page = state.body.page.arranged(&placed.collect(), &had);
+        // A text becomes what its mark says it was. Going back change by change can take a word along that a tool
+        // wrote first and someone else wrote again.
+        let mut texts = Vec::new();
+        for part in changes.values().flatten().collect::<BTreeSet<_>>() {
+            let original = walk.open.get(part).and_then(|open| open.trace.as_ref()?.original());
+            match (part, original) {
+                (Part::Block(id, _), Some(text)) => texts.push((*id, text)),
+                (part, Some(text)) => state.body.put_text(part, text.as_str()),
+                _ => {}
+            }
+        }
+        match state.body.page.with_parts(&[], texts).checked() {
+            Ok(page) => state.body.page = page,
+            // Such as a paragraph that goes back into a quote, when someone has made it a heading since.
+            Err(Error::Invalid(_)) => {
+                let wanted = walk.had.body.clone();
+                let parts = changes.values().flatten().collect::<BTreeSet<_>>();
+                let parts = parts.into_iter().cloned().collect();
+                let start = first.ok_or(Error::NotFound)?;
+                return Err(self.clash(now, past, start, InTheWay { wanted, parts }).await?);
+            }
+            Err(error) => return Err(error),
+        }
+        Ok(state)
+    }
+}

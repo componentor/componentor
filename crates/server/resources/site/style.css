@@ -1,0 +1,93 @@
+/* The built-in look of a site: the words first, and nothing that moves. Light and dark follow the system. */
+@font-face {
+  font-family: "Instrument Sans"; src: url("/fonts/instrument-sans.woff2") format("woff2");
+  font-weight: 400 600; font-display: swap;
+}
+@font-face { font-family: "Instrument Fallback"; src: local("Arial"), local("Roboto"); size-adjust: 99%; ascent-override: 97%; descent-override: 25%; line-gap-override: 0%; }
+
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#fff, #14171a); --text: light-dark(#15181c, #f2f4f5); --soft: light-dark(#4c535b, #b0b8bf);
+  --faint: light-dark(#626a73, #929ba4); --rule: light-dark(#e6e9ec, #2e343a); --line: light-dark(#858d96, #747d86);
+  --focus: light-dark(#2d6fdc, #6fa8f8);
+}
+*, ::before, ::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { max-width: 46rem; margin: 0 auto; padding: 0 1.25rem 6rem; background: var(--page); color: var(--text); font: 400 1.125rem/1.7 "Instrument Sans", "Instrument Fallback", system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-wrap: break-word; }
+h1, h2, h3, h4, h5, h6, p, ul, ol, blockquote { margin: 0; padding: 0; }
+h1, h2, h3, h4, h5, h6 { font-weight: 550; text-wrap: balance; }
+a { color: inherit; text-decoration-color: var(--line); text-decoration-thickness: 1px; text-underline-offset: .22em; }
+a:hover { text-decoration-color: currentColor; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 3px; }
+.skip { position: absolute; top: .5rem; left: 1rem; padding: .5rem .75rem; background: var(--page); }
+.skip:not(:focus) { clip-path: inset(50%); }
+
+/* Only for whoever previews a draft. */
+.preview { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; margin: .75rem -.25rem 0; padding: .125rem 1rem; border-radius: 10px; background: light-dark(#f1f3f5, #282d32); color: var(--soft); font-size: 1rem; }
+.preview a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--text); font-weight: 550; }
+
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 2rem; padding-block: 1.75rem 1.5rem; }
+.name { font-size: 1.125rem; font-weight: 550; letter-spacing: -.015em; line-height: 1.5; }
+.name a, nav a { text-decoration: none; }
+.name a, header nav a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.name a:hover, nav a:hover { text-decoration: underline; text-decoration-thickness: 1px; }
+header ul { display: flex; flex-wrap: wrap; gap: 0 1.5rem; list-style: none; }
+header nav a { color: var(--soft); font-size: 1rem; }
+header nav [aria-current] { color: var(--text); font-weight: 550; }
+
+main { padding-top: clamp(2rem, 7vh, 4.5rem); }
+main > h1, article > h1 { font-size: clamp(2.125rem, 6vw, 3.25rem); letter-spacing: -.04em; line-height: 1.1; }
+main > p { margin-top: 1rem; color: var(--soft); }
+.date { margin-top: .875rem; color: var(--faint); font-size: 1rem; }
+.versions { display: flex; flex-wrap: wrap; gap: 0 1.25rem; margin-top: .25rem; list-style: none; font-size: 1rem; }
+.versions a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+
+.text { margin-top: 2.25rem; }
+.text > * + * { margin-top: 1.35rem; }
+.text p, .text li { text-wrap: pretty; }
+.text h1 { font-size: 2rem; letter-spacing: -.03em; line-height: 1.2; }
+.text h2 { font-size: 1.625rem; letter-spacing: -.025em; line-height: 1.25; }
+.text h3 { font-size: 1.3125rem; letter-spacing: -.015em; line-height: 1.35; }
+.text :is(h4, h5, h6) { font-size: 1.125rem; line-height: 1.5; }
+.text > * + :is(h1, h2, h3, h4, h5, h6) { margin-top: 2.75rem; }
+.text > :is(h1, h2, h3, h4, h5, h6) + * { margin-top: .75rem; }
+.text :is(ul, ol) { padding-left: 1.5rem; }
+.text li + li, .text li > :is(ul, ol) { margin-top: .4rem; }
+.text li::marker { color: var(--faint); }
+.text blockquote { padding-left: 1.25rem; border-left: 3px solid var(--rule); color: var(--soft); }
+.text blockquote > * + * { margin-top: .75rem; }
+
+/* Pictures. The page says how large each is, so nothing jumps when they arrive. */
+figure { margin: 0; }
+figure img, .main-picture img, .empty { display: block; max-width: 100%; height: auto; margin-inline: auto; border-radius: 6px; }
+.text > figure { margin-block: 2.25rem; } .text > figure:first-child { margin-top: 0; }
+.text > .is-wide { width: min(62rem, 100vw - 2.5rem); margin-left: calc(50% - min(31rem, 50vw - 1.25rem)); }
+figcaption { margin-top: .75rem; color: var(--soft); font-size: 1rem; line-height: 1.5; text-wrap: pretty; }
+.empty { width: 100%; background: light-dark(#f1f3f5, #1f2428); }
+.drawing { background: light-dark(transparent, #f1f3f5); }
+.main-picture { display: block; margin-bottom: 2.25rem; } .main-picture :is(img, .empty) { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; } .main-picture .drawing { object-fit: contain; }
+
+/* What moves can be stopped without a script: the box is ticked, and the still picture takes its place. */
+.moving { position: relative; }
+.stop { position: absolute; opacity: 0; }
+.stop + label { position: absolute; z-index: 1; right: .75rem; bottom: .75rem; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: rgb(20 23 26 / .78); color: #fff; cursor: pointer; } .stop + label:hover { background: #14171a; }
+.stop + label::before { content: ""; width: .875rem; height: .875rem; background: currentColor; clip-path: polygon(8% 0, 38% 0, 38% 100%, 8% 100%, 8% 0, 62% 0, 92% 0, 92% 100%, 62% 100%, 62% 0); }
+.stop:checked + label::before { clip-path: polygon(14% 0, 96% 50%, 14% 100%); }
+.stop:focus-visible + label { outline: 2px solid #fff; box-shadow: 0 0 0 4px var(--focus); }
+.stop + label span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.still, .stop:checked ~ .moves { display: none; } .stop:checked ~ .still { display: block; }
+@media (prefers-reduced-motion: reduce) { .stop, .stop + label { display: none; } }
+
+.posts { list-style: none; }
+.posts li + li { margin-top: 3rem; }
+.posts h2 { font-size: 1.625rem; letter-spacing: -.025em; line-height: 1.25; }
+.posts h2 a { display: block; padding-block: .375rem; margin-block: -.375rem; text-decoration: none; } .posts h2 a:hover { text-decoration: underline; text-decoration-thickness: 1px; }
+.posts .main-picture { margin-bottom: 1rem; }
+.posts .date { margin-top: .375rem; }
+.posts p:not(.date) { margin-top: .5rem; color: var(--soft); text-wrap: pretty; }
+main > h1 + .posts { margin-top: 2.5rem; }
+.more { display: flex; justify-content: space-between; gap: 1rem; margin-top: 3.5rem; padding-top: .5rem; border-top: 1px solid var(--rule); }
+.more a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--soft); font-size: 1rem; } .more [rel="next"] { margin-left: auto; }
+.go { display: inline-flex; align-items: center; min-height: 2.75rem; }
+
+@media print { header nav, .more, .skip, .stop + label { display: none; } }

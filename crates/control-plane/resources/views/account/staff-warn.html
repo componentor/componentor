@@ -1,0 +1,19 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import moment, reason, stands_alone %}
+{% block title %}Warn the owner{% endblock %}
+{% block content %}
+<p>The owner sees the warning at the top of every page, with the names, your reason and a box to answer. While the 14 days run, the account can’t reserve more names. We send no email: you write it yourself after this.</p>
+<form class="fields" method="post" action="/staff/reviews/{{ page.id }}/warn">
+  <fieldset>
+    <legend>Which names is it about? At most {{ page.most }}.</legend>
+    {% if page.newest and page.names_count > 1 %}<label class="choice"><input type="checkbox" name="all" value="{{ page.newest }}"> <span><b>All {{ page.names_count }} names</b></span></label>{% endif %}
+    {% for name in page.names %}<label class="choice"><input type="checkbox" name="names[]" value="{{ name.id }}"> <span>{{ name.name }}</span></label>
+    {% endfor %}
+  </fieldset>
+  {% if page.names_count > page.names|length %}<p>These are the newest {{ page.names|length }} of {{ page.names_count }}.</p>{% endif %}
+  {{ reason("Why. The owner sees this, so write it to them.", page.longest) }}
+  {% if page.needs_own_reason %}{{ stands_alone() }}{% endif %}
+  <button class="button button-solid" type="submit">Send the warning</button>
+</form>
+<p><a class="link" href="/staff/reviews/{{ page.id }}">Back to the review</a></p>
+{% endblock %}

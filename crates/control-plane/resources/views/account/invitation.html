@@ -1,0 +1,14 @@
+{% extends "site::layouts.account" %}
+{% block title %}{{ "You can’t join right now" if page.is_closed else "This link doesn’t work" if page.is_over else "Open your invitation" }}{% endblock %}
+{% block scripts %}<script src="{{ assets.invitation_js }}" defer></script>{% endblock %}
+{% block content %}
+{% if page.is_closed %}<p>Nobody can join this organization at the moment. Nothing is wrong with your link, and it isn’t used up. Ask whoever sent it whether you can join later.</p>
+<p>If you have a link to another organization, paste it here:</p>
+{% elif page.is_over %}<p>It may have been used or cancelled, or it’s more than 7 days old. Ask whoever sent it for a new one.</p>
+<p>If only a part of the link was opened, paste all of it here:</p>
+{% else %}<p>Paste the whole link that you got. Then you see what you’re invited to, before you decide anything.</p>{% endif %}
+<form class="fields" method="post" action="/invitation" data-from-address>
+  <label>Invitation link <input name="code" required maxlength="1000" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false"></label>
+  <button class="button button-solid" type="submit">Open</button>
+</form>
+{% endblock %}

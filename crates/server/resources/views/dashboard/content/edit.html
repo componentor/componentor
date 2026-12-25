@@ -1,0 +1,116 @@
+{# Where an entry is written. Without scripts, it can be read here, and the buttons still work. The script is in
+   resources/dashboard/editor. It shows the text that is here already, and sends every change to the API. #}
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.parts" import icon, by, status, menu, notice_line, when, toasts %}
+{% from "server::dashboard.media.parts" import moving, words %}
+{% from "server::dashboard.content.picture" import frame, picker, picker_tile, reminder, missing, shared %}
+{% set here = page.list %}{% set full = true %}
+{% set title = page.title or t("no-title") %}{% set trail = [(page.list_name, page.list), (title, page.page)] %}
+{% block title %}{{ title }}{% endblock %}
+{% block scripts %}<link rel="stylesheet" href="/dashboard/media.css"><link rel="stylesheet" href="/dashboard/picture.css">{% if page.may_edit %}<script type="module" src="/dashboard/editor/screen.js"></script>{% endif %}{% endblock %}
+
+{% macro tool(name, picture, label="") %}<button class="button button-quiet button-icon" type="button" data-do="{{ name }}" title="{{ label }}" aria-label="{{ label }}">{{ icon(picture) }}</button>{% endmacro %}
+{% macro wrong(id) %}<p class="error" id="{{ id }}-error" hidden>{{ icon("alert") }}<span></span></p>{% endmacro %}
+
+{% block actions %}<div class="as-is" data-live="actions">
+{% if page.may_edit %}<span class="who save-state needs-script" data-save="saved">{{ t("saved") }}</span>{% endif %}
+<form id="entry" method="post" action="{{ page.page }}/publish" data-after-save hidden><input type="hidden" name="version" value="{{ page.version }}" data-version></form>
+{% if not page.in_trash %}<a class="button button-line not-on-phone" href="{{ page.page }}/preview" data-after-save>{{ t("preview") }}</a>{% endif %}
+{% if page.may_publish %}<button class="button button-solid" form="entry" data-publish{% if page.state == "published" %} disabled{% endif %}>{{ t("publish-changes") if page.live or page.state == "changed" else t("publish") }}</button>{% endif %}
+{% if page.may_restore %}<button class="button button-solid" form="entry" formaction="{{ page.page }}/restore">{{ t("restore") }}</button>{% endif %}
+{% call menu("entry-more", t("more-actions")) %}
+{% if not page.in_trash %}<a class="on-phone" href="{{ page.page }}/preview" data-after-save>{{ t("preview") }}</a>{% endif %}
+<a href="{{ page.page }}/history" data-after-save>{{ t("history") }}</a>
+{% if page.live %}<a href="{{ page.live }}" data-after-save>{{ t("view-page") }}</a>{% endif %}
+{% if page.may_discard or page.may_unpublish or page.may_trash %}<hr>{% endif %}
+{% if page.may_discard %}<button type="button" commandfor="discard" command="show-modal" data-discard{% if not page.has_changes %} hidden{% endif %}>{{ t("discard") }}</button>{% endif %}
+{% if page.may_unpublish %}<button form="entry" formaction="{{ page.page }}/unpublish">{{ t("unpublish") }}</button>{% endif %}
+{% if page.may_trash %}<button form="entry" formaction="{{ page.page }}/trash">{{ t("move-to-trash") }}</button>{% endif %}
+{% endcall %}
+</div>{% endblock %}
+
+{% block content %}<main class="write-frame">
+<div class="as-is" data-live="dialog">{% if page.may_discard %}<dialog class="dialog" id="discard" aria-labelledby="discard-ask" closedby="any"><form method="post" action="{{ page.page }}/discard" data-after-save><input type="hidden" name="version" value="{{ page.version }}" data-version>
+  <h2 id="discard-ask">{{ t("discard-ask") }}</h2><p>{{ t("discard-text") }}</p>
+  <div class="dialog-end"><button class="button button-line" type="button" commandfor="discard" command="close">{{ t("cancel") }}</button><button class="button button-danger">{{ t("discard") }}</button></div></form></dialog>{% endif %}</div>
+<{{ "c-editor" if page.may_edit else "div" }} class="write">
+  <div class="write-page">
+    <div class="write-top">
+    {% if page.may_edit %}<div class="tools needs-script" role="group" aria-label="{{ t("formatting") }}">
+      <label class="input-icon"><span class="hide">{{ t("text-style") }}</span><select class="input" data-style><option value="0">{{ t("style-text") }}</option><option value="2">{{ t("style-heading") }}</option><option value="3">{{ t("style-small-heading") }}</option></select>{{ icon("down") }}</label>
+      {{ tool("picture", "media", t("picture")) }}
+      {% for name, picture in [("bold", "bold"), ("italic", "italic"), ("link", "link"), ("list", "list"), ("numbers", "numbers"), ("quote", "quote")] %}{{ tool(name, picture, t("format-" ~ name)) }}{% endfor %}
+      {{ tool("out", "outdent", t("format-out")) }}{{ tool("in", "indent", t("format-in")) }}
+      {{ tool("up", "up", t("format-up")) }}{{ tool("down", "lower", t("format-down")) }}
+      {{ tool("undo", "undo", t("undo")) }}{{ tool("redo", "redo", t("format-redo")) }}
+    </div>{% endif %}
+    <div class="write-notices" data-notices tabindex="-1" role="alert"></div>
+    </div>
+    {{ notice_line(notice) }}
+    {% if page.may_edit %}<div class="notice without-script">{{ icon("info") }}<div><p>{{ t("needs-script") }}</p></div></div>
+    <div class="notice notice-ai review needs-script" data-review hidden>{{ by("ai") }}<div><p><b></b> {{ t("review-text") }}</p></div><div class="buttons"><button class="button button-line button-small" type="button" data-undo-all>{{ t("undo-all") }}</button><button class="button button-line button-small" type="button" data-keep-all>{{ t("keep-all") }}</button></div></div>
+    <div class="marks-for needs-script" data-marks-for="entry"></div>
+    {% for field in page.fields if field.name == "main_picture" %}<div class="needs-script" data-field="field main_picture" data-kind="image" data-label="{{ field.label }}">{{ frame(name=t("picture-main"), look="is-main", every=true, may_upload=page.may_upload) }}{{ wrong("field-main_picture") }}</div>{% endfor %}
+    <textarea class="write-title needs-script" data-title rows="1" lang="{{ page.language }}" aria-label="{{ t("title") }}" placeholder="{{ t("title-hint") }}">{{ page.title }}</textarea>{% endif %}
+    {% if page.may_edit %}<div class="marks-for needs-script" data-marks-for="title"></div>{% endif %}
+    <h1 class="write-title{% if page.may_edit %} only-for-readers{% endif %}">{{ title }}</h1>
+    <div class="text-frame"><div class="text" data-text lang="{{ page.language }}" aria-label="{{ t("content") }}" data-hint="{{ t("write-hint") }}">{{ page.html|safe }}</div>{% if page.may_edit %}<section class="marks needs-script" data-marks aria-label="{{ t("marks") }}"></section>{% endif %}</div>
+    {% if not page.html %}<p class="help{% if page.may_edit %} without-script{% endif %}">{{ t("nothing-yet") }}</p>{% endif %}
+    <p class="hide" role="status" data-announce></p>
+  </div>
+  <aside class="write-side" aria-label="{{ t("page-details") }}">
+    <div class="fields">
+      <div class="field" data-live="status"><span class="field-label">{{ t("column-status") }}</span>
+        {% set help = {"draft": "status-help-draft", "published": "status-help-published", "changed": "status-help-changed", "trash": "status-help-trash"} %}
+        {% for state in [page.state, "published", "changed"]|unique %}{% if state == page.state or page.state in ["published", "changed"] %}<div data-status="{{ state }}"{% if state != page.state %} hidden{% endif %}>{{ status(state) }}<p class="help">{{ t(help[state]|default("status-help-other")) }}</p></div>{% endif %}{% endfor %}
+        {% if page.published %}<p class="help">{{ t("published-on") }} {{ when(page.published) }}</p>{% endif %}
+        {% if page.author %}<p class="help">{{ t("by-author", name=page.author) }}</p>{% endif %}
+        {% if not page.only_one_language %}<p class="help">{{ page.language_name }}</p>{% endif %}
+      </div>
+      {% if page.may_edit %}<div class="fields needs-script">
+      <div class="field" data-field="slug" data-kind="slug" data-label="{{ t("address") }}"><label for="slug">{{ t("address") }}</label>
+        <span class="address"><span data-start="{{ page.site }}{{ page.base }}">{{ page.site }}{{ page.base }}</span><input class="input" id="slug" value="{{ page.slug }}" maxlength="200" autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="slug-help slug-error"></span>
+        <p class="help" id="slug-help">{{ t("address-change-help") if page.live else t("address-help") }}</p>{{ wrong("slug") }}</div>
+      {% if page.hierarchical %}<div class="field" data-field="parent" data-kind="parent" data-label="{{ t("parent-page") }}"><label for="parent">{{ t("parent-page") }}</label>
+        <span class="input-icon"><select class="input" id="parent" aria-describedby="parent-error"><option value="">{{ t("parent-none") }}</option>{% for parent in page.parents %}<option value="{{ parent.id }}" data-address="{{ page.site }}{{ parent.address }}/"{% if parent.id == page.parent %} selected{% endif %}>{{ parent.title or t("no-title") }}</option>{% endfor %}</select>{{ icon("down") }}</span>{{ wrong("parent") }}</div>{% endif %}
+      {{ missing(0) }}
+      {% for field in page.fields if field.name != "main_picture" %}{% set id = "field-" ~ field.name %}{% set about = id ~ "-help " ~ id ~ "-error" %}
+      <div class="field" data-field="field {{ field.name }}" data-kind="{{ field.kind }}" data-label="{{ field.label }}"{% if field.show_when %} data-show-when="{{ field.show_when }}"{% endif %}>
+        {% if field.kind == "yes" %}<label class="choice"><input class="switch" id="{{ id }}" type="checkbox" role="switch" aria-describedby="{{ about }}"><span>{{ field.label }}</span></label>
+        {% elif field.kind == "image" %}<span class="field-label">{{ field.label }}</span>{{ frame(name=field.label, look="is-field", every=true, may_upload=page.may_upload) }}
+        {% elif field.kind == "several" %}<fieldset><legend class="field-label">{{ field.label }}</legend>{% for value, label in field.choices %}<label class="choice"><input class="check" type="checkbox" value="{{ value }}" aria-describedby="{{ about }}"><span>{{ label }}</span></label>{% endfor %}</fieldset>
+        {% else %}<label for="{{ id }}">{{ field.label }}</label>
+        {% if field.kind == "lines" %}<textarea class="input" id="{{ id }}"{% if field.longest %} maxlength="{{ field.longest }}"{% endif %} aria-describedby="{{ about }}"></textarea>
+        {% elif field.kind == "one" %}<span class="input-icon"><select class="input" id="{{ id }}" aria-describedby="{{ about }}"><option value="">{{ t("choose") }}</option>{% for value, label in field.choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>{{ icon("down") }}</span>
+        {% elif field.kind == "link" %}<input class="input" id="{{ id }}" inputmode="url" autocapitalize="none" placeholder="{{ t("link-hint") }}" aria-describedby="{{ about }}"><input class="input" data-words placeholder="{{ t("link-words") }}" aria-label="{{ field.label }}: {{ t("link-words") }}">
+        {% else %}<input class="input" id="{{ id }}" type="{{ {"number": "number", "date": "date", "moment": "datetime-local"}[field.kind]|default("text") }}"{% if field.kind == "number" %} step="{{ field.step }}"{% if field.min is not none %} min="{{ field.min }}"{% endif %}{% if field.max is not none %} max="{{ field.max }}"{% endif %}{% endif %}{% if field.longest %} maxlength="{{ field.longest }}"{% endif %}{% if field.kind == "color" %} placeholder="#c0392b"{% endif %} aria-describedby="{{ about }}">{% endif %}{% endif %}
+        <p class="help" id="{{ id }}-help">{{ field.help }}</p>{{ wrong(id) }}</div>
+      {% endfor %}<div class="marks-for" data-marks-for="more"></div>
+      <div{% if not page.has_main_picture %} hidden{% endif %}>{{ shared(title, page.site) }}</div></div>{% endif %}
+      {% if page.later %}<p class="help">{{ t("later-fields", names=page.later|join(", ")) }}</p>{% endif %}
+      {% if page.may_edit %}<details class="more keys needs-script"><summary>{{ t("keys") }}</summary><dl>
+        {% for name, keys in [("format-bold", "B"), ("format-italic", "I"), ("format-link", "K"), ("format-in", "]"), ("format-out", "["), ("undo", "Z")] %}<div><dt>{{ t(name) }}</dt><dd><kbd data-mod>Ctrl</kbd> <kbd>{{ keys }}</kbd></dd></div>{% endfor %}
+        <div><dt>{{ t("format-redo") }}</dt><dd><kbd data-mod>Ctrl</kbd> <kbd>⇧</kbd> <kbd>Z</kbd></dd></div>
+        <div><dt>{{ t("format-up") }}</dt><dd><kbd data-alt>Alt</kbd> <kbd>⇧</kbd> <kbd>↑</kbd></dd></div>
+        <div><dt>{{ t("format-down") }}</dt><dd><kbd data-alt>Alt</kbd> <kbd>⇧</kbd> <kbd>↓</kbd></dd></div>
+        <div><dt>{{ t("key-new") }}</dt><dd><kbd>↵</kbd></dd></div>
+        <div><dt>{{ t("key-line") }}</dt><dd><kbd>⇧</kbd> <kbd>↵</kbd></dd></div>
+      </dl><p class="help">{{ t("keys-leave") }}</p></details>{% endif %}
+    </div>
+  </aside>
+  {% if page.may_edit %}<dialog class="dialog" data-link aria-labelledby="link-add" closedby="any"><form method="dialog">
+    <h2 id="link-add">{{ t("link-add") }}</h2>
+    <div class="field"><label for="link-address">{{ t("link-address") }}</label><input class="input" id="link-address" name="address" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="{{ t("link-hint") }}" aria-describedby="link-wrong"><p class="error" id="link-wrong" hidden>{{ icon("alert") }}<span>{{ t("link-wrong") }}</span></p></div>
+    <div class="field" data-words><label for="link-words">{{ t("link-words") }}</label><input class="input" id="link-words" name="words"></div>
+    <div class="dialog-end"><button class="button button-quiet" type="button" data-unlink>{{ t("link-remove") }}</button><button class="button button-line" type="button" data-close>{{ t("cancel") }}</button><button class="button button-solid">{{ t("done") }}</button></div>
+  </form></dialog>
+  {% call picker(page.may_upload) %}{% endcall %}
+  {{ reminder() }}
+  <template data-picker-tile>{{ picker_tile() }}</template>
+  <template data-picture-in-text>{{ frame(every=true, may_upload=page.may_upload) }}</template>
+  <template data-moving-picture>{{ moving("", "", 1, 1) }}</template>
+  <template data-notice-line><div class="notice">{{ icon("info") }}<div><b></b><p></p><blockquote></blockquote></div><div class="buttons"><a class="button button-line button-small" href="{{ page.page }}/history" data-after-save>{{ t("see-history") }}</a><button class="button button-line button-small" type="button">{{ t("close") }}</button></div></div></template>
+  <template data-mark><div class="mark" role="group"><span class="edit-who" aria-hidden="true">{{ t("ai") }}</span><div class="mark-room"></div><div class="mark-end"><p class="words"></p><ul class="mark-links"></ul><div class="edit-end"><span><span data-did></span> <small data-by></small></span><div class="buttons"></div></div></div></div></template>
+  <script type="application/json">{{ page.for_script|tojson }}</script>{% endif %}
+</{{ "c-editor" if page.may_edit else "div" }}>
+</main>{% if page.may_edit %}{{ words() }}{{ toasts() }}{% endif %}{% endblock %}

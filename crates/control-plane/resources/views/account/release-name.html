@@ -1,0 +1,14 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import act %}
+{% block title %}Release a site name{% endblock %}
+{% block content %}
+<p class="site-name">You’re about to release <b>{{ page.name.name }}</b>.</p>
+<ul class="list">
+  <li>For 7 days, nobody else can reserve it, and you can take it back.</li>
+  <li>After that it’s free for everyone, and someone else can have it.</li>
+</ul>
+<div class="choices">
+  {{ act("/account/names/" ~ page.name.id ~ "/release", "Release the name", solid=true) }}
+  <a class="button button-line" href="/account/names/{{ page.name.id }}">Keep it</a>
+</div>
+{% endblock %}

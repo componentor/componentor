@@ -1,0 +1,7 @@
+{# What an AI tool may do. `may` is what is on, and `can` what this person can give at all. #}
+{% macro right(name, may, can, off="") %}<label class="choice"><input class="switch" type="checkbox" role="switch" name="{{ name }}" value="on" aria-describedby="{{ name }}-help"{% if may and can %} checked{% endif %}{% if not can %} disabled{% endif %}><span>{{ t("right-" ~ name) }}</span><span class="help" id="{{ name }}-help">{{ t("right-" ~ name ~ "-help") if can else off }}</span></label>{% endmacro %}
+{% macro rights(may, can, may_change_site) %}<fieldset class="card things"><legend class="field-label">{{ t("rights") }}</legend>
+{{ right("read", may.read, can.read) }}{{ right("write", may.write, can.write) }}{{ right("trash", may.trash, can.trash) }}{{ right("upload", may.upload, can.upload, t("right-upload-off")) }}{{ right("types", may.types, can.types, t("right-types-off")) }}{{ right("publish", may.publish, can.publish, t("right-publish-off") ~ (" " ~ t("right-publish-where") if may_change_site else "")) }}
+</fieldset>{% endmacro %}
+{# Where a tool is: the name of a site, or this computer. #}
+{% macro place(host, this_computer) %}{% if this_computer %}{{ t("this-computer") }} ({{ host }}){% else %}{{ host }}{% endif %}{% endmacro %}

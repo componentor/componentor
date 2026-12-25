@@ -1,0 +1,60 @@
+name: Image
+
+# Puts the container image of a release at ghcr.io, from the two files that release/publish.sh put in the release. Nothing
+# is built here, so what people get is what was tested.
+#
+# GitHub gives this job a key that only lives as long as the job, and only for the image of this repository. That way
+# nobody keeps one that lasts. The image gets the same visibility as the repository, so run it when that is public.
+#
+# It never starts by itself: release/publish.sh does it, for the tag.
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: image
+  cancel-in-progress: false
+
+jobs:
+  image:
+    name: For both kinds of processor, under one name
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      # GitHub shows a draft only to those who may change it.
+      contents: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPOSITORY: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Get the files, and check them
+        run: |
+          set -eu
+          gh release download "$TAG" --repo "$REPOSITORY" --pattern '*-image-*.tar.gz' --pattern SHA256SUMS
+          grep -- '-image-' SHA256SUMS > sums
+          [ "$(wc -l < sums)" = 2 ] || { echo "::error::There must be one for each kind of processor"; exit 1; }
+          sha256sum --check --strict sums
+      - name: Push them
+        env:
+          COMMIT: ${{ github.sha }}
+        run: |
+          set -eu
+          version=${TAG#v}
+          image="ghcr.io/$(printf '%s' "$REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+          for processor in amd64 arm64; do
+            docker load --quiet --input "componentor-$version-image-$processor.tar.gz"
+            is=$(docker image inspect "componentor:$version-$processor" --format '{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.revision"}}')
+            [ "$is" = "$processor $COMMIT" ] || { echo "::error::This is another image: $is"; exit 1; }
+          done
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for processor in amd64 arm64; do
+            docker tag "componentor:$version-$processor" "$image:$version-$processor"
+            docker push "$image:$version-$processor"
+          done
+          docker buildx imagetools create --tag "$image:$version" "$image:$version-amd64" "$image:$version-arm64"
+          docker buildx imagetools inspect "$image:$version"

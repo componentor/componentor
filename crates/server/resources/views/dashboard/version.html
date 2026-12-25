@@ -1,0 +1,13 @@
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.parts" import icon, settings_tabs, contact_switch %}
+{% set here = "/dashboard/settings" %}{% set trail = [(t("menu-settings"), "/dashboard/settings"), (t("version"), "")] %}
+{% block title %}{{ t("version") }}{% endblock %}
+{% block content %}<div class="page">{{ settings_tabs("version") }}<h1>{{ t("version") }}</h1><p>{{ t("version-here", version=page.version) }}</p>
+{% if page.newer %}<div class="notice">{{ icon("info") }}<div><b>{{ t("newer-title", newest=page.newer) }}</b><p>{{ t("newer-how") }}</p></div></div>{% endif %}
+<section class="group" aria-labelledby="counted"><h2 id="counted">{{ t("contact") }}</h2><p>{{ t("contact-why") }}</p>
+{% if page.offers_contact %}<form class="form" method="post" action="/dashboard/settings/version">{{ contact_switch(page.contact, page.version) }}
+{% if page.number %}<p class="help">{{ t("contact-sent") }}</p><code class="command">{"number":"{{ page.number }}","version":"{{ page.version }}"}</code>{% endif %}
+<div class="form-end"><button class="button button-line">{{ t("save") }}</button></div></form>
+{% else %}<div class="notice">{{ icon("info") }}<div><p>{{ t("contact-off-for-server") }}</p></div></div>{% endif %}</section>
+<section class="group" aria-labelledby="report"><h2 id="report">{{ t("report") }}</h2><p>{{ t("report-text") }}</p>
+<div class="buttons"><a class="button button-line" href="/dashboard/log/report">{{ t("report-open") }}</a></div></section></div>{% endblock %}

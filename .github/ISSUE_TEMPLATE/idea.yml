@@ -1,0 +1,15 @@
+name: An idea
+description: Something you miss, or something that could be easier.
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: Tell us what you need it for, and not only how it should look. Then we may find a simpler way.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+      description: You don't have to know. If you do it some other way today, tell us how.

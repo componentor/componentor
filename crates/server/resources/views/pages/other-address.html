@@ -1,0 +1,12 @@
+{% extends "server::layouts.start" %}
+{% block language %}{{ language }}{% endblock %}
+{% block title %}{{ t("other-address-title" if address else "other-address-none") }}{% endblock %}
+{% block style %}<style>{{ style|safe }}</style>{% endblock %}
+{% block content %}
+{% if address %}<h1>{{ t("other-address-title") }}</h1>
+<p>{{ t("other-address-is") }} <a href="{{ address }}">{{ address }}</a></p>
+<p>{{ t("other-address-change") }}</p>
+{% else %}<h1>{{ t("other-address-none") }}</h1>
+<p>{{ t("other-address-typo") }}</p>
+<p>{{ t("other-address-server") }}</p>{% endif %}
+{% endblock %}

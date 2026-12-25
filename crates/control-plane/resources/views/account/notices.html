@@ -1,0 +1,12 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import notice_text %}
+{% block title %}Notices from us{% endblock %}
+{% block content %}
+{% for notice in page.notices %}<section>
+  <h2>{{ notice.title }}</h2>
+  <p><time datetime="{{ notice.made_at }}">{{ notice.made_at|date("%B %-d, %Y") }}</time></p>
+  {{ notice_text(notice) }}
+</section>
+{% else %}<p>There are none yet. When something important changes, it’s here and at the top of your pages.</p>{% endfor %}
+<p><a class="link" href="/account">Back to your account</a></p>
+{% endblock %}

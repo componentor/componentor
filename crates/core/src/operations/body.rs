@@ -1,0 +1,313 @@
+//! What a working copy says, part by part.
+
+use std::collections::BTreeSet;
+use std::fmt;
+
+use serde_json::{Map, Value as Json, json};
+
+use super::Version;
+use crate::content::fields::CONTENT;
+use crate::content::{Draft, Post};
+use crate::page::{BlockId, Page, Placed, What};
+use crate::record::Kind;
+use crate::schema::{FieldType, Fields};
+use crate::{Actor, Error, Id, Result, Timestamp};
+
+/// Everything about an entry that people edit in its working copy.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub(super) struct Body {
+    pub title: String,
+    pub slug: String,
+    pub parent: Option<Id>,
+    /// The field values, without the page.
+    pub fields: Map<String, Json>,
+    pub page: Page,
+}
+
+/// One part of a working copy. Changes to different parts are both kept.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Part {
+    /// The live entry itself: its status, and what visitors see.
+    Live,
+    /// The title.
+    Title,
+    /// The slug.
+    Slug,
+    /// The parent.
+    Parent,
+    /// This field.
+    Field(String),
+    /// This part of this element.
+    Block(BlockId, What),
+}
+
+impl Part {
+    /// The element that it's a part of.
+    pub(super) const fn block(&self) -> Option<BlockId> {
+        match self {
+            Self::Block(id, _) => Some(*id),
+            _ => None,
+        }
+    }
+
+    /// The part as JSON.
+    #[must_use]
+    pub fn to_json(&self) -> Json {
+        match self {
+            Self::Live => json!({ "part": "live" }),
+            Self::Title => json!({ "part": "title" }),
+            Self::Slug => json!({ "part": "slug" }),
+            Self::Parent => json!({ "part": "parent" }),
+            Self::Field(name) => json!({ "part": "field", "field": name }),
+            Self::Block(id, what) => json!({ "part": "block", "block": id.as_str(), "what": what.name() }),
+        }
+    }
+}
+
+/// A part that two changes disagree about.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Clash {
+    /// The part.
+    pub part: Part,
+    /// What it was, or is, because of someone else.
+    pub theirs: Json,
+    /// What the caller made of it, or wants to.
+    pub yours: Json,
+    /// Who the other one is, when that is known.
+    pub by: Option<Actor>,
+    /// When they changed it.
+    pub at: Option<Timestamp>,
+}
+
+impl Clash {
+    /// The clash as JSON.
+    #[must_use]
+    pub fn to_json(&self) -> Json {
+        let mut json = self.part.to_json();
+        json["theirs"] = self.theirs.clone();
+        json["yours"] = self.yours.clone();
+        json["by"] = self.by.as_ref().map_or(Json::Null, actor_to_json);
+        json["at"] = self.at.map_or(Json::Null, |at| at.unix_millis().into());
+        json
+    }
+}
+
+/// Who made a change, as JSON: the person, and the tool they used or that acted for them.
+pub(super) fn actor_to_json(actor: &Actor) -> Json {
+    let user = match actor.kind {
+        crate::ActorKind::User => actor.id.clone(),
+        _ => actor.acts_for.map(|user| user.to_string()),
+    };
+    json!({ "kind": actor.kind.as_str(), "user": user, "tool": actor.tool })
+}
+
+/// Someone changed the same parts since, so nothing was done.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Overtaken {
+    /// The version the entry has now.
+    pub version: Version,
+    /// The parts, with what both sides say.
+    pub clashes: Vec<Clash>,
+}
+
+impl Overtaken {
+    /// It as JSON, for the API.
+    #[must_use]
+    pub fn to_json(&self) -> Json {
+        json!({
+            "version": self.version.to_string(),
+            "clashes": self.clashes.iter().map(Clash::to_json).collect::<Json>(),
+        })
+    }
+}
+
+impl fmt::Display for Overtaken {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let count = self.clashes.len();
+        write!(f, "someone has changed this since, and nothing was done. ")?;
+        if count > 0 {
+            let differ = if count == 1 { "part differs" } else { "parts differ" };
+            write!(f, "{count} {differ}. ")?;
+        }
+        write!(f, "Read version {} and try again from there", self.version)
+    }
+}
+
+impl Body {
+    pub fn of_post(post: &Post) -> Result<Self> {
+        Self::new(&post.title, &post.slug, post.parent_id, &post.fields)
+    }
+
+    /// `draft`, over what is live now. A draft holds a copy of everything, but only what someone changed in it
+    /// counts. The rest may have changed since `base`, which it was made from, such as a price that is the same in
+    /// every language. `None` when that is what is live now, or isn't kept: then everything in it counts.
+    pub fn of_draft(draft: &Draft, base: Option<&Self>, live: &Self) -> Result<Self> {
+        let mut body = Self::new(&draft.title, &draft.slug, draft.parent_id, &draft.fields)?;
+        let Some(base) = base.filter(|base| *base != live) else {
+            return Ok(body);
+        };
+        let unchanged = |part: &Part| body.value(part) == base.value(part);
+        let parts: Vec<Part> = base.simple_parts(live).into_iter().filter(unchanged).collect();
+        for part in &parts {
+            body.take(part, live);
+        }
+        if body.page == base.page {
+            body.page = live.page.clone();
+        }
+        Ok(body)
+    }
+
+    fn new(title: &str, slug: &str, parent: Option<Id>, fields: &Map<String, Json>) -> Result<Self> {
+        let page = match fields.get(CONTENT) {
+            None => Page::default(),
+            Some(page) => Page::from_json(page)
+                .map_err(|error| Error::Invalid(format!("the content of this entry can't be read: {error}")))?,
+        };
+        let others = fields.iter().filter(|(name, _)| *name != CONTENT);
+        let fields = others.map(|(name, value)| (name.clone(), value.clone())).collect();
+        Ok(Self {
+            title: title.to_owned(),
+            slug: slug.to_owned(),
+            parent,
+            fields,
+            page,
+        })
+    }
+
+    /// The field values with the page among them, as stored.
+    pub fn stored_fields(&self) -> Map<String, Json> {
+        let mut fields = self.fields.clone();
+        if !self.page.is_empty() {
+            fields.insert(CONTENT.into(), self.page.to_json());
+        }
+        fields
+    }
+
+    /// The pictures that it uses.
+    pub fn pictures(&self, schema: &Fields) -> BTreeSet<Id> {
+        let in_fields = schema.pointers(&self.fields).into_iter();
+        let in_fields = in_fields
+            .filter(|pointer| pointer.to == Kind::Media)
+            .map(|pointer| pointer.id);
+        in_fields.chain(self.page.pictures().map(|placed| placed.id)).collect()
+    }
+
+    /// Take `pictures` off the page and out of the image fields.
+    pub fn lose_pictures(&mut self, pictures: &BTreeSet<Id>, schema: &Fields) {
+        if pictures.is_empty() {
+            return;
+        }
+        let is_lost = |placed: Placed<'_>| pictures.contains(&placed.id);
+        let elements = self.page.elements();
+        let lost = elements.filter(|element| element.picture().is_some_and(is_lost));
+        self.page = self.page.without(&lost.map(crate::page::Element::id).collect());
+        self.fields.retain(|name, value| {
+            let is_image = schema.get(name).is_some_and(|field| field.ty == FieldType::Image);
+            !is_image || !value.as_object().and_then(Placed::read).is_some_and(is_lost)
+        });
+    }
+
+    /// Put it in `post`.
+    pub fn write_into(&self, post: &mut Post) {
+        post.title.clone_from(&self.title);
+        post.slug.clone_from(&self.slug);
+        post.parent_id = self.parent;
+        post.fields = self.stored_fields();
+    }
+
+    /// The parts besides the page that differ from `other`.
+    fn simple_parts(&self, other: &Self) -> Vec<Part> {
+        let names: BTreeSet<&String> = self.fields.keys().chain(other.fields.keys()).collect();
+        let parts = [Part::Title, Part::Slug, Part::Parent].into_iter();
+        parts
+            .chain(names.into_iter().cloned().map(Part::Field))
+            .filter(|part| self.value(part) != other.value(part))
+            .collect()
+    }
+
+    /// Every part that differs from `other`.
+    pub fn changes(&self, other: &Self) -> BTreeSet<Part> {
+        let blocks = self.page.changes(&other.page).into_iter();
+        let blocks = blocks.map(|(block, what)| Part::Block(block, what));
+        self.simple_parts(other).into_iter().chain(blocks).collect()
+    }
+
+    /// What a part says. `null` when it isn't there.
+    pub fn value(&self, part: &Part) -> Json {
+        match part {
+            Part::Live => Json::Null,
+            Part::Title => json!(self.title),
+            Part::Slug => json!(self.slug),
+            Part::Parent => self.parent.map_or(Json::Null, |id| id.to_string().into()),
+            Part::Field(name) => self.fields.get(name).cloned().unwrap_or_default(),
+            Part::Block(id, what) => self.page.part(*id, what),
+        }
+    }
+
+    /// Take over a part that isn't on the page from `other`.
+    fn take(&mut self, part: &Part, other: &Self) {
+        match part {
+            Part::Title => self.title.clone_from(&other.title),
+            Part::Slug => self.slug.clone_from(&other.slug),
+            Part::Parent => self.parent = other.parent,
+            Part::Field(name) => match other.fields.get(name) {
+                Some(value) => drop(self.fields.insert(name.clone(), value.clone())),
+                None => drop(self.fields.remove(name)),
+            },
+            Part::Live | Part::Block(..) => {}
+        }
+    }
+
+    /// Give a part that is one line of text another one.
+    pub(super) fn put_text(&mut self, part: &Part, text: &str) {
+        match part {
+            Part::Title => text.clone_into(&mut self.title),
+            Part::Slug => text.clone_into(&mut self.slug),
+            Part::Field(name) => drop(self.fields.insert(name.clone(), text.into())),
+            Part::Live | Part::Parent | Part::Block(..) => {}
+        }
+    }
+
+    /// This without the change that turned `before` into `after`, or the parts that have changed since.
+    /// `only` some of its parts, if that is given: then check the page once all of it is done.
+    pub fn revert(
+        &self,
+        before: &Self,
+        after: &Self,
+        only: Option<&BTreeSet<Part>>,
+    ) -> Result<std::result::Result<Self, Vec<Part>>> {
+        let wanted = |part: &Part| only.is_none_or(|only| only.contains(part));
+        let mut body = self.clone();
+        let mut clashes = Vec::new();
+        for part in before.simple_parts(after).into_iter().filter(wanted) {
+            let now = self.value(&part);
+            if now == after.value(&part) {
+                body.take(&part, before);
+            } else if now != before.value(&part) {
+                clashes.push(part);
+            }
+        }
+        let page = match only {
+            None => self.page.revert(&before.page, &after.page)?,
+            Some(only) => {
+                let wanted = |id, what: &What| only.contains(&Part::Block(id, what.clone()));
+                self.page.revert_only(&before.page, &after.page, &wanted)
+            }
+        };
+        match page {
+            Ok(page) => body.page = page,
+            Err(blocks) => clashes.extend(blocks.into_iter().map(|(id, what)| Part::Block(id, what))),
+        }
+        Ok(if clashes.is_empty() { Ok(body) } else { Err(clashes) })
+    }
+}
+
+/// Whether the change of a part by the caller undoes or overwrites the change of a part by someone else.
+/// Different settings of one element don't.
+pub(super) fn overlaps(mine: &Part, theirs: &Part) -> bool {
+    match (mine, theirs) {
+        // Whatever they did to an element is lost when it's removed.
+        (Part::Block(one, What::Removed), Part::Block(other, _)) => one == other,
+        _ => mine == theirs,
+    }
+}

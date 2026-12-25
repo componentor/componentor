@@ -1,0 +1,2 @@
+{# The roles to choose from, each with what it can do. #}
+{% macro roles(all, chosen, label) %}<fieldset class="card things"><legend class="field-label">{{ label }}</legend>{% for role in all %}<label class="choice"><input class="radio" type="radio" name="role" value="{{ role.key }}" required{% if role.key == chosen %} checked{% endif %}><span>{{ role.name }}</span>{% if role.about %}<span class="help">{{ role.about }}</span>{% endif %}</label>{% endfor %}</fieldset>{% endmacro %}

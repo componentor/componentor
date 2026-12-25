@@ -1,0 +1,39 @@
+// What the guide tells people to run, to see and to press, read from the texts themselves.
+import { readdirSync, readFileSync } from 'node:fs';
+
+const folder = new URL('../../../../../docs/guide/', import.meta.url);
+/** In English. The commands in another language must be the same, which texts.guide.js checks. */
+export const PAGES = ['install', 'first-page', 'ai-tools', 'backup-and-upgrade'];
+export const translations = () => readdirSync(folder).filter((name) => /\.\w+\.md$/.test(name));
+export const read = (name) => readFileSync(new URL(name, folder), 'utf8');
+
+/** Every block: `where` its command runs, or nothing for what people see after the command before it. */
+export function blocksOf(name) {
+  const found = [];
+  let block;
+  for (const line of read(name).split('\n')) {
+    const fence = line.match(/^( *)```(.*)$/);
+    if (fence && !block) {
+      const [kind, ...where] = fence[2].split(' ');
+      block = { indent: fence[1].length, kind, where, lines: [] };
+    } else if (fence) {
+      found.push({ kind: block.kind, where: block.where, text: block.lines.join('\n'), sees: [] });
+      block = undefined;
+    } else block?.lines.push(line.slice(block.indent));
+  }
+  // An answer belongs to the command before it.
+  for (const [at, { kind, text }] of found.entries()) if (kind === 'text') found[at - 1].sees.push(text);
+  return found.filter(({ kind }) => kind !== 'text');
+}
+
+/** What is written in bold: names on the screen, and a few sentences. */
+export const boldIn = (name) => [...read(name).replace(/```[\s\S]*?```/g, '').matchAll(/\*\*(.+?)\*\*/g)].map(([, words]) => words);
+
+/** In bold, but not on a screen of ours. */
+export const OTHERS = [
+  'Terminal', 'PowerShell',
+  'This is a test version.', 'Keep them private.', 'Keep `127.0.0.1:` before the port.',
+  'You decide, for each tool.', 'Some things it never can:', 'It ends by itself', 'You can end it at any time',
+];
+/** Shown only behind a proxy that isn't trusted. */
+export const RARE = ['Is there a proxy in front of this site?'];

@@ -1,0 +1,44 @@
+{# One picture: what it shows, where it's used, and the file behind it. #}
+{% extends "server::design.media.layout" %}
+{% from "server::design.media.samples" import samples %}
+{% block title %}{{ t("sample-" ~ about) }}{% endblock %}
+{% block body %}
+{% from "server::dashboard.parts" import app, topbar, icon, by, menu %}
+{% from "server::design.menu" import items %}
+{% from "server::design.media.parts" import sample, sample_moving, sample_used %}
+{% from "server::dashboard.media.parts" import describe, fact, hidden_data, earlier, photo, used, ask_trash, ask_replace, words %}
+{% set look = "?language=" ~ language ~ "&theme=" ~ theme %}
+{% set library = "/dev/design/media/library" ~ look %}
+{% for one in samples %}{% if one.key == about %}
+{% set name = t("sample-" ~ one.key) %}
+<div class="whole">{% call app("media", items, library, site=t("example-site"), me={"name": t("example-person"), "initials": "IM"}, works=false) %}
+{% call topbar("media", [(t("menu-media"), library), (name, "#")]) %}<span class="who saved needs-script">{{ t("saved") }}</span>
+{% if loop.previtem is defined %}<a class="button button-quiet button-icon not-on-phone" href="/dev/design/media/picture/{{ loop.previtem.key }}{{ look }}" rel="prev" aria-label="{{ t("picture-newer") }}" title="{{ t("picture-newer") }}">{{ icon("back") }}</a>{% endif %}{% if loop.nextitem is defined %}<a class="button button-quiet button-icon not-on-phone" href="/dev/design/media/picture/{{ loop.nextitem.key }}{{ look }}" rel="next" aria-label="{{ t("picture-older") }}" title="{{ t("picture-older") }}">{{ icon("forward") }}</a>{% endif %}
+<button class="button button-line not-on-phone" type="button" commandfor="replace" command="show-modal">{{ t("replace") }}</button>
+{% call menu("picture-more", t("more-about", title=name)) %}<button class="on-phone" type="button" commandfor="replace" command="show-modal">{{ icon("replace") }}{{ t("replace") }}</button><a href="#">{{ icon("download") }}{{ t("download-original") }}</a><hr><button type="button" commandfor="trash" command="show-modal">{{ icon("trash") }}{{ t("move-to-trash") }}</button>{% endcall %}{% endcall %}
+<main class="write look-at">
+  <h1 class="hide">{{ name }}</h1>
+  <div class="look-stage{% if one.drawing %} is-drawing{% endif %}"><div class="look-view{% if one.tall %} is-tall{% endif %}">{% if one.moves %}{{ sample_moving(one.key, t("described-" ~ one.key)) }}{% else %}{{ sample(one.key, 1200, t("described-" ~ one.key) if one.described else "", true) }}{% endif %}</div></div>
+  <aside class="write-side" aria-label="{{ t("picture-about") }}">
+    <div class="fields" data-about-picture>
+      {% if one.who == "ai" %}<div class="notice notice-ai">{{ by("ai") }}<div><p><b>{{ t("ai-uploaded") }}</b>{{ t("ai-uploaded-more") }}</p></div><div class="buttons"><button class="button button-line button-small" type="button" commandfor="trash" command="show-modal">{{ t("undo") }}</button><button class="button button-line button-small" type="button" data-keep-picture>{{ t("keep") }}</button></div></div>{% endif %}
+      {{ describe(t("described-" ~ one.key) if one.described else "", t("captioned-boots") if one.key == "boots" else "", name) }}
+    </div>
+    <section aria-labelledby="used"><h2 id="used">{{ t("pages-using") }}</h2>{% if one.used %}{{ sample_used(one.used) }}{% else %}<p class="help">{{ t("used-nowhere") }}</p>{% endif %}</section>
+    <section aria-labelledby="file"><h2 id="file">{{ t("the-file") }}</h2>
+      <dl class="file-facts">
+        {% call fact(t("uploaded")) %}<span class="who">{{ by(one.who, one.person) }}<span>{{ t("example-when-" ~ one.when) }}</span></span>{% endcall %}
+        {% call fact(t("original")) %}{% if one.drawing %}SVG, 1 KB{% else %}{{ "GIF" if one.moves else "PNG" if one.who == "ai" else "JPEG" }}, {{ one.megabytes }} MB{% endif %}{% endcall %}
+        {% if one.width %}{% call fact(t("dimensions")) %}{{ one.width }} × {{ one.height }}{% endcall %}{% endif %}
+      </dl>
+      {% if one.width %}{% set widths = [320, 640, 960] if one.moves else [320, 640, 960, 1280, 1920] if one.who == "ai" else [320, 640, 960, 1280, 1920, 2560] %}<details class="more"><summary>{{ t("copies", count=widths|length) }}</summary><dl class="file-facts copies">{% for width in widths %}{% call fact(t("copy-width", width=width)) %}{{ [14, 41, 88, 152, 331, 588][loop.index0] }} KB{% endcall %}{% endfor %}</dl></details>{% elif one.drawing %}<p class="help">{{ t("copy-drawing") }}</p>{% endif %}
+      {% if one.hidden %}{{ hidden_data("both") }}{% endif %}
+    </section>
+    {% if one.earlier %}<section aria-labelledby="earlier"><h2 id="earlier">{{ t("earlier-version") }}</h2>{% call earlier(photo("/dev/design/pictures/boots-before-480.webp", 480, 320, t("described-boots-before")), t("example-replaced"), 19) %}<button class="button button-line button-small" type="button" data-bring-back>{{ t("bring-back") }}</button>{% endcall %}</section>{% endif %}
+  </aside>
+</main>{% endcall %}</div>
+{% set ns = namespace(pages=[]) %}{% for page, state in one.used %}{% set ns.pages = ns.pages + [{"title": t("example-title-" ~ page), "link": "#", "state": state}] %}{% endfor %}
+{{ ask_trash(name, ns.pages) }}
+{% call ask_replace(name, sample(one.key, alt=t("replace-now")), one.used|length, one.drawing) %}{% endcall %}{{ words() }}
+{% endif %}{% endfor %}
+{% endblock %}

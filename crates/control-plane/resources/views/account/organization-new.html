@@ -1,0 +1,11 @@
+{% extends "site::layouts.account" %}
+{% block title %}Create an organization{% endblock %}
+{% block content %}
+<p>Several people can belong to an organization and take care of its site names together. You’ll be its owner, and you can invite others after this.</p>
+<form class="fields" method="post" action="/account/organizations">
+  <label>Name <input name="name" required maxlength="{{ page.longest }}" autocomplete="off"></label>
+  <button class="button button-solid" type="submit">Create the organization</button>
+</form>
+<p>Whoever you invite sees this name. It isn’t a site name, so others can have the same.</p>
+<p><a class="link" href="/account">Back to your account</a></p>
+{% endblock %}

@@ -1,0 +1,201 @@
+{% extends "site::layouts.site" %}
+{% from "site::partials.ui" import icon, state, cursor %}
+{# `facts` are there once people can download something: see src/guide.rs. What is said without them is for the time before.
+   What works, and what is tested, follows download.html. #}
+{% block title %}Componentor: the new standard CMS, built for AI (alpha){% endblock %}
+{% block description %}We’re building the new standard CMS, made for AI from the start. Run your site from a dashboard, or ask Claude, ChatGPT or Gemini. Open source, in early alpha.{% endblock %}
+{% set faq = [
+  ("Can I use Componentor today?", (("You can try it. The first test version is for people who are curious, not for a real website yet. It’s free, and you can download it for a Mac, for Linux or with Docker." ~ (" You can also create an account and reserve the web address for your site." if has_terms else "")) if facts else "Not to run a site. It’s an early alpha, and there is nothing to install yet. You can already create an account and reserve the web address for your site." if has_terms else "No. It’s an early alpha, and there is nothing to install or sign up for yet.") ~ " We build it one piece at a time, and the progress section on this page says how far we are."),
+  ("What will it cost?", ("Running it on your own server is free, because the software is under the MIT license." if facts else "Running it on your own server will be free, because the software will be released under the MIT license.") ~ " We also plan a paid hosting service for people who would rather not run a server, and a marketplace with both free and paid plugins. No prices are set."),
+  ("Do I have to use AI?", ("No. You can write, publish and undo by hand in the dashboard." if facts else "No. Everything will work by hand from the dashboard.") ~ " The AI connection is there when you want it, and you decide what it may do."),
+  ("Which AI tools will work with it?", ("We’ve tested Claude Code. We are designing for Claude on the web, ChatGPT and Gemini too, but haven’t tested them yet." if facts else "We are designing for Claude, ChatGPT and Gemini first.") ~ " For now, Google only lets people in the US connect Gemini to tools like this. The connection uses MCP, an open standard for linking AI tools to other software, so other tools that support MCP should be able to connect too."),
+  ("What does “ready for quantum computers” mean?", "A powerful enough quantum computer could break the classic key exchange, and then open traffic that was recorded years earlier. That’s why connections to componentor.com add ML-KEM-768, a post-quantum standard from NIST (FIPS 203), when your browser supports it. For Componentor itself, plugins signed with ML-DSA-65 (FIPS 204) are planned. Nobody has shown a quantum computer that can do this yet."),
+  ("How does sign-in work?", "You create your account on componentor.com with Google. Then you can add a passkey, such as Face ID, Windows Hello or a security key, and two-factor sign-in. There are no passwords. GitHub and Apple are planned too."),
+  ("Can a site have several languages?", "Yes, that’s planned as part of the core, not as an add-on. You’ll be able to translate with AI, by hand, or with AI first and a person’s check after. When the original changes, Componentor will find the translations that are out of date."),
+  ("Can I bring the site I have now?", "That’s the plan. An importer for posts, pages, media, menus, users and custom fields is designed but not built. It moves your content. Plugins and themes don’t come along, because Componentor has its own."),
+  ("Where can I see the source code?", "On GitHub, under the MIT license. The download page links to it." if facts and facts.source else "Nowhere yet. The repository isn’t public. When it opens, the code will be under the MIT license, and we’ll link to it from this page.")
+] %}
+{% block structured_data %}
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"WebSite","@id":"https://componentor.com/#website","url":"https://componentor.com/","name":"Componentor","inLanguage":"en"},
+{"@type":"SoftwareApplication","@id":"https://componentor.com/#software","name":"Componentor","url":"https://componentor.com/","image":"https://componentor.com/social.png","description":"An open-source content management system built for AI, with the ambition of becoming the new standard. {% if facts %}It is in early alpha. The first test version can be downloaded, for people who are curious and not for real websites yet.{% else %}It is in early alpha and isn’t available to use yet.{% endif %}","applicationCategory":"BusinessApplication","applicationSubCategory":"Content management system","license":"https://opensource.org/license/mit"},
+{"@type":"FAQPage","@id":"https://componentor.com/#questions","mainEntity":[{% for question, answer in faq %}{"@type":"Question","name":{{ question|tojson }},"acceptedAnswer":{"@type":"Answer","text":{{ answer|tojson }}}}{% if not loop.last %},{% endif %}{% endfor %}]}
+]}
+</script>
+{% endblock %}
+{% block content %}
+<section class="hero wrap hero-home">
+  <div class="glow" data-loop aria-hidden="true"><i class="glow-ai"></i><i class="glow-you" data-follow></i></div>
+  <h1><span class="line">The new standard CMS,</span> <span class="line">built <span class="pick">for AI{{ cursor("AI") }}</span></span></h1>
+  <div class="hero-side">
+    <p class="lead">We’re building a CMS you can talk to. Run your site from a familiar dashboard, or ask Claude, ChatGPT or Gemini, and undo anything you don’t like.</p>
+    <p class="hero-links"><a class="button button-solid" href="#how-it-works">See how it works</a> <a class="link" href="#progress">How far we’ve come</a></p>
+  </div>
+  <figure class="scene" id="dashboard" data-stage data-loop>
+    <div class="ui admin" role="img" aria-label="Design preview of the Componentor dashboard. The page Visit us is open. After the request, Saturday’s hours change from 10 to 16 into 10 to 14, and a notice about it appears below. The history lists both changes, and undoing them restores the page.">
+      <div class="admin-side">
+        <p class="admin-site"><svg viewBox="0 0 32 32"><use href="#mark"/></svg><span>My site</span></p>
+        <ul>{% for id, name in [("dashboard","Dashboard"),("posts","Posts"),("media","Media"),("pages","Pages"),("menus","Menus"),("themes","Themes"),("plugins","Plugins"),("users","Users"),("tools","Tools"),("settings","Settings")] %}<li{% if id == "pages" %} class="is-here"{% endif %}>{{ icon(id) }}<span>{{ name }}</span></li>{% endfor %}</ul>
+      </div>
+      <div class="admin-main">
+        <div class="admin-bar"><p><span>Pages</span> <i>/</i> <b>Visit us</b></p><p class="here"><i class="by by-you">You</i><i class="by by-ai">AI</i></p><p class="fake">Preview</p><p class="fake fake-solid">Publish</p></div>
+        <div class="admin-doc">
+          <p class="doc-title"><span class="caret">Visit us{{ cursor("You") }}</span></p>
+          <p class="doc-text">The shop is on the corner by the square. Ring the bell if the door is locked.</p>
+          <p class="doc-label">Opening hours</p>
+          <div class="doc-hours">
+            <p><span>Monday to Friday</span><span>9:00–17:00</span></p>
+            <p class="is-changed"><span>Saturday</span><span class="swap"><span class="old">10:00–16:00</span><span class="new">10:00–14:00</span></span>{{ cursor("AI") }}</p>
+            <p><span>Sunday</span><span>Closed</span></p>
+          </div>
+          <div class="doc-notice">{{ icon("calendar") }}<p><b>We close earlier on Saturdays</b><span>The door closes at 14:00 from now on.</span></p></div>
+        </div>
+        <div class="admin-log"><b>History</b><p class="log-ai"><i class="by by-ai">AI</i>Changed the hours and added a notice</p><p class="log-you"><i class="by by-you">You</i>Undid 2 changes by AI</p></div>
+      </div>
+    </div>
+    <div class="ui chat">
+      <p class="chat-top">{{ icon("chat") }}<b>Your AI tool</b><span>Connected to My site</span></p>
+      <p class="chat-ask">{% for word in ["Close","at","14","on","Saturdays,","and","put","a","notice","on the page."] %}<span class="w{{ loop.index }}">{{ word }}</span> {% endfor %}</p>
+      <ul class="chat-steps">
+        <li class="t1">{{ icon("check") }}Opened the page Visit us</li>
+        <li class="t2">{{ icon("check") }}Changed Saturday to 10:00–14:00</li>
+        <li class="t3">{{ icon("check") }}Added a notice below the hours</li>
+      </ul>
+      <div class="chat-end"><p data-status><span class="if-work">Working on it</span><span class="if-done">Two changes made</span><span class="if-undone">Both changes undone</span></p><button class="button button-line button-small" type="button" data-undo>{{ icon("undo") }}<span class="swap"><span class="to-undo">Undo</span><span class="to-redo">Do it again</span></span>{{ cursor("You") }}</button></div>
+    </div>
+    <figcaption><button class="play" type="button" data-play><span class="to-pause">{{ icon("pause") }}Pause</span><span class="to-play">{{ icon("play") }}Play</span></button><span>A design preview, not a screenshot. {% if facts %}The dashboard in the test version looks different, and has no menus, themes or plugins yet.{% else %}The dashboard isn’t built yet.{% endif %}</span></figcaption>
+  </figure>
+</section>
+
+<section class="story wrap" id="how-it-works">
+  <h2>Two of you, one site</h2>
+  <article class="step step-lanes">
+    <div class="words"><h3>Do it by hand, or ask for it</h3><p>{% if facts %}Your AI tool can write, change and undo, like you do in the dashboard, with the permissions you give it.{% else %}Your AI tool gets the same actions as the dashboard, with the permissions you give it.{% endif %} They connect through MCP, an open standard, so you aren’t tied to one assistant.</p>{{ state("test" if facts else "next") }}</div>
+    <div class="lanes" role="img" aria-label="Diagram: you change Saturday’s closing time in a form, or you ask an AI tool for it in a sentence. Both end as the same change to the same page.">
+      <div class="ui lane lane-you in in-left"><p class="lane-top"><i class="by by-you">You</i>In the dashboard</p><p class="field"><span>Saturday</span><b>10:00</b><i>to</i><b class="is-typing">14:00{{ cursor("You") }}</b></p></div>
+      <div class="ui lane lane-ai in in-right"><p class="lane-top"><i class="by by-ai">AI</i>Claude, ChatGPT or Gemini</p><p class="said">Close at 14 on Saturdays.</p></div>
+      <svg class="join in in-down" viewBox="0 0 800 72" preserveAspectRatio="none"><path class="join-you" d="M200 0v18q0 18 18 18h146q18 0 18 18v18"/><path class="join-ai" d="M600 0v18q0 18-18 18H436q-18 0-18 18v18"/></svg>
+      <p class="ui change in in-pop">{{ icon("pages") }}<span><b>Visit us</b>Saturday: <del>10:00–16:00</del> <ins>10:00–14:00</ins></span></p>
+    </div>
+  </article>
+  <article class="step step-diff">
+    <div class="words"><h3>See exactly what changed</h3><p>{% if facts %}Componentor keeps earlier versions of every page. The dashboard shows you the difference word by word, before your visitors see it.{% else %}Every save already keeps the version before it. The dashboard will show you the difference word by word, before your visitors see it.{% endif %}</p>{{ state("test" if facts else "next") }}</div>
+    <div class="ui diff in in-rise" role="img" aria-label="Example of a comparison. In a page about a workshop, an AI has replaced some words and added a sentence, and you have corrected one word.">
+      <p class="diff-top"><b>About the workshop</b><span><i class="by by-ai">AI</i><i class="by by-you">You</i></span></p>
+      <div><p class="diff-title">Repairs by <del class="in in-strike">request</del> <ins class="in in-mark">appointment</ins></p>
+      <p>We mend bags, belts and shoes. <del class="in in-strike">Come by whenever we are open and we will have a look.</del> <ins class="in in-mark">Book a time and bring it in, and we’ll look at it together.</ins> Most repairs take <del class="mine in in-strike">a week</del> <ins class="mine in in-mark">two weeks</ins>.</p>
+      <p><ins class="in in-mark">If it can’t be saved, we’ll tell you before you pay for anything.</ins></p></div>
+    </div>
+  </article>
+  <article class="step step-back">
+    <div class="words"><h3>Take back what you don’t like</h3><p>You and the AI share one history. Undo a single change, or everything from one session. Try it on this list.</p>{{ state("test" if facts else "now") }}</div>
+    <fieldset class="ui history">
+      <legend class="hide">Example history</legend>
+      {% for who, text, thing, back in [("You","Published","Spring opening",false),("AI","Changed the hours on","Visit us",false),("AI","Wrote captions for","four photos",false),("AI","Deleted the page","Old prices",true)] %}<label class="in in-right"><input type="checkbox"{% if back %} checked{% endif %}><i class="by by-{{ who|lower }}">{{ who }}</i><span>{{ text }} <b>{{ thing }}</b></span><em class="do">{{ icon("undo") }}Undo</em><em class="undone">Undone</em></label>
+      {% endfor %}
+    </fieldset>
+  </article>
+</section>
+
+<section class="wrap">
+  <div class="block types">
+    <h2>Publish more than posts</h2>
+    <div><p>Events, recipes, staff, homes for sale. Describe what it is and which fields it has, and the dashboard gets a form for it. No plugin needed.</p>{{ state("now") }}</div>
+    <div class="types-art" role="img" aria-label="Example: a content type called Event is described with four fields on the left. On the right is the form the dashboard makes from it, filled in for a repair evening.">
+      <div class="ui define"><p class="ui-top"><b>Event</b><span>4 fields</span></p>{% for id, name, kind in [("text","Title","Text"),("calendar","Starts","Date and time"),("pin","Place","Address"),("media","Poster","Image")] %}<p class="in in-left">{{ icon(id) }}<b>{{ name }}</b><em>{{ kind }}</em></p>{% endfor %}</div>
+      {{ icon("arrow") }}
+      <div class="ui entry"><p class="ui-top"><b>New event</b><span>Draft</span></p>
+        <div class="entry-form"><p class="wide in in-fly"><span>Title</span><b>Repair evening</b></p><p class="in in-fly"><span>Starts</span><b>Thursday, 18:00</b></p><p class="in in-fly fly-2"><span>Place</span><b>The workshop</b></p>
+        <p class="wide poster in in-fly"><span>Poster</span><svg viewBox="0 0 400 120" preserveAspectRatio="xMidYMid slice"><rect width="400" height="120" class="sky"/><circle cx="308" cy="42" r="20" class="sun in in-sun"/><path class="far" d="M0 92 70 52l52 34 66-58 88 66 48-30 76 44v42H0Z"/><path class="near" d="M0 112c80-34 150-26 214-8s120 10 186-14v30H0Z"/></svg></p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="tongues wrap" id="languages">
+  <div class="words"><h2>One page, every language you need</h2><p>Let an AI translate, do it by hand, or let the AI go first and check it yourself. When the original changes, the translations that fell behind are found for you.</p>{{ state("next") }}</div>
+  <div class="pair" role="img" aria-label="Example: the same page in English and Norwegian. You add a sentence to the English page, saying that the shop closes at 14 on Saturdays. The AI translates that sentence into the Norwegian page, and you check it.">
+    <div class="ui sheet in in-left"><p class="ui-top"><b>English</b><span>Original</span></p><div><p class="sheet-title">Visit us</p><p>The shop is on the corner by the square. <ins class="mine in in-mark">We close at 14 on Saturdays.</ins></p></div><p class="sheet-end"><i class="by by-you">You</i>Added a sentence</p></div>
+    <div class="ui sheet in in-right" lang="nb"><p class="ui-top"><b>Norsk</b><span lang="en">Translation</span></p><div><p class="sheet-title">Besøk oss</p><p>Butikken ligger på hjørnet ved torget. <ins class="in in-mark mark-late">Vi stenger klokka 14 på lørdager.</ins></p></div><p class="sheet-end" lang="en"><i class="by by-ai">AI</i>Translated it<span class="in in-tick"><i class="by by-you">You</i>Checked it</span></p></div>
+  </div>
+</section>
+
+<section class="plugins" id="plugins">
+  <div class="wrap">
+    <div class="words"><h2>A plugin gets what it asks for, and nothing else</h2><p>Each plugin will run in its own sandbox and list what it needs before you install it. You say yes or no, and everything else on your site stays locked.</p>{{ state("next") }}</div>
+    <div class="doors" role="img" aria-label="Example: a contact form plugin asks to store its own messages and to send email. Those two are open. Posts, media, pages, menus, themes, users and settings stay locked.">
+      <ul>{% for id, name in [("posts","Posts"),("media","Media"),("mail","Email"),("pages","Pages"),("menus","Menus"),("chat","Messages"),("themes","Themes"),("users","Users"),("settings","Settings")] %}<li class="in {{ "in-on is-open" if id in ["mail","chat"] else "in-tile" }}">{{ icon(id) }}<span>{{ name }}</span>{{ icon("check" if id in ["mail","chat"] else "lock") }}</li>{% endfor %}</ul>
+      <div class="ui ask in in-rise"><p class="ask-top"><i>{{ icon("form") }}</i><span><b>Contact form</b>needs permission to</span></p><p>{{ icon("check") }}Send email from your site</p><p>{{ icon("check") }}Store its own messages</p><div class="ask-end"><p class="fake">Cancel</p><p class="fake fake-solid">Install</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="security wrap" id="security">
+  <div class="words"><h2>Encryption that plans for quantum computers</h2><div><p>Traffic can be recorded today and opened years from now, once a quantum computer is powerful enough. So componentor.com adds a post-quantum key exchange, <span class="term">ML-KEM-768</span>, whenever the browser supports it. This page already reached you that way, if yours does.</p>{{ state("live") }}</div></div>
+  <figure class="tapes in">
+    <div class="ui" role="img" aria-label="Illustration: the same message, recorded today under two key exchanges. A future quantum computer passes over both. With X25519 alone, the message becomes readable. With X25519 and ML-KEM-768 together, it stays scrambled, because an attacker has to break both.">
+      <p class="tapes-top"><span>Recorded today</span><span>Tried by a future quantum computer</span></p>
+      <div class="tape"><p><b>X25519 alone</b>The classic key exchange</p><p class="reel"><span class="cipher is-opened">wjBT de6LgzP d= JpcfDCerf MDd 6NhqSSPd NP BdqcM8 iuC jLhN vM6V mg PNSnz</span><span class="plain">Your booking is confirmed for Thursday at 18:00. The door code is 4417.</span></p><p class="verdict">Readable</p></div>
+      <div class="tape"><p><b>X25519 + ML-KEM-768</b>What componentor.com uses</p><p class="reel"><span class="cipher">gMXe NdRpHVL D3 wFPFzvr4m W3r fNvKH+xY Eu QehJCk 2xj HCcU e2MN 4+ 6wxWy</span></p><p class="verdict">Still scrambled. An attacker has to break both.</p></div>
+    </div>
+    <figcaption>An illustration. Nobody has shown a quantum computer that can do this yet.</figcaption>
+  </figure>
+  <dl class="spec">
+    <div class="in in-rise"><dt>Every plugin signed twice</dt><dd>Once with Ed25519 and once with <span class="term">ML-DSA-65</span>, a post-quantum standard. Your site will check both before installing, and the sandbox takes over from there.</dd><dd>{{ state("next") }}</dd></div>
+    <div class="in in-rise"><dt>Access that runs out</dt><dd>{% if facts %}An AI tool gets access for 15 minutes at a time. No token is valid for more than 30 days, so a leaked one is soon worthless.{% else %}An app or AI tool will get access for 15 minutes at a time. No token will be valid for more than 30 days, so a leaked one is soon worthless.{% endif %}</dd><dd>{{ state("test" if facts else "next") }}</dd></div>
+    <div class="in in-rise"><dt>Sign in without a password</dt><dd>{% if facts %}You use a passkey. Google, GitHub and Apple, and a second step, are planned.{% else %}You’ll use a passkey, or Google, GitHub or Apple, and can add a second step. More providers can be added.{% endif %} All of them rely on cryptography of their own, which we can’t make post-quantum.</dd><dd>{{ state("test" if facts else "next") }}</dd></div>
+    <div class="in in-rise"><dt>Room for better algorithms</dt><dd>Stored secrets will get 256-bit keys. Everything we sign or encrypt will say which algorithm it used, so a better one can take over when it arrives.</dd><dd>{{ state("next") }}</dd></div>
+  </dl>
+</section>
+
+<section class="engine wrap">
+  <div class="words"><h2>One core, wherever your site lives</h2><p>Componentor is written in Rust around a single core. The server comes first, on the database you choose. The browser, desktop and phone versions are planned on the same core, so you can work offline and sync later.</p></div>
+  <div class="flow" data-loop role="img" aria-label="Diagram: PostgreSQL, MySQL, MariaDB and SQLite on one side, the Componentor core in the middle, and server, browser, desktop, iOS and Android on the other side.">
+    <ul>{% for name in ["PostgreSQL","MySQL","MariaDB","SQLite"] %}<li class="in in-left">{{ icon("database") }}{{ name }}</li>{% endfor %}</ul>
+    <svg class="wires in in-across" viewBox="0 0 100 260" preserveAspectRatio="none"><path d="M0 21c70 0 30 109 100 109"/><path d="M0 94c60 0 40 36 100 36"/><path d="M0 166c60 0 40-36 100-36"/><path d="M0 239c70 0 30-109 100-109"/><g class="data"><path d="M0 21c70 0 30 109 100 109"/><path d="M0 94c60 0 40 36 100 36"/><path d="M0 166c60 0 40-36 100-36"/><path d="M0 239c70 0 30-109 100-109"/></g></svg>
+    <p class="hub"><svg viewBox="0 0 32 32"><use href="#mark"/></svg></p>
+    <svg class="wires in in-across" viewBox="0 0 100 260" preserveAspectRatio="none"><path class="is-first" d="M0 130c70 0 30-109 100-109"/><path class="is-next" d="M0 130c60 0 40-54.5 100-54.5M0 130h100M0 130c60 0 40 54.5 100 54.5M0 130c70 0 30 109 100 109"/><g class="data data-out"><path d="M0 130c70 0 30-109 100-109"/></g></svg>
+    <ul>{% for id, name in [("server","Server"),("browser","Browser"),("desktop","Desktop"),("phone","iOS"),("phone","Android")] %}<li class="in in-right{% if not loop.first %} is-next{% endif %}">{{ icon(id) }}{{ name }}{% if loop.first %}<em>first</em>{% endif %}</li>{% endfor %}</ul>
+  </div>
+  <div class="own" id="ownership">
+  <h3>Your site stays yours</h3>
+  <dl>
+    <div class="in in-rise"><dt>Bring the site you have</dt><dd>A planned importer will move your content, media, menus and users, and will keep old addresses working.</dd></div>
+    <div class="in in-rise"><dt>Take it all with you</dt><dd>One export is meant to hold everything: content, media, menus, users and settings.</dd></div>
+    <div class="in in-rise"><dt>Keep what you buy</dt><dd>A marketplace for plugins and page elements is planned. What you buy will keep working if you move.</dd></div>
+  </dl>
+  </div>
+</section>
+
+<section class="progress wrap" id="progress">
+  <h2>Where we are today</h2>
+  {% set today = [
+    ("done", "Works today", ["The dashboard, in English and Norwegian", "Posts and pages: write, preview and publish", "Earlier versions to go back to, and undo", "Pictures, and a library for them", "Users with different rights", "AI tools through MCP, tested with Claude Code", "Accounts on componentor.com, with passkeys and two-factor sign-in", "The server that sent you this page", "Storage on PostgreSQL, MySQL, MariaDB and SQLite, tested on all four", "The core compiles for the browser", "Post-quantum key exchange, in use on this site"]),
+    ("now", "Being built now", ["Claude on the web, ChatGPT and Gemini, which we haven’t tested yet", "Your own content types: visitors don’t see their fields yet"]),
+    ("next", "Planned", ["Themes and menus", "Scheduled publishing", "Video and other files", "Translation by AI and by hand", "Signed, sandboxed plugins and the marketplace", "A drag-and-drop page builder", "An importer for existing sites", "Hosted sites with their own web address", "Desktop and phone apps"])
+  ] if facts else [
+    ("done", "Works in development", ["Accounts, with passkeys and two-factor sign-in", "The server that sent you this page", "Storage on PostgreSQL, MySQL, MariaDB and SQLite, tested on all four", "A revision for every save", "The core compiles for the browser", "Post-quantum key exchange, in use on this site"]),
+    ("now", "Being built now", ["The dashboard", "The connection to Claude, ChatGPT and Gemini", "Pictures and other files", "Permissions", "Undo and restore", "Your own content types and fields"]),
+    ("next", "Planned", ["Themes, menus and publishing", "Translation by AI and by hand", "Signed, sandboxed plugins and the marketplace", "A drag-and-drop page builder", "An importer for existing sites", "Hosted sites with their own web address", "Desktop and phone apps"])
+  ] %}
+  {% for kind, title, items in today %}<div class="phase phase-{{ kind }}"><h3>{{ title }}</h3><ul>{% for item in items %}<li class="in in-tick">{{ item }}</li>{% endfor %}</ul></div>
+  {% endfor %}
+</section>
+
+<section class="questions wrap" id="questions">
+  <h2>Questions</h2>
+  <div>
+    {% for question, answer in faq %}
+    <details class="in in-left" name="faq"{% if loop.first %} open{% endif %}><summary><h3>{{ question }}</h3>{{ icon("plus") }}</summary><p>{{ answer }}</p></details>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="wrap">
+  <div class="block closing in in-grow">
+    <h2>{% if facts %}Not finished yet. <br>Ready to try.{% else %}Not ready yet. <br>Getting there.{% endif %}</h2>
+    <div><p>{% if facts %}Componentor {{ facts.version }} is a first test version for people who are curious. Don’t use it for a real website yet.{% else %}The first version you can install will be announced on the download page.{% endif %}</p>
+    <p class="actions"><a class="button button-solid" href="/download">{% if facts %}Download the test version{% else %}See the download plan{% endif %}</a></p></div>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,228 @@
+//! The guide for the first test version (record 0008, Decision 22). That its commands work is tested in
+//! `crates/server/tests/browser/guide`, and that its links lead somewhere in `src/guide.rs`.
+
+use crate::support::stand_in;
+use laravel::testing::TestResponse;
+use laravel::testing::prelude::*;
+
+const PAGES: [&str; 4] = [
+    "/guide/install",
+    "/guide/first-page",
+    "/guide/ai-tools",
+    "/guide/backup-and-upgrade",
+];
+
+/// Addresses that can't be anybody's.
+const SETTINGS: [(&str, &str); 4] = [
+    ("GUIDE_OPEN", "true"),
+    ("NEWEST_VERSION", "0.1.0"),
+    ("DOWNLOADS_FROM", "https://downloads.example/files/"),
+    ("IMAGE_FROM", "images.example/componentor"),
+];
+
+fn with(settings: &[(&'static str, &'static str)]) -> Application {
+    app::testing::configure().with_envs(settings.iter().copied()).create()
+}
+
+fn open() -> Application {
+    with(&SETTINGS)
+}
+
+/// What tells two answers apart, without what is another one for every request.
+fn seen(answer: &TestResponse) -> (u16, Vec<String>, String) {
+    let headers = answer.headers().iter().filter(|(name, _)| *name != "x-request-id");
+    let headers = headers.map(|(name, value)| format!("{name}: {}", value.to_str().unwrap()));
+    (answer.status().as_u16(), headers.collect(), answer.text())
+}
+
+async fn assert_closed(app: &Application) {
+    let nowhere = seen(&app.get("/no-such-page").await);
+    assert_eq!(nowhere.0, 404);
+    for path in PAGES.into_iter().chain(["/guide", "/guide.css", "/guide.js"]) {
+        assert_eq!(seen(&app.get(path).await), nowhere, "{path}");
+    }
+}
+
+#[laravel::test]
+async fn from_the_start_the_guide_is_like_any_other_address_that_is_not_there(app: Application) {
+    assert_closed(&app).await;
+}
+
+#[laravel::test]
+async fn it_stays_closed_until_it_can_say_where_to_download_from(app: Application) {
+    drop(app);
+    for missing in 0..SETTINGS.len() {
+        let mut settings = SETTINGS.to_vec();
+        settings.remove(missing);
+        assert_closed(&with(&settings)).await;
+    }
+    let mut settings = SETTINGS;
+    settings[2].1 = "http://downloads.example/files";
+    assert_closed(&with(&settings)).await;
+}
+
+#[laravel::test(app = open)]
+async fn the_pages_are_complete_for_search_engines_and_set_no_cookies(app: Application) {
+    app.get("/guide").await.assert_redirect_to(PAGES[0]);
+    for path in PAGES {
+        let page = app.get(path).await;
+        page.assert_ok()
+            .assert_header_contains("content-type", "text/html")
+            .assert_header_contains("content-security-policy", "default-src 'none'")
+            .assert_header_missing("set-cookie")
+            .assert_see(&format!(
+                r#"<link rel="canonical" href="https://componentor.com{path}">"#
+            ))
+            .assert_see(&format!(r#"href="{path}" aria-current="page""#))
+            .assert_dont_see("noindex")
+            // The policy blocks inline styles and scripts, so markup must not rely on them.
+            .assert_dont_see(" style=");
+        assert_eq!(page.text().matches("<h1>").count(), 1, "{path}");
+    }
+}
+
+#[laravel::test(app = open)]
+async fn the_commands_say_where_to_download_from(app: Application) {
+    app.get(PAGES[0])
+        .await
+        .assert_see("curl -fLO https://downloads.example/files/componentor-0.1.0-mac.tar.gz")
+        .assert_see("images.example/componentor:0.1.0");
+}
+
+/// On the front page and in the summary for AI tools: what is no longer true once there is something to download.
+const BEFORE: [&str; 21] = [
+    "there is nothing to install yet",
+    "there is nothing to install or sign up for yet",
+    "will be free, because",
+    "will be released under",
+    "Everything will work by hand",
+    "designing for Claude, ChatGPT and Gemini first",
+    "isn’t available to use yet",
+    "The dashboard isn’t built yet",
+    "gets the same actions as the dashboard",
+    "Every save already keeps",
+    "The dashboard will show you",
+    "will get access for 15 minutes",
+    "You’ll use a passkey",
+    "Works in development",
+    "A revision for every save",
+    "Undo and restore",
+    "Themes, menus and publishing",
+    "Not ready yet.",
+    "will be announced on the download page",
+    "See the download plan",
+    "nothing can be downloaded or installed yet",
+];
+
+#[laravel::test]
+async fn what_is_no_longer_true_goes_when_the_download_opens(app: Application) {
+    drop(app);
+    let mut before = String::new();
+    // The front page says more where people can sign in.
+    for sign_in in [&[][..], &stand_in::SETTINGS] {
+        let closed = with(&[&SETTINGS[1..], sign_in].concat());
+        let open = with(&[&SETTINGS[..], sign_in].concat());
+        for path in ["/", "/llms.txt"] {
+            let (was, now) = (closed.get(path).await, open.get(path).await);
+            for header in ["content-type", "cache-control"] {
+                assert_eq!(was.headers().get(header), now.headers().get(header), "{path}");
+            }
+            for sentence in BEFORE {
+                now.assert_dont_see(sentence);
+            }
+            was.assert_dont_see("test version can be downloaded")
+                .assert_dont_see("In the test version")
+                .assert_dont_see("Works today");
+            now.assert_see("test version can be downloaded")
+                .assert_see("not for real websites yet")
+                .assert_see("Claude Code");
+            before += &was.text();
+        }
+    }
+    for sentence in BEFORE {
+        assert!(before.contains(sentence), "{sentence}");
+    }
+}
+
+#[laravel::test(app = open)]
+async fn the_download_page_opens_together_with_the_guide(app: Application) {
+    let closed = with(&SETTINGS[1..]);
+    closed
+        .get("/download")
+        .await
+        .assert_ok()
+        .assert_see("When there’s a version worth installing")
+        .assert_dont_see("downloads.example")
+        .assert_dont_see("/guide");
+    let page = app.get("/download").await;
+    page.assert_ok()
+        .assert_header_missing("set-cookie")
+        .assert_see(r#"<link rel="canonical" href="https://componentor.com/download">"#)
+        .assert_dont_see("When there’s a version worth installing")
+        .assert_see("not for real websites yet")
+        // What the founder asked it to say.
+        .assert_see("Claude on the web, ChatGPT and Gemini")
+        .assert_see("Real phones, both iPhone and Android")
+        .assert_see("A screen reader")
+        .assert_see("no program of its own yet")
+        .assert_see("images.example/componentor:0.1.0")
+        // The files are from somewhere else than GitHub, so nothing leads to the source code.
+        .assert_see("isn’t public yet")
+        .assert_dont_see("github.com");
+    for file in [
+        "componentor-0.1.0-mac.tar.gz",
+        "componentor-0.1.0-linux-x86_64.tar.gz",
+        "componentor-0.1.0-linux-arm64.tar.gz",
+        "SHA256SUMS",
+    ] {
+        page.assert_see(&format!(r#"href="https://downloads.example/files/{file}""#));
+    }
+    // Every link into the guide has a part there.
+    let text = page.text();
+    let links: Vec<_> = text.split("href=\"/guide").skip(1).collect();
+    assert!(links.len() >= 6, "{}", links.len());
+    for link in links {
+        let link = link.split('"').next().unwrap();
+        let (path, part) = link.split_once('#').unwrap_or((link, ""));
+        let there = app.get(format!("/guide{path}")).await;
+        there.assert_ok();
+        if !part.is_empty() {
+            there.assert_see(&format!("id=\"{part}\""));
+        }
+    }
+}
+
+fn from_github() -> Application {
+    let mut settings = SETTINGS;
+    settings[2].1 = "https://github.com/someone/something/releases/download/v0.1.0";
+    with(&settings)
+}
+
+#[laravel::test(app = from_github)]
+async fn beside_a_release_on_github_is_the_source_code(app: Application) {
+    app.get("/download")
+        .await
+        .assert_see(r#"href="https://github.com/someone/something""#)
+        .assert_see(r#"href="https://github.com/someone/something/issues/new/choose""#)
+        .assert_see("MIT License")
+        .assert_dont_see("isn’t public yet");
+    app.get("/")
+        .await
+        .assert_see("On GitHub, under the MIT license.")
+        .assert_dont_see("Nowhere yet.");
+    app.get("/llms.txt")
+        .await
+        .assert_see("The source code is public, at https://github.com/someone/something.")
+        .assert_dont_see("{source}");
+}
+
+#[laravel::test(app = open)]
+async fn without_an_address_for_the_source_code_nothing_says_that_it_is_open(app: Application) {
+    app.get("/")
+        .await
+        .assert_see("Nowhere yet. The repository isn’t public.");
+    app.get("/llms.txt")
+        .await
+        .assert_see("The source repository is not public yet.")
+        .assert_dont_see("{source}");
+}

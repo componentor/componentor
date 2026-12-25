@@ -1,0 +1,10 @@
+# Suggests a new commit when an action that our workflows use has a newer version. Nothing is merged by itself.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

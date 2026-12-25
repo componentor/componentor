@@ -1,0 +1,27 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import act, moment, role_name, roles %}
+{% block title %}{{ "Your role" if page.is_you else "A member" }}{% endblock %}
+{% block content %}
+{% set here = "/account/organizations/" ~ page.organization %}
+<dl class="facts">
+  <div><dt>Organization</dt><dd>{{ page.organization_name }}</dd></div>
+  <div><dt>Name</dt><dd>{{ page.name }}</dd></div>
+  <div><dt>Email address</dt><dd>{{ page.email }}</dd></div>
+  <div><dt>Role</dt><dd>{{ role_name(page.role) }}</dd></div>
+  <div><dt>Member since</dt><dd>{{ moment(page.joined_at) }}</dd></div>
+</dl>
+{% if page.may_run_it %}<section>
+  <h2>Change the role</h2>
+  <form class="fields" method="post" action="{{ here }}/members/{{ page.id }}/role">
+    {{ roles(page.roles, page.role) }}
+    <button class="button button-solid" type="submit">Save the role</button>
+  </form>
+  <p>With another role, links to invite others stop working if the new role couldn’t have made them.</p>
+</section>{% endif %}
+{% if page.may_remove %}<section>
+  <h2>Remove from the organization</h2>
+  <p>{{ page.name }} can’t open the organization after that, and links that {{ page.name }} made to invite others stop working. The site names stay.</p>
+  <div class="choices">{{ act(here ~ "/members/" ~ page.id ~ "/remove", "Remove this member") }}</div>
+</section>{% endif %}
+<p><a class="link" href="{{ here }}">Back to the organization</a></p>
+{% endblock %}

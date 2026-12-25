@@ -1,0 +1,30 @@
+{% from "site::partials.ui" import icon %}
+{% set links = [("/#how-it-works", "How it works"), ("/#plugins", "Plugins"), ("/#security", "Security"), ("/#progress", "Progress"), ("/#questions", "Questions")] %}
+<header class="header">
+  <div class="wrap bar">
+    <a class="logo" href="/" aria-label="Componentor, home"><svg viewBox="0 0 7305 738" aria-hidden="true"><use href="#wordmark"/></svg></a>
+    <a class="tag" href="/#progress">Early alpha</a>
+    <nav class="nav" aria-label="Main">
+      {% for href, label in links %}<a href="{{ href }}">{{ label }}</a>{% endfor %}
+    </nav>
+    {# "Create your site" joins these, here and in the menu below, once it exists. #}
+    <div class="actions">
+      {% if has_terms %}<a class="button button-line sign-in" href="/sign-in">Sign in</a>{% endif %}
+      <a class="button button-solid" href="/download"{% if path == "/download" %} aria-current="page"{% endif %}>{{ icon("download") }}Download</a>
+    </div>
+    <button class="menu-button" type="button" popovertarget="menu" aria-label="Menu">{{ icon("menu") }}</button>
+  </div>
+</header>
+<div class="menu" id="menu" role="dialog" aria-label="Menu" popover>
+  <div class="menu-top">
+    <span class="logo"><svg viewBox="0 0 7305 738" role="img" aria-label="Componentor"><use href="#wordmark"/></svg></span>
+    <button class="menu-button" type="button" popovertarget="menu" popovertargetaction="hide" aria-label="Close menu">{{ icon("close") }}</button>
+  </div>
+  <nav aria-label="Menu">
+    {% for href, label in links %}<a href="{{ href }}">{{ label }}{{ icon("arrow") }}</a>{% endfor %}
+  </nav>
+  <div class="menu-actions">
+    {% if has_terms %}<a class="button button-line" href="/sign-in">Sign in</a>{% endif %}
+    <a class="button button-solid" href="/download">{{ icon("download") }}Download</a>
+  </div>
+</div>

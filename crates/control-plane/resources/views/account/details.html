@@ -1,0 +1,27 @@
+{% extends "site::layouts.account" %}
+{% block title %}Your name and email address{% endblock %}
+{% block content %}
+<section>
+  <h2>Name</h2>
+  <form class="fields" method="post" action="/account/details/name">
+    <label>Your name <input name="name" value="{{ page.name }}" required maxlength="{{ page.longest }}" autocomplete="name"></label>
+    <button class="button button-solid" type="submit">Save the name</button>
+  </form>
+</section>
+<section>
+  <h2>Email address</h2>
+  <p>We use it only for messages about your account. You can choose any address that one of your logins has verified.</p>
+  {% if not page.is_listed %}<p>Now it’s <b>{{ page.email }}</b>, which none of your logins has any more.</p>{% endif %}
+  {% if page.addresses|length > 1 or not page.is_listed and page.addresses %}<form class="fields" method="post" action="/account/details/email">
+    <fieldset>
+      <legend>Where we reach you</legend>
+      {% for address in page.addresses %}<label class="choice"><input type="radio" name="email" value="{{ address }}" required{% if address == page.email %} checked{% endif %}> <span>{{ address }}</span></label>
+      {% endfor %}
+    </fieldset>
+    <button class="button button-solid" type="submit">Save the address</button>
+  </form>
+  <p>To use another address, <a class="link" href="/account">connect a login</a> that has it.</p>
+  {% else %}<p>{% if page.is_listed %}Now it’s <b>{{ page.email }}</b>. {% endif %}To use another one, <a class="link" href="/account">connect a login</a> that has it.</p>{% endif %}
+</section>
+<p><a class="link" href="/account">Back to your account</a></p>
+{% endblock %}

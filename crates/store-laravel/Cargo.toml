@@ -1,0 +1,20 @@
+[package]
+name = "componentor-store-laravel"
+description = "The core's storage port on Laravel for Rust's database layer."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[dependencies]
+componentor-core.workspace = true
+laravel-rust = { workspace = true, features = ["database-postgres", "database-mysql", "database-sqlite"] }
+serde_json.workspace = true
+# Telling whoever waits that something was written.
+tokio = { version = "1", features = ["sync"] }
+
+[lints]
+workspace = true

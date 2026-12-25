@@ -1,0 +1,18 @@
+/target
+**/target
+.env
+!.env.example
+/crates/server/storage/app/*
+!/crates/server/storage/app/.gitignore
+/crates/server/storage/logs/*
+!/crates/server/storage/logs/.gitignore
+/crates/control-plane/storage/app/*
+!/crates/control-plane/storage/app/.gitignore
+/crates/control-plane/storage/logs/*
+!/crates/control-plane/storage/logs/.gitignore
+.DS_Store
+
+# The browser tests
+node_modules
+test-results
+playwright-report

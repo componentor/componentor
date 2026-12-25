@@ -1,0 +1,30 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import explain, moment, words %}
+{% block title %}{{ "Names can be reserved again" if page.lifted_at else "No more names for now" }}{% endblock %}
+{% block content %}
+{% set here = "/account/organizations/" ~ page.id %}
+{% if page.lifted_at %}<p>{{ page.name }} couldn’t reserve names from {{ moment(page.since) }} until {{ moment(page.lifted_at) }}. Why it can again:</p>
+{{ words(page.lift_reason) }}
+{% else %}<p>Someone at Componentor stopped {{ page.name }} from reserving more names on {{ moment(page.since) }}. It keeps the names that it has, and everything else works as before.</p>{% endif %}
+<section>
+  <h2>{{ "Why it couldn’t" if page.lifted_at else "Why" }}</h2>
+  {{ words(page.reason) }}
+</section>
+{% if page.appealed_at or page.can_appeal %}<section>
+  {% if page.answered_at and page.answer %}<h2>Our answer to your appeal</h2>
+  <p>We looked at it again, and decided that it stays so. We answered on {{ moment(page.answered_at) }}:</p>
+  {{ words(page.answer) }}
+  <p>{% if page.by_the_same %}The person who decided it also answered the appeal, because nobody else could.{% else %}Someone other than the person who decided it answered.{% endif %}</p>
+  <details>
+    <summary>What you wrote</summary>
+    {{ words(page.appeal) }}
+  </details>
+  {% elif page.appealed_at %}<h2>Your appeal</h2>
+  <p>An owner or an admin sent it on {{ moment(page.appealed_at) }}.{% if page.due and not page.lifted_at %} We answer on this page by {{ moment(page.due) }}.{% endif %}</p>
+  {{ words(page.appeal) }}
+  {% else %}<h2>Do you think this is wrong?</h2>
+  <p>Tell us why. The organization can send one appeal, and we answer on this page within 14 days. {% if page.nobody_else %}We have nobody else who can decide right now, so the person who decided it looks at it again.{% else %}Someone other than the person who decided it answers.{% endif %}</p>
+  {{ explain(here ~ "/stop/appeal", "Why should it be able to reserve names?", "Send the appeal", "text", page.longest) }}{% endif %}
+</section>{% endif %}
+<p><a class="link" href="{{ here }}">Back to the organization</a></p>
+{% endblock %}

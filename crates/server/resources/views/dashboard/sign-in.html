@@ -1,0 +1,6 @@
+{% extends "server::dashboard.alone" %}
+{% from "server::dashboard.parts" import passkey_form %}
+{% block title %}{{ t("sign-in") }}{% endblock %}
+{% block content %}<p>{{ t("sign-in-text") }}</p>
+{% call passkey_form("/dashboard/sign-in/passkey", "/dashboard/sign-in", t("sign-in-with-passkey"), passkey_texts) %}{% if page.next %}<input type="hidden" name="next" value="{{ page.next }}">{% endif %}{% endcall %}
+<p class="help"><a class="link" href="/dashboard/sign-in/code">{{ t("sign-in-lost") }}</a></p>{% endblock %}

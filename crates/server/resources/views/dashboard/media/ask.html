@@ -1,0 +1,10 @@
+{# Before pictures that are in use go to the trash, for browsers without scripts. #}
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.media.parts" import used %}
+{% set here = page.base %}{% set trail = [(t("menu-media"), page.back), (t("move-to-trash"), "#")] %}
+{% block title %}{{ t("move-to-trash") }}{% endblock %}
+{% block scripts %}<link rel="stylesheet" href="/dashboard/media.css">{% endblock %}
+{% block content %}<div class="page"><h1>{{ t("trash-used-title") }}</h1><p>{{ t("trash-used-text") }}</p>
+{{ used(page.used.pages, page.used.others) }}
+<form class="form" method="post" action="{{ page.base }}"><input type="hidden" name="back" value="{{ page.query }}"><input type="hidden" name="do" value="trash"><input type="hidden" name="sure" value="yes">{% for one in page.chosen %}<input type="hidden" name="picture" value="{{ one }}">{% endfor %}
+<div class="form-end"><button class="button button-solid">{{ t("move-to-trash") }}</button><a class="button button-line" href="{{ page.back }}">{{ t("cancel") }}</a></div></form></div>{% endblock %}

@@ -1,0 +1,9 @@
+{% from "site::account.parts" import act, reserve %}{% if page.answer %}<p{% if page.answer.problem %} class="problem"{% endif %}>{{ page.answer.text }}</p>
+{% if page.answer.theirs %}{% set name = page.answer.theirs %}<div class="choices">
+  {% if name.free_from and name.may_change %}{{ act("/account/names/" ~ name.id ~ "/take-back", "Take back " ~ name.name) }}{% else %}<a class="button button-line" href="/account/names/{{ name.id }}">Look at {{ name.name }}</a>{% endif %}
+</div>{% endif %}
+{% if page.answer.ideas %}<p>{{ "This one is free:" if page.answer.ideas|length == 1 else "These are free:" }}</p>
+<div class="choices">
+  {% for name in page.answer.ideas %}{{ reserve(name, page.chosen) }}
+  {% endfor %}
+</div>{% endif %}{% endif %}

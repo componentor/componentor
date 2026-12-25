@@ -1,0 +1,18 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import moment, will_be_deleted %}
+{% block title %}Be the owner?{% endblock %}
+{% block content %}
+{% set here = "/account/organizations/" ~ page.id %}
+<p>Nobody can act as the owner of <b>{{ page.name }}</b> right now. {% if page.end %}Nobody we asked wanted to be it, so the organization {{ will_be_deleted(page.end) }}. If you become the owner, it stays. It’s up to you.{% else %}You belong to it, so we ask you, and maybe others in it at the same time. The first one who says yes becomes the owner. It’s up to you, and your role is the same as before if you don’t want to.{% endif %}</p>
+<ul class="list">
+  <li>An owner can do everything: change roles, change the name, and delete the organization.</li>
+  <li>The owners from before stay owners. You can change that.</li>
+  <li>You can’t leave the organization, or delete your account, before someone else is an owner too.</li>
+  {% if page.until %}<li>You have until {{ moment(page.until) }} to answer.</li>
+  {% endif %}</ul>
+<div class="choices">
+  <form method="post" action="{{ here }}/ownership"><input type="hidden" name="agrees" value="true"><button class="button button-solid" type="submit">Yes, make me the owner</button></form>
+  {% if page.until %}<form method="post" action="{{ here }}/ownership"><input type="hidden" name="agrees" value="false"><button class="button button-line" type="submit">No, thank you</button></form>{% endif %}
+</div>
+<p><a class="link" href="{{ here }}">{{ "Decide later" if page.until else "Back to the organization" }}</a></p>
+{% endblock %}

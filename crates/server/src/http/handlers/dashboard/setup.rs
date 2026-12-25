@@ -1,0 +1,199 @@
+//! Setting up a new site, in two steps.
+
+use componentor_core::access::users::address;
+use laravel::prelude::*;
+use laravel::str::Uuid;
+
+use super::passkey::{self, ask_newcomer, elsewhere, problem, too_many_questions};
+use super::visit::{HOME, SIGN_IN, Visit, go};
+use crate::languages::Language;
+use crate::people::links::{self, Purpose};
+use crate::people::setup::{self, Finished, Site};
+use crate::people::{self, Newcomer, passkeys_work};
+use crate::{changes, contact};
+
+pub const FIRST: &str = "/dashboard/setup";
+const SECOND: &str = "/dashboard/setup/site";
+
+/// The link that opened the setup in this browser.
+pub const OPENED: &str = "dashboard.setup";
+
+/// The link that lets this browser set up the site, while it works.
+async fn opened(visit: &Visit) -> laravel::Result<Option<Uuid>> {
+    let Some(link) = visit.session.get::<Uuid>(OPENED) else {
+        return Ok(None);
+    };
+    Ok(links::get(Purpose::Setup, link).await?.map(|link| link.id))
+}
+
+/// Everyone else only learns that the site isn't ready.
+async fn closed(visit: &Visit) -> laravel::Result<Response> {
+    if setup::is_done().await? {
+        return go(SIGN_IN);
+    }
+    visit.page("setup-closed", data! {}).await
+}
+
+pub async fn languages(session: Session, request: Request) -> laravel::Result<Response> {
+    let visit = Visit::begin(session, request).await?;
+    if opened(&visit).await?.is_none() {
+        return closed(&visit).await;
+    }
+    let languages: Vec<_> = Language::ALL
+        .iter()
+        .map(|language| data! { tag => language.tag(), name => language.name() })
+        .collect();
+    visit.page("setup-language", data! { languages }).await
+}
+
+#[derive(Debug)]
+#[laravel::input]
+pub struct Chosen {
+    language: Option<String>,
+}
+
+pub async fn choose_language(session: Session, request: Request) -> laravel::Result<Response> {
+    let visit = Visit::begin(session, request).await?;
+    if opened(&visit).await?.is_none() {
+        return closed(&visit).await;
+    }
+    let form: Chosen = visit.request.parse()?;
+    match form.language.as_deref().and_then(Language::from_tag) {
+        Some(language) => {
+            visit.choose_language(language);
+            go(SECOND)
+        }
+        None => go(FIRST),
+    }
+}
+
+#[derive(Debug, Default)]
+#[laravel::input]
+pub struct Form {
+    title: Option<String>,
+    name: Option<String>,
+    email: Option<String>,
+    contact: Option<String>,
+    reply: Option<String>,
+}
+
+/// What was typed, when all of it can be used.
+struct Typed {
+    title: String,
+    name: String,
+    email: String,
+}
+
+impl Form {
+    /// Or the name of the text that says what is wrong.
+    fn check(&self) -> Result<Typed, &'static str> {
+        let typed = |field: &Option<String>| people::name(field.as_deref().unwrap_or_default());
+        Ok(Typed {
+            title: typed(&self.title).ok_or("setup-title-error")?,
+            name: typed(&self.name).ok_or("name-error")?,
+            email: address(self.email.as_deref().unwrap_or_default()).ok_or("email-error")?,
+        })
+    }
+}
+
+/// The page with what was typed, and what is wrong with it.
+async fn form(visit: &Visit, form: &Form, error: Option<&str>) -> laravel::Result<Response> {
+    let error = error.map(|name| visit.text(name)).transpose()?;
+    let failed = error.is_some();
+    let page = visit
+        .page(
+            "setup-site",
+            data! {
+                title => form.title, name => form.name, email => form.email,
+                error, passkeys_work => passkeys_work(), lost => super::home::lost().await?,
+                offers_contact => contact::is_offered(), contact => form.contact.is_some(), version => contact::VERSION,
+            },
+        )
+        .await?;
+    Ok(if failed {
+        page.with_status(StatusCode::UNPROCESSABLE_ENTITY)
+    } else {
+        page
+    })
+}
+
+pub async fn show(session: Session, request: Request) -> laravel::Result<Response> {
+    let visit = Visit::begin(session, request).await?;
+    if opened(&visit).await?.is_none() {
+        return closed(&visit).await;
+    }
+    let new = Form {
+        contact: Some("on".into()),
+        ..Form::default()
+    };
+    form(&visit, &new, None).await
+}
+
+pub async fn ask(session: Session, request: Request) -> laravel::Result<Response> {
+    let visit = Visit::begin(session, request).await?;
+    if opened(&visit).await?.is_none() {
+        return elsewhere(FIRST);
+    }
+    if too_many_questions(&visit).await? {
+        return problem(&visit, "passkey-wait");
+    }
+    let typed: Form = visit.request.parse()?;
+    match typed.check() {
+        Ok(typed) => ask_newcomer(&visit, &typed.name, &typed.email, Some(&typed.title)).await,
+        Err(wrong) => problem(&visit, wrong),
+    }
+}
+
+pub async fn finish(session: Session, request: Request) -> laravel::Result<Response> {
+    let visit = Visit::begin(session, request).await?;
+    let Some(link) = opened(&visit).await? else {
+        return closed(&visit).await;
+    };
+    let typed: Form = visit.request.parse()?;
+    let Typed { title, name, email } = match typed.check() {
+        Ok(typed) => typed,
+        Err(wrong) => return form(&visit, &typed, Some(wrong)).await,
+    };
+    let made = passkey::newcomer(&visit, typed.reply.as_deref().unwrap_or_default());
+    if made.is_none() && passkeys_work() {
+        let wrong = match typed.reply.as_deref() {
+            None | Some("") => "passkey-needed",
+            Some(_) => "passkey-not-made",
+        };
+        return form(&visit, &typed, Some(wrong)).await;
+    }
+    let id = match &made {
+        Some((id, ..)) => *id,
+        None => changes::uuid(changes::new_id()?),
+    };
+    let administrator = Newcomer {
+        id,
+        name: &name,
+        email: &email,
+        passkey: &visit.text("passkey")?,
+        answer: made.as_ref().map(|(_, answer, question)| (answer, question)),
+    };
+    let site = Site {
+        language: visit.language,
+        title: &title,
+        // Nobody was asked when the server says no.
+        contact: contact::is_offered() && typed.contact.is_some(),
+        administrator,
+    };
+    match setup::finish(Some(link), site, visit.request.ip()).await? {
+        Finished::Done => {}
+        Finished::TooLate => {
+            visit.warn("setup-too-late")?;
+            return closed(&visit).await;
+        }
+        Finished::BadPasskey => return form(&visit, &typed, Some("passkey-not-made")).await,
+    }
+    visit.session.forget(OPENED);
+    visit.signed_in(id, 0, "setup").await?;
+    if made.is_some() {
+        visit.say("setup-done-codes")?;
+        return go("/dashboard/profile/codes");
+    }
+    visit.say("setup-done")?;
+    go(HOME)
+}

@@ -1,0 +1,18 @@
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.parts" import icon, by, empty, status, when %}
+{% from "server::dashboard.content.parts" import last %}
+{% set here = "/dashboard" %}{% set trail = [(t("menu-dashboard"), "/dashboard")] %}
+{% block title %}{{ t("menu-dashboard") }}{% endblock %}
+{% macro did_by_ai(one) %}<span>{{ one.title or t("no-title") }}<small>{{ one.did }}{% if one.times > 1 %} · {{ t("home-ai-times", count=one.times) }}{% endif %}</small></span><small class="who">{{ by("ai") }}<span>{{ one.who.name }}</span>{{ when(one.when, day=true) }}</small>{% endmacro %}
+{% block content %}<h1 class="hide">{{ t("menu-dashboard") }}</h1>
+{% if page.lost %}<div class="notice">{{ icon("info") }}<div><b>{{ t("lost-title") }}</b><p>{{ t("lost-text", folder=page.lost) }}</p></div></div>{% endif %}
+{% if page.newer %}<div class="notice">{{ icon("info") }}<div><b>{{ t("newer-title", newest=page.newer) }}</b><p>{{ t("newer-text", version=page.version) }}</p></div><div class="buttons"><a class="button button-line button-small" href="/dashboard/settings/version">{{ t("newer-more") }}</a></div></div>{% endif %}
+{% if page.proxy %}<div class="notice">{{ icon("info") }}<div><b>{{ t("proxy-title") }}</b><p>{{ t("proxy-text", address=page.proxy) }}</p><p>{{ t("proxy-if-yours") }}</p><p>{{ t("proxy-if-not") }}</p></div></div>{% endif %}
+{% if page.needs_passkey %}<div class="notice">{{ icon("key") }}<div><b>{{ t("needs-passkey-title") }}</b><p>{{ t("needs-passkey-text") }}</p></div><div class="buttons"><a class="button button-line button-small" href="/dashboard/profile/passkeys/new">{{ t("new-passkey") }}</a></div></div>
+{% elif page.needs_codes %}<div class="notice">{{ icon("info") }}<div><b>{{ t("needs-codes-title", count=page.codes_left) }}</b><p>{{ t("needs-codes-text") }}</p></div><div class="buttons"><a class="button button-line button-small" href="/dashboard/profile/codes">{{ t("new-codes") }}</a></div></div>{% endif %}
+{% if page.recent %}<div class="home"><p class="home-hello">{{ t("home-title", name=me.name) }}</p>
+{% if page.by_ai %}<section class="card" aria-labelledby="home-ai" data-key="home-ai"><div class="card-top"><h2 id="home-ai">{{ t("home-ai" if page.was_here else "home-ai-first") }}</h2>{% if page.log %}<a class="button button-quiet button-small" href="{{ page.log }}">{{ t("home-ai-all") }}</a>{% endif %}</div>
+<ul class="card-list">{% for one in page.by_ai %}<li data-key="home-ai-{{ one.entry }}-{{ one.who.name }}">{% if one.is_there %}<a href="/dashboard/entries/{{ one.entry }}">{{ did_by_ai(one) }}</a>{% else %}<div>{{ did_by_ai(one) }}</div>{% endif %}</li>{% endfor %}</ul></section>{% endif %}
+{% for name, rows in [("home-waiting", page.waiting), ("home-recent", page.recent)] %}{% if rows %}<section class="card" aria-labelledby="{{ name }}" data-key="{{ name }}"><div class="card-top"><h2 id="{{ name }}">{{ t(name) }}</h2></div>
+<ul class="card-list">{% for row in rows %}<li data-key="{{ name }}-{{ row.id }}"><a href="/dashboard/entries/{{ row.id }}"><span>{{ row.title or t("no-title") }}<small>{{ page.types[row.ty] }}</small></span>{{ status(row.state) }}<small class="who">{{ last(row) }}</small></a></li>{% endfor %}</ul></section>{% endif %}{% endfor %}</div>
+{% else %}{% call empty(t("home-title", name=me.name), t("home-text")) %}<div class="buttons">{% for button in page.buttons %}{% if button.ty in ["post", "page"] %}<form method="post" action="{{ button.base }}/new"><button class="button button-line">{{ t("new-" ~ button.ty) }}</button></form>{% endif %}{% endfor %}{% if page.may_invite %}<a class="button button-line" href="/dashboard/users/invite">{{ t("invite") }}</a>{% endif %}</div>{% endcall %}{% endif %}{% endblock %}

@@ -1,0 +1,7 @@
+{# A notice to everyone, at the top of the page until it's closed. #}
+{% from "site::account.parts" import notice_text %}
+<section class="notice warning" aria-labelledby="notice-{{ one.id }}">
+  <h2 id="notice-{{ one.id }}">{{ one.title }}</h2>
+  {{ notice_text(one) }}
+  <form method="post" action="/account/notices/{{ one.id }}/close"><button class="button button-line" type="submit">Close<span class="hide"> the notice “{{ one.title }}”</span></button></form>
+</section>

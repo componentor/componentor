@@ -1,0 +1,22 @@
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.parts" import icon %}
+{% set trail = [(t("your-profile"), "/dashboard/profile")] %}
+{% block title %}{{ t("your-profile") }}{% endblock %}
+{% block content %}<div class="page"><h1>{{ t("your-profile") }}</h1><p>{{ page.email }}</p>
+<form class="form" method="post" action="/dashboard/profile/name">
+  <div class="field"><label for="name">{{ t("your-name") }}</label><input class="input" id="name" name="name" value="{{ page.name }}" maxlength="100" required autocomplete="name" aria-describedby="name-help"><p class="help" id="name-help">{{ t("your-name-help") }}</p></div>
+  <div class="form-end"><button class="button button-line">{{ t("save") }}</button></div>
+</form>
+<section class="group" aria-labelledby="look"><h2 id="look">{{ t("your-look") }}</h2>
+<form class="form" method="post" action="/dashboard/profile/look">
+  <fieldset><legend class="field-label">{{ t("language") }}</legend><div class="segments">{% for one in page.languages %}<label lang="{{ one.tag }}"><input type="radio" name="language" value="{{ one.tag }}"{% if one.tag == language %} checked{% endif %}>{{ one.name }}</label>{% endfor %}</div></fieldset>
+  <fieldset><legend class="field-label">{{ t("colors") }}</legend><div class="segments">{% for name in ["system", "light", "dark"] %}<label><input type="radio" name="theme" value="{{ name }}"{% if name == theme %} checked{% endif %}>{{ t("colors-as-" ~ name) }}</label>{% endfor %}</div></fieldset>
+  <div class="form-end"><button class="button button-line">{{ t("save") }}</button></div>
+</form></section>
+<section class="group" aria-labelledby="passkeys"><h2 id="passkeys">{{ t("passkeys") }}</h2><p>{{ t("passkey-about") if page.passkeys_work else t("passkeys-off-profile") }}</p>
+{% if page.passkeys %}<ul class="card things">{% for one in page.passkeys %}<li><div><b>{{ one.name }}</b><small>{{ t("added-on", date=date(one.added_at)) }}{% if one.last_used_at %} · {{ t("used-on", date=date(one.last_used_at)) }}{% endif %}</small></div>{% if page.passkeys|length > 1 %}<form method="post" action="/dashboard/profile/passkeys/{{ one.id }}/remove"><button class="button button-line button-small" aria-label="{{ t("remove-passkey", name=one.name) }}">{{ t("remove") }}</button></form>{% endif %}</li>{% endfor %}</ul>{% endif %}
+{% if page.passkeys_work %}<div class="buttons"><a class="button button-line" href="/dashboard/profile/passkeys/new">{{ icon("plus") }}{{ t("new-passkey") }}</a></div>{% endif %}</section>
+{% if page.passkeys %}<section class="group" aria-labelledby="codes"><h2 id="codes">{{ t("codes") }}</h2><p>{{ t("codes-left", count=page.codes_left) }}</p><div class="buttons"><a class="button button-line" href="/dashboard/profile/codes">{{ t("new-codes") }}</a></div></section>{% endif %}
+<section class="group" aria-labelledby="browsers"><h2 id="browsers">{{ t("browsers") }}</h2>
+<ul class="card things">{% for one in page.browsers %}<li><div><b>{{ one.name }}</b><small>{{ t("this-browser") if one.is_this_one else t("used-on", date=date(one.last_used_at)) }}</small></div>{% if not one.is_this_one %}<form method="post" action="/dashboard/profile/sessions/{{ one.id }}/end"><button class="button button-line button-small" aria-label="{{ t("sign-out-browser", name=one.name) }}">{{ t("sign-out") }}</button></form>{% endif %}</li>{% endfor %}</ul>
+{% if page.browsers|length > 1 %}<form method="post" action="/dashboard/profile/sessions"><button class="button button-line">{{ t("sign-out-others") }}</button></form>{% endif %}</section></div>{% endblock %}

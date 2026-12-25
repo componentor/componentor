@@ -1,0 +1,76 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import act, moment, role_does, role_name, roles, site_names, will_be_deleted %}
+{% block title %}{{ page.name }}{% endblock %}
+{% block content %}
+{% set here = "/account/organizations/" ~ page.id %}
+<p>You belong to this organization. Your role: <b>{{ role_name(page.role) }}</b>. {{ role_does(page.role) }}</p>
+{% if page.end %}<div class="notice notice-problem deletion">
+  <p><b>This organization {{ will_be_deleted(page.end) }}.</b> It can take about an hour longer. Nobody can act as its owner, and nobody we asked wanted to be it. Its site names are released then, and after 7 days anyone can reserve them. Until then, nobody new can join.</p>
+  {% if page.can_say_yes %}<p>If you become the owner before that, it stays. <a href="{{ here }}/ownership">Read what that means, and become the owner</a></p>
+  {% else %}<p>It stays if one of those we could ask becomes its owner before that. You aren’t one of them, for example because you joined after we began to ask.</p>{% endif %}
+</div>
+{% elif page.asked_until %}<div class="notice deletion">
+  <p><b>Do you want to be the owner?</b> Nobody can act as the owner of this organization right now. You have until {{ moment(page.asked_until) }} to answer, and the first one who says yes becomes the owner.</p>
+  <p><a href="{{ here }}/ownership">Read what that means, and answer</a></p>
+</div>{% endif %}
+{% if page.is_stopped %}<p class="notice notice-problem"><b>This organization can’t reserve more names.</b> <a href="{{ here }}/stop">See why, and how to appeal</a></p>
+{% elif page.was_stopped %}<p class="notice">This organization can reserve names again. <a href="{{ here }}/stop">See why it couldn’t</a></p>{% endif %}
+<section>
+  <h2>Site names</h2>
+  {% if page.names %}{{ site_names(page.names, in_one=true) }}
+  {% if page.names_count > page.names|length %}<p>These are the newest {{ page.names|length }} of {{ page.names_count }}. <a class="link" href="/account/names">See all your names</a></p>{% endif %}
+  {% else %}<p>None yet.</p>{% endif %}
+  {% if page.may_change_names and not page.is_stopped and not page.no_new_names_until %}<div class="choices"><a class="button button-line" href="/account/names/new?account={{ page.id }}">Reserve a site name</a></div>{% endif %}
+</section>
+<section>
+  <h2>Members</h2>
+  <ul class="logins">
+    {% for member in page.members %}<li>
+      <p><b>{{ member.name }}</b>{% if member.is_you %} (you){% endif %} {% if member.email %}<span>{{ member.email }}</span> {% endif %}<small>{{ role_name(member.role) }}, since <time datetime="{{ member.joined_at }}">{{ member.joined_at|date("%B %-d, %Y") }}</time>{% if member.is_shut_out %}. Can’t open the organization yet: no two-factor sign-in{% endif %}</small></p>
+      {% if member.may_change %}<a class="button button-line button-small" href="{{ here }}/members/{{ member.id }}">Change<span class="hide"> {{ member.name }}</span></a>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% if page.may_invite %}<section>
+  <h2>Invite someone</h2>
+  {% if page.end %}<p>Nobody can join while the organization is about to be deleted. If it stays, you can make links again.</p>
+  {% else %}<p>You get a link to send yourself, in an email or a chat. It works once, for 7 days, and for whoever has it.</p>
+  <form class="fields" method="post" action="{{ here }}/invitations">
+    {{ roles(page.roles) }}
+    <button class="button button-solid" type="submit">Make a link</button>
+  </form>{% endif %}
+  {% if page.invited %}<h3>Links from the last 7 days</h3>
+  <ul class="logins">
+    {% for one in page.invited %}<li>
+      <p><b>{{ role_name(one.role) }}</b> <small>{% if one.used_by %}Used by {{ one.used_by }}{% elif one.works and page.end %}Doesn’t work now. If the organization stays, it works until {{ moment(one.expires_at) }}{% elif one.works %}Works until {{ moment(one.expires_at) }}{% else %}Doesn’t work now, because whoever made it can’t invite{% endif %}</small></p>
+      {% if one.may_cancel %}<form method="post" action="{{ here }}/invitations/{{ one.id }}/cancel">
+        <button class="button button-line button-small" type="submit">Cancel<span class="hide"> the invitation for {{ role_name(one.role) }} that ends on {{ one.expires_at|date("%B %-d, %Y at %H:%M:%S") }}</span></button>
+      </form>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>{% endif %}
+</section>{% endif %}
+{% if page.may_run_it %}<section>
+  <h2>Two-factor sign-in</h2>
+  <p>{% if page.needs_two_factor %}Every member needs it. Those without it stay members, but can’t open the organization.{% else %}Members don’t need it. You can ask it of everyone who belongs to the organization.{% endif %}</p>
+  <div class="choices"><a class="button button-line" href="{{ here }}/two-factor">{{ "Stop asking for it" if page.needs_two_factor else "Ask it of every member" }}</a></div>
+</section>
+<section>
+  <h2>Name</h2>
+  <form class="fields" method="post" action="{{ here }}/name">
+    <label>Name of the organization <input name="name" value="{{ page.name }}" required maxlength="{{ page.longest }}" autocomplete="off"></label>
+    <button class="button button-line" type="submit">Change the name</button>
+  </form>
+</section>
+{% elif page.needs_two_factor %}<p>Every member of this organization needs two-factor sign-in.</p>{% endif %}
+<section>
+  <h2>{{ "Leave or delete" if page.may_run_it else "Leave" }}</h2>
+  <div class="choices">
+    <a class="button button-line" href="{{ here }}/leave">Leave the organization</a>
+    {% if page.may_run_it %}<a class="button button-line" href="{{ here }}/delete">Delete the organization</a>{% endif %}
+  </div>
+  <p>Its ID, if we ever ask for it: <span class="mono">{{ page.id }}</span></p>
+</section>
+<p><a class="link" href="/account">Back to your account</a></p>
+{% endblock %}

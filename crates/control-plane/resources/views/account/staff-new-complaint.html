@@ -1,0 +1,13 @@
+{% extends "site::layouts.account" %}
+{% block title %}Add a complaint{% endblock %}
+{% block content %}
+<p>For a complaint about a site name that came to our contact address. Write no more about the person than we need to answer them. We delete it 12 months after the complaint is closed.</p>
+<form class="fields" method="post" action="/staff/complaints">
+  <label>Site name <input name="name" value="{{ page.typed.name or "" }}" required maxlength="40" autocapitalize="none" autocomplete="off" spellcheck="false"></label>
+  <label>Who complained, and how we reach them <input name="who" value="{{ page.typed.who or "" }}" required maxlength="{{ page.longest_who }}" autocomplete="off"></label>
+  <label>What they say <textarea name="text" required rows="7" maxlength="{{ page.longest }}">{{ page.typed.text or "" }}</textarea></label>
+  <p>The owner of the name never sees these two texts.</p>
+  <button class="button button-solid" type="submit">Save the complaint</button>
+</form>
+<p><a class="link" href="/staff">Back to the staff page</a></p>
+{% endblock %}

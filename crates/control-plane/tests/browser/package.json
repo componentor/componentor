@@ -1,0 +1,13 @@
+{
+  "name": "componentor-browser-tests",
+  "description": "Tests of componentor.com in real browsers. The site itself needs none of this.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1"
+  }
+}

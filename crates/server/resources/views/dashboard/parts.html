@@ -1,0 +1,94 @@
+{# The parts that are more than one element. The simple ones, such as buttons, are plain HTML with
+   the classes in resources/dashboard/parts.css. The page shows every part: /dev/design. #}
+{% macro icon(name) %}<svg class="icon" aria-hidden="true"><use href="#i-{{ name }}"/></svg>{% endmacro %}
+
+{# Whose doing it is: `you`, `ai`, or another person by their initials. #}
+{% macro by(who, name="") %}{% if who == "you" %}<i class="by by-you">{{ t("you") }}</i>{% elif who == "ai" %}<i class="by by-ai">{{ t("ai") }}</i>{% else %}<i class="by" role="img" aria-label="{{ name }}">{{ who }}</i>{% endif %}{% endmacro %}
+
+{# Where an entry stands: `draft`, `changed` or `published`. The shape says it too, never a color. #}
+{% macro status(kind) %}<span class="status status-{{ kind }}">{{ t("status-" ~ kind) }}</span>{% endmacro %}
+
+{# A time. A script shows it in the person's own time zone: `day` in lists, where today is only the time. #}
+{% macro when(at, day=false) %}<time datetime="{{ at.iso }}"{% if day %} data-day{% endif %}>{{ at.day if day else at.moment }}</time>{% endmacro %}
+
+{# The help and the error of a field. The field names them in aria-describedby as `id-help` and `id-error`. #}
+{% macro help(id, text) %}<p class="help" id="{{ id }}-help">{{ text }}</p>{% endmacro %}
+{% macro error(id, text) %}<p class="error" id="{{ id }}-error">{{ icon("alert") }}{{ text }}</p>{% endmacro %}
+
+{# A button that opens a menu. The entries go inside `call`. Opens without scripts; `c-menu` adds the arrow keys. #}
+{% macro menu(id, label, kind="more") %}<c-menu class="menu-holder"><button class="button {{ "button-icon button-quiet" if kind == "more" else "button-line" }}" type="button" popovertarget="{{ id }}"{% if kind == "more" %} aria-label="{{ label }}"{% endif %}>{% if kind == "more" %}{{ icon("more") }}{% else %}{{ label }}{{ icon("down") }}{% endif %}</button>
+<div class="menu" id="{{ id }}" popover aria-label="{{ label }}">{{ caller() }}</div></c-menu>{% endmacro %}
+
+{# Page numbers. `link` is the address without the number, and 0 in `numbers` is a gap. #}
+{% macro pagination(label, link, page, last, numbers) %}<nav class="pagination" aria-label="{{ label }}">
+  {% if page > 1 %}<a class="button button-quiet button-icon" href="{{ link }}{{ page - 1 }}" rel="prev" aria-label="{{ t("previous-page") }}">{{ icon("back") }}</a>{% else %}<span class="button button-quiet button-icon" aria-hidden="true" data-off>{{ icon("back") }}</span>{% endif %}
+  <ol>{% for number in numbers %}<li>{% if number == 0 %}<span aria-hidden="true">…</span>{% elif number == page %}<a href="{{ link }}{{ number }}" aria-current="page" aria-label="{{ t("page-number", page=number) }}">{{ number }}</a>{% else %}<a href="{{ link }}{{ number }}" aria-label="{{ t("page-number", page=number) }}">{{ number }}</a>{% endif %}</li>{% endfor %}</ol>
+  <p>{{ t("page-of", page=page, last=last) }}</p>
+  {% if page < last %}<a class="button button-quiet button-icon" href="{{ link }}{{ page + 1 }}" rel="next" aria-label="{{ t("next-page") }}">{{ icon("forward") }}</a>{% else %}<span class="button button-quiet button-icon" aria-hidden="true" data-off>{{ icon("forward") }}</span>{% endif %}
+</nav>{% endmacro %}
+
+{# One change in the history. An undone change stays in the list, because undoing is a change too.
+   `change` names the change, where the page shows it too. #}
+{% macro entry(who, text, thing, when, undone=false, name="", undo=true, change="") %}<li class="entry"{% if change %} data-change="{{ change }}"{% endif %}{% if undone %} data-undone{% endif %}>
+  {{ by(who, name) }}
+  <p><span>{{ text }} <b>{{ thing }}</b></span><small>{{ when }}</small></p>
+  {% if undo %}<button class="button button-quiet button-small" type="button" data-undo><span class="if-done">{{ icon("undo") }}{{ t("undo") }}</span><span class="if-undone">{{ t("redo") }}</span></button>{% endif %}
+</li>{% endmacro %}
+
+{# The menu and the space beside it. `items` have a name, a link and an icon, and `here` is the link of this
+   place. `id` and `name` keep two of them on one page apart. On a phone, the menu opens from the button in
+   `topbar`. #}
+{% macro side(id, items, here, site) %}<p class="side-site"><svg viewBox="0 0 582 737" aria-hidden="true"><use href="#mark"/></svg><b>{{ site }}</b></p>
+<ul>{% for item in items %}<li><a href="{{ item.link }}"{% if item.link == here %} aria-current="page"{% endif %}>{{ icon(item.icon) }}<span>{{ item.name }}</span></a></li>{% endfor %}</ul>{% endmacro %}
+
+{# `me` is who is signed in: `name` and `initials`. Without `works`, as on the design page, nothing in the menu does. #}
+{% macro person(id, me, works=true) %}<c-menu class="menu-holder side-person"><button type="button" popovertarget="{{ id }}-person"><i class="by by-you" aria-hidden="true">{{ me.initials }}</i><span>{{ me.name }}</span>{{ icon("down") }}</button>
+<div class="menu" id="{{ id }}-person" popover aria-label="{{ t("your-account") }}"><a href="{{ "/dashboard/profile" if works else "#" }}">{{ t("your-profile") }}</a><a href="{{ "/dashboard/profile#look" if works else "#" }}">{{ t("your-look") }}</a><hr><button {% if works %}form="{{ id }}-sign-out"{% else %}type="button"{% endif %}>{{ t("sign-out") }}</button></div></c-menu>{% if works %}<form id="{{ id }}-sign-out" method="post" action="/dashboard/sign-out" hidden></form>{% endif %}{% endmacro %}
+
+{% macro app(id, items, here, name="", site="", me={}, works=true) %}<div class="app"><div class="app-body">
+  <nav class="side" aria-label="{{ t("main-menu") }}{% if name %}: {{ name }}{% endif %}">{{ side(id, items, here, site) }}{{ person(id, me, works) }}</nav>
+  <div class="app-main">{{ caller() }}</div>
+</div>
+<dialog class="drawer" id="{{ id }}-menu" aria-label="{{ t("main-menu") }}" closedby="any"><button class="button button-quiet button-icon" type="button" commandfor="{{ id }}-menu" command="close" aria-label="{{ t("close") }}">{{ icon("close") }}</button><nav class="side" aria-label="{{ t("main-menu") }}">{{ side(id, items, here, site) }}{{ person(id ~ "-small", me, works) }}</nav></dialog>
+</div>{% endmacro %}
+
+{# Where you are, and what you can do there. The buttons go inside `call`. #}
+{% macro topbar(id, trail, name="") %}<{{ "div" if name else "header" }} class="topbar">
+  <button class="button button-quiet button-icon topbar-menu" type="button" commandfor="{{ id }}-menu" command="show-modal" aria-label="{{ t("open-menu") }}">{{ icon("menu") }}</button>
+  {{ crumbs(trail, name) }}
+  <div class="topbar-end">{{ caller() }}</div>
+</{{ "div" if name else "header" }}>{% endmacro %}
+
+{# `trail` is pairs of a name and an address. The last one is where you are. #}
+{% macro crumbs(trail, name="") %}<nav class="crumbs"{% if not name %} data-live="crumbs"{% endif %} aria-label="{{ t("breadcrumbs") }}{% if name %}: {{ name }}{% endif %}"><ol>{% for name, link in trail %}<li>{% if loop.last %}<span aria-current="page">{{ name }}</span>{% else %}<a href="{{ link }}">{{ icon("back") }}<span>{{ name }}</span></a>{% endif %}</li>{% endfor %}</ol></nav>{% endmacro %}
+
+{# An empty page: outlines where content will be, and a cursor where writing starts. #}
+{% macro empty(title, text) %}<div class="empty">
+  <svg viewBox="0 0 160 112" aria-hidden="true"><rect class="paper" x="1" y="1" width="158" height="110" rx="10"/><path class="line" d="M20 50h120M20 66h120M20 82h72"/><path class="caret" d="M20 18v18"/></svg>
+  <p class="empty-title">{{ title }}</p><p>{{ text }}</p>{{ caller() }}
+</div>{% endmacro %}
+
+{# What the last thing you did led to, or why it didn't. `notice` has a `text`, and is a `problem` or not. #}
+{% macro notice_line(notice) %}{% if notice %}<div class="notice{% if notice.problem %} notice-danger{% endif %}" role="{{ "alert" if notice.problem else "status" }}">{{ icon("alert" if notice.problem else "check") }}<div><p>{{ notice.text }}</p></div></div>{% endif %}{% endmacro %}
+
+{# A form that asks a device for a passkey. The fields go inside `call`. `ask` is the address of the question, and
+   `action` gets the answer. The script writes what went wrong in the last line. #}
+{% macro passkey_form(ask, action, label, texts, error="") %}<form class="form" method="post" action="{{ action }}" data-passkey="{{ ask }}" data-passkey-texts="{{ texts }}">
+  {{ caller() }}
+  <input type="hidden" name="reply">
+  <p class="error" role="alert">{{ error }}</p>
+  <div class="form-end"><button class="button button-solid">{{ icon("key") }}{{ label }}</button></div>
+  <noscript><p class="help">{{ t("passkey-needs-script") }}</p></noscript>
+</form>{% endmacro %}
+
+{# Where you are among a few steps. #}
+{% macro steps(now, last) %}<p class="steps-here">{{ t("step-of", step=now, last=last) }}<span aria-hidden="true">{% for number in range(1, last + 1) %}<i{% if number <= now %} class="is-done"{% endif %}></i>{% endfor %}</span></p>{% endmacro %}
+
+{# Where scripts say shortly what was just done. #}
+{% macro toasts() %}<c-toasts role="status"><template><button type="button" aria-label="{{ t("close") }}">{{ icon("close") }}</button></template></c-toasts>{% endmacro %}
+
+{# Whether the site is counted, with all that is sent (record 0008, Decision 17). #}
+{% macro contact_switch(on, version) %}<label class="choice"><input class="switch" type="checkbox" role="switch" name="contact" value="on" aria-describedby="contact-help"{% if on %} checked{% endif %}><span>{{ t("contact-allow") }}</span><span class="help" id="contact-help">{{ t("contact-what", version=version) }}</span></label>{% endmacro %}
+
+{# The pages of the settings, for those who may open more than one. #}
+{% macro settings_tabs(here) %}<nav class="tabs" aria-label="{{ t("menu-settings") }}">{% for link, name in [("connections", "ai-connections"), ("version", "version")] %}<a href="/dashboard/settings/{{ link }}"{% if link == here %} aria-current="page"{% endif %}>{{ t(name) }}</a>{% endfor %}</nav>{% endmacro %}

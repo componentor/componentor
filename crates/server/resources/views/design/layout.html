@@ -1,0 +1,23 @@
+{# Local development only: see src/http/handlers/design.rs. #}
+<!doctype html>
+<html lang="{{ language }}" data-theme="{{ theme }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{% block title %}{% endblock %}</title>
+<link rel="icon" href="/dashboard/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/dashboard/tokens.css">
+{% block styles %}<link rel="stylesheet" href="/dashboard/parts.css">
+<link rel="stylesheet" href="/dashboard/content.css">
+{% endblock %}<link rel="stylesheet" href="/dev/design/design.css">
+<script type="module" src="/dashboard/parts.js"></script>
+<script type="module" src="/dev/design/design.js"></script>
+</head>
+<body>
+{% include "server::dashboard.icons" %}
+{% block body %}{% endblock %}
+{% from "server::dashboard.parts" import toasts %}{{ toasts() }}
+</body>
+</html>

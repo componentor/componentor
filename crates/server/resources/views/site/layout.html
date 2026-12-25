@@ -1,0 +1,25 @@
+{# The built-in look of a site. `page.frame` is what is around the content of every page. #}
+<!doctype html>
+<html lang="{{ page.frame.language }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ page.frame.site }}{% endblock %}</title>
+{% block head %}{% endblock %}
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14171a" media="(prefers-color-scheme: dark)">
+<link rel="preload" href="/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{ page.frame.style }}">
+</head>
+<body>
+<a class="skip" href="#content">{{ t("site-skip") }}</a>
+{% if page.preview %}<aside class="preview" lang="{{ page.preview.language }}"><span>{{ page.preview.note }}</span> <a href="{{ page.preview.href }}">{{ page.preview.text }}</a></aside>{% endif %}
+<header>
+  {% if page.is_first %}<h1 class="name">{{ page.frame.site }}</h1>{% else %}<p class="name"><a href="{{ page.frame.home }}">{{ page.frame.site }}</a></p>{% endif %}
+  {% if page.frame.menu %}<nav aria-label="{{ t("site-menu") }}"><ul>{% for link in page.frame.menu %}<li><a href="{{ link.href }}"{% if link.is_here %} aria-current="page"{% endif %}>{{ link.name }}</a></li>{% endfor %}</ul></nav>{% endif %}
+</header>
+<main id="content">
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>

@@ -1,0 +1,95 @@
+/* The sign-in and account pages: one quiet card, with the colors and buttons of the site. */
+.account { display: flex; flex-direction: column; min-height: 100dvh; }
+.account main { flex: 1; padding-block: clamp(1rem, 6vw, 4rem); }
+.card-account { display: grid; gap: 1.25rem; max-width: 34rem; margin-inline: auto; padding: clamp(1.5rem, 5vw, 2.5rem); border-radius: 18px; background: var(--panel); box-shadow: var(--shadow-small); overflow-wrap: anywhere; }
+.card-account h1 { font-size: clamp(1.875rem, 6vw, 2.5rem); letter-spacing: -.035em; line-height: 1.1; }
+.card-account h2 { font-size: 1.25rem; letter-spacing: -.02em; line-height: 1.3; }
+.card-account p { color: var(--soft); }
+.card-account b { color: var(--text); }
+.card-account section { display: grid; gap: .875rem; padding-top: 1.25rem; border-top: 1px solid var(--rule); }
+.choices { display: flex; flex-wrap: wrap; gap: .625rem; }
+.choices > * { flex: 1 1 13.5rem; }
+.choices form { display: grid; }
+.card-account .notice { padding: .75rem 1rem; border-radius: 10px; background: var(--you-tint); color: var(--you-text); }
+.card-account .notice-problem { background: var(--ai-tint); color: var(--ai-text); }
+.deletion { display: grid; gap: .75rem; }
+.card-account .deletion p, .card-account .deletion b { color: inherit; }
+.deletion form { display: grid; }
+.who, .logins p, .facts dd { overflow-wrap: anywhere; }
+.who { padding: .75rem 1rem; border: 1px solid var(--rule); border-radius: 10px; }
+.facts { display: grid; gap: .75rem; }
+.facts dt { color: var(--faint); font-size: .875rem; }
+.logins li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: .75rem; border-bottom: 1px solid var(--rule); }
+.card-account section > .logins:last-child li:last-child { padding-bottom: 0; border-bottom: 0; }
+.logins .button { min-height: 2.75rem; }
+.changes { display: grid; gap: .375rem; color: var(--soft); }
+.account-end { padding-block: 1.5rem; color: var(--faint); font-size: .875rem; }
+.button:disabled { opacity: .55; cursor: default; pointer-events: none; }
+.passkey, .code { display: grid; gap: .625rem; }
+.passkey [role=alert]:empty { display: none; }
+.passkey [role=alert] { color: var(--ai-text); }
+.code { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.code label, .passkey label { display: grid; gap: .375rem; color: var(--soft); font-size: .875rem; }
+.card-account input:not([type=hidden]) { width: 100%; min-height: 3rem; padding: .5rem .875rem; border: 1px solid var(--faint); border-radius: 10px; background: var(--page); color: var(--text); font: inherit; font-size: 1.0625rem; }
+.card-account .code input:not([type=hidden]) { font-family: var(--mono); letter-spacing: .06em; }
+.card-account details { padding-inline: 0; background: none; box-shadow: none; }
+.card-account summary { min-height: 2.75rem; padding-block: .5rem; justify-content: start; color: var(--text); font-weight: 500; }
+.card-account summary::after { content: ""; width: .5rem; height: .5rem; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; translate: 0 -2px; transition: rotate var(--change); }
+.card-account [open] > summary::after { rotate: 225deg; translate: 0 2px; }
+.card-account details p { padding-bottom: .75rem; }
+.steps { display: grid; gap: 1.5rem; }
+.steps > li { display: grid; gap: .875rem; }
+.qr { display: block; width: min(100%, 13rem); height: auto; border-radius: 12px; background: #fff; fill: #000; }
+.key, .codes { font-family: var(--mono); color: var(--text); }
+.key { padding: .75rem 1rem; border: 1px solid var(--rule); border-radius: 10px; overflow-wrap: anywhere; }
+.codes { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .5rem 1.5rem; padding: 1rem 1.25rem; border: 1px solid var(--rule); border-radius: 10px; }
+.logins small { display: block; color: var(--faint); font-size: .875rem; }
+@media (max-width: 30rem) { .code { grid-template-columns: 1fr; } }
+@media print { .card-account form, .account-end, .skip { display: none; } }
+.fields { display: grid; gap: .875rem; justify-items: start; }
+.fields > label { display: grid; gap: .375rem; width: 100%; color: var(--soft); font-size: .875rem; }
+.fields fieldset { width: 100%; }
+.fields legend { padding: 0; color: var(--soft); font-size: .875rem; }
+.choice { display: flex; align-items: center; gap: .75rem; min-height: 2.75rem; padding-block: .5rem; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; cursor: pointer; }
+.card-account .choice input { flex: none; width: 1.25rem; min-height: 0; height: 1.25rem; margin: 0; padding: 0; accent-color: var(--you); }
+.list, .text ul { display: grid; gap: .375rem; padding-left: 1.125rem; color: var(--soft); list-style: disc; }
+.text { display: grid; gap: .875rem; overflow-wrap: anywhere; }
+.text > * { min-width: 0; }
+.text h2 { margin-top: 1rem; }
+.text h3 { margin-top: .5rem; font-size: 1.0625rem; letter-spacing: -.01em; line-height: 1.4; }
+.text a { color: var(--text); text-decoration: underline; text-underline-offset: .2em; }
+.text blockquote { margin: 0; padding: .75rem 1rem; border-radius: 10px; background: var(--ai-tint); }
+.text blockquote p, .text blockquote b, .text blockquote strong { color: var(--ai-text); }
+.text strong { color: var(--text); font-weight: 550; }
+.text code { color: var(--text); font: .9em/1.5 var(--mono); }
+.table { overflow-x: auto; }
+.table table { min-width: 34rem; border-collapse: collapse; color: var(--soft); font-size: .875rem; overflow-wrap: normal; }
+.table th, .table td { padding: .5rem .75rem .5rem 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+.account-end { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; }
+.account-end a { text-decoration: underline; text-underline-offset: .2em; }
+.card-account textarea { width: 100%; padding: .75rem .875rem; border: 1px solid var(--faint); border-radius: 10px; background: var(--page); color: var(--text); font: inherit; font-size: 1.0625rem; line-height: 1.5; resize: vertical; }
+.words { padding: .75rem 1rem; border: 1px solid var(--rule); border-radius: 10px; overflow-wrap: anywhere; white-space: pre-line; }
+.card-account .words { color: var(--text); }
+.card-account h3 { font-size: 1.0625rem; letter-spacing: -.01em; line-height: 1.4; }
+.mono { font-family: var(--mono); font-size: .875rem; overflow-wrap: anywhere; }
+.card-account .first { padding-top: 0; border-top: 0; }
+.answer { display: grid; gap: .75rem; min-height: 1.75rem; color: var(--soft); overflow-wrap: anywhere; }
+.answer .problem { color: var(--ai-text); }
+.answer .button { max-width: 100%; }
+.logins .button { white-space: nowrap; }
+.site-name { overflow-wrap: anywhere; }
+.logins a:not(.button), .site-name a { text-decoration: underline; text-underline-offset: .2em; }
+.warning { display: grid; gap: .625rem; }
+.card-account .warning { padding: 1rem; border-top: 0; }
+.card-account .warning :is(h2, p, b, a, summary) { color: inherit; }
+.card-account .warning .words { background: var(--panel); color: var(--text); }
+.card-account .warning label { color: inherit; }
+.warning a, .notice a { text-decoration: underline; text-underline-offset: .2em; }
+.warning details > * + * { margin-top: .75rem; }
+.lines { display: block; overflow-wrap: anywhere; white-space: pre-line; }
+.line { display: block; }
+.choice > span { min-width: 0; }
+.either { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1rem; }
+.either legend { overflow-wrap: anywhere; }
+.card-account .either legend { color: var(--text); font-size: 1rem; font-weight: 500; }
+.card-account select { width: 100%; min-height: 3rem; padding: .5rem .875rem; border: 1px solid var(--faint); border-radius: 10px; background: var(--page); color: var(--text); font: inherit; font-size: 1.0625rem; }

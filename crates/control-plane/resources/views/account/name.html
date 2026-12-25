@@ -1,0 +1,38 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import act, moment, not_hosting_yet %}
+{% block title %}{{ "This name is released" if page.name.free_from else "Your name is reserved" }}{% endblock %}
+{% block content %}
+{% set name = page.name %}
+<dl class="facts">
+  <div><dt>Site name</dt><dd><b>{{ name.name }}</b></dd></div>
+  <div><dt>{{ "It was held by" if name.free_from else "Held by" }}</dt><dd>{{ name.account }}</dd></div>
+  <div><dt>Reserved</dt><dd>{{ moment(name.reserved_at) }}</dd></div>
+</dl>
+{% if name.released_in %}
+<p>We released this name. You can’t take it back yourself{% if name.waits %}. Nobody else can have it until we’ve answered your appeal, and never before {{ moment(name.free_from) }}{% else %}, and from {{ moment(name.free_from) }} it’s free for everyone{% endif %}.</p>
+<div class="choices"><a class="button button-solid" href="/account/cases/{{ name.released_in }}">See why, and how to appeal</a></div>
+{% elif name.free_from %}
+<p>Until {{ moment(name.free_from) }}, nobody else can reserve it{% if name.may_change %}, and you can take it back{% endif %}. After that, it’s free for everyone.</p>
+{% if name.may_change %}<div class="choices">{{ act("/account/names/" ~ name.id ~ "/take-back", "Take it back", solid=true) }}</div>{% endif %}
+{% else %}
+{% if name.frozen_in %}<div class="notice notice-problem deletion">
+  <p><b>We’ve frozen this name.</b> It’s still yours, and nobody else can have it. But you can’t release it or use it for a site until we end that.</p>
+  <p><a href="/account/cases/{{ name.frozen_in }}">See why, and how to appeal</a></p>
+</div>{% endif %}
+{{ not_hosting_yet() }}
+<section>
+  <h2>What happens next</h2>
+  <ul class="list">
+    <li>When hosting is ready, you can open your site at <span class="mono">{{ name.name }}.{{ page.domain }}</span>.</li>
+    {% if name.runs_out %}<li>Your reservation runs out on {{ moment(name.runs_out) }}, unless a paid site uses the name by then. We’ll email you 30 days and 7 days before.</li>
+    {% else %}<li>Your reservation doesn’t run out yet. It lasts until 90 days after hosting opens, and there’s no date for that. A name that no paid site uses by then is released. We’ll email you 30 days and 7 days before.</li>{% endif %}
+    {% if name.may_change %}<li>If you don’t need the name any more, release it, so someone else can have it.</li>{% endif %}
+  </ul>
+</section>
+<div class="choices">
+  <a class="button button-line" href="/account/names/new">Reserve another name</a>
+  {% if name.may_change %}<a class="button button-line" href="/account/names/{{ name.id }}/release">Release this name</a>{% endif %}
+</div>
+{% endif %}
+<p><a class="link" href="/account">Back to your account</a></p>
+{% endblock %}

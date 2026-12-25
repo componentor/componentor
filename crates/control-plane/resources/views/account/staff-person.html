@@ -1,0 +1,79 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import explain, moment, past, reason, staff_organizations, stands_alone, words %}
+{% block title %}{{ "A blocked account" if page.is_blocked else "An account" }}{% endblock %}
+{% block content %}
+<dl class="facts">
+  <div><dt>Name</dt><dd>{{ page.who.name }}</dd></div>
+  <div><dt>Contact address</dt><dd>{{ page.who.email }}</dd></div>
+  <div><dt>Account ID</dt><dd class="mono">{{ page.who.id }}</dd></div>
+  <div><dt>Created</dt><dd>{{ moment(page.who.created_at) }}</dd></div>
+  <div><dt>Last signed in</dt><dd>{{ moment(page.who.last_signed_in_at) }}</dd></div>
+  <div><dt>Passkey or two-factor sign-in</dt><dd>{{ "Yes" if page.has_strong_proof else "No" }}</dd></div>
+  {% if page.unreachable %}<div><dt>Our emails</dt><dd>They don’t reach the contact address</dd></div>{% endif %}
+  {% if page.who.told_unused_at %}<div><dt>Not used</dt><dd>We wrote on {{ moment(page.who.told_unused_at) }} that the account will be deleted after 30 days if nobody signs in</dd></div>{% endif %}
+  {% if page.who.delete_at %}<div><dt>Will be deleted</dt><dd>{{ moment(page.who.delete_at) }}, because someone who was signed in asked for it</dd></div>{% endif %}
+</dl>
+<section>
+  <h2>Logins</h2>
+  <ul class="logins">
+    {% for login in page.logins %}<li><p><b>{{ login.provider }}</b> <span>{{ login.email or "No email address" }}</span> <small>Connected {{ moment(login.connected_at) }}</small></p></li>
+    {% endfor %}
+  </ul>
+</section>
+{% if page.organizations %}<section>
+  <h2>Organizations</h2>
+  {{ staff_organizations(page.organizations) }}
+</section>{% endif %}
+<section>
+  <h2>Site names</h2>
+  {% if page.names %}<ul class="logins">
+    {% for name in page.names %}<li><p><b>{{ name.name }}</b> {% if name.is_shared %}<span>{{ name.account }}</span> {% endif %}<small>Reserved {{ moment(name.reserved_at) }}{% if name.free_from %}. Released{% if name.released_in %} by us{% endif %}, {% if name.waits %}and waits for the answer to the appeal{% else %}and free for others from {{ moment(name.free_from) }}{% endif %}{% endif %}{% if name.frozen_in %}. Frozen by us{% endif %}</small></p></li>
+    {% endfor %}
+  </ul>
+  {% if page.names_count > page.names|length %}<p>These are the newest {{ page.names|length }} of {{ page.names_count }}.</p>{% endif %}
+  {% else %}<p>None.</p>{% endif %}
+</section>
+<section>
+  <h2>Reviews, warnings and complaints about names</h2>
+  {{ past(page.fair) }}
+</section>
+{% for block in page.blocks %}<section>
+  <h2>{{ "Blocked now" if not block.lifted_at else "Blocked before" }}</h2>
+  <p>Since {{ moment(block.since) }}{% if block.by_you %}, by you{% endif %}. {% if block.lifted_at %}Lifted on {{ moment(block.lifted_at) }}. {% endif %}The reason:</p>
+  {{ words(block.reason) }}
+  {% if block.appeal %}<h3>The appeal</h3>
+  <p>Written on {{ moment(block.appealed_at) }}.{% if block.due %} <b>To be answered by {{ moment(block.due) }}.</b>{% endif %}</p>
+  {{ words(block.appeal) }}{% endif %}
+  {% if block.answer %}<h3>Our answer</h3>
+  <p>The block stayed, on {{ moment(block.answered_at) }}:</p>
+  {{ words(block.answer) }}{% endif %}
+  {% if block.lifted_at %}<h3>Why it was lifted</h3>
+  {{ words(block.lift_reason) }}
+  {% elif page.fresh %}
+  {{ explain("/staff/blocks/" ~ block.id ~ "/lift", "Why the block is lifted. The person sees this.", "Lift the block", "reason", page.longest) }}
+  {% if block.due %}{% if page.someone_else_decides %}<p>You blocked this account, so another member of staff must answer if the block is to stay. You can still lift it.</p>
+  {% else %}{% if block.by_you %}<p>You blocked this account, and there’s nobody else who can answer. Look at it again with fresh eyes. The person is told that you did.</p>{% endif %}
+  {{ explain("/staff/blocks/" ~ block.id ~ "/keep", "Why the block stays. The person sees this.", "Answer that the block stays", "reason", page.longest, solid=false) }}{% endif %}{% endif %}
+  {% endif %}
+</section>
+{% endfor %}
+{% if page.is_staff %}<section>
+  <h2>Staff</h2>
+  <p>This person is on the list of staff, so the account can’t be blocked here. Someone with access to the server must take them off the list first.</p>
+</section>
+{% elif not page.is_blocked and page.fresh %}<section>
+  <h2>Block this account</h2>
+  <p>The person is signed out everywhere at once. After that they can only read the reason, appeal, download their data and delete the account. They lose their organizations too, but those carry on. Block only for serious or repeated abuse.</p>
+  <form class="fields" method="post" action="/staff/people/{{ page.who.id }}/block">
+    {{ reason("Why. The person sees this, so write it to them.", page.longest) }}
+    {% if page.needs_own_reason %}{{ stands_alone() }}{% endif %}
+    <button class="button button-solid" type="submit">Block the account</button>
+  </form>
+</section>{% endif %}
+{% if not page.fresh and not page.is_staff %}<section>
+  <h2>{{ "Decide about the block" if page.is_blocked else "Block this account" }}</h2>
+  <p>First we check that it’s still you.</p>
+  <div class="choices"><a class="button button-solid" href="/account/confirm?next=/staff/people/{{ page.who.id }}">Continue</a></div>
+</section>{% endif %}
+<p><a class="link" href="/staff">Back to the staff page</a></p>
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "site::layouts.account" %}
+{% block title %}Installations{% endblock %}
+{% block content %}
+<p>Componentor on other people’s servers and computers. Each calls once a day, unless somebody turned that off. So this is the least there can be, and not all.</p>
+{% if not page.is_open %}<p class="notice"><b>Nobody can call yet.</b> The address opens with the setting INSTALLATIONS_OPEN, and not before the day in COUNTING_WORDS_FROM.</p>
+{% elif not page.newest %}<p class="notice"><b>They don’t hear which version is the newest.</b> The setting NEWEST_VERSION says it.</p>{% endif %}
+<section>
+  <h2>How many</h2>
+  <div class="table" role="group" aria-label="How many" tabindex="0"><table>
+    <tbody>
+      <tr><th scope="row">Called in the last 7 days</th><td>{{ page.numbers.week }}</td></tr>
+      <tr><th scope="row">Called in the last 30 days</th><td>{{ page.numbers.month }}</td></tr>
+      <tr><th scope="row">Called in the last {{ page.kept_for }} days</th><td>{{ page.numbers.known }}</td></tr>
+      <tr><th scope="row">Ever called</th><td>{{ page.numbers.ever }}</td></tr>
+    </tbody>
+  </table></div>
+  <p>The first line is the best answer to how many are in use. One that is restored from a backup in a new place counts as a new one.</p>
+</section>
+<section>
+  <h2>Versions in the last 7 days</h2>
+  {% if page.newest %}<p>The newest is {{ page.newest }}.</p>{% endif %}
+  {% if page.numbers.versions %}<div class="table" role="group" aria-label="Versions in the last 7 days" tabindex="0"><table>
+    <thead><tr><th scope="col">Version</th><th scope="col">Installations</th></tr></thead>
+    <tbody>{% for one in page.numbers.versions %}
+      <tr><th scope="row">{{ one.version }}</th><td>{{ one.count }}</td></tr>{% endfor %}
+    </tbody>
+  </table></div>{% else %}<p>None.</p>{% endif %}
+</section>
+<section>
+  <h2>The last days</h2>
+  {% if page.numbers.days %}<div class="table" role="group" aria-label="The last days" tabindex="0"><table>
+    <thead><tr><th scope="col">Day, in UTC</th><th scope="col">Called</th><th scope="col">For the first time</th></tr></thead>
+    <tbody>{% for one in page.numbers.days %}
+      <tr><th scope="row">{{ one.day }}</th><td>{{ one.heard }}</td><td>{{ one.first_heard }}</td></tr>{% endfor %}
+    </tbody>
+  </table></div>{% else %}<p>None.</p>{% endif %}
+</section>
+<p><a class="link" href="/staff">Back to the staff page</a></p>
+{% endblock %}

@@ -1,0 +1,41 @@
+{% extends "site::layouts.site" %}
+{% from "site::partials.ui" import icon %}
+{% block title %}{{ guide.title }} | Componentor{% endblock %}
+{% block description %}{{ guide.about }}{% endblock %}
+{% block structured_data %}
+<link rel="stylesheet" href="{{ assets.guide_css }}">
+<script src="{{ assets.guide_js }}" defer></script>
+{% endblock %}
+{% block content %}
+<svg class="sprite" aria-hidden="true"><symbol id="i-copy" viewBox="0 0 24 24"><path d="M10 8.5h8.5A1.5 1.5 0 0 1 20 10v8.5a1.5 1.5 0 0 1-1.5 1.5H10a1.5 1.5 0 0 1-1.5-1.5V10A1.5 1.5 0 0 1 10 8.5ZM5.5 15.5A1.5 1.5 0 0 1 4 14V5.5A1.5 1.5 0 0 1 5.5 4H14a1.5 1.5 0 0 1 1.5 1.5"/></symbol></svg>
+<div lang="{{ guide.lang }}">
+<section class="hero wrap hero-guide">
+  <div class="glow" data-loop aria-hidden="true"><i class="glow-ai"></i><i class="glow-you" data-follow></i></div>
+  {# Made from our own files by src/guide.rs, which lets no HTML through. #}
+  <h1><span class="line">{{ guide.heading|safe }}</span></h1>
+  <div class="hero-side"><p class="lead">{{ guide.lead|safe }}</p></div>
+</section>
+<div class="wrap guide">
+  <div class="guide-side">
+    <nav aria-label="{{ guide.words.guide }}">
+      <ol class="guide-pages">
+        {% for one in guide.pages %}<li><a href="{{ one.address }}"{% if one.address == guide.address %} aria-current="page"{% endif %}>{{ one.title }}</a></li>
+        {% endfor %}
+      </ol>
+    </nav>
+    <nav class="guide-parts" aria-label="{{ guide.words.on_this_page }}">
+      <h2>{{ guide.words.on_this_page }}</h2>
+      <ul>
+        {% for id, name in guide.parts %}<li><a href="#{{ id }}">{{ name }}</a></li>
+        {% endfor %}
+      </ul>
+    </nav>
+  </div>
+  <div class="guide-text" data-guide data-copied="{{ guide.words.copied }}" data-selected="{{ guide.words.selected }}">
+    {{ guide.html|safe }}
+    {% if guide.next %}<p class="guide-next"><a class="button button-solid" href="{{ guide.next.address }}">{{ guide.words.next }}: {{ guide.next.title }}{{ icon("arrow") }}</a></p>{% endif %}
+  </div>
+</div>
+<p class="hide" role="status" id="guide-said"></p>
+</div>
+{% endblock %}

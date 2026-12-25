@@ -1,0 +1,20 @@
+[package]
+name = "componentor-core"
+description = "Componentor's portable core: content, schemas, permissions, rendering and sync. Builds for every target."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+# Decision 10 and 11: no Tokio, no Laravel, no platform crates here. Every dependency must build for
+# wasm32 and wasm64, and CI enforces that on every change.
+[dependencies]
+# Field documents, clocks and revision snapshots are JSON (record 0002, decisions 7, 11 and 15).
+# Pure Rust, builds for wasm32 and wasm64.
+serde_json.workspace = true
+
+[lints]
+workspace = true

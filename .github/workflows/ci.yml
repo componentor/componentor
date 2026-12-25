@@ -1,0 +1,283 @@
+name: CI
+
+# The merge gate for GitHub: the same checks as the `test`, `browser`, `coverage` and `advisories` jobs in
+# .forgejo/workflows/build.yml, so the gate holds on whichever forge runs the repository. Keep the
+# two in step. Coverage isn't part of the gate: it only shows which lines no test runs. The job `licenses` is only here.
+#
+# Anybody can suggest a change, so this runs strangers' code. That's safe because it runs on GitHub's machines, never on
+# ours, and has nothing to steal (record 0008, Decision 11):
+#
+#   - It uses no secrets, and must never use any.
+#   - It starts with `pull_request`. Never change that to `pull_request_target`, which has the repository's rights.
+#   - Its token can only read, and isn't left behind for the code it tests.
+#   - Every action is pinned to a commit, because a tag can be moved. Dependabot suggests newer ones.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  lint:
+    name: Format and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The toolchain, components and targets come from rust-toolchain.toml.
+      - run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Check formatting
+        run: cargo fmt --all --check
+      - name: Lint
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+  core:
+    # Decision 10: the core builds and passes its tests on every target.
+    name: Core (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [native, wasm32-unknown-unknown, wasm64-unknown-unknown]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: core-${{ matrix.target }}
+      - name: Test natively
+        if: matrix.target == 'native'
+        run: cargo test -p componentor-core -p componentor-cli -p componentor-email -p componentor-pictures
+      - name: Build for ${{ matrix.target }}
+        if: matrix.target == 'wasm32-unknown-unknown'
+        run: cargo build -p componentor-core --target ${{ matrix.target }}
+      - name: Build for wasm64-unknown-unknown
+        if: matrix.target == 'wasm64-unknown-unknown'
+        # Rust ships no standard library for this target yet, so it's built here from source, which
+        # needs a nightly compiler. The pin is from the same release cycle as rust-toolchain.toml.
+        env:
+          NIGHTLY: nightly-2026-09-25
+        run: |
+          rustup toolchain install "$NIGHTLY" --profile minimal --component rust-src
+          cargo "+$NIGHTLY" build -p componentor-core --target wasm64-unknown-unknown -Z build-std=std,panic_abort
+
+  server:
+    # Decision 19 (and 0002): every test must pass on every engine before a change can merge:
+    # PostgreSQL, MySQL, MariaDB and SQLite.
+    name: Server (${{ matrix.database }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [postgres, mysql, mariadb, sqlite]
+        include:
+          - database: postgres
+            url: postgres://postgres:password@127.0.0.1:5432/componentor
+          - database: mysql
+            url: mysql://root:password@127.0.0.1:3306/componentor
+          - database: mariadb
+            url: mysql://root:password@127.0.0.1:3307/componentor
+          - database: sqlite
+            url: sqlite://storage/app/testing.sqlite?mode=rwc
+    services:
+      postgres:
+        image: ${{ matrix.database == 'postgres' && 'postgres:18-alpine' || '' }}
+        env:
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: componentor
+        ports:
+          - 5432:5432
+        # In memory, because the tests change many tables and would wait for the disk each time.
+        options: >-
+          --tmpfs /var/lib/postgresql
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      mysql:
+        image: ${{ matrix.database == 'mysql' && 'mysql:8.4' || '' }}
+        env:
+          MYSQL_ROOT_PASSWORD: password
+          MYSQL_DATABASE: componentor
+        ports:
+          - 3306:3306
+        options: >-
+          --tmpfs /var/lib/mysql
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -ppassword --silent"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      mariadb:
+        image: ${{ matrix.database == 'mariadb' && 'mariadb:11.8' || '' }}
+        env:
+          MARIADB_ROOT_PASSWORD: password
+          MARIADB_DATABASE: componentor
+        ports:
+          - 3307:3306
+        options: >-
+          --tmpfs /var/lib/mysql
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DB_CONNECTION: default
+      DATABASE_URL: ${{ matrix.url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: server-${{ matrix.database }}
+      # All in one command: Cargo builds the framework again for every other choice of packages.
+      - name: Test the server, the migrations, the accounts and the control plane
+        run: cargo test --no-fail-fast -p componentor-server -p componentor-migrations -p componentor-accounts -p componentor-control-plane
+      - name: The tests stay within their budget
+        if: matrix.database == 'mysql'
+        run: cargo test -p componentor-server -p componentor-migrations -p componentor-accounts -p componentor-control-plane --test budget -- --ignored --nocapture
+
+  browser:
+    # Decision 83: the website is tested in real browsers.
+    name: Website in browsers
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # The browsers and everything they need, in the same version as in
+    # crates/control-plane/tests/browser/package.json.
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
+    env:
+      # GitHub points HOME at a folder of another user, where Firefox refuses to start.
+      HOME: /root
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install a C compiler, which the image lacks and Rust needs
+        run: apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev
+      - name: Install Rust (version, components and targets from rust-toolchain.toml)
+        run: |
+          set -eu
+          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" show active-toolchain || "$HOME/.cargo/bin/rustup" toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build the control plane, and the one with stand-ins for Google and GitHub
+        run: cargo build -p componentor-control-plane -p componentor-server && cargo build -p componentor-control-plane --example stand_in
+      - name: Install the test tools
+        working-directory: crates/control-plane/tests/browser
+        run: npm ci
+      - name: Test in Chromium, Firefox and WebKit
+        working-directory: crates/control-plane/tests/browser
+        run: npm test
+
+      # The parts of the dashboard, with the browsers and tools that are here already.
+      - name: Install the test tools of the dashboard
+        working-directory: crates/server/tests/browser
+        run: npm ci
+
+      - name: Test the dashboard in Chromium, Firefox and WebKit
+        working-directory: crates/server/tests/browser
+        run: npm test
+
+  coverage:
+    # Decision 83: shows the lines that no test runs. It never blocks.
+    name: Coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      DB_CONNECTION: default
+      DATABASE_URL: sqlite://storage/app/testing.sqlite?mode=rwc
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Install the coverage tool
+        continue-on-error: true
+        env:
+          VERSION: v0.9.4
+          SHA256: bbb821cd0a04d712d80a667724b86139373fdf534e51cdbf158ece6d90613267
+        run: |
+          set -eu
+          rustup component add llvm-tools
+          file=cargo-llvm-cov-x86_64-unknown-linux-musl.tar.gz
+          curl -fsSL -o "/tmp/$file" "https://github.com/taiki-e/cargo-llvm-cov/releases/download/$VERSION/$file"
+          echo "$SHA256  /tmp/$file" | sha256sum -c -
+          tar -xzf "/tmp/$file" -C "$HOME/.cargo/bin" cargo-llvm-cov
+      - name: Run the tests on SQLite
+        continue-on-error: true
+        run: >-
+          cargo llvm-cov --no-report -p componentor-core -p componentor-cli -p componentor-email -p componentor-pictures -p componentor-store-laravel
+          -p componentor-migrations -p componentor-server -p componentor-accounts -p componentor-control-plane
+      # `componentor dev` runs until it's stopped, and then reports nothing. So its lines are listed
+      # here, although crates/cli/tests/command_line.rs runs them.
+      - name: Lines that no test runs
+        continue-on-error: true
+        run: cargo llvm-cov report --show-missing-lines --ignore-filename-regex 'vendor/|/tests/|storage-conformance'
+
+  advisories:
+    # Known security holes in the packages we use. It never blocks another job: an advisory can come on any day.
+    name: Known security holes
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup show active-toolchain
+      - name: Install the tool that compares them
+        run: cargo install cargo-audit --version 0.23.0 --locked
+      - name: Compare Cargo.lock with the list of known holes
+        run: cargo audit
+
+  licenses:
+    # What we use from others must have a license that lets us give out the program, and its text must come along.
+    name: Licenses
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup show active-toolchain
+      - name: Install the tool that compares them
+        env:
+          VERSION: 0.22.3
+          SHA256: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+        run: |
+          set -eu
+          name=cargo-deny-$VERSION-x86_64-unknown-linux-musl
+          curl -fsSL -o "/tmp/$name.tar.gz" "https://github.com/EmbarkStudios/cargo-deny/releases/download/$VERSION/$name.tar.gz"
+          echo "$SHA256  /tmp/$name.tar.gz" | sha256sum -c -
+          tar -xzf "/tmp/$name.tar.gz" -C "$HOME/.cargo/bin" --strip-components 1 "$name/cargo-deny"
+      - name: Compare the licenses with the list in deny.toml
+        run: cargo deny --locked check licenses bans sources
+      - name: Every package comes with the text of its license
+        run: >-
+          python3 -I release/notices.py /tmp/notices x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
+          x86_64-apple-darwin aarch64-apple-darwin
+
+  # Decision 40 also requires the full server build for wasm32 (blocked until the vendored
+  # Laravel for Rust patches from spike S-001 land), the Tauri desktop build, and the iOS and
+  # Android targets. Each job is added with the piece that makes its target real.

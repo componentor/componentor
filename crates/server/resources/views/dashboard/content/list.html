@@ -1,0 +1,51 @@
+{# The entries of one type. The filters are one form and the rows another, because the one asks and the other
+   does something. Both work without scripts. #}
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.parts" import icon, by, status, menu, empty, when %}
+{% from "server::dashboard.content.parts" import last, new %}
+{% set here = page.base %}{% set trail = [(page.name, page.base)] %}
+{% block title %}{{ page.name }}{% endblock %}
+{% block actions %}{{ new(page.base, page.ty, page.languages, page.asked.language, page.only_one_language) }}{% endblock %}
+{% block content %}<h1 class="hide">{{ page.name }}</h1>
+<nav class="tabs list-tabs" aria-label="{{ t("filter-status") }}">{% for tab in page.tabs %}<a href="{{ tab.link }}"{% if tab.is_here %} aria-current="page"{% endif %}>{{ t("filter-" ~ tab.name) }}</a>{% endfor %}</nav>
+<form id="filter" autocomplete="off" method="get" action="{{ page.base }}" role="search" aria-label="{{ t("search-in", name=page.name) }}">{% if page.asked.status %}<input type="hidden" name="status" value="{{ page.asked.status }}">{% endif %}</form>
+<c-list class="list entries">
+  <form method="post" action="{{ page.base }}">
+    <input type="hidden" name="back" value="{{ page.back }}">
+    <div class="list-top">
+      <div class="list-filter">
+        <label class="input-icon"><span class="hide">{{ t("search-in", name=page.name) }}</span><input class="input" form="filter" type="search" name="search" maxlength="200" value="{{ page.asked.search or "" }}" placeholder="{{ t("search-in", name=page.name) }}">{{ icon("search") }}</label>
+        <label class="input-icon"><span class="hide">{{ t("filter-author") }}</span><select class="input" form="filter" name="author" data-send><option value="">{{ t("author-anyone") }}</option><option value="me"{% if page.asked.author == "me" %} selected{% endif %}>{{ t("author-you") }}</option>{% for author in page.authors %}<option value="{{ author.value }}"{% if page.asked.author == author.value %} selected{% endif %}>{{ author.name }}</option>{% endfor %}</select>{{ icon("down") }}</label>
+        {% if not page.only_one_language %}<label class="input-icon"><span class="hide">{{ t("language") }}</span><select class="input" form="filter" name="language" data-send><option value="">{{ t("any-language") }}</option>{% for language in page.languages %}<option value="{{ language.value }}"{% if page.asked.language == language.value %} selected{% endif %}>{{ language.name }}</option>{% endfor %}</select>{{ icon("down") }}</label>{% endif %}
+        <label class="input-icon"><span class="hide">{{ t("sort") }}</span><select class="input" form="filter" name="sort" data-send><option value="">{{ t("sort-changed") }}</option><option value="created"{% if page.asked.sort == "created" %} selected{% endif %}>{{ t("sort-created") }}</option></select>{{ icon("down") }}</label>
+        <button class="button button-line without-script" form="filter">{{ t("show") }}</button>
+      </div>
+      {% if page.rows %}<div class="list-chosen"><p data-count="{{ t("chosen", count="#") }}"></p>
+        {% if page.in_trash %}<button class="button button-line" name="do" value="restore">{{ t("restore") }}</button><button class="button button-line" name="do" value="delete">{{ t("delete") }}</button>
+        {% else %}<button class="button button-line" name="do" value="publish">{{ t("publish") }}</button><button class="button button-line" name="do" value="trash">{{ t("move-to-trash") }}</button>{% endif %}
+        <button class="button button-quiet button-icon" type="reset" aria-label="{{ t("choose-none") }}">{{ icon("close") }}</button></div>{% endif %}
+    </div>
+    {% if page.rows %}<table class="table">
+      <caption class="hide">{{ page.name }}</caption>
+      <thead><tr><td class="cell-check"><label><input class="check" type="checkbox" data-all aria-label="{{ t("choose-all") }}"></label></td><th class="cell-title" scope="col">{{ t("column-title") }}</th><th class="cell-author" scope="col">{{ t("role-author") }}</th><th class="cell-status" scope="col">{{ t("column-status") }}</th><th class="cell-when" scope="col">{{ t("column-changed") }}</th><td class="cell-more"></td></tr></thead>
+      <tbody>{% for row in page.rows %}{% set title = row.title or t("no-title") %}{% set one = row.id ~ ":" ~ row.version %}{% set acts = row.may_edit or row.may_trash or row.may_restore or row.may_delete or row.may_publish %}
+        <tr data-key="{{ row.id }}"><td class="cell-check">{% if acts %}<label><input class="check" type="checkbox" name="entry" value="{{ one }}" data-row aria-label="{{ t("choose-one", title=title) }}"></label>{% endif %}</td>
+          <th class="cell-title" scope="row"><div>{% if row.may_edit or row.state == "trash" %}<a href="/dashboard/entries/{{ row.id }}">{{ title }}</a>{% elif row.address %}<a href="{{ row.address }}">{{ title }}</a>{% else %}<span>{{ title }}</span>{% endif %}{% if not page.only_one_language and not page.asked.language %}<span class="tag">{{ row.language }}</span>{% endif %}</div><div class="row-more">{{ status(row.state) }}{{ last(row) }}</div></th>
+          <td class="cell-author">{{ row.author }}</td>
+          <td class="cell-status">{{ status(row.state) }}</td>
+          <td class="cell-when"><div class="who">{{ last(row) }}</div></td>
+          <td class="cell-more">{% if acts %}{% call menu("more-" ~ row.id, t("more-about", title=title)) %}
+            {% if row.may_edit and row.state != "trash" %}<a href="/dashboard/entries/{{ row.id }}">{{ t("edit") }}</a><a href="/dashboard/entries/{{ row.id }}/preview">{{ t("preview") }}</a><a href="/dashboard/entries/{{ row.id }}/history">{{ t("history") }}</a>{% endif %}
+            {% if row.may_publish %}<button name="one" value="publish:{{ one }}">{{ t("publish") }}</button>{% endif %}
+            {% if row.may_unpublish %}<button name="one" value="unpublish:{{ one }}">{{ t("unpublish") }}</button>{% endif %}
+            {% if row.may_trash %}<hr><button name="one" value="trash:{{ one }}">{{ t("move-to-trash") }}</button>{% endif %}
+            {% if row.may_restore %}<button name="one" value="restore:{{ one }}">{{ t("restore") }}</button>{% endif %}
+            {% if row.may_delete %}<hr><button class="is-danger" name="one" value="delete:{{ one }}">{{ t("delete") }}</button>{% endif %}
+          {% endcall %}{% endif %}</td></tr>{% endfor %}
+      </tbody>
+    </table>{% endif %}
+  </form>
+</c-list>
+{% if not page.rows %}{% if page.filtered or not page.is_first %}{% call empty(t("trash-empty") if page.in_trash and not page.asked.search else t("found-nothing"), t("found-nothing-text")) %}<a class="button button-line" href="{{ page.base }}">{{ t("show-all") }}</a>{% endcall %}
+{% else %}{% call empty(t("nothing-written"), t("nothing-written-text")) %}{% endcall %}{% endif %}{% endif %}
+{% if page.next or page.previous %}<nav class="turn" aria-label="{{ t("pagination") }}">{% if page.previous %}<a class="button button-line" href="{{ page.previous }}" rel="prev">{{ icon("back") }}{{ t("newer") }}</a>{% endif %}{% if page.next %}<a class="button button-line" href="{{ page.next }}" rel="next">{{ t("older") }}{{ icon("forward") }}</a>{% endif %}</nav>{% endif %}{% endblock %}

@@ -1,0 +1,35 @@
+# Componentor
+
+> Componentor aims to be the new standard CMS, built for AI: a website that people run from a dashboard, or by asking an AI tool. It is an open-source content management system (CMS), written in Rust. It is under the MIT license. It is in early alpha: the first test version can be downloaded, for people who are curious and not for real websites yet. {source} People can also make an account on componentor.com and reserve a site name.
+
+## Works in the test version
+- A dashboard in English and Norwegian: write, preview and publish posts and pages, with earlier versions to go back to
+- Users with different rights, and sign-in with passkeys
+- Custom post types and fields, made by asking an AI tool. Visitors do not see the fields yet
+- AI tools connect through MCP (Model Context Protocol). What they change is marked and can be undone. Tested with Claude Code, and not yet with Claude on the web, ChatGPT or Gemini
+- Access for AI tools that lasts 15 minutes at a time, and no token valid for more than 30 days
+- Pictures and a library for them
+- Storage on PostgreSQL, MySQL, MariaDB and SQLite
+- Backup, restore and upgrade. Updating is done by hand for now
+
+## In use on componentor.com
+- Accounts with Google sign-in, an optional second step, passkeys, and organizations
+- Reserving a site name
+- Connections use the hybrid post-quantum key exchange X25519MLKEM768 (X25519 with ML-KEM-768, FIPS 203) when the browser supports it, so that traffic recorded today is harder to open with a future quantum computer
+
+## Planned
+- An importer for bringing an existing site along
+- Every dashboard action also available to AI tools
+- Translation built into the core: by AI, by hand, or by AI and then checked by a person, with outdated translations found automatically
+- Plugins that run in a sandbox and declare the permissions they need, signed with both Ed25519 and ML-DSA-65 (FIPS 204)
+- Sign-in to componentor.com with GitHub and Apple too. Sign-in with other services relies on the providers' and devices' own cryptography, which is outside Componentor's control
+- 256-bit keys for stored secrets, and algorithms that can be replaced when better ones arrive
+- A marketplace for plugins and element packs
+- Themes, menus and a visual page builder
+- Paid hosting, a desktop app, a browser version, and native iOS and Android apps
+- Full export of a site, with no lock-in
+
+## Pages
+- [Home](https://componentor.com/): what Componentor is, how it is meant to work, progress and questions
+- [Download](https://componentor.com/download): the first test version for a Mac, Linux and Docker, and what has been tested
+- [Guide](https://componentor.com/guide/install): how to install it, write a first page, connect an AI tool, and back up

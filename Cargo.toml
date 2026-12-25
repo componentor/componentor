@@ -1,0 +1,71 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "plugins/*"]
+# Laravel for Rust is vendored with its own workspace (Decision 9). We depend on its crates by path.
+exclude = ["vendor/laravel-rust"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+repository = "https://github.com/componentor/componentor"
+homepage = "https://componentor.com"
+publish = false
+
+[workspace.dependencies]
+componentor-accounts = { path = "crates/accounts" }
+componentor-core = { path = "crates/core" }
+componentor-migrations = { path = "crates/migrations" }
+componentor-pictures = { path = "crates/pictures" }
+componentor-store-laravel = { path = "crates/store-laravel" }
+componentor-storage-conformance = { path = "crates/storage-conformance" }
+# `float_roundtrip`: a number must read back exactly as it was saved.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+laravel-rust = { path = "vendor/laravel-rust", default-features = false }
+
+# A build with everything a debugger could want takes gigabytes for each copy of this repository.
+# Line numbers are enough for a panic in our code to say where it happened. `"*"` is every crate that
+# isn't in this workspace, the vendored ones too. Tests use the same profile.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+# Work on pictures is about 30 times slower without this, and so would its tests be.
+[profile.dev.package.componentor-pictures]
+opt-level = 2
+[profile.dev.package.fast_image_resize]
+opt-level = 3
+[profile.dev.package.gif]
+opt-level = 3
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.image-webp]
+opt-level = 3
+[profile.dev.package.libwebp-sys]
+opt-level = 3
+[profile.dev.package.moxcms]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.weezl]
+opt-level = 3
+[profile.dev.package.zune-core]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+
+# What people download. It takes longer to build, and is smaller and faster. The names of functions stay, so that a report
+# of a crash says where it was.
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
+
+[workspace.lints.rust]
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }

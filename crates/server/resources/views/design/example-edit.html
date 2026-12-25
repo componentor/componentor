@@ -1,0 +1,46 @@
+{# Example: the edit screen of one page, with two changes by AI. Made only of parts. #}
+{% from "server::dashboard.parts" import app, topbar, icon, status, by, menu, entry %}
+{# What was changed, and your answer to it. #}
+{% macro answer(what) %}<div class="edit-end"><span><span class="if-done">{{ what }}</span><span class="if-undone">{{ t("undone-by-you") }}</span></span><button class="button button-line button-small" type="button" data-undo><span class="if-done">{{ t("undo") }}</span><span class="if-undone">{{ t("redo") }}</span></button><button class="button button-line button-small" type="button" data-keep>{{ t("keep") }}</button></div>{% endmacro %}
+{% set look = "?language=" ~ language ~ "&theme=" ~ theme %}
+{% set pages = "/dev/design/pages" ~ look %}
+{% from "server::design.menu" import items %}
+{% set main = "main" if alone else "div" %}{% set h = "h1" if alone else "h3" %}{% set h2 = "h2" if alone else "h4" %}
+{% call app("edit", items, pages, name="" if alone else t("design-example-edit"), site=t("example-site"), me={"name": t("example-person"), "initials": "IM"}, works=false) %}
+{% call topbar("edit", [(t("menu-pages"), pages), (t("example-title-visit"), "#")], name="" if alone else t("design-example-edit")) %}<span class="who saved"><span>{{ t("saved") }}</span></span><span class="who here">{{ by("you") }}{{ by("ai") }}</span><button class="button button-line" type="button">{{ t("preview") }}</button><button class="button button-solid" type="button">{{ t("publish") }}</button>{% endcall %}
+<{{ main }} class="write">
+  <div class="write-page">
+    <div class="tools" role="group" aria-label="{{ t("formatting") }}">
+      <label class="input-icon"><span class="hide">{{ t("text-style") }}</span><select class="input"><option>{{ t("style-text") }}</option><option>{{ t("style-heading") }}</option><option>{{ t("style-small-heading") }}</option></select>{{ icon("down") }}</label>
+      {% for name in ["bold", "italic", "link", "list", "quote"] %}<button class="button button-quiet button-icon" type="button" aria-label="{{ t("format-" ~ name) }}">{{ icon(name) }}</button>{% endfor %}
+    </div>
+    <div class="notice notice-ai review" data-review>{{ by("ai") }}<div><p><b data-left="{{ t("review-count", count=1) }}">{{ t("review-count", count=2) }}</b>{{ t("example-review") }}</p></div><div class="buttons"><button class="button button-line button-small" type="button" data-undo-all>{{ t("undo-all") }}</button><button class="button button-line button-small" type="button" data-keep-all>{{ t("keep-all") }}</button></div></div>
+    <article class="text">
+      <{{ h }}>{{ t("example-title-visit") }}</{{ h }}>
+      <p>{{ t("example-text-1") }}</p>
+      <{{ h2 }}>{{ t("example-text-hours") }}</{{ h2 }}>
+      <ul><li>{{ t("example-text-weekdays") }}</li>
+        <li class="edit" data-change="hours"><span class="edit-who">{{ t("ai") }}</span>{{ t("example-text-saturday") }} <del>10:00–16:00</del> <ins>10:00–14:00</ins>{{ answer(t("example-edit-1")) }}</li>
+        <li>{{ t("example-text-sunday") }}</li></ul>
+      <div class="edit" data-change="notice"><span class="edit-who">{{ t("ai") }}</span><p><ins>{{ t("example-text-new") }}</ins></p>{{ answer(t("example-edit-2")) }}</div>
+      <p>{{ t("example-text-2") }}</p>
+    </article>
+  </div>
+  <aside class="write-side" aria-label="{{ t("page-details") }}{% if not alone %}: {{ t("design-example-edit") }}{% endif %}">
+    <c-tabs><nav class="tabs" aria-label="{{ t("page-details") }}"><a href="#edit-history">{{ t("history") }}</a><a href="#edit-page">{{ t("page-settings") }}</a></nav>
+      <section id="edit-history"><ol>
+        {{ entry("ai", t("did-changed"), t("example-did-hours"), t("example-when-visit"), change="hours") }}
+        {{ entry("ai", t("did-added"), t("example-did-notice"), t("example-when-visit"), change="notice") }}
+        {{ entry("you", t("did-changed"), t("example-did-title"), t("example-when-prices")) }}
+        {{ entry("JL", t("did-published"), t("example-did-page"), t("example-when-front"), name="Jonas Lie", undo=false) }}
+      </ol></section>
+      <section id="edit-page"><div class="fields">
+        <div class="field"><span class="field-label">{{ t("column-status") }}</span>{{ status("changed") }}<p class="help">{{ t("example-status-help") }}</p></div>
+        <div class="field"><label for="edit-address">{{ t("address") }}</label><input class="input" id="edit-address" value="{{ t("example-address") }}"></div>
+        <div class="field"><label for="edit-parent">{{ t("parent-page") }}</label><span class="input-icon"><select class="input" id="edit-parent"><option>{{ t("parent-none") }}</option><option>{{ t("example-title-about") }}</option></select>{{ icon("down") }}</span></div>
+        <label class="choice"><input class="switch" type="checkbox" role="switch" checked><span>{{ t("in-search") }}</span></label>
+      </div></section>
+    </c-tabs>
+  </aside>
+</{{ main }}>
+{% endcall %}

@@ -1,0 +1,14 @@
+{
+  "name": "componentor-dashboard-browser-tests",
+  "description": "Tests of the dashboard in real browsers. The server itself needs none of this.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "slow-drawings": "node slow-drawings.js"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1"
+  }
+}

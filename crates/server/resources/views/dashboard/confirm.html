@@ -1,0 +1,13 @@
+{% extends "server::dashboard.alone" %}
+{% from "server::dashboard.parts" import passkey_form %}
+{% block title %}{{ t("confirm-title") }}{% endblock %}
+{% block content %}<p>{{ t("confirm-text") }}</p>
+{% if page.has_passkey %}{% call passkey_form("/dashboard/confirm/passkey", "/dashboard/confirm", t("confirm-with-passkey"), passkey_texts) %}<input type="hidden" name="next" value="{{ page.next }}">{% endcall %}{% endif %}
+{% if page.has_codes %}<details class="more"><summary>{{ t("confirm-with-code") }}</summary>
+<form class="form" method="post" action="/dashboard/confirm/code"><input type="hidden" name="next" value="{{ page.next }}">
+  <div class="field"><label for="code">{{ t("recovery-code") }}</label><input class="input input-code" id="code" name="code" required autocomplete="off" autocapitalize="none" spellcheck="false"></div>
+  <div class="form-end"><button class="button button-line">{{ t("confirm") }}</button></div>
+</form></details>{% endif %}
+{% if not page.has_passkey and not page.has_codes %}<p>{{ t("confirm-by-link") }}</p>
+<p><code>componentor-server login {{ page.email }}</code></p>{% endif %}
+<p class="help"><a class="link" href="/dashboard">{{ t("cancel") }}</a></p>{% endblock %}

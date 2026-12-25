@@ -1,0 +1,15 @@
+{# A page with one thing to do, and no menu: setting up, signing in and accepting an invitation. #}
+{% extends "server::dashboard.layout" %}
+{% from "server::dashboard.parts" import notice_line %}
+{% block scripts %}<script type="module" src="/dashboard/passkeys.js"></script>{% endblock %}
+{% block body %}
+<div class="alone">
+  <header class="alone-site">{% if site %}<svg viewBox="0 0 582 737" aria-hidden="true"><use href="#mark"/></svg><b>{{ site }}</b>{% else %}<svg class="sprite" aria-hidden="true">{% include "server::dashboard.wordmark" %}</svg><svg class="wordmark" viewBox="0 0 7305 738" role="img" aria-label="Componentor"><use href="#wordmark"/></svg>{% endif %}</header>
+  <main class="alone-main">
+    {% block steps %}{% endblock %}
+    {{ notice_line(notice) }}
+    <h1>{{ self.title() }}</h1>
+    {% block content %}{% endblock %}
+  </main>
+</div>
+{% endblock %}

@@ -1,0 +1,20 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import moment, will_be_deleted %}
+{% block title %}{{ page.name }}{% endblock %}
+{% block content %}
+<p class="notice notice-problem"><b>This organization needs two-factor sign-in.</b> You’re still a member, but you can’t open it until you’ve turned that on for your account.</p>
+{% if page.end %}<div class="notice notice-problem deletion">
+  <p><b>This organization {{ will_be_deleted(page.end) }}.</b> It can take about an hour longer. Nobody can act as its owner, and nobody we asked wanted to be it. Its site names are released then, and after 7 days anyone can reserve them. Until then, nobody new can join.</p>
+  {% if page.can_say_yes %}<p>If you become the owner before that, it stays. To do that, turn on two-factor sign-in first.</p>
+  {% else %}<p>It stays if one of those we could ask becomes its owner before that. You aren’t one of them, for example because you joined after we began to ask.</p>{% endif %}
+</div>
+{% elif page.asked_until %}<div class="notice deletion">
+  <p><b>Do you want to be the owner?</b> Nobody can act as the owner of this organization right now. You have until {{ moment(page.asked_until) }} to answer, and the first one who says yes becomes the owner. To say yes, turn on two-factor sign-in first.</p>
+</div>{% endif %}
+<p>With it on, we ask for a second step after your login: a code from an app, or a passkey.</p>
+<div class="choices">
+  <a class="button button-solid" href="/account/two-factor/app">Turn on with an app</a>
+  <a class="button button-line" href="/account">See how you sign in</a>
+</div>
+<p><a class="link" href="/account/organizations/{{ page.id }}/leave">Leave the organization</a></p>
+{% endblock %}
