@@ -3,8 +3,8 @@
 //! A name belongs to an account, not to a person. What it may look like is in [`rules`]. Here is who has which one.
 //!
 //! The table has one row for each name, so the database decides who gets it (Decision 23). A name that was released
-//! keeps its row for [`KEPT_FOR`], and only the account that had it can have it back in that time. After that the row
-//! counts as gone, whether or not the hourly clean-up has been there.
+//! keeps its row for [`KEPT_FOR`], or [`KEPT_AFTER_A_SITE`] if there has been a site with it, and only the account that
+//! had it can have it back in that time. After that the row counts as gone, whether or not the hourly clean-up has been there.
 //!
 //! Every change locks the person who asks, like every other change to an account. So nobody reserves a name in an
 //! account that is being deleted, or after they were blocked. Every change locks the account too, so it never happens
@@ -28,16 +28,19 @@ use laravel::str::{Uuid, uuid7};
 use laravel::time::Timestamp;
 
 use crate::audit::{self, Action};
-use crate::fair_names;
 use crate::organizations::{self, stops};
 use crate::people::{self, Asker};
 use crate::rate_limits::{self, CHANGE_SITE_NAME, CHECK_SITE_NAME, TooMany, Who};
 use crate::roles::Role;
 use crate::session::now;
+use crate::{fair_names, hosting};
 use rules::Name;
 
 /// How long a name that never had a site is kept for the account that released it (Decision 25).
 pub const KEPT_FOR: Duration = Duration::from_hours(7 * 24);
+
+/// The same for a name that has had a site (Decision 25). Links to that site must not lead to somebody else's.
+pub const KEPT_AFTER_A_SITE: Duration = Duration::from_hours(365 * 24);
 
 /// How long a name can be reserved without a paid site (Decision 24).
 pub const UNUSED_FOR: Duration = Duration::from_hours(90 * 24);
@@ -49,10 +52,14 @@ pub const HOSTING_OPENS: Option<Timestamp> = None;
 /// How many ideas someone gets instead of a name that they can't have.
 const IDEAS: usize = 3;
 
+/// The most names that the clean-up forgets at once. The rest are forgotten the next time.
+const IN_A_ROUND: u64 = 500;
+
 /// A name that an account has, or released less than [`KEPT_FOR`] ago, as one of its members sees it.
 #[derive(Debug, Clone, db::FromRow)]
 pub struct SiteName {
     pub id: Uuid,
+    pub account_id: Uuid,
     pub name: String,
     /// Taking a name back doesn't change this, so it doesn't restart the 90 days.
     pub reserved_at: Timestamp,
@@ -63,6 +70,8 @@ pub struct SiteName {
     pub frozen_in: Option<Uuid>,
     /// The case whose appeal keeps it from everyone else until it's answered.
     pub appealed_in: Option<Uuid>,
+    /// Whether there has been a site with it.
+    pub had_site: bool,
     /// Who has it.
     pub account_name: String,
     /// The kind of that account.
@@ -80,14 +89,26 @@ impl SiteName {
     /// Whether this member may release it or take it back. Nobody may once staff released or froze it.
     #[must_use]
     pub fn may_change(&self) -> bool {
-        role_may_change(&self.role) && self.released_in.is_none() && self.frozen_in.is_none()
+        self.role_allows() && self.released_in.is_none() && self.frozen_in.is_none()
+    }
+
+    /// Whether their role lets them change the names of the account and the sites with them, whatever staff did.
+    #[must_use]
+    pub fn role_allows(&self) -> bool {
+        role_may_change(&self.role)
     }
 
     /// From when anyone can reserve it, if it was released. With an appeal that waits, not before the answer either.
     #[must_use]
     pub fn free_from(&self) -> Option<Timestamp> {
-        self.released_at.map(|at| at + KEPT_FOR)
+        self.released_at.map(|at| at + kept_for(self.had_site))
     }
+}
+
+/// How long a name is kept for the account that released it.
+#[must_use]
+pub const fn kept_for(had_site: bool) -> Duration {
+    if had_site { KEPT_AFTER_A_SITE } else { KEPT_FOR }
 }
 
 /// When a reservation runs out if no paid site uses the name, once there's a date for when hosting opens.
@@ -216,7 +237,7 @@ async fn add(asker: Asker, account: Uuid, name: &Name) -> laravel::Result<Reserv
         if let Some(old) = old {
             // Nothing is deleted if the clean-up was there a moment ago, which leaves the name free. If somebody else
             // was, there's a new row, and the database refuses this one.
-            table().filter(col("id").eq(old) & is_over()).delete().await?;
+            forget(vec![old]).await?;
         }
         let id = uuid7();
         table()
@@ -240,6 +261,8 @@ pub enum Changed {
     NotAllowed,
     /// Staff released or froze it, so only they can change it.
     UpToStaff,
+    /// There's a site with it, which must be deleted first.
+    HasSite,
     TooMany(TooMany),
     /// As in [`Reserved`].
     Nobody,
@@ -289,6 +312,10 @@ async fn change(asker: Asker, id: Uuid, release: bool) -> laravel::Result<Change
         }
         if name.released_in.is_some() || name.frozen_in.is_some() {
             return Ok(Changed::UpToStaff);
+        }
+        // Making one locks the account too.
+        if release && hosting::uses(id).await? {
+            return Ok(Changed::HasSite);
         }
         // In the transaction: only a change counts.
         let counted = match rate_limits::attempt(CHANGE_SITE_NAME, Who::Person(person)).await? {
@@ -387,14 +414,38 @@ pub(crate) async fn account_deleted(account: Uuid) -> laravel::Result<()> {
     Ok(())
 }
 
+/// There's a site with this name from now on. Needs the lock on the account.
+pub(crate) async fn has_site_now(id: Uuid) -> laravel::Result<()> {
+    table()
+        .filter(col("id").eq(id))
+        .update(values! { had_site: true })
+        .await?;
+    Ok(())
+}
+
+/// Forget those of these names that are free, in a transaction. A site with one of them goes at the same moment.
+async fn forget(names: Vec<Uuid>) -> laravel::Result<()> {
+    let free: Vec<Uuid> = table()
+        .filter(col("id").is_in(names) & is_over())
+        .lock_for_update()
+        .pluck("id")
+        .await?;
+    if free.is_empty() {
+        return Ok(());
+    }
+    hosting::names_are_free(&free).await?;
+    table().filter(col("id").is_in(free)).delete().await?;
+    Ok(())
+}
+
 /// Forget the names that are free again. Safe to run from several copies of the app at once.
 pub async fn clean_up() -> laravel::Result<()> {
+    let names: Vec<Uuid> = from_all().filter(is_over()).limit(IN_A_ROUND).pluck("id").await?;
+    if names.is_empty() {
+        return Ok(());
+    }
     // On MySQL it and someone who reserves one of these names can wait for each other. Then one of them starts again.
-    db::transaction_with_attempts(people::TRIES, async |_| {
-        table().filter(is_over()).delete().await?;
-        Ok(())
-    })
-    .await
+    db::transaction_with_attempts(people::TRIES, async |_| forget(names.clone()).await).await
 }
 
 fn role_may_change(role: &str) -> bool {
@@ -460,6 +511,8 @@ fn of_every_account(person: Uuid) -> Builder {
         .filter(col("memberships.person_id").eq(person) & is_kept())
         .select([
             col("site_names.id").alias("id"),
+            col("site_names.account_id").alias("account_id"),
+            col("site_names.had_site").alias("had_site"),
             col("site_names.name").alias("name"),
             col("site_names.reserved_at").alias("reserved_at"),
             col("site_names.released_at").alias("released_at"),
@@ -476,12 +529,15 @@ fn of_every_account(person: Uuid) -> Builder {
 fn is_kept() -> Condition {
     col("site_names.released_at").is_null()
         | col("site_names.released_at").gt(now() - KEPT_FOR)
+        | (col("site_names.had_site").eq(true) & col("site_names.released_at").gt(now() - KEPT_AFTER_A_SITE))
         | col("site_names.appealed_in").is_not_null()
 }
 
 /// Free for everyone. The opposite of [`is_kept`].
 fn is_over() -> Condition {
-    col("site_names.released_at").le(now() - KEPT_FOR) & col("site_names.appealed_in").is_null()
+    col("site_names.released_at").le(now() - KEPT_FOR)
+        & (col("site_names.had_site").eq(false) | col("site_names.released_at").le(now() - KEPT_AFTER_A_SITE))
+        & col("site_names.appealed_in").is_null()
 }
 
 fn from_all() -> Builder {

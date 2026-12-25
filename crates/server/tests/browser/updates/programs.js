@@ -1,0 +1,102 @@
+// Builds the programs of these tests: three versions from the last commit, which trust a key of their own.
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { archiveOf, empty, repository, signer, system, VERSIONS, work } from './places.js';
+
+const run = (program, words, options = {}) => execFileSync(program, words, { stdio: ['ignore', 'inherit', 'inherit'], ...options });
+const JOBS = process.env.CARGO_BUILD_JOBS ?? '6';
+/** As what people download, but quick to build. It must not be one for developers, because those never update. */
+const PROFILE = { CARGO_PROFILE_DEV_DEBUG_ASSERTIONS: 'false', CARGO_PROFILE_DEV_DEBUG: '0', CARGO_PROFILE_DEV_STRIP: 'debuginfo' };
+const MIGRATION = `use componentor_migrations::Step;
+
+pub fn change(step: &mut Step) {
+    step.add_table("only_in_two", |table| {
+        table.integer("id").primary();
+    });
+}
+`;
+
+/** Write only what differs, or Cargo builds everything again. */
+function put(file, text) {
+  if (!existsSync(file) || !readFileSync(file).equals(Buffer.from(text))) {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, text);
+  }
+}
+
+/** The last commit, in the same folder each time. */
+function extract(folder) {
+  const fresh = empty(`${folder}-new`);
+  const archive = execFileSync('git', ['archive', 'HEAD'], { cwd: repository, maxBuffer: 1e9 });
+  execFileSync('tar', ['-x', '-C', fresh], { input: archive });
+  // By what is in the files, and not by their times.
+  mkdirSync(folder, { recursive: true });
+  run('rsync', ['--recursive', '--links', '--perms', '--checksum', '--delete', `${fresh}/`, `${folder}/`]);
+  rmSync(fresh, { recursive: true });
+}
+
+/** The same as another version. */
+function become(folder, version) {
+  const cargo = readFileSync(join(folder, 'Cargo.toml'), 'utf8');
+  put(join(folder, 'Cargo.toml'), cargo.replace(/^version = ".*"$/m, `version = "${version}"`));
+  const migrations = join(folder, 'crates/server/database/migrations');
+  const added = join(migrations, '2027_01_15_000000_create_only_in_two.rs');
+  const list = readFileSync(join(repository, 'crates/server/database/migrations/mod.rs'), 'utf8');
+  if (version === '0.3.0') {
+    put(added, MIGRATION);
+    const end = '],\n    }';
+    if (!list.includes(end)) throw new Error('the list of migrations looks different now');
+    put(join(migrations, 'mod.rs'), list.replace(end, '],\n        "0.3.0" => ["2027_01_15_000000_create_only_in_two.rs"],\n    }'));
+  } else {
+    rmSync(added, { force: true });
+    put(join(migrations, 'mod.rs'), list);
+  }
+}
+
+function pack(program, version, platform) {
+  const inside = empty(join(work, 'packing'));
+  copyFileSync(program, join(inside, 'componentor-server'));
+  copyFileSync(join(repository, 'release/README.txt'), join(inside, 'README.txt'));
+  mkdirSync(join(work, 'files', `v${version}`), { recursive: true });
+  run('python3', ['-I', join(repository, 'release/pack.py'), inside, `componentor-${version}`, '1800000000', archiveOf(version, platform)]);
+}
+
+export default function build() {
+  const wantsLinux = system === 'mac' && !process.argv.join(' ').match(/--project[= ](?!linux)/);
+  const platforms = [system, ...(wantsLinux ? ['linux-arm64'] : [])];
+  const isThere = platforms.every((platform) => VERSIONS.every((version) => existsSync(archiveOf(version, platform))));
+  if (process.env.UPDATES_KEEP && isThere) return;
+  mkdirSync(work, { recursive: true });
+  run('cargo', ['build', '-j', JOBS, '-p', 'componentor-releases', '--features', 'sign', '--bin', 'componentor-sign'], { cwd: repository });
+  copyFileSync(join(repository, 'target/debug/componentor-sign'), signer);
+  if (!existsSync(join(work, 'secret'))) {
+    const keys = empty(join(work, 'keys'));
+    writeFileSync(join(work, 'secret'), execFileSync(signer, ['new-key', '1', join(keys, '1.pub')]), { mode: 0o600 });
+  }
+  if (wantsLinux) {
+    const image = 'FROM rust:1.100.1-slim-bookworm\nRUN apt-get update && apt-get install -y --no-install-recommends g++ make cmake\n';
+    run('docker', ['build', '--quiet', '--platform', 'linux/arm64', '--tag', 'componentor-updates-build', '-'], { input: image, stdio: ['pipe', 'inherit', 'inherit'] });
+  }
+  const words = ['build', '-j', JOBS, '-p', 'componentor-server'];
+  const folder = join(work, 'source');
+  extract(folder);
+  for (const version of VERSIONS) {
+    become(folder, version);
+    run('cargo', words, { cwd: folder, env: { ...process.env, ...PROFILE, COMPONENTOR_RELEASE_KEYS: join(work, 'keys'), CARGO_TARGET_DIR: join(work, 'target') } });
+    pack(join(work, 'target/debug/componentor-server'), version, system);
+  }
+  for (const version of wantsLinux ? VERSIONS : []) {
+    become(folder, version);
+    // Sent to it: in a folder that both see, a file that has just changed can still have its old length there.
+    const input = execFileSync('tar', ['-c', '-C', folder, '.'], { maxBuffer: 2e9, env: { ...process.env, COPYFILE_DISABLE: '1' } });
+    run('docker', [
+      'run', '--rm', '--interactive', '--name', 'componentor-updates-build', '--platform', 'linux/arm64', '--volume', 'componentor-updates-target:/target',
+      '--volume', 'componentor-updates-cargo:/usr/local/cargo/registry', '--volume', `${join(work, 'keys')}:/keys:ro`, '--volume', `${work}:/out`,
+      ...Object.entries({ ...PROFILE, COMPONENTOR_RELEASE_KEYS: '/keys', CARGO_TARGET_DIR: '/target' }).flatMap(([name, value]) => ['--env', `${name}=${value}`]),
+      '--workdir', '/target', 'componentor-updates-build', 'sh', '-c',
+      `rm -rf source && mkdir source && tar -x -C source && cd source && export RUSTUP_TOOLCHAIN="$(ls /usr/local/rustup/toolchains)" && cargo ${words.join(' ')} && cp /target/debug/componentor-server /out/linux-program`,
+    ], { input, stdio: ['pipe', 'inherit', 'inherit'] });
+    pack(join(work, 'linux-program'), version, 'linux-arm64');
+  }
+}

@@ -33,6 +33,7 @@ use super::{Say, Step};
 use crate::contact::{self, Here};
 use crate::files::FilesOn;
 use crate::migrations::SITE;
+use crate::updates;
 
 const UNUSABLE: &str = "The database in the backup can't be used. Nothing was changed. What is wrong with it";
 pub(super) const RESTORING: &str = ".restoring";
@@ -305,6 +306,7 @@ impl<'a> Staged<'a> {
             Old::Damaged => Here::Unreadable,
         };
         contact::keep_to_place(db, here).await?;
+        updates::site::keep_to_place(db, here).await?;
         let pictures = Pictures::of(db).await.context(UNUSABLE)?;
         if let Old::Site { keys, .. } = &self.old {
             // An upload that was under way in the backup may be a picture of the old site by now.

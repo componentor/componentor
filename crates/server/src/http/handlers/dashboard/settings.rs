@@ -18,6 +18,7 @@ use crate::connections::addresses::Site;
 use crate::connections::{self, Connection, redirects};
 use crate::people::{self, Person};
 use crate::refusals::Place;
+use crate::updates::Updates;
 use crate::{contact, site};
 
 pub const SETTINGS: &str = "/dashboard/settings";
@@ -158,7 +159,7 @@ async fn version(session: Session, request: Request) -> laravel::Result<Response
     }
     let state = contact::state().await?;
     let data = data! {
-        version => contact::VERSION, newer => contact::newer().await?.map(|newer| newer.to_string()),
+        version => contact::VERSION, newer => laravel::resolve::<Updates>().await?.newer().await?,
         offers_contact => contact::is_offered(), contact => state.allowed, number => state.number,
     };
     visit.page("version", data).await

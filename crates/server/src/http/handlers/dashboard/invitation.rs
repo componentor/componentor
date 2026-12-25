@@ -107,6 +107,7 @@ pub async fn accept(session: Session, request: Request) -> laravel::Result<Respo
         email: link.email.as_deref().unwrap_or_default(),
         passkey: &visit.text("passkey")?,
         answer: Some((&answer, &question)),
+        there: None,
     };
     match invitations::accept(link.id, new, visit.request.ip()).await? {
         Accepted::Done => {}

@@ -12,7 +12,7 @@ use crate::contact::VERSION;
 const SETTINGS: &str = "restore:settings";
 
 /// The commands that people need, in the order in which they need them.
-pub const COMMANDS: [(&str, &str); 9] = [
+pub const COMMANDS: [(&str, &str); 11] = [
     ("serve", "Start the site. This is what happens without a command, too"),
     ("setup", "Get a link that sets up the site"),
     ("login", "Get a link to sign in with, if you can't sign in otherwise"),
@@ -20,6 +20,11 @@ pub const COMMANDS: [(&str, &str); 9] = [
     ("restore", "Put a backup in the place of the site"),
     (SETTINGS, "Put back a copy of the site's settings, before the backup"),
     ("restore:clean-up", "Delete the sites that `restore` has replaced"),
+    (
+        "update",
+        "Go to the newest version. With `--check`, only say whether there is one",
+    ),
+    ("rollback", "Go back to the version before"),
     ("logout", "Sign everyone out, and disconnect all AI tools"),
     ("migrate", "Bring the database up to date, if you run it yourself"),
 ];

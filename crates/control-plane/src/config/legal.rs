@@ -8,4 +8,8 @@ pub struct Legal {
     /// texts from before that apply, and nobody is counted.
     #[env("COUNTING_WORDS_FROM")]
     pub counting_words_from: Option<Date>,
+    /// The day from which the privacy policy also says how installations ask GitHub for new versions. It must be after the
+    /// one above, because the policy of that day stays readable as the one before.
+    #[env("UPDATE_WORDS_FROM")]
+    pub update_words_from: Option<Date>,
 }

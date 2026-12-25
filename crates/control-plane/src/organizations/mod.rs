@@ -34,7 +34,7 @@ use crate::rate_limits::{self, ORGANIZE, RENAME, TooMany, Who};
 use crate::roles::Role;
 use crate::session::now;
 use crate::sign_in::{LONGEST_NAME, one_line};
-use crate::{bans, fair_names, second_step, site_names};
+use crate::{bans, fair_names, hosting, second_step, site_names};
 
 pub(crate) const ORGANIZATION: &str = "organization";
 
@@ -354,6 +354,7 @@ pub async fn delete(asker: Asker, id: Uuid) -> laravel::Result<Result<(), Refuse
 /// `nothing_of_a_deleted_organization_stays` fails until it is.
 async fn remove(id: Uuid) -> laravel::Result<()> {
     fair_names::account_deleted(id).await?;
+    hosting::account_deleted(id).await?;
     site_names::account_deleted(id).await?;
     invitations::organization_deleted(id).await?;
     stops::organization_deleted(id).await?;

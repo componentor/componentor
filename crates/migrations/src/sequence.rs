@@ -160,6 +160,32 @@ impl Sequence {
         Box::leak(Box::new(Self::new(self.name, LATER, releases.leak())))
     }
 
+    /// The last release that changed the database.
+    #[must_use]
+    pub fn last_change(&self) -> Release {
+        let last = self.releases.iter().rfind(|group| !group.migrations.is_empty());
+        last.map_or(Release::written("0.0.0"), |group| group.release)
+    }
+
+    /// The oldest release that can use the database as this sequence leaves it.
+    #[must_use]
+    pub fn usable_from(&self) -> Release {
+        let changing = self.releases.iter().filter(|group| !group.migrations.is_empty());
+        changing
+            .map(|group| group.usable_from)
+            .max()
+            .unwrap_or(Release::written("0.0.0"))
+    }
+
+    /// The releases that change the database although they are patches. There may be none: a patch installs itself, also
+    /// where nobody has made a copy (record 0012, Decision 9).
+    pub fn patches_that_change_the_database(&self) -> impl Iterator<Item = Release> {
+        self.releases
+            .iter()
+            .filter(|group| !group.migrations.is_empty() && !group.release.may_change_the_database())
+            .map(|group| group.release)
+    }
+
     pub(crate) fn migrations(&self) -> impl DoubleEndedIterator<Item = Listed> {
         self.releases.iter().flat_map(|group| {
             group.migrations.iter().map(|migration| Listed {

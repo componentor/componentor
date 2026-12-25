@@ -224,6 +224,68 @@ async fn new_words_apply_from_their_day(app: Application) -> laravel::Result<()>
     Ok(())
 }
 
+fn with_the_words_about_updates() -> Application {
+    app::testing::configure()
+        .with_envs(SETTINGS)
+        .with_envs([
+            ("COUNTING_WORDS_FROM", "2026-12-25"),
+            ("UPDATE_WORDS_FROM", "2026-12-28"),
+        ])
+        .create()
+}
+
+/// Two changes within three days. The second one is only in the policy, and nobody has to do anything.
+#[laravel::test(app = with_the_words_about_updates)]
+async fn the_policy_before_stays_readable_when_the_next_one_applies(app: Application) -> laravel::Result<()> {
+    let _http = honest();
+    app.travel_to("2026-12-27T23:59:00Z".parse::<laravel::time::Timestamp>()?);
+    let mut ann = Browser::new(&app);
+    ann.sign_up("google", ANN).await;
+    let before = app.get("/privacy").await;
+    before
+        .assert_see("Valid from 25 December 2026")
+        .assert_dont_see("COMPONENTOR_UPDATES")
+        .assert_dont_see("version before this one");
+    let old = ["/privacy/2026-12-25", "/privacy/no/2026-12-25", "/terms/2026-12-23"];
+    for path in old {
+        assert_eq!(app.get(path).await.status(), 404, "{path}");
+    }
+
+    app.travel(1.minutes());
+    app.get("/privacy")
+        .await
+        .assert_see("Valid from 28 December 2026")
+        .assert_see("COMPONENTOR_UPDATES=off")
+        .assert_see(r#"href="/privacy/2026-12-25">The version before this one, from 25 December 2026"#);
+    app.get("/privacy/no")
+        .await
+        .assert_see("Gjelder fra 28. desember 2026")
+        .assert_see(r#"href="/privacy/no/2026-12-25">Versjonen før denne, fra 25. desember 2026"#);
+    app.get(old[0])
+        .await
+        .assert_ok()
+        .assert_see("Valid from 25 December 2026")
+        .assert_see("It applied until 28 December 2026.")
+        .assert_dont_see("COMPONENTOR_UPDATES");
+    app.get(old[1])
+        .await
+        .assert_ok()
+        .assert_see("Den gjaldt til 28. desember 2026.");
+    app.get(old[2]).await.assert_ok().assert_see("Version 2026-12-23");
+    for path in [
+        "/privacy/2026-12-28",
+        "/privacy/2026-12-24",
+        "/privacy/nothing",
+        "/terms/2026-12-25",
+    ] {
+        assert_eq!(app.get(path).await.status(), 404, "{path}");
+    }
+    // The terms are the ones that she accepted.
+    let account = ann.get("/account").await.text();
+    assert!(account.contains("in version 2026-12-25.") && !account.contains("There’s a newer version now"));
+    Ok(())
+}
+
 // Deleting an account.
 
 /// Ann with something in every table.
@@ -622,9 +684,22 @@ async fn every_column_is_in_the_file_or_left_out_on_purpose(_app: Application) -
         (
             "site_names",
             (
-                "id name account_id reserved_at released_at released_in frozen_in appealed_in",
+                "id name account_id reserved_at released_at released_in frozen_in appealed_in had_site",
                 "",
             ),
+        ),
+        // Who made it is about that person. The rest is between us and the program that makes sites.
+        (
+            "hosted_sites",
+            (
+                "id name account_id title language wish state made_at changed_at deleted_at",
+                "site_name_id made_by round state_round port",
+            ),
+        ),
+        // These last for a minute.
+        (
+            "site_sign_ins",
+            ("", "id code_hash site_id person_id challenge proved_at expires_at"),
         ),
         // Only a review that led to something is in the file.
         (

@@ -8,6 +8,7 @@
   <div class="field"><label for="code">{{ t("recovery-code") }}</label><input class="input input-code" id="code" name="code" required autocomplete="off" autocapitalize="none" spellcheck="false"></div>
   <div class="form-end"><button class="button button-line">{{ t("confirm") }}</button></div>
 </form></details>{% endif %}
-{% if not page.has_passkey and not page.has_codes %}<p>{{ t("confirm-by-link") }}</p>
+{% if page.from_there %}<div class="form-end"><a class="button button-solid" href="/dashboard/sign-in/componentor?confirm=true&amp;next={{ page.next }}">{{ t("confirm-from-there") }}</a></div>
+{% elif not page.has_passkey and not page.has_codes %}<p>{{ t("confirm-by-link") }}</p>
 <p><code>componentor-server login {{ page.email }}</code></p>{% endif %}
 <p class="help"><a class="link" href="/dashboard">{{ t("cancel") }}</a></p>{% endblock %}

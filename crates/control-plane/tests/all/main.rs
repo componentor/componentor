@@ -17,6 +17,8 @@ mod emails_copies;
 mod fair_names;
 mod fair_names_copies;
 mod guide;
+mod hosting;
+mod hosting_copies;
 mod installations;
 mod installations_copies;
 mod invitations;

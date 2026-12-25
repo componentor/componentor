@@ -7,6 +7,7 @@ use laravel::str::Uuid;
 use super::passkey::{self, ask_newcomer, elsewhere, problem, too_many_questions};
 use super::visit::{HOME, SIGN_IN, Visit, go};
 use crate::languages::Language;
+use crate::people::from_there;
 use crate::people::links::{self, Purpose};
 use crate::people::setup::{self, Finished, Site};
 use crate::people::{self, Newcomer, passkeys_work};
@@ -31,7 +32,8 @@ async fn closed(visit: &Visit) -> laravel::Result<Response> {
     if setup::is_done().await? {
         return go(SIGN_IN);
     }
-    visit.page("setup-closed", data! {}).await
+    let from_there = from_there::there().is_some();
+    visit.page("setup-closed", data! { from_there }).await
 }
 
 pub async fn languages(session: Session, request: Request) -> laravel::Result<Response> {
@@ -172,6 +174,7 @@ pub async fn finish(session: Session, request: Request) -> laravel::Result<Respo
         email: &email,
         passkey: &visit.text("passkey")?,
         answer: made.as_ref().map(|(_, answer, question)| (answer, question)),
+        there: None,
     };
     let site = Site {
         language: visit.language,

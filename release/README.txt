@@ -23,8 +23,15 @@ BACK IT UP
 
       ./componentor-server restore:settings /another/disk/settings.env
 
-UPGRADE
-  Stop the site, and start the new version. It copies the database first, into Componentor/storage/app/backups.
+UPDATE IT
+  Small updates that fix mistakes install themselves. Larger ones wait until you choose them, in the dashboard under
+  Updates or with:
+
+      ./componentor-server update
+      ./componentor-server rollback      (goes back to the version before)
+
+  It copies the database first, into Componentor/storage/app/backups. You can also download the new version yourself,
+  stop the site, and start the new one.
 
 IF YOU CAN'T SIGN IN
       ./componentor-server login

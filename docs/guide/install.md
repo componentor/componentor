@@ -157,6 +157,10 @@ Once a day, your site sends two things to componentor.com: a random number made 
 
 Nothing is sent before your site is set up. You can turn it off during the setup, and later in the dashboard under **Settings** and **Version**. To turn it off for everything on a server, start Componentor with the setting `COMPONENTOR_CONTACT=off`.
 
+<!-- from 0.2.0 -->
+About four times a day, your site also asks GitHub for a signed list of our versions, to find out whether there's a new one. The request says nothing about you or your site, but like every site you connect to, GitHub sees the IP address of your server. This too begins after the setup. You can turn it off under **Updates**, or for everything on a server with `COMPONENTOR_UPDATES=off`. Then you don't hear about security fixes either.
+<!-- always -->
+
 ## If something doesn't work
 
 ### Another program uses port 8000

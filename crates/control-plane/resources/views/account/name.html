@@ -1,6 +1,8 @@
 {% extends "site::layouts.account" %}
 {% from "site::account.parts" import act, moment, not_hosting_yet %}
-{% block title %}{{ "This name is released" if page.name.free_from else "Your name is reserved" }}{% endblock %}
+{% block title %}{{ "This name is released" if page.name.free_from else "Your site" if page.hosting and page.hosting.site else "Your name is reserved" }}{% endblock %}
+{% block scripts %}{% if page.hosting %}<script src="{{ assets.hosting_js }}" defer></script>
+{% endif %}{% endblock %}
 {% block content %}
 {% set name = page.name %}
 <dl class="facts">
@@ -19,7 +21,11 @@
   <p><b>We’ve frozen this name.</b> It’s still yours, and nobody else can have it. But you can’t release it or use it for a site until we end that.</p>
   <p><a href="/account/cases/{{ name.frozen_in }}">See why, and how to appeal</a></p>
 </div>{% endif %}
-{{ not_hosting_yet() }}
+{% if page.hosting %}{% include "site::account.site" %}
+{% if name.may_change and not (page.hosting.site and page.hosting.site.phase not in ["deleting", "deleted"]) %}<div class="choices">
+  <a class="button button-line" href="/account/names/{{ name.id }}/release">Release this name</a>
+</div>{% endif %}
+{% else %}{{ not_hosting_yet() }}
 <section>
   <h2>What happens next</h2>
   <ul class="list">
@@ -33,6 +39,7 @@
   <a class="button button-line" href="/account/names/new">Reserve another name</a>
   {% if name.may_change %}<a class="button button-line" href="/account/names/{{ name.id }}/release">Release this name</a>{% endif %}
 </div>
+{% endif %}
 {% endif %}
 <p><a class="link" href="/account">Back to your account</a></p>
 {% endblock %}

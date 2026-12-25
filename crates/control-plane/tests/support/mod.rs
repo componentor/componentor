@@ -3,6 +3,7 @@
 
 pub mod authenticator;
 pub mod copies;
+pub mod hosting;
 pub mod mailbox;
 pub mod organizations;
 pub mod providers;

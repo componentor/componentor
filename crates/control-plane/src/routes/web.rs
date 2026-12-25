@@ -5,8 +5,8 @@ use laravel::prelude::*;
 
 use crate::guide::{self, Opened, Page};
 use crate::http::handlers::{
-    account, assets, blocked, cases, emails, fair_names, installations, invitations, legal, notices, organizations,
-    pages, passkeys, safety, second_step, sign_in, site_names, staff, staff_organizations, your_data,
+    account, assets, blocked, cases, emails, fair_names, hosting, installations, invitations, legal, notices,
+    organizations, pages, passkeys, safety, second_step, sign_in, site_names, staff, staff_organizations, your_data,
 };
 use crate::http::middleware::{account_page, for_staff, with_session};
 use crate::installations::LONGEST;
@@ -15,7 +15,14 @@ use crate::sign_in::{Provider, Providers};
 
 /// The public site is the same for everyone, so it has no session and no cookies, and is safe to
 /// cache. A route that needs a session asks for it with `http::middleware::with_session`.
-pub fn routes(route: &mut Router, providers: &Providers, hears_back: bool, counts: bool, opened: Option<Opened>) {
+pub fn routes(
+    route: &mut Router,
+    providers: &Providers,
+    hears_back: bool,
+    counts: bool,
+    hosts: bool,
+    opened: Option<Opened>,
+) {
     let facts = opened.as_ref().map(|opened| Arc::clone(&opened.facts));
     let the_same = facts.clone();
     route.get("/", move || pages::home(facts.clone()));
@@ -43,6 +50,7 @@ pub fn routes(route: &mut Router, providers: &Providers, hears_back: bool, count
         route.middleware(account_page).group(|route| {
             for address in [TERMS, PRIVACY, TERMS_IN_NORWEGIAN, PRIVACY_IN_NORWEGIAN] {
                 route.get(address, legal::show);
+                route.get(&format!("{address}/{{day}}"), legal::old);
             }
         });
         route
@@ -60,6 +68,17 @@ pub fn routes(route: &mut Router, providers: &Providers, hears_back: bool, count
         route
             .post(installations::ADDRESS, installations::call)
             .middleware(LimitBody::bytes(LONGEST));
+    }
+    if !providers.is_empty() && hosts {
+        route.get(assets::HOSTING_JS.path, assets::show);
+        route.middleware(with_session()).group(hosting_routes);
+        // Programs call these, which prove who they are in each call.
+        route
+            .post(hosting::WISHES, hosting::wishes)
+            .middleware(LimitBody::bytes(componentor_hosting_wire::LONGEST));
+        route
+            .post(hosting::SIGN_INS, hosting::exchange)
+            .middleware(LimitBody::bytes(hosting::LONGEST_EXCHANGE));
     }
     if let Some(opened) = opened {
         guide_routes(route, opened.pages);
@@ -153,6 +172,18 @@ fn account_routes(route: &mut Router, providers: &Providers) {
     route.post("/account/two-factor/off", second_step::turn_off);
     route.post("/sign-out", account::sign_out);
     route.post("/sign-out-everywhere", account::sign_out_everywhere);
+}
+
+/// Sites that we run for people.
+fn hosting_routes(route: &mut Router) {
+    route.post("/account/names/{id}/site", hosting::make);
+    route.get("/account/names/{id}/site/wait", hosting::wait);
+    route.post("/account/names/{id}/site/start", hosting::start);
+    route.post("/account/names/{id}/site/stop", hosting::stop);
+    route.get("/account/names/{id}/site/delete", hosting::about_deleting);
+    route.post("/account/names/{id}/site/delete", hosting::delete);
+    route.post("/account/names/{id}/site/bring-back", hosting::bring_back);
+    route.get("/account/sites/{id}/sign-in", hosting::sign_in);
 }
 
 /// For its members. Everyone else gets "not found".

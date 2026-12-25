@@ -16,8 +16,8 @@ use crate::roles::Role;
 use crate::session::{self, Proof, now};
 use crate::sign_in::Identity;
 use crate::{
-    deleted, details, emails, fair_names, leaving, notices, organizations, passkeys, safety, second_step, site_names,
-    staff, terms,
+    deleted, details, emails, fair_names, hosting, leaving, notices, organizations, passkeys, safety, second_step,
+    site_names, staff, terms,
 };
 
 pub(crate) const PERSONAL: &str = "personal";
@@ -351,8 +351,10 @@ pub async fn delete(person: Uuid) -> laravel::Result<()> {
     if let Some(account) = account.clone().value("id").await? {
         lock_account(account).await?;
         fair_names::account_deleted(account).await?;
+        hosting::account_deleted(account).await?;
         site_names::account_deleted(account).await?;
     }
+    hosting::person_deleted(person).await?;
     organizations::person_deleted(person).await?;
     // After the memberships: an organization that writes to its members at this moment has looked at them, so either its
     // email is here by now, or there will be none.

@@ -1,0 +1,7 @@
+{% extends "site::layouts.account" %}
+{% block title %}You can’t open that site from here{% endblock %}
+{% block content %}
+<p>You’re signed in as {{ page.email }}. A site opens only for the account that made it, and only while it’s running.</p>
+<p>If you’re a user of the site, sign in on the site itself.</p>
+<div class="choices"><a class="button button-solid" href="/account">Go to your account</a></div>
+{% endblock %}

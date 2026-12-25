@@ -10,7 +10,11 @@
 - Access for AI tools that lasts 15 minutes at a time, and no token valid for more than 30 days
 - Pictures and a library for them
 - Storage on PostgreSQL, MySQL, MariaDB and SQLite
+<!-- before 0.2.0 -->
 - Backup, restore and upgrade. Updating is done by hand for now
+<!-- from 0.2.0 -->
+- Backup and restore. Small updates install themselves, larger ones wait for a click, and one can go back
+<!-- always -->
 
 ## In use on componentor.com
 - Accounts with Google sign-in, an optional second step, passkeys, and organizations

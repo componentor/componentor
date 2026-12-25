@@ -1,0 +1,8 @@
+Componentor can update itself from now on.
+
+- Small updates that fix mistakes and security problems install themselves at a quiet time.
+- Larger versions wait for you, on the new page Updates in the dashboard.
+- If a new version doesn't work on your server, the site goes back by itself. You can also go back yourself.
+- Your site installs only what we have signed. You can turn all of it off.
+
+You come here by hand, once. From now on, new versions come to you.

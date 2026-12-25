@@ -6,6 +6,7 @@
 //! `componentor_accounts`. Whatever changes both does it in one transaction.
 
 pub mod commands;
+pub mod from_there;
 pub mod invitations;
 pub mod limits;
 pub mod links;
@@ -20,6 +21,7 @@ use componentor_accounts::passkeys::{self, Added, Question};
 use componentor_accounts::people::{Asker, TRIES};
 use componentor_accounts::session::{self, now};
 use componentor_accounts::{people, second_step};
+use componentor_core::access::identities;
 use componentor_core::access::users::{self, NewUser, Standing};
 use componentor_core::content::user;
 use componentor_core::operations::QUIET_MINUTES;
@@ -199,8 +201,10 @@ pub struct Newcomer<'a> {
     pub email: &'a str,
     /// What the passkey is called in their list.
     pub passkey: &'a str,
-    /// Nothing only where passkeys can't work.
+    /// Nothing only where passkeys can't work, or when they have an account at componentor.com instead.
     pub answer: Option<(&'a passkeys::NewPasskey, &'a Question)>,
+    /// The ID of that account.
+    pub there: Option<Uuid>,
 }
 
 /// The device's answer wasn't good, or came too late. Whatever was being written is undone.
@@ -224,6 +228,9 @@ async fn arrive(mut changes: Changes, new: Newcomer<'_>, role: Id, ip: IpAddr) -
         email: new.email,
     };
     users::add(&storage, &mut changes, user, role).await?;
+    if let Some(there) = new.there {
+        identities::add(&mut changes, user.id, from_there::KEY, &there.to_string())?;
+    }
     storage.apply(&changes.build()).await?;
     db::table("people").insert(values! { id: new.id }).await?;
     if let Some((answer, question)) = new.answer {

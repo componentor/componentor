@@ -4,6 +4,7 @@ pub mod blocked;
 pub mod cases;
 pub mod emails;
 pub mod fair_names;
+pub mod hosting;
 pub mod installations;
 pub mod invitations;
 pub mod legal;

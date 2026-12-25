@@ -25,7 +25,8 @@
     <li>your logins, passkeys, authenticator app and recovery codes</li>
     <li>your account here, and the note that you accepted the terms</li>
     <li>every browser is signed out</li>
-    <li>your site names are released. You can’t take them back then, and after 7 days anyone can reserve them</li>
+    {% for site in page.sites if not page.held_back_by %}<li>the site <b>{{ site }}</b>, with everything on it. Nobody can bring it back then</li>
+    {% endfor %}<li>your site names are released. You can’t take them back then, and after 7 days anyone can reserve them{% if page.sites and not page.held_back_by %}. For the name of a site, that takes 12 months{% endif %}</li>
     {% if page.belongs_to_any %}<li>you leave every organization. The names that you reserved for them stay there</li>
     {% endif %}{% for name in page.goes_along if not page.held_back_by %}<li>the organization {{ name }}, because nobody else belongs to it. Its site names are released too</li>
     {% endfor %}  </ul>

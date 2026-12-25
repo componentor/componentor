@@ -1,8 +1,12 @@
 //! The terms of service and the privacy policy, written as Markdown in `docs/legal` and built into the
 //! program. Each is there in English and in Norwegian.
 //!
-//! There are two editions. The first applies until the day in the setting `COUNTING_WORDS_FROM`. From then on it's the
-//! one that says how installations of Componentor are counted (record 0008, Decision 17).
+//! There are three editions. The first applies until the day in the setting `COUNTING_WORDS_FROM`. From then on it's the
+//! one that says how installations of Componentor are counted (record 0008, Decision 17), and from the day in
+//! `UPDATE_WORDS_FROM` the one that also says how they ask GitHub for new versions (record 0012). That one changes only the
+//! policy, so the terms keep their date and nobody has accepted old ones.
+//!
+//! When the last one applies, those before it can be read at addresses with their date, such as `/privacy/2026-12-25`.
 
 use laravel::config::Config;
 use laravel::time::Timestamp;
@@ -43,8 +47,15 @@ const FIRST: [&str; 4] = [
     include_str!("../../../docs/legal/2026-12-23/privacy.no.md"),
 ];
 
-/// Where these say `{date}`, the page has the day from which they apply.
+/// Where these say `{date}`, the page has the day from which they apply. They're published, so they never change either.
 const WITH_COUNTING: [&str; 4] = [
+    include_str!("../../../docs/legal/2026-12-25/terms.md"),
+    include_str!("../../../docs/legal/2026-12-25/privacy.md"),
+    include_str!("../../../docs/legal/2026-12-25/terms.no.md"),
+    include_str!("../../../docs/legal/2026-12-25/privacy.no.md"),
+];
+
+const WITH_UPDATES: [&str; 4] = [
     include_str!("../../../docs/legal/terms.md"),
     include_str!("../../../docs/legal/privacy.md"),
     include_str!("../../../docs/legal/terms.no.md"),
@@ -60,12 +71,34 @@ pub struct Text {
     pub html: String,
 }
 
+/// An earlier version of a text, or the one that took its place.
+#[derive(Debug, Serialize)]
+pub struct Other {
+    pub address: String,
+    /// The day as people write it.
+    pub since: String,
+}
+
+/// A version that doesn't apply any more, with the one that came after it.
+#[derive(Debug)]
+pub struct Old {
+    pub text: Text,
+    pub next: Other,
+}
+
 /// The texts that apply on some day.
 #[derive(Debug, Clone, Copy)]
 pub struct Edition {
-    since: Date,
+    terms_since: Date,
+    policy_since: Date,
     sources: &'static [&'static str; 4],
 }
+
+const THE_FIRST: Edition = Edition {
+    terms_since: FIRST_DAY,
+    policy_since: FIRST_DAY,
+    sources: &FIRST,
+};
 
 impl Edition {
     /// What applies now. A day changes at midnight in UTC.
@@ -81,49 +114,131 @@ impl Edition {
     }
 
     fn at(moment: Timestamp, config: &Config) -> Self {
-        Self::on(
-            moment.to_zoned_datetime(TimeZone::UTC).date(),
-            config.section::<Legal>().counting_words_from,
-        )
+        let all = Self::until(day_of(moment), config.section::<Legal>());
+        *all.last().expect("the first one always applies")
     }
 
-    /// A day before the first edition is a slip of the pen, such as last year's number in January. Then nothing changes.
-    fn on(today: Date, counting_words_from: Option<Date>) -> Self {
-        match counting_words_from {
-            Some(day) if day > FIRST_DAY && day <= today => Self {
-                since: day,
+    /// Those that applied until this day, the oldest first. A day that isn't after the one of the edition before is a slip of
+    /// the pen, such as last year's number in January. Then nothing changes.
+    fn until(today: Date, settings: &Legal) -> Vec<Self> {
+        let mut all = vec![THE_FIRST];
+        if let Some(day) = settings
+            .counting_words_from
+            .filter(|day| *day > FIRST_DAY && *day <= today)
+        {
+            all.push(Self {
+                terms_since: day,
+                policy_since: day,
                 sources: &WITH_COUNTING,
-            },
-            _ => Self {
-                since: FIRST_DAY,
-                sources: &FIRST,
-            },
+            });
+            // Its words are about counting too.
+            if let Some(next) = settings.update_words_from.filter(|next| *next > day && *next <= today) {
+                all.push(Self {
+                    terms_since: day,
+                    policy_since: next,
+                    sources: &WITH_UPDATES,
+                });
+            }
         }
+        all
     }
 
     /// Whether it says how installations are counted. Nobody is counted before.
     #[must_use]
     pub fn tells_about_counting(&self) -> bool {
-        self.since > FIRST_DAY
+        self.terms_since > FIRST_DAY
     }
 
     /// Names the terms, such as `2026-12-23`. What someone accepted is kept under it (`src/terms.rs`), so both languages
     /// have the same one.
     #[must_use]
     pub fn version(&self) -> String {
-        self.since.to_string()
+        self.terms_since.to_string()
+    }
+
+    fn since(&self, address: &str) -> Date {
+        if [TERMS, TERMS_IN_NORWEGIAN].contains(&address) {
+            self.terms_since
+        } else {
+            self.policy_since
+        }
     }
 
     /// The text at one of the four addresses.
     #[must_use]
     pub fn text(&self, address: &str) -> Option<Text> {
+        self.text_with_links(address, None)
+    }
+
+    fn text_with_links(&self, address: &str, old: Option<Date>) -> Option<Text> {
         let at = FILES.iter().position(|(_, here, _)| *here == address)?;
         let lang = FILES[at].2;
-        Some(render(
-            &self.sources[at].replace("{date}", &written(self.since, lang)),
-            lang,
-        ))
+        let source = self.sources[at].replace("{date}", &written(self.since(address), lang));
+        // The other language of the same text, and not of the other one.
+        let is_terms = [TERMS, TERMS_IN_NORWEGIAN].contains(&address);
+        let link = |to: &'static str| match old {
+            Some(day) if [TERMS, TERMS_IN_NORWEGIAN].contains(&to) == is_terms => format!("{to}/{day}"),
+            _ => to.to_owned(),
+        };
+        Some(render(&source, lang, link))
     }
+}
+
+fn day_of(moment: Timestamp) -> Date {
+    moment.to_zoned_datetime(TimeZone::UTC).date()
+}
+
+/// The days from which the versions of a text have applied, the oldest first, each with its edition. Nothing before the last
+/// edition: until then the pages are as they were.
+fn versions(address: &str, today: Date, settings: &Legal) -> Vec<(Date, Edition)> {
+    let all = Edition::until(today, settings);
+    if all.len() < 3 {
+        return Vec::new();
+    }
+    let mut versions: Vec<_> = all.iter().map(|edition| (edition.since(address), *edition)).collect();
+    versions.dedup_by_key(|(since, _)| *since);
+    versions
+}
+
+fn other(address: &str, since: Date, is_old: bool) -> Option<Other> {
+    let (_, _, lang) = FILES.into_iter().find(|(_, here, _)| *here == address)?;
+    Some(Other {
+        address: if is_old {
+            format!("{address}/{since}")
+        } else {
+            address.to_owned()
+        },
+        since: written(since, lang),
+    })
+}
+
+/// The version before the one that applies now.
+#[must_use]
+pub fn before(address: &str, config: &Config) -> Option<Other> {
+    before_on(address, day_of(now()), config.section::<Legal>())
+}
+
+fn before_on(address: &str, today: Date, settings: &Legal) -> Option<Other> {
+    let versions = versions(address, today, settings);
+    let (since, _) = versions.iter().rev().nth(1)?;
+    other(address, *since, true)
+}
+
+/// The version from a day, such as `2026-12-25`, when another one has taken its place.
+#[must_use]
+pub fn old(address: &str, day: &str, config: &Config) -> Option<Old> {
+    old_on(address, day, day_of(now()), config.section::<Legal>())
+}
+
+fn old_on(address: &str, day: &str, today: Date, settings: &Legal) -> Option<Old> {
+    let versions = versions(address, today, settings);
+    let at = versions.iter().position(|(since, _)| since.to_string() == day)?;
+    let (next, _) = versions.get(at + 1)?;
+    let (since, edition) = versions[at];
+    Some(Old {
+        text: edition.text_with_links(address, Some(since))?,
+        next: other(address, *next, at + 2 < versions.len())?,
+    })
 }
 
 /// The day as people write it.
@@ -151,7 +266,7 @@ fn written(day: Date, lang: &str) -> String {
 }
 
 /// The first heading becomes the title, and the rest the page.
-fn render(markdown: &str, lang: &'static str) -> Text {
+fn render(markdown: &str, lang: &'static str, link: impl Fn(&'static str) -> String) -> Text {
     let table = if lang == NORWEGIAN { "Tabell" } else { "Table" };
     let mut title = String::new();
     let mut in_title = false;
@@ -176,11 +291,11 @@ fn render(markdown: &str, lang: &'static str) -> Text {
                 // Its words are in the other language too. Links are never inside each other, and all of them
                 // end with the same tag.
                 Some((address, other)) if other != lang => {
-                    Event::Html(format!(r#"<a href="{address}" hreflang="{other}" lang="{other}">"#).into())
+                    Event::Html(format!(r#"<a href="{}" hreflang="{other}" lang="{other}">"#, link(address)).into())
                 }
                 here => Event::Start(Tag::Link {
                     link_type,
-                    dest_url: here.map_or(dest_url, |(address, _)| address.into()),
+                    dest_url: here.map_or(dest_url, |(address, _)| link(address).into()),
                     title,
                     id,
                 }),
@@ -223,8 +338,23 @@ mod tests {
 
     const DAY: Date = date(2027, 1, 5);
 
-    fn editions() -> [Edition; 2] {
-        [Edition::on(DAY, None), Edition::on(DAY, Some(DAY))]
+    fn settings(counting_words_from: Option<Date>, update_words_from: Option<Date>) -> Legal {
+        Legal {
+            counting_words_from,
+            update_words_from,
+        }
+    }
+
+    fn on(today: Date, counting: Option<Date>, updates: Option<Date>) -> Edition {
+        *Edition::until(today, &settings(counting, updates)).last().unwrap()
+    }
+
+    fn editions() -> [Edition; 3] {
+        [
+            on(DAY, None, None),
+            on(DAY, Some(DAY), None),
+            on(DAY, Some(date(2027, 1, 2)), Some(DAY)),
+        ]
     }
 
     fn text(edition: &Edition, address: &str) -> Text {
@@ -250,30 +380,41 @@ mod tests {
                 "2eb6db0afb64a755a76e9b713d0fa0beb65553fa0f8be6ca5020db4f92907c5d",
                 "a50b2c0dc4382bc6b5b5f625f7ee80e4f732e03c32c9e8b688e49b170ac3774b"
             ],
-            "docs/legal/terms.md or terms.no.md has changed. Has the founder approved it, and the other language too?"
+            "docs/legal/2026-12-25 has changed"
+        );
+        // They are the same after that, and have the same date. New ones need an edition whose terms have a day of their own.
+        assert_eq!([WITH_UPDATES[0], WITH_UPDATES[2]], [WITH_COUNTING[0], WITH_COUNTING[2]]);
+        // The policy of that day, which people have read.
+        assert_eq!(
+            [WITH_COUNTING[1], WITH_COUNTING[3]].map(|text| hex(&Sha256::digest(text))),
+            [
+                "ccd77a6ea62e38dc556de51b42e8a9c2c703ee80c888805df653cd423f8922c3",
+                "bd511b7c19e6d36f3c7ba303619d24506d8cd773ab3329280816c04b0ac6a68b"
+            ],
+            "docs/legal/2026-12-25 has changed"
         );
     }
 
     #[test]
     fn the_words_about_counting_come_on_their_day_and_not_before() {
-        let first = Edition::on(DAY, None);
+        let first = on(DAY, None, None);
         assert_eq!(
             (first.version().as_str(), first.tells_about_counting()),
             ("2026-12-23", false)
         );
         // Tomorrow, and slips of the pen.
         for day in [date(2027, 1, 6), date(2026, 1, 5), FIRST_DAY] {
-            assert_eq!(Edition::on(DAY, Some(day)).version(), "2026-12-23", "{day}");
+            assert_eq!(on(DAY, Some(day), None).version(), "2026-12-23", "{day}");
         }
         for today in [DAY, date(2028, 2, 29)] {
-            let next = Edition::on(today, Some(DAY));
+            let next = on(today, Some(DAY), None);
             assert_eq!(
                 (next.version().as_str(), next.tells_about_counting()),
                 ("2027-01-05", true)
             );
         }
 
-        let [first, next] = editions();
+        let [first, next, _] = editions();
         for (address, was, is, counts) in [
             (
                 TERMS,
@@ -305,6 +446,79 @@ mod tests {
             assert!(after.contains(is) && after.contains(counts), "{address}");
         }
         assert!(first.text("/nothing").is_none());
+    }
+
+    /// Two changes within a few days, as in December 2026.
+    #[test]
+    fn the_words_about_updates_come_on_their_day_and_the_ones_before_stay_readable() {
+        let (counting, updates) = (date(2026, 12, 25), date(2026, 12, 28));
+        let set = settings(Some(counting), Some(updates));
+        // Until then, and without the setting or with a slip of the pen, everything is as it was.
+        let was = on(date(2026, 12, 27), Some(counting), None);
+        for (today, next) in [
+            (date(2026, 12, 27), Some(updates)),
+            (updates, None),
+            (updates, Some(counting)),
+            (updates, Some(date(2025, 12, 28))),
+        ] {
+            let set = settings(Some(counting), next);
+            let is = on(today, Some(counting), next);
+            for (_, address, _) in FILES {
+                assert_eq!(text(&is, address).html, text(&was, address).html, "{address}");
+                assert!(before_on(address, today, &set).is_none());
+                assert!(old_on(address, "2026-12-23", today, &set).is_none());
+            }
+        }
+        // They are about counting too, so they don't come alone.
+        assert_eq!(on(updates, None, Some(updates)).policy_since, FIRST_DAY);
+
+        let now = on(updates, Some(counting), Some(updates));
+        assert_eq!(
+            (now.version().as_str(), now.tells_about_counting()),
+            ("2026-12-25", true)
+        );
+        for (address, valid, asks, before) in [
+            (
+                PRIVACY,
+                "Valid from 28 December 2026",
+                "the software asks GitHub",
+                "25 December 2026",
+            ),
+            (
+                PRIVACY_IN_NORWEGIAN,
+                "Gjelder fra 28. desember 2026",
+                "spør programvaren GitHub",
+                "25. desember 2026",
+            ),
+        ] {
+            let html = text(&now, address).html;
+            assert!(html.contains(valid) && html.contains(asks) && html.contains("COMPONENTOR_CONTACT=off"));
+            let one = before_on(address, updates, &set).unwrap();
+            assert_eq!(
+                (one.address, one.since.as_str()),
+                (format!("{address}/2026-12-25"), before)
+            );
+            let old = old_on(address, "2026-12-25", updates, &set).unwrap();
+            assert_eq!(old.next.address, address);
+            // Only its link to the other language leads to the same version there.
+            assert!(!old.text.html.contains(asks) && old.text.html.contains("/2026-12-25\" hreflang"));
+            assert_eq!(
+                old.text.html.replace("/2026-12-25\" hreflang", "\" hreflang"),
+                text(&was, address).html
+            );
+            let first = old_on(address, "2026-12-23", updates, &set).unwrap();
+            assert_eq!(first.next.address, format!("{address}/2026-12-25"));
+            for day in ["2026-12-28", "2026-12-24", "no", ""] {
+                assert!(old_on(address, day, updates, &set).is_none(), "{day}");
+            }
+        }
+        // The terms didn't change on that day.
+        for address in [TERMS, TERMS_IN_NORWEGIAN] {
+            assert_eq!(text(&now, address).html, text(&was, address).html);
+            let before = before_on(address, updates, &set).unwrap();
+            assert_eq!(before.address, format!("{address}/2026-12-23"));
+            assert!(old_on(address, "2026-12-25", updates, &set).is_none());
+        }
     }
 
     #[test]
@@ -386,6 +600,7 @@ mod tests {
         let text = render(
             "# A *b* `c`\n\n<script>alert(1)</script>\n\na <b onclick=\"x\">b</b>\n\n|a|\n|-|\n|b|\n",
             ENGLISH,
+            str::to_owned,
         );
         assert_eq!(text.title, "A b c");
         assert!(

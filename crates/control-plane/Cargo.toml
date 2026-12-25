@@ -17,6 +17,7 @@ name = "componentor_control_plane"
 [dependencies]
 componentor-accounts.workspace = true
 componentor-email = { path = "../../plugins/email" }
+componentor-hosting-wire.workspace = true
 componentor-migrations.workspace = true
 # Every database, as for the server (record 0001, Decisions 18 and 19).
 laravel-rust = { workspace = true, features = ["database-postgres", "database-mysql", "database-sqlite", "minijinja"] }
@@ -25,6 +26,7 @@ serde_json.workspace = true
 sha2 = "0.11"
 # For what a device is asked, which `src/passkeys.rs` passes on.
 webauthn-rs-proto = "0.6.3"
+tokio = { version = "1", features = ["sync", "time"] }
 tower-http = { version = "0.7", features = ["compression-br", "compression-gzip"] }
 tracing = "0.1"
 pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }

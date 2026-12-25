@@ -593,7 +593,7 @@ Componentor aims to be the new standard: a CMS built for AI from the start, fami
       - **Installed on a server:** the last three versions are kept next to each other, and switching changes which one runs.
       - **Docker:** a container can't replace itself. Changing the image tag upgrades. Before going back, `componentor rollback` prepares the database. An older version that meets a database it can't use refuses to start, and prints the command to run.
       - **Hosted:** the same buttons; we do the rest.
-    - **Automatic updates:** security fixes install themselves by default. Everything else waits for a click. Both can be changed.
+    - **Automatic updates (changed by the founder on 2026-12-25):** patch releases install themselves by default, security fixes or not. Minor and major versions wait for a click. Patches can be turned off. A patch never changes the database. [Record 0012](0012-updates.md) has the details, and calls the command `update`.
     - **We build this ourselves, on top of Laravel's migrations.** Laravel for Rust only goes forward: it has no way back and no lock between servers (its migration guide says so).
     - **Tested for every release:** upgrade from every supported version and back again, on all four databases, and compare the content. Also with the old and the new version running at the same time.
     - **From version 1.0.** Alpha versions can upgrade, but going back isn't promised until then.

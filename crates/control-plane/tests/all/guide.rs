@@ -81,6 +81,51 @@ async fn the_pages_are_complete_for_search_engines_and_set_no_cookies(app: Appli
     }
 }
 
+/// The texts are here before the version is out. Nobody can use what they tell about until then.
+#[laravel::test(app = open)]
+async fn how_updates_work_is_shown_when_there_is_a_version_with_them(app: Application) {
+    let update = "/guide/update";
+    let nowhere = seen(&app.get("/no-such-page").await);
+    assert_eq!(seen(&app.get(update).await), nowhere);
+    app.get(PAGES[3])
+        .await
+        .assert_see("Updating is done by hand for now")
+        .assert_dont_see(update);
+    app.get("/download")
+        .await
+        .assert_see("Updating is done by hand for now")
+        .assert_dont_see("GitHub about new versions");
+    app.get("/llms.txt")
+        .await
+        .assert_see("Updating is done by hand for now")
+        .assert_dont_see("<!--");
+    app.get(PAGES[0]).await.assert_dont_see("COMPONENTOR_UPDATES");
+    let mut settings = SETTINGS;
+    settings[1].1 = "0.2.0";
+    let app = with(&settings);
+    app.get(update)
+        .await
+        .assert_ok()
+        .assert_see("From version 0.1.0")
+        .assert_see("COMPONENTOR_UPDATES=off");
+    app.get(PAGES[3])
+        .await
+        .assert_dont_see("done by hand for now")
+        .assert_see("/guide/update");
+    app.get("/download")
+        .await
+        .assert_dont_see("done by hand for now")
+        .assert_see("Small updates install themselves")
+        .assert_see("It also asks GitHub about new versions")
+        .assert_see(update);
+    app.get("/llms.txt")
+        .await
+        .assert_dont_see("done by hand for now")
+        .assert_dont_see("<!--")
+        .assert_see("Small updates install themselves");
+    app.get(PAGES[0]).await.assert_see("COMPONENTOR_UPDATES=off");
+}
+
 #[laravel::test(app = open)]
 async fn the_commands_say_where_to_download_from(app: Application) {
     app.get(PAGES[0])

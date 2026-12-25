@@ -30,5 +30,8 @@ pub fn prepare(app: ApplicationBuilder) -> ApplicationBuilder {
         ("GOOGLE_ANALYTICS_ID", ""),
         ("GOOGLE_CLIENT_ID", ""),
         ("GOOGLE_CLIENT_SECRET", ""),
+        ("HOSTING_KEY", ""),
+        ("HOSTING_KEY_BEFORE", ""),
+        ("HOSTING_PEOPLE", ""),
     ])
 }

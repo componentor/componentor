@@ -3,4 +3,5 @@
 {% block title %}{{ t("sign-in") }}{% endblock %}
 {% block content %}<p>{{ t("sign-in-text") }}</p>
 {% call passkey_form("/dashboard/sign-in/passkey", "/dashboard/sign-in", t("sign-in-with-passkey"), passkey_texts) %}{% if page.next %}<input type="hidden" name="next" value="{{ page.next }}">{% endif %}{% endcall %}
+{% if page.from_there %}<div class="form-end"><a class="button button-line" href="/dashboard/sign-in/componentor{% if page.next %}?next={{ page.next }}{% endif %}">{{ t("sign-in-from-there") }}</a></div>{% endif %}
 <p class="help"><a class="link" href="/dashboard/sign-in/code">{{ t("sign-in-lost") }}</a></p>{% endblock %}

@@ -63,6 +63,18 @@ impl Called {
         self.get("DATABASE_URL").is_none() && (!self.is_for_developers || self.get("APP_BASE_PATH").is_some())
     }
 
+    /// The folder of a site that can keep other versions of the program (record 0012, Decision 11). None for a container,
+    /// which is replaced as a whole, for somebody who works on Componentor, and where nobody has said which folder.
+    #[must_use]
+    pub fn place_for_programs(&self) -> Option<PathBuf> {
+        let has_place = self.has_own_folder() || self.get("APP_BASE_PATH").is_some();
+        if !cfg!(unix) || self.is_for_developers || self.get("COMPONENTOR_IN_CONTAINER").is_some() || !has_place {
+            return None;
+        }
+        // The server says what is wrong with it.
+        folder(self).ok()
+    }
+
     #[must_use]
     pub fn now() -> Self {
         let text = |text: OsString| text.into_string().ok();
@@ -81,7 +93,7 @@ impl Called {
     }
 
     /// The command, unless this only asks what there is.
-    fn command(&self) -> Option<&str> {
+    pub(crate) fn command(&self) -> Option<&str> {
         let asks = |word: &String| matches!(word.as_str(), "--help" | "-h" | "--version" | "-V");
         if self.arguments.iter().any(asks) {
             return None;

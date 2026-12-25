@@ -8,7 +8,7 @@ use componentor_accounts::people::Asker;
 use componentor_accounts::rate_limits::TooMany;
 use componentor_accounts::session::{self, NOTICE, Proof};
 use componentor_accounts::{passkeys, second_step};
-use componentor_core::access::roles::{LIST_USERS, Role};
+use componentor_core::access::roles::{LIST_USERS, MANAGE_OPTIONS, Role};
 use componentor_core::ports::Seq;
 use fluent_bundle::FluentArgs;
 use laravel::prelude::*;
@@ -21,6 +21,7 @@ use crate::languages::Language;
 use crate::people::{self, Person};
 use crate::refusals::Place;
 use crate::site;
+use crate::updates::Updates;
 use crate::{changes, event_log, live, refusals};
 
 pub const HOME: &str = "/dashboard";
@@ -28,7 +29,14 @@ pub const SIGN_IN: &str = "/dashboard/sign-in";
 
 /// What a page can say because its address asks for it, to someone who has no session (see
 /// `componentor_accounts::http::said`).
-const FOR_ANYONE: [&str; 4] = ["code-wrong", "link-over", "passkey-too-late", "sign-in-link-over"];
+const FOR_ANYONE: [&str; 6] = [
+    "code-wrong",
+    "from-there-again",
+    "from-there-stranger",
+    "link-over",
+    "passkey-too-late",
+    "sign-in-link-over",
+];
 
 /// The language of someone who isn't signed in, once they've chosen one.
 const LANGUAGE: &str = "dashboard.language";
@@ -46,6 +54,19 @@ struct Item {
     name: String,
     link: String,
     icon: &'static str,
+    /// What waits there, in words.
+    mark: Option<String>,
+}
+
+impl Item {
+    fn new(name: String, link: impl Into<String>, icon: &'static str) -> Self {
+        Self {
+            name,
+            link: link.into(),
+            icon,
+            mark: None,
+        }
+    }
 }
 
 /// One request to the dashboard.
@@ -251,44 +272,37 @@ impl Visit {
         let Some(person) = &self.person else {
             return Ok(Vec::new());
         };
-        let mut menu = vec![Item {
-            name: self.text("menu-dashboard")?,
-            link: HOME.into(),
-            icon: "dashboard",
-        }];
+        let mut menu = vec![Item::new(self.text("menu-dashboard")?, HOME, "dashboard")];
         for ty in content::types_for(person).await? {
-            menu.push(Item {
-                name: content::name_of(self, &ty)?,
-                link: content::list_of(&ty.name),
-                icon: if ty.name == "page" { "pages" } else { "posts" },
-            });
+            let icon = if ty.name == "page" { "pages" } else { "posts" };
+            menu.push(Item::new(
+                content::name_of(self, &ty)?,
+                content::list_of(&ty.name),
+                icon,
+            ));
         }
         if media::may_open(person) {
-            menu.push(Item {
-                name: self.text("menu-media")?,
-                link: media::LIBRARY.into(),
-                icon: "media",
-            });
+            menu.push(Item::new(self.text("menu-media")?, media::LIBRARY, "media"));
         }
         if person.access.has(LIST_USERS) {
-            menu.push(Item {
-                name: self.text("menu-users")?,
-                link: "/dashboard/users".into(),
-                icon: "users",
-            });
+            menu.push(Item::new(self.text("menu-users")?, "/dashboard/users", "users"));
         }
         if event_log::may_read(&person.access) {
-            menu.push(Item {
-                name: self.text("menu-log")?,
-                link: super::log::LOG.into(),
-                icon: "log",
-            });
+            menu.push(Item::new(self.text("menu-log")?, super::log::LOG, "log"));
         }
-        menu.push(Item {
-            name: self.text("menu-settings")?,
-            link: "/dashboard/settings".into(),
-            icon: "settings",
-        });
+        if person.access.has(MANAGE_OPTIONS) {
+            let updates = laravel::resolve::<Updates>().await?;
+            let mut item = Item::new(self.text("menu-updates")?, super::updates::UPDATES, "updates");
+            if let Some(mark) = updates.mark().await? {
+                item.mark = Some(self.text(mark)?);
+            }
+            menu.push(item);
+        }
+        menu.push(Item::new(
+            self.text("menu-settings")?,
+            "/dashboard/settings",
+            "settings",
+        ));
         Ok(menu)
     }
 

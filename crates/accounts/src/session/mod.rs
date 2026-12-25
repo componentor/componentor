@@ -120,6 +120,14 @@ pub fn fresh_proof(session: &Session) -> Option<Proof> {
     (age < FRESH_FOR.as_secs()).then_some(proof)
 }
 
+/// When that was, in seconds, for another app that this person goes on to and that calls [`login_proved`].
+#[must_use]
+pub fn fresh_since(session: &Session) -> Option<i64> {
+    fresh_proof(session)?;
+    let (at, _): (i64, Proof) = session.get(PROOF)?;
+    Some(at)
+}
+
 /// How the person in this session proved who they are when they signed in. A fresh check later doesn't change it.
 #[must_use]
 pub fn began_with(session: &Session) -> Option<Proof> {

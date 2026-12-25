@@ -64,7 +64,7 @@ jobs:
           key: core-${{ matrix.target }}
       - name: Test natively
         if: matrix.target == 'native'
-        run: cargo test -p componentor-core -p componentor-cli -p componentor-email -p componentor-pictures
+        run: cargo test -p componentor-core -p componentor-cli -p componentor-email -p componentor-pictures -p componentor-hosting-wire -p componentor-hosting-worker -p componentor-releases --features componentor-releases/sign
       - name: Build for ${{ matrix.target }}
         if: matrix.target == 'wasm32-unknown-unknown'
         run: cargo build -p componentor-core --target ${{ matrix.target }}

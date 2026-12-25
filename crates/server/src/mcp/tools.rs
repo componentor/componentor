@@ -6,10 +6,13 @@ use std::sync::Arc;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use componentor_accounts::session::now;
+use componentor_core::access::roles::MANAGE_OPTIONS;
+use componentor_core::access::users::Standing;
 use componentor_core::operations::{
     Content, EntryEdit, EntryView, Find, HistoryItem, NewEntry, NewType, Sort, Version,
 };
 use componentor_core::{Actor, ActorKind, Error, Id, LanguageTag, Result};
+use componentor_store_laravel::LaravelStore;
 use fluent_bundle::FluentArgs;
 use serde_json::{Map, Value as Json, json};
 
@@ -25,6 +28,7 @@ use crate::languages::Language;
 use crate::limits::Counted;
 use crate::people;
 use crate::people::links::{self, About, Purpose};
+use crate::updates::Updates;
 
 /// A tool that an AI can call.
 #[derive(Debug)]
@@ -548,6 +552,26 @@ const TYPE_NOTE: &str = "Visitors see the title, pictures and text of each entry
                          person.";
 
 /// What the person can do in the dashboard, with the names that they see there, and what nobody can do yet.
+/// Which version the site runs, and whether another one waits, for a person who may change the site's settings. No tool can
+/// start anything (record 0012, Decision 19).
+async fn version(connection: &Connection) -> laravel::Result<Option<Json>> {
+    let standing = Standing::of(&LaravelStore::new(), connection.caller().user).await?;
+    if !standing.has(MANAGE_OPTIONS) {
+        return Ok(None);
+    }
+    let status = laravel::resolve::<Updates>().await?.status().await?;
+    let newest = status.newest.map(|newest| newest.version.to_string());
+    let note = newest
+        .as_ref()
+        .map(|_| "Only a person can update the site, on the page Updates in the dashboard.");
+    Ok(Some(json!({
+        "runs": status.this.to_string(),
+        "newest": newest,
+        "patches_install_themselves": status.asks && status.patches && status.unable.is_none(),
+        "note": note,
+    })))
+}
+
 async fn note(connection: &Connection, main_language: &LanguageTag) -> laravel::Result<String> {
     let person = people::find(connection.person_id).await?;
     let chosen = person.and_then(|person| person.language);
@@ -588,6 +612,9 @@ async fn perform(
             let mut json = view.to_json();
             json["title"] = crate::site::title().await?.into();
             json["address"] = site.name().into();
+            if let Some(version) = version(connection).await? {
+                json["version"] = version;
+            }
             json["connection"] = json!({
                 "tool": connection.tool,
                 "ends": connection.renew_by.to_string(),

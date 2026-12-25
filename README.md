@@ -77,6 +77,7 @@ Its settings are environment variables, and [crates/server/.env.example](crates/
 - **`DATABASE_URL`** uses another database. Then you set up the rest too: an `APP_KEY`, and `componentor-server migrate` before the first start and after each upgrade. `MIGRATE_ON_START=true` does the last by itself.
 - **`APP_KEY`** encrypts what the server keeps secret. `componentor-server key:generate --show` prints a new one. Keep it safe, and the same for every copy. Without `DATABASE_URL`, the program makes one and keeps it with the site.
 - **`TRUSTED_PROXIES`** is the address of the proxy in front of the server, if there is one. Without it, all visitors share one limit for signing in, and one stranger can block it for everyone. Put in only your own proxies. In a container whose port is published on `127.0.0.1`, as above, the word `gateway` is enough: everything comes through the container's gateway then, and the program finds its address. Never use it with a port that the internet reaches, because strangers can come from that address too. If a proxy seems to be missing, the server says so once in its log, and to administrators in the dashboard.
+- **`COMPONENTOR_UPDATES=off`** stops the site from asking GitHub for new versions. What it asks for says nothing about the site.
 - **`COMPONENTOR_CONTACT=off`** stops the site from telling componentor.com once a day that it's there. It sends a random number and its version, and nothing else. Whoever sets up the site can turn it off too.
 
 A new site is set up with a link. A server that runs in a terminal prints it. Anywhere else what it prints is kept as a log, so there you ask for the link yourself:
@@ -138,7 +139,16 @@ The first command puts back your copy of `storage/settings.env`, with the key. S
 
 Inside a container, `backup` can only write to `/app/storage/backups`. A backup that is there already is restored by its name.
 
-To upgrade, back up and start the new version. A program that made its own folder upgrades the database by itself. For any other, run `componentor-server migrate`:
+**A program on Mac or Linux updates itself** ([record 0012](docs/decisions/0012-updates.md)). Patches, such as from 0.1.2 to 0.1.3, install themselves when nobody is changing anything. Larger versions wait for a click in the dashboard under Updates, or for `componentor-server update`. `componentor-server rollback` goes back to the version before. It installs only what our release key has signed. `COMPONENTOR_UPDATES=off` stops it from asking for new versions.
+
+**A container is replaced as a whole.** The image's tag `0.1` always has the newest patch of 0.1, so this gets it, with the same `docker run` as before at the end:
+
+```shell
+docker pull ghcr.io/componentor/componentor:0.1
+docker stop componentor && docker rm componentor
+```
+
+To upgrade by hand, back up and start the new version. A program that made its own folder upgrades the database by itself. For any other, run `componentor-server migrate`:
 
 - **With SQLite,** a copy of the database is made first, in the folder `backups` beside it. `restore` takes it, also with the older version. After 90 days the server deletes older copies, but never the newest, and none with something that the site doesn't have any more, such as a page or a person you removed. That is usual, so look into the folder now and then, and delete those yourself.
 - **With PostgreSQL, MySQL or MariaDB,** make a copy with the database's own tool. In production, and when the site has content, the program asks whether you have one. Where nobody can answer, add `--copy-exists`, or set `DATABASE_COPY_EXISTS=true` if copies are always made. `backup pictures.tar --pictures` copies the pictures. After restoring such a database, run `logout`, because it brings old logins back.

@@ -26,6 +26,8 @@ The Componentor software is separate from this service. If you run it on your ow
 
 Once a day, the software tells us that the installation is there, so that we can count how many there are and how many have an old version. It sends a random number made only for this, and its version. It gets back the number of the newest version. You choose this when you set up the site, where it's on until you turn it off. Nothing is sent before that. You can change it at any time in the settings, or for the whole server with `COMPONENTOR_CONTACT=off`.
 
+About four times a day, the software asks GitHub for a signed list of our versions, to find out whether there is a new one. The request says nothing about you or your site. When it downloads a new version, the address it asks for has the number of that version and the platform of the server, such as Linux on ARM. Like every site you connect to, GitHub sees the server's IP address. GitHub belongs to Microsoft and handles this under [its own privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement). We don't get to see who has asked, only how many times each file was downloaded. Nothing is asked before the site is set up. You can turn it off in the dashboard under Updates, or for the whole server with `COMPONENTOR_UPDATES=off`. Then you won't hear about security fixes either.
+
 ## What we store, why, and for how long
 
 ### When you only visit the website

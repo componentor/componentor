@@ -22,6 +22,71 @@ fn every_migration_file_is_in_the_list() {
     assert_eq!(SITE.unlisted(folder).unwrap(), [""; 0]);
 }
 
+/// Sites have run the migrations of a release that is out, and never run them again. So none of them may change, and none
+/// may be added: that belongs to the next release. `released` has what each one had when its tag was made:
+///
+/// ```shell
+/// cd crates/server/database/migrations && shasum -a 256 2*.rs laravel/*.rs
+/// ```
+///
+/// Only the files that are new in the release are needed. This fails when the version is raised and the list of the one
+/// before is missing.
+#[test]
+fn no_migration_of_a_release_that_is_out_has_changed() {
+    use sha2::{Digest as _, Sha256};
+    use std::collections::BTreeSet;
+    use std::path::Path;
+
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let migrations = here.join("database/migrations");
+    let list = std::fs::read_to_string(migrations.join("mod.rs")).unwrap();
+    let this: Release = env!("CARGO_PKG_VERSION").parse().unwrap();
+    let mut frozen = 0;
+    for part in list.split("\" => [").collect::<Vec<_>>().windows(2) {
+        let version: Release = part[0].rsplit('"').next().unwrap().parse().unwrap();
+        if version >= this {
+            continue;
+        }
+        frozen += 1;
+        let listed: BTreeSet<_> = part[1]
+            .split(']')
+            .next()
+            .unwrap()
+            .split('"')
+            .skip(1)
+            .step_by(2)
+            .collect();
+        let released = here.join(format!("tests/all/released/{version}.sha256"));
+        let released = std::fs::read_to_string(&released).unwrap_or_else(|error| {
+            panic!(
+                "{version} is out, so write down what its migrations are, in {}: {error}",
+                released.display()
+            )
+        });
+        let mut names = BTreeSet::new();
+        for line in released.lines() {
+            let (sha256, name) = line.split_once("  ").unwrap();
+            let now: String = Sha256::digest(std::fs::read(migrations.join(name)).unwrap())
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect();
+            assert_eq!(
+                now, sha256,
+                "{name} has changed, and {version} is out. Write a new migration instead"
+            );
+            // The framework's own starts all of ours, and isn't in our list.
+            if !name.starts_with("laravel/") {
+                names.insert(name);
+            }
+        }
+        assert_eq!(
+            listed, names,
+            "{version} is out. What is new belongs to a later release"
+        );
+    }
+    assert!(frozen > 0);
+}
+
 /// Adds a post as the version before languages did, with its first revision.
 async fn old_post(db: &Connection, world: &World, slug: &str) -> Record {
     let mut record = world.post("Old", slug).to_record();
@@ -58,7 +123,7 @@ async fn posts_from_before_languages_get_the_main_language_and_a_group_each() {
 
         // The real sequence, on a database that has run release 0.1.0 as it was.
         let ran = Migrator::new(db.clone(), &SITE).forward(None, quiet).await.unwrap();
-        assert_eq!(ran.migrations.len(), 25);
+        assert_eq!(ran.migrations.len(), 26);
         assert_eq!(language::main(&storage).await.unwrap().as_str(), "en");
         let languages = language::list(&storage).await.unwrap();
         assert_eq!(languages.len(), 1);

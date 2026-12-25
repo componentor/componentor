@@ -20,8 +20,9 @@ use super::visit::Visit;
 use crate::api::ServerHost;
 use crate::contact;
 use crate::event_log::{self, Through};
-use crate::people::{Person, passkeys_work};
+use crate::people::{Person, from_there, passkeys_work};
 use crate::start::lasting::Lasting;
+use crate::updates::Updates;
 
 /// How many entries each of the lists has.
 const A_FEW: usize = 6;
@@ -75,7 +76,7 @@ pub async fn show(host: Inject<ServerHost>, session: Session, request: Request) 
     // Only from the administrator's own request. A stranger can send such a header too, but not in here.
     let proxy = proxies::untrusted(&visit.request).filter(|_| person.access.has(MANAGE_OPTIONS));
     let newer = if person.access.has(MANAGE_OPTIONS) {
-        contact::newer().await?.map(|newer| newer.to_string())
+        laravel::resolve::<Updates>().await?.newer().await?
     } else {
         None
     };
@@ -87,7 +88,7 @@ pub async fn show(host: Inject<ServerHost>, session: Session, request: Request) 
     let data = data! {
         lost, newer, version => contact::VERSION, proxy, by_ai, was_here => person.away_since.is_some(),
         log => event_log::may_read(&person.access).then(|| format!("{}?through={}", super::log::LOG, Through::Ai.as_str())),
-        needs_passkey => !has_passkey && passkeys_work(),
+        needs_passkey => !has_passkey && passkeys_work() && !from_there::has_account(person.id).await?,
         needs_codes => has_passkey && codes_left <= second_step::FEW,
         codes_left,
         may_invite => person.access.has(CREATE_USERS),

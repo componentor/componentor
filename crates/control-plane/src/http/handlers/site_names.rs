@@ -8,6 +8,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
+use super::hosting;
 use super::pages::not_found;
 use super::second_step::trusted;
 use super::visitor::{asker, current, go, page, say, slow_down, warn};
@@ -22,14 +23,14 @@ pub const NAMES: &str = "/account/names";
 const NEW: &str = "/account/names/new";
 const SIGN_IN_PAGE: &str = "/sign-in";
 
-const NOT_ALLOWED: &str = "Only an owner or an admin of the account can do that. Nothing has changed.";
+pub(super) const NOT_ALLOWED: &str = "Only an owner or an admin of the account can do that. Nothing has changed.";
 
-const UP_TO_STAFF: &str = "Only we can change this name now. Nothing has changed.";
+pub(super) const UP_TO_STAFF: &str = "Only we can change this name now. Nothing has changed.";
 
 /// How many names a page of the list has.
 const ON_A_PAGE: u64 = 100;
 
-fn address_of(id: Uuid) -> String {
+pub(super) fn address_of(id: Uuid) -> String {
     format!("{NAMES}/{id}")
 }
 
@@ -53,6 +54,8 @@ pub struct Shown {
     frozen_in: Option<Uuid>,
     /// Nobody else can have it before an appeal is answered.
     waits: bool,
+    /// Nobody else can have it for a year after it's released.
+    had_site: bool,
 }
 
 impl From<SiteName> for Shown {
@@ -64,6 +67,7 @@ impl From<SiteName> for Shown {
             released_in: name.released_in,
             frozen_in: name.frozen_in,
             waits: name.appealed_in.is_some(),
+            had_site: name.had_site,
             is_shared: name.is_shared(),
             id: name.id,
             name: name.name,
@@ -317,7 +321,13 @@ pub async fn show(Params(id): Params<Uuid>, session: Session) -> laravel::Result
     let Some(name) = site_names::find(person.id, id).await? else {
         return not_found().await;
     };
-    page(&session, "name", data! { name => Shown::from(name), domain => DOMAIN }).await
+    let hosting = hosting::shown(person.id, &name).await?;
+    page(
+        &session,
+        "name",
+        data! { name => Shown::from(name), domain => DOMAIN, hosting },
+    )
+    .await
 }
 
 /// What releasing it means, and a button. Someone with a stolen login could give a name away, so it takes a fresh
@@ -330,7 +340,7 @@ pub async fn about_releasing(Params(id): Params<Uuid>, session: Session) -> lara
     let Some(name) = site_names::find(person.id, id).await? else {
         return not_found().await;
     };
-    if name.released_at.is_some() || !name.may_change() {
+    if name.released_at.is_some() || !name.may_change() || crate::hosting::uses(id).await? {
         // That page says so.
         return go(&address_of(id));
     }
@@ -369,6 +379,7 @@ async fn after_change(session: &Session, id: Uuid, changed: Changed, done: &str)
         Changed::Already => {}
         Changed::NotAllowed => warn(session, NOT_ALLOWED),
         Changed::UpToStaff => warn(session, UP_TO_STAFF),
+        Changed::HasSite => warn(session, "There’s a site with this name. Delete the site first."),
         Changed::NotTheirs => return not_found().await,
         Changed::TooMany(too_many) => return slow_down(session, too_many).await,
         Changed::Nobody => return go(SIGN_IN_PAGE),

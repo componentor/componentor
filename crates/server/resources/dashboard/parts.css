@@ -307,6 +307,9 @@ li.edit::before { content: ""; position: absolute; top: 1.6em; left: 1.125rem; w
 .side li a { display: flex; align-items: center; gap: .625rem; min-height: var(--control); padding-inline: .625rem; border-radius: var(--round); text-decoration: none; transition: background-color var(--touch), color var(--touch); }
 .side li a:hover { background: color-mix(in srgb, var(--panel) 60%, transparent); color: var(--text); }
 .side li a[aria-current] { background: var(--panel); box-shadow: 0 0 0 1px var(--rule), var(--shadow-low); color: var(--text); font-weight: 500; }
+/* Something waits there. It says so in words too. */
+.side li a { position: relative; } .waits { flex: none; width: .4375rem; height: .4375rem; margin-left: auto; border-radius: 50%; background: var(--text); }
+@container app (max-width: 60rem) { .app-body > .side .waits { position: absolute; top: .5rem; right: .5rem; } }
 .side-person { display: flex; margin-top: auto; padding-top: var(--space-6); }
 .side-person > button { display: flex; align-items: center; gap: .5rem; width: 100%; min-width: 0; min-height: var(--control); padding-inline: .3125rem .5rem; border-radius: var(--round); }
 .side-person > button:hover { background: color-mix(in srgb, var(--panel) 60%, transparent); color: var(--text); }
@@ -361,6 +364,11 @@ li.edit::before { content: ""; position: absolute; top: 1.6em; left: 1.125rem; w
 .group { margin-top: var(--space-12); }
 .group > :is(.card, .form, .buttons, form, .button) { margin-top: var(--space-4); }
 .form { display: grid; gap: var(--space-5); min-width: 0; }
+/* What is new in a version, as it was written. */
+.new-in { padding: .875rem 1rem; white-space: pre-line; overflow-wrap: anywhere; } .group > .card + p, .group > .card + pre { margin-top: var(--space-4); }
+.said { margin-top: var(--space-2); font: var(--size-small)/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.updating { margin-top: var(--space-6); } .updating .bar { margin-block: .375rem; }
+.page > .notice { margin-top: var(--space-4); } .page > .help { margin-top: var(--space-2); }
 .form fieldset { min-width: 0; }
 .form-end { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .field-label { margin-bottom: .375rem; padding: 0; }

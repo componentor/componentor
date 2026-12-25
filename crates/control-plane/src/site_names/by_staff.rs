@@ -176,7 +176,7 @@ pub fn frozen_in() -> Builder {
 /// Names that were released in a case and can still come back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Released {
-    /// The end of the first one's 7 days.
+    /// The end of the first one's 7 days, or of its year if it has had a site.
     pub free_from: Timestamp,
     /// They aren't free before an appeal is answered either.
     pub waits: bool,
@@ -188,18 +188,19 @@ pub async fn released_in(account: Uuid, case: Uuid) -> laravel::Result<Option<Re
     struct Row {
         released_at: Timestamp,
         appealed_in: Option<Uuid>,
+        had_site: bool,
     }
-    let first: Option<Row> = table()
+    let rows: Vec<Row> = table()
         .use_write_connection()
-        .select(["released_at", "appealed_in"])
+        .select(["released_at", "appealed_in", "had_site"])
         .filter(col("account_id").eq(account) & col("released_in").eq(case) & is_kept())
-        .order_by(col("released_at"))
-        .first()
+        .get()
         .await?;
-    Ok(first.map(|row| Released {
-        free_from: row.released_at + super::KEPT_FOR,
+    let until = |row: Row| Released {
+        free_from: row.released_at + super::kept_for(row.had_site),
         waits: row.appealed_in.is_some(),
-    }))
+    };
+    Ok(rows.into_iter().map(until).min_by_key(|one| one.free_from))
 }
 
 fn held_by(account: Uuid) -> Builder {

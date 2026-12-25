@@ -10,6 +10,7 @@ use componentor_core::operations::library::{FindPictures, PictureCalled};
 use componentor_core::operations::{Called, Content, Find, KEEP, Library};
 use componentor_core::ports::StoredChange;
 use componentor_core::{ActorKind, Error, Id, Kind};
+use componentor_migrations::Release;
 use componentor_store_laravel::LaravelStore;
 use fluent_bundle::FluentArgs;
 use laravel::prelude::*;
@@ -358,10 +359,11 @@ impl Known {
                 did: visit
                     .text(&name_of("log", &line.action))
                     .or_else(|_| visit.text("log-other"))?,
-                more: line
-                    .provider
-                    .as_deref()
-                    .and_then(|with| visit.text(&name_of("log-with", with)).ok()),
+                more: line.provider.as_deref().and_then(|with| {
+                    // A version is said as it is.
+                    let version = with.parse::<Release>().ok().map(|version| version.to_string());
+                    version.or_else(|| visit.text(&name_of("log-with", with)).ok())
+                }),
                 thing: self.target(visit, line)?,
                 is_refused: false,
                 when,
@@ -551,7 +553,15 @@ mod tests {
         ] {
             names.push(name_of("log-picture", did));
         }
-        for with in ["passkey", "app", "recovery_code", "invitation", "setup", "server_link"] {
+        for with in [
+            "passkey",
+            "app",
+            "recovery_code",
+            "invitation",
+            "setup",
+            "server_link",
+            "componentor",
+        ] {
             names.push(name_of("log-with", with));
         }
         for tag in ["en", "nb"] {

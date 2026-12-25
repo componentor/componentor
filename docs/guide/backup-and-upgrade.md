@@ -100,6 +100,7 @@ docker run -i --rm -v componentor:/app/storage {image}:{version} restore - < sit
 
 Then [start Componentor](install.md) as you did the first time. You don't have to set up anything. If you've lost the settings, leave out the first line. Then everything comes back except your recovery codes.
 
+<!-- before 0.2.0 -->
 ## Upgrade to a new version
 
 The dashboard tells you when there's one. Updating is done by hand for now.
@@ -126,6 +127,14 @@ docker run -d --name componentor --restart unless-stopped -p 127.0.0.1:8000:8000
 
 If you changed that line when you installed, change it in the same way here.
 
+<!-- from 0.2.0 -->
+## Upgrade to a new version
+
+Small updates install themselves, and larger ones wait for you: see [Update your site](update.md). Before a larger one, make a backup as above and keep it. If you still have version 0.1.0, [upgrade once by hand](update.md#from-version-010).
+
+Older copies of the database that Componentor makes before an upgrade are deleted by themselves after 90 days, but never the newest. A copy with something that you removed since then, such as a person, stays until you delete it. The copies are in `Componentor/storage/app/backups` in your home folder, or in `/app/storage/app/backups` with Docker.
+
+<!-- always -->
 ## If something doesn't work
 
 ### It says that the site is running

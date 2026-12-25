@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::roles::{self, ADMINISTRATOR, CREATE_USERS, DELETE_USERS, PROMOTE_USERS, Role};
-use super::{Access, Caller, Through, id, text};
+use super::{Access, Caller, Through, id, identities, text};
 use crate::changeset::conflict;
 use crate::content::{all, user};
 use crate::ports::{Clock, Rng, Storage};
@@ -259,6 +259,9 @@ pub async fn remove<S: Storage, C: Clock, R: Rng>(
     let record = changeable(storage, by, user).await?;
     one_is_left(storage, builder, user).await?;
     for row in held_by(storage, user).await? {
+        builder.delete(&row)?;
+    }
+    for row in identities::of(storage, user).await? {
         builder.delete(&row)?;
     }
 

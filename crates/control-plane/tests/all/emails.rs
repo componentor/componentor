@@ -4,7 +4,8 @@
 use std::time::Duration;
 
 use crate::support::authenticator::{Device, RECOVERY};
-use crate::support::mailbox::{Mail, Mailbox, News, SIGNATURE, create, try_again};
+use crate::support::hosting::HOSTING;
+use crate::support::mailbox::{self, Mail, Mailbox, News, SIGNATURE, create, try_again};
 use crate::support::providers::{ANN, BO, Browser, Someone, honest};
 use crate::support::staff::{CY, id_of, staff};
 use crate::support::stand_in::SETTINGS;
@@ -249,6 +250,52 @@ async fn another_contact_address_is_told_to_the_old_and_the_new_one(app: Applica
         "Your account: The address where we reach you was changed"
     );
     assert_says_no_more_than_needed(&mails);
+}
+
+fn with_hosting() -> Application {
+    let app = app::testing::prepare(mailbox::configure(&Mailbox::default()));
+    app.with_envs(SETTINGS)
+        .with_env("EMAIL_SUPPLIER", "mailbox")
+        .with_envs(HOSTING)
+        .create()
+}
+
+/// The sites are gone when the last email is written, so it must have been noted which they were.
+#[laravel::test(app = with_hosting)]
+async fn both_emails_about_a_deletion_name_the_sites(app: Application) {
+    let _http = honest();
+    let mailbox = Mailbox::here().await;
+    let mut ann = ann(&app).await;
+    ann.makes("bakery").await;
+    ann.post(DELETE, &[]).await.assert_redirect_to("/account");
+    let asked = mailbox.open().await;
+    app.travel((7 * 24 + 1).hours());
+    leaving::delete_due().await.unwrap();
+    let done = mailbox.open().await;
+    for (mails, says) in [(asked, "are deleted with it:"), (done, "were deleted with it:")] {
+        assert_eq!(who_got(&mails), [ANN.email, WORK.email]);
+        let text = &mails[0].text;
+        assert!(text.contains(says) && text.contains("bakery.componentor.app"), "{text}");
+    }
+}
+
+#[laravel::test(app = with_hosting)]
+async fn the_warning_about_an_unused_account_names_the_sites_that_were_stopped(app: Application) {
+    let _http = honest();
+    let mailbox = Mailbox::here().await;
+    let mut ann = ann(&app).await;
+    let page = ann.makes("bakery").await;
+    ann.post(&format!("{page}/site/stop"), &[]).await;
+    for (days, count) in [(720, 0), (20, 1)] {
+        app.travel((days * 24).hours());
+        app::unused::look().await.unwrap();
+        let mails = mailbox.open().await;
+        assert_eq!(mails.len(), count, "{mails:?}");
+        if let Some(mail) = mails.first() {
+            assert!(mail.subject.starts_with("Your unused account will be deleted on "));
+            assert!(mail.text.contains("bakery.componentor.app"), "{}", mail.text);
+        }
+    }
 }
 
 #[laravel::test(app = create)]

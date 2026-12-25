@@ -5,11 +5,11 @@
 //   npm test
 //
 // It builds and starts the server by itself, on ports and databases of its own: once with a site that is
-// set up, and once for each browser with a new site. BROWSER_TEST_URL uses a server that already runs
+// set up, and twice for each browser with a new site, where the second one has an account at componentor.com. BROWSER_TEST_URL uses a server that already runs
 // instead, and then only the parts can be tested.
 import { availableParallelism } from 'node:os';
 import { defineConfig, devices } from '@playwright/test';
-import { PORT, serverEnv, SITE } from './servers.js';
+import { PORT, serverEnv, SITE, thereEnv } from './servers.js';
 
 const port = PORT;
 const baseURL = process.env.BROWSER_TEST_URL ?? `http://localhost:${port}`;
@@ -22,14 +22,14 @@ const projects = [
 ];
 
 /** A server with an empty database, or with what the commands in `first` put in it. */
-const serve = (port, first = []) => ({
+const serve = (port, first = [], more = {}) => ({
   command: ['migrate:fresh --force', ...first, 'serve'].map((command) => `cargo run --package componentor-server -- ${command}`).join(' && '),
   cwd: '../..',
   url: `http://localhost:${port}/dev/design`,
   // The first build takes a while.
   timeout: 20 * 60_000,
   reuseExistingServer: false,
-  env: serverEnv(port),
+  env: { ...serverEnv(port), ...more },
 });
 
 export default defineConfig({
@@ -49,5 +49,6 @@ export default defineConfig({
   webServer: process.env.BROWSER_TEST_URL ? undefined : [
     serve(port, [`setup --title "${SITE.title}" --name "${SITE.name}" --email ${SITE.email}`]),
     ...projects.map((_, index) => serve(port + 1 + index)),
+    ...projects.map((_, index) => serve(port + 4 + index, [], thereEnv(index))),
   ],
 });

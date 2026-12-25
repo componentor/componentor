@@ -35,6 +35,7 @@ It opens on <http://localhost:8000>. The first time takes a few minutes. The [RE
 | `crates/accounts` | Sign-in, shared by the server and componentor.com |
 | `crates/migrations` | Changes to the database, both ways |
 | `crates/control-plane` | The service behind componentor.com. You don't need it for your own site |
+| `crates/hosting-worker`, `crates/hosting-wire` | Makes the sites that componentor.com runs, and what the two say to each other. You don't need them either |
 | `plugins` | Our own plugins |
 | `vendor/laravel-rust` | The framework we build on, with a few small [patches](vendor/laravel-rust/COMPONENTOR_PATCHES.md) |
 

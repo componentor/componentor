@@ -7,7 +7,8 @@
   <h2>What goes</h2>
   <ul class="list">
     <li>The organization and its name</li>
-    {% if page.names_count %}<li>{{ page.names_count }} {{ "site name is" if page.names_count == 1 else "site names are" }} released. You can’t take {{ "it" if page.names_count == 1 else "them" }} back then, and after 7 days anyone can reserve {{ "it" if page.names_count == 1 else "them" }}</li>
+    {% for site in page.sites %}<li>The site <b>{{ site }}</b>, with everything on it. Nobody can bring it back then</li>
+    {% endfor %}{% if page.names_count %}<li>{{ page.names_count }} {{ "site name is" if page.names_count == 1 else "site names are" }} released. You can’t take {{ "it" if page.names_count == 1 else "them" }} back then, and after 7 days anyone can reserve {{ "it" if page.names_count == 1 else "them" }}{% if page.sites %}. For the name of a site, that takes 12 months{% endif %}</li>
     {% endif %}{% if page.others %}<li>{{ page.others }} other {{ "member loses" if page.others == 1 else "members lose" }} access. We don’t email them about it</li>
     {% endif %}<li>Links to invite people stop working</li>
     <li>Warnings, and what we decided about its names</li>

@@ -30,6 +30,7 @@ pub fn describe(action: &str, login: &str) -> String {
         }
         () if what(Action::AccountDeleted) => "The account was deleted".to_owned(),
         () if what(Action::SiteNameReleased) => "A site name was released".to_owned(),
+        () if what(Action::SiteDeleted) => "A site was deleted".to_owned(),
         () if what(Action::ProtectionUndone) => {
             format!("Every passkey and two-factor sign-in were undone with {login}")
         }

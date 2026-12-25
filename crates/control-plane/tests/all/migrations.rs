@@ -82,11 +82,19 @@ async fn the_search_for_an_owner_only_adds_to_the_tables_before_it() {
         migrator.forward(None, &mut |_| ()).await.unwrap();
         let (after, rows_after) = (schema(&db).await, rows(&db).await);
         for (table, columns) in &before {
+            if table == "site_names" {
+                // Hosted sites add one column to it, which has a value of its own when nobody gives it one.
+                let new = after[table].iter().filter(|column| !columns.contains(column));
+                let new: Vec<_> = new.collect();
+                assert!(new.len() == 1 && new[0].contains("\"had_site\""), "{new:?}");
+                assert_eq!(rows_after[table].len(), rows_before[table].len());
+                continue;
+            }
             assert_eq!(after.get(table), Some(columns), "{table}");
             assert_eq!(rows_after[table], rows_before[table], "{table}");
         }
         let new: Vec<&String> = after.keys().filter(|table| !before.contains_key(*table)).collect();
-        let later = ["installation_days", "installations"];
+        let later = ["installation_days", "installations", "hosted_sites", "site_sign_ins"];
         let new: Vec<&String> = new
             .into_iter()
             .filter(|table| !later.contains(&table.as_str()))

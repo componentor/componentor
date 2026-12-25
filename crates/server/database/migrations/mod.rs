@@ -41,5 +41,6 @@ componentor_migrations::sequence! {
             "2026_12_23_120000_create_contact_table.rs",
             "2026_12_24_120000_add_may_upload_to_connections.rs",
         ],
+        "0.2.0" => ["2026_12_25_120000_create_updates_table.rs"],
     }
 }

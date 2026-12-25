@@ -1,5 +1,7 @@
 {% extends "server::dashboard.alone" %}
 {% block title %}{{ t("setup-closed-title") }}{% endblock %}
-{% block content %}<p>{{ t("setup-closed-text") }}</p>
+{% block content %}{% if page.from_there %}<p>{{ t("setup-closed-from-there") }}</p>
+<div class="form-end"><a class="button button-solid" href="/dashboard/sign-in/componentor">{{ t("sign-in-from-there") }}</a></div>
+{% else %}<p>{{ t("setup-closed-text") }}</p>
 <p>{{ t("setup-closed-more") }}</p>
-<p><code>componentor-server setup</code></p>{% endblock %}
+<p><code>componentor-server setup</code></p>{% endif %}{% endblock %}

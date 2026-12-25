@@ -66,6 +66,9 @@ async fn how_to(someone_is_looking: bool) -> laravel::Result<Option<String>> {
         return Ok(None);
     }
     // With its folder, because an image has no other way to find it.
+    #[cfg(unix)]
+    let program = crate::updates::link::started();
+    #[cfg(not(unix))]
     let program = std::env::current_exe()?;
     Ok(Some(format!(
         "This site isn't set up yet. To get a link that does it, run this where the server runs, such as inside its \

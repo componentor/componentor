@@ -21,6 +21,7 @@ componentor-accounts.workspace = true
 componentor-core.workspace = true
 componentor-migrations.workspace = true
 componentor-pictures.workspace = true
+componentor-releases.workspace = true
 componentor-store-laravel.workspace = true
 # Reads the settings that the program keeps in the folder of a site. Laravel for Rust uses it too.
 dotenvy = "0.15"
@@ -35,7 +36,9 @@ laravel-rust = { workspace = true, features = ["database-postgres", "database-my
 # Reads the forms that send files, as the framework does, but without a copy of each file in between.
 multer = { version = "=4.0.0-rc.1", default-features = false }
 percent-encoding = "2"
-# How much room there is on a disk.
+# How much room there is on a disk, and telling this program to stop.
+# Keeps the signal that systemd sends to every program at once away from a version that a starter stops (record 0012).
+nix = { version = "0.30", default-features = false, features = ["signal", "user"] }
 rustix = { version = "1", default-features = false, features = ["fs", "process", "std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json.workspace = true
@@ -44,7 +47,7 @@ sha2 = "0.11"
 tar = { version = "0.4", default-features = false }
 # Looking up the address of a tool's own document, to refuse those inside the server's network. And telling every
 # open page of the dashboard what happens. And starting the program that makes the copies of a picture.
-tokio = { version = "1", features = ["io-util", "macros", "net", "process", "sync", "time"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt", "signal", "sync", "time"] }
 tower-http = { version = "0.7", features = ["compression-br", "compression-gzip"] }
 tracing = "0.1"
 unic-langid = { version = "0.9", default-features = false }
@@ -53,7 +56,10 @@ url = "2"
 
 [dev-dependencies]
 componentor-accounts = { workspace = true, features = ["testing"] }
+componentor-releases = { workspace = true, features = ["sign"] }
 componentor-storage-conformance.workspace = true
+# Packs the programs that the tests of updates install.
+flate2 = "1"
 # A small S3-compatible server that runs inside the tests and checks the signatures.
 hyper-util = { version = "0.1", features = ["server-auto", "tokio"] }
 # Makes the photos of the tests.

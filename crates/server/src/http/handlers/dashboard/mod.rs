@@ -8,6 +8,7 @@ mod confirm;
 pub mod connect;
 mod content;
 mod files;
+mod from_there;
 mod home;
 mod invitation;
 mod link;
@@ -20,6 +21,7 @@ mod profile;
 mod settings;
 mod setup;
 mod sign_in;
+mod updates;
 mod users;
 mod visit;
 
@@ -49,6 +51,8 @@ pub fn routes(route: &mut Router) {
         route.post("/dashboard/sign-in/code", sign_in::with_code);
         route.get("/dashboard/sign-in/link", sign_in::link);
         route.post("/dashboard/sign-in/link", sign_in::with_link);
+        route.get(from_there::START, from_there::start);
+        route.get(from_there::BACK, from_there::back);
         route.post("/dashboard/sign-out", sign_in::sign_out);
 
         route.get("/dashboard/confirm", confirm::show);
@@ -65,6 +69,7 @@ pub fn routes(route: &mut Router) {
         media::routes(route);
         preview::routes(route);
         settings::routes(route);
+        updates::routes(route);
 
         route.get("/dashboard/users", users::list);
         route.get("/dashboard/users/invite", users::new);

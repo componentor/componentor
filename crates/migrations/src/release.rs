@@ -47,6 +47,24 @@ impl Release {
         }
     }
 
+    /// Whether the two differ at most in their last number, so that going from one to the other is a patch.
+    #[must_use]
+    pub const fn is_same_minor(self, other: Self) -> bool {
+        self.major == other.major && self.minor == other.minor
+    }
+
+    /// Whether it begins a minor or a major version: its last number is 0. Only these may change the database.
+    #[must_use]
+    pub const fn may_change_the_database(self) -> bool {
+        self.patch == 0
+    }
+
+    /// The first two numbers, such as `1.4`.
+    #[must_use]
+    pub fn minor(self) -> String {
+        format!("{}.{}", self.major, self.minor)
+    }
+
     pub(crate) const fn is_before(self, other: Self) -> bool {
         if self.major != other.major {
             return self.major < other.major;

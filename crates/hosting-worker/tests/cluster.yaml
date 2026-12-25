@@ -1,0 +1,221 @@
+# What the program needs on a cluster, for tests/cluster.sh. A real cluster needs the same, with its own names, and rules
+# for the network on top.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sites
+  labels:
+    # The cluster itself refuses anything with special rights here.
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: hosting, namespace: sites }
+---
+# No right to read a Secret, to run anything in a container that is there, or to see other namespaces.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: hosting, namespace: sites }
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create, patch, delete]
+  # It lists the volumes, so that it sees sites that it knows nothing about if its own folder is lost.
+  - apiGroups: [""]
+    resources: [persistentvolumeclaims]
+    verbs: [get, list, create, patch, delete]
+  - apiGroups: [""]
+    resources: [services]
+    verbs: [get, create, patch, delete]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, create, patch, delete]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [get, create, patch, delete]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses]
+    verbs: [get, create, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: hosting, namespace: sites }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: hosting }
+subjects: [{ kind: ServiceAccount, name: hosting, namespace: sites }]
+---
+# Even with its rights, the program can start nothing but our image, and give it nothing but a site's own things.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: { name: only-sites }
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [deployments]
+      - apiGroups: [batch]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [jobs]
+  # Others who may put things here, such as whoever puts this program itself here, aren't held to it.
+  matchConditions:
+    - name: from-the-program
+      expression: request.userInfo.username == 'system:serviceaccount:sites:hosting'
+  variables:
+    - name: id
+      expression: object.metadata.?labels['componentor.com/hosted-site'].orValue('')
+    - name: pod
+      expression: object.spec.template.spec
+    - name: containers
+      expression: variables.pod.containers + variables.pod.?initContainers.orValue([])
+  validations:
+    - expression: >-
+        variables.id != '' && object.metadata.name == 'site-' + variables.id + (object.kind == 'Job' ? '-backup' : '')
+        && object.spec.template.metadata.?labels['componentor.com/hosted-site'].orValue('') == variables.id
+      message: what belongs to a site has its name
+    - expression: variables.containers.all(one, one.image == 'IMAGE')
+      message: only the image of a site can run here
+    - expression: variables.containers.all(one, !has(one.command))
+      message: a container runs what its image runs
+    - expression: variables.containers.all(one, one.?resources.?limits.?memory.hasValue() && one.?resources.?limits.?cpu.hasValue())
+      message: each container needs limits
+    - expression: >-
+        variables.containers.all(one, !has(one.envFrom) && one.?env.orValue([]).all(env, !has(env.valueFrom)
+        || env.valueFrom.?secretKeyRef.?name.orValue('') == 'site-' + variables.id))
+      message: a site can read only its own key
+    # The backups of all sites are in one volume. It has one name in a pod, which the next rule looks for, and a site itself
+    # never gets it.
+    - expression: >-
+        variables.pod.?volumes.orValue([]).all(volume, volume.?emptyDir.?sizeLimit.hasValue()
+        || volume.?persistentVolumeClaim.?claimName.orValue('') == 'site-' + variables.id
+        || (volume.?persistentVolumeClaim.?claimName.orValue('') == 'backups' && volume.name == 'backups'
+        && object.kind == 'Job'))
+      message: a site can use only its own volume
+    - expression: >-
+        variables.containers.all(one, one.?volumeMounts.orValue([]).all(mount, mount.name != 'backups'
+        || mount.?subPath.orValue('') == variables.id + '/backups'))
+      message: a site can use only its own backup
+    - expression: >-
+        variables.pod.?automountServiceAccountToken.orValue(true) == false
+        && variables.pod.?serviceAccountName.orValue('default') == 'default'
+      message: a site has no rights on the cluster
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: { name: only-sites }
+spec:
+  policyName: only-sites
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels: { kubernetes.io/metadata.name: sites }
+---
+# A Service leads to its own site and nowhere else.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: { name: only-services }
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [services]
+  # Others who may put things here, such as whoever puts this program itself here, aren't held to it.
+  matchConditions:
+    - name: from-the-program
+      expression: request.userInfo.username == 'system:serviceaccount:sites:hosting'
+  variables:
+    - name: id
+      expression: object.metadata.?labels['componentor.com/hosted-site'].orValue('')
+  validations:
+    - expression: variables.id != '' && object.metadata.name == 'site-' + variables.id
+      message: what belongs to a site has its name
+    - expression: >-
+        object.spec.?type.orValue('ClusterIP') == 'ClusterIP' && size(object.spec.?externalIPs.orValue([])) == 0
+        && object.spec.?selector.orValue({}) == {'componentor.com/hosted-site': variables.id, 'componentor.com/part': 'site'}
+      message: a service leads only to its own site
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: { name: only-services }
+spec:
+  policyName: only-services
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels: { kubernetes.io/metadata.name: sites }
+---
+# An Ingress has one address, that of its site, and none of the annotations that change how requests go. So the program
+# can't take over the address of anything else that is served from here.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: { name: only-addresses }
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [networking.k8s.io]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [ingresses]
+  # Others who may put things here, such as whoever puts this program itself here, aren't held to it.
+  matchConditions:
+    - name: from-the-program
+      expression: request.userInfo.username == 'system:serviceaccount:sites:hosting'
+  variables:
+    - name: id
+      expression: object.metadata.?labels['componentor.com/hosted-site'].orValue('')
+    - name: name
+      expression: object.metadata.?annotations['componentor.com/name'].orValue('')
+  validations:
+    - expression: variables.id != '' && object.metadata.name == 'site-' + variables.id
+      message: what belongs to a site has its name
+    - expression: >-
+        variables.name.matches('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$') && !has(object.spec.defaultBackend)
+        && size(object.spec.?tls.orValue([])) == 0 && size(object.spec.?rules.orValue([])) == 1
+        && object.spec.rules[0].?host.orValue('') == variables.name + '.sites.example'
+      message: a site has only its own address
+    - expression: >-
+        object.spec.rules.all(rule, rule.?http.?paths.orValue([]).all(path,
+        path.backend.?service.?name.orValue('') == 'site-' + variables.id))
+      message: an address leads only to its own site
+    - expression: object.spec.?ingressClassName.orValue('') == 'example'
+      message: only one kind of front serves the sites
+    - expression: >-
+        object.metadata.?annotations.orValue({}).all(key, key == 'componentor.com/name'
+        || (key == 'example.com/a' && object.metadata.annotations[key] == 'b'))
+      message: an address has only the annotations that all sites have
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: { name: only-addresses }
+spec:
+  policyName: only-addresses
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels: { kubernetes.io/metadata.name: sites }
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata: { name: backups }
+spec:
+  capacity: { storage: 1Gi }
+  accessModes: [ReadWriteOnce]
+  storageClassName: by-hand
+  hostPath: { path: /backups }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: backups, namespace: sites }
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: by-hand
+  resources: { requests: { storage: 1Gi } }

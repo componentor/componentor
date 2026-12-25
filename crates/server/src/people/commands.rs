@@ -66,6 +66,7 @@ pub async fn set_up(
         email: &email,
         passkey: "",
         answer: None,
+        there: None,
     };
     let site = Site {
         language,

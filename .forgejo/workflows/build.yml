@@ -104,7 +104,7 @@ jobs:
           .forgejo/logged.sh cargo "+$NIGHTLY" build -p componentor-core --target wasm64-unknown-unknown -Z build-std=std,panic_abort
 
       - name: Core and command-line tool tests
-        run: .forgejo/logged.sh cargo test -p componentor-core -p componentor-cli -p componentor-email -p componentor-pictures
+        run: .forgejo/logged.sh cargo test -p componentor-core -p componentor-cli -p componentor-email -p componentor-pictures -p componentor-hosting-wire -p componentor-hosting-worker -p componentor-releases --features componentor-releases/sign
 
       - name: Run at most 12 tests at once
         # Each has connections of its own, and PostgreSQL takes 100 in all. ./test-databases.sh does the same.

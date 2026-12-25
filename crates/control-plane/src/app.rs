@@ -8,6 +8,7 @@ use laravel::http::{MiddlewareGroup, layer};
 use laravel::time::ToSpan;
 use tower_http::compression::CompressionLayer;
 
+use crate::config::hosting::Hosting;
 use crate::config::installations::Installations;
 use crate::emails::{self, EmailProvider};
 use crate::http::middleware::{hide_staff_pages, promises_https, strict_transport_security};
@@ -15,7 +16,7 @@ use crate::installations::{self, Counted};
 use crate::migrations::CONTROL_PLANE;
 use crate::providers::{CRATE, ControlPlane};
 use crate::sign_in::Providers;
-use crate::{bans, deleted, fair_names, guide, leaving, organizations, routes, site_names, staff, unused};
+use crate::{bans, deleted, fair_names, guide, hosting, leaving, organizations, routes, site_names, staff, unused};
 
 laravel::db::migrations!(fn laravel_migrations = "database/migrations/laravel");
 
@@ -120,6 +121,11 @@ pub fn configure_with(sign_in: fn(&Config) -> Providers, suppliers: Suppliers) -
                 .name("installations:clean-up")
                 .jitter(5.minutes())
                 .when(|host| host.is_server());
+            ticks
+                .every(1.hour(), hosting::sign_ins::clean_up)
+                .name("hosting:clean-up")
+                .jitter(5.minutes())
+                .when(|host| host.is_server());
             // Every day, and after each start: the 24 hours count from there.
             ticks
                 .every(24.hours(), fair_names::reviews::look)
@@ -143,9 +149,10 @@ pub fn configure_with(sign_in: fn(&Config) -> Providers, suppliers: Suppliers) -
             if config.section::<Installations>().is_open && !counts {
                 tracing::warn!("Installations aren't counted: COUNTING_WORDS_FROM has no day that has come");
             }
+            let hosts = config.section::<Hosting>().is_open();
             let opened = guide::opened(config);
             routing
-                .web(move |route| routes::web::routes(route, &providers, hears_back, counts, opened))
+                .web(move |route| routes::web::routes(route, &providers, hears_back, counts, hosts, opened))
                 .health("/up");
         })
 }

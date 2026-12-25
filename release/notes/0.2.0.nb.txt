@@ -1,0 +1,8 @@
+Fra nå av kan Componentor oppdatere seg selv.
+
+- Små oppdateringer som retter feil og sikkerhetsproblemer, installerer seg selv når det er stille.
+- Større versjoner venter på deg, på den nye siden Oppdateringer i kontrollpanelet.
+- Hvis en ny versjon ikke virker på serveren din, går nettstedet tilbake av seg selv. Du kan også gå tilbake selv.
+- Nettstedet installerer bare det vi har signert. Du kan slå av alt sammen.
+
+Hit kommer du for hånd, én gang. Fra nå av kommer nye versjoner til deg.

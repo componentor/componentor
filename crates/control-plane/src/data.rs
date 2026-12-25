@@ -61,6 +61,9 @@ pub struct Everything {
     stopped_from_reserving_names: Vec<Stop>,
     /// Those of every account above that you can open.
     site_names: Vec<SiteName>,
+    /// Sites that we run with those names, and those that we still have a backup of. What is on a site isn't here: it's
+    /// in the site's own backup.
+    sites: Vec<Site>,
     accepted_terms: Vec<terms::Accepted>,
     /// Addresses that aren't yours any more, and still hear for a while what happens to the account.
     former_addresses: Vec<FormerAddress>,
@@ -326,6 +329,26 @@ struct SiteName {
     /// The ID of the decision whose appeal we haven't answered. Nobody else can have the name before that.
     #[serde(rename = "waits_for_our_answer_to_the_appeal_in")]
     appealed_in: Option<Uuid>,
+    /// Then nobody else can have it for a year after it's released.
+    had_site: bool,
+}
+
+#[derive(Debug, Serialize, db::FromRow)]
+struct Site {
+    id: Uuid,
+    name: String,
+    account_id: Option<Uuid>,
+    title: String,
+    language: String,
+    /// `runs`, `stopped` or `gone`, as somebody of the account chose.
+    #[serde(rename = "should_be")]
+    wish: String,
+    /// How it was when we last looked.
+    #[serde(rename = "was")]
+    state: Option<String>,
+    made_at: Timestamp,
+    changed_at: Timestamp,
+    deleted_at: Option<Timestamp>,
 }
 
 #[derive(Debug, Serialize, db::FromRow)]
@@ -467,6 +490,24 @@ pub async fn everything(person: Uuid, providers: &Providers) -> laravel::Result<
             "released_in",
             "frozen_in",
             "appealed_in",
+            "had_site",
+        ])
+        .order_by(col("name"))
+        .get()
+        .await?;
+    let sites = from("hosted_sites")
+        .filter(col("account_id").is_in(account_ids.clone()))
+        .select([
+            "id",
+            "name",
+            "account_id",
+            "title",
+            "language",
+            "wish",
+            "state",
+            "made_at",
+            "changed_at",
+            "deleted_at",
         ])
         .order_by(col("name"))
         .get()
@@ -515,6 +556,7 @@ pub async fn everything(person: Uuid, providers: &Providers) -> laravel::Result<
             .get()
             .await?,
         site_names,
+        sites,
         accepted_terms: terms::accepted(person).await?,
         former_addresses: of("former_addresses", person)
             .select(["address", "until"])

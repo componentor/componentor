@@ -114,6 +114,19 @@ pub enum Action {
     /// The site may tell componentor.com that it's there, or no longer may.
     ContactOn,
     ContactOff,
+    /// Someone asked for a new version of the site's program. What comes with these is the version, such as `0.2.0`.
+    UpdateStarted,
+    /// It was installed, by itself or because somebody asked. The server says so, and what follows.
+    Updated,
+    UpdateFailed,
+    GoingBackStarted,
+    WentBack,
+    GoingBackFailed,
+    /// Whether the site asks for new versions, and whether patches install themselves.
+    UpdateChecksOn,
+    UpdateChecksOff,
+    PatchesOn,
+    PatchesOff,
     /// Someone with access to the server made a person staff of Componentor, or stopped it. The person is the
     /// one it was done to.
     StaffAdded,
@@ -157,6 +170,15 @@ pub enum Action {
     SiteNameGivenBack,
     SiteNameFrozen,
     SiteNameUnfrozen,
+    /// A site that we run was made. The target of these is that site.
+    SiteMade,
+    SiteStarted,
+    SiteStopped,
+    /// It was deleted. It can be brought back for a while.
+    SiteDeleted,
+    SiteBroughtBack,
+    /// Its maker went on to it from the account page, as its administrator.
+    SiteOpened,
     /// The target of this and the rest is the organization.
     OrganizationCreated,
     OrganizationRenamed,
@@ -184,8 +206,9 @@ pub enum Action {
 }
 
 /// What someone sees on their account page, because it changes how they get in or how we reach them, or is
-/// a reason to look (Decision 46). A site name that was released can be taken back for some days.
-const SHOWN: [Action; 19] = [
+/// a reason to look (Decision 46). A site name that was released, and a site that was deleted,
+/// can come back for some days.
+const SHOWN: [Action; 20] = [
     Action::DeletionAsked,
     Action::AccountKept,
     Action::DeletionDropped,
@@ -204,6 +227,7 @@ const SHOWN: [Action; 19] = [
     Action::ContactChanged,
     Action::DataDownloaded,
     Action::SiteNameReleased,
+    Action::SiteDeleted,
     Action::ProtectionUndone,
 ];
 
@@ -265,6 +289,16 @@ impl Action {
             Self::AiPublishingOff => "ai_publishing_off",
             Self::ContactOn => "contact_on",
             Self::ContactOff => "contact_off",
+            Self::UpdateStarted => "update_started",
+            Self::Updated => "updated",
+            Self::UpdateFailed => "update_failed",
+            Self::GoingBackStarted => "going_back_started",
+            Self::WentBack => "went_back",
+            Self::GoingBackFailed => "going_back_failed",
+            Self::UpdateChecksOn => "update_checks_on",
+            Self::UpdateChecksOff => "update_checks_off",
+            Self::PatchesOn => "patches_on",
+            Self::PatchesOff => "patches_off",
             Self::StaffAdded => "staff_added",
             Self::StaffRemoved => "staff_removed",
             Self::PersonSearched => "person_searched",
@@ -289,6 +323,12 @@ impl Action {
             Self::SiteNameGivenBack => "site_name_given_back",
             Self::SiteNameFrozen => "site_name_frozen",
             Self::SiteNameUnfrozen => "site_name_unfrozen",
+            Self::SiteMade => "site_made",
+            Self::SiteStarted => "site_started",
+            Self::SiteStopped => "site_stopped",
+            Self::SiteDeleted => "site_deleted",
+            Self::SiteBroughtBack => "site_brought_back",
+            Self::SiteOpened => "site_opened",
             Self::OrganizationCreated => "organization_created",
             Self::OrganizationRenamed => "organization_renamed",
             Self::OrganizationDeleted => "organization_deleted",
@@ -329,6 +369,11 @@ pub async fn record_by_app(person: Uuid, action: Action) -> laravel::Result<()> 
 /// The same with what it was done to.
 pub async fn record_by_app_about(person: Uuid, action: Action, target: Uuid) -> laravel::Result<()> {
     add(person, None, action, Some(target), None).await
+}
+
+/// The same with one more word about it, such as a version.
+pub async fn record_by_app_with(person: Uuid, action: Action, with: &str) -> laravel::Result<()> {
+    add(person, None, action, None, Some(with)).await
 }
 
 /// An entry that was just added, for an app that does more than write it down.

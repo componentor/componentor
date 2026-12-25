@@ -26,6 +26,8 @@ Programvaren Componentor er noe annet enn denne tjenesten. Kjører du den på di
 
 Én gang om dagen forteller programvaren oss at installasjonen finnes, så vi kan telle hvor mange det er, og hvor mange som har en gammel versjon. Den sender et tilfeldig tall som bare er laget for dette, og versjonen sin. Den får tilbake nummeret på den nyeste versjonen. Du velger dette når du setter opp nettstedet, der det er på til du slår det av. Ingenting sendes før det. Du kan når som helst endre det i innstillingene, eller for hele serveren med `COMPONENTOR_CONTACT=off`.
 
+Omtrent fire ganger i døgnet spør programvaren GitHub om en signert liste over versjonene våre, for å finne ut om det er kommet en ny. Forespørselen sier ingenting om deg eller nettstedet. Når den laster ned en ny versjon, står nummeret på versjonen og plattformen til serveren, for eksempel Linux på ARM, i adressen den spør etter. Som alle nettsteder du kobler deg til, ser GitHub IP-adressen til serveren. GitHub tilhører Microsoft og behandler dette etter [sin egen personvernerklæring](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement). Vi får ikke se hvem som har spurt, bare hvor mange ganger hver fil er lastet ned. Ingenting hentes før nettstedet er satt opp. Du kan slå det av i kontrollpanelet under Oppdateringer, eller for hele serveren med `COMPONENTOR_UPDATES=off`. Da hører du heller ikke om sikkerhetsrettelser.
+
 ## Hva vi lagrer, hvorfor og hvor lenge
 
 ### Når du bare besøker nettstedet

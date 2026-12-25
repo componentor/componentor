@@ -12,6 +12,7 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -72,6 +73,8 @@ impl Whose {
 #[derive(Debug, Default)]
 pub struct Uploads {
     on_their_way: Mutex<BTreeMap<Whose, usize>>,
+    /// No more files are taken, because the server is about to stop.
+    is_closed: AtomicBool,
     line: Mutex<Line>,
     disk: Arc<Disk>,
 }
@@ -80,6 +83,9 @@ impl Uploads {
     /// A place for one more file of theirs, or for several, if they can have so many.
     pub fn place(self: &Arc<Self>, whose: Whose, files: usize) -> Option<Place> {
         let mut all = self.on_their_way.lock().unwrap_or_else(PoisonError::into_inner);
+        if self.is_closed.load(Ordering::Relaxed) {
+            return None;
+        }
         let theirs = all.get(&whose).copied().unwrap_or_default() + files;
         if theirs > whose.most() {
             return None;
@@ -90,6 +96,21 @@ impl Uploads {
             whose,
             files,
         })))
+    }
+
+    /// Take no more files, if none is on its way. False when there is one.
+    pub fn close(&self) -> bool {
+        // As long as this is held, nobody gets a place.
+        let all = self.on_their_way.lock().unwrap_or_else(PoisonError::into_inner);
+        if all.is_empty() {
+            self.is_closed.store(true, Ordering::Relaxed);
+        }
+        all.is_empty()
+    }
+
+    /// Take files again.
+    pub fn open(&self) {
+        self.is_closed.store(false, Ordering::Relaxed);
     }
 
     /// The same on a computer with another disk, for tests.

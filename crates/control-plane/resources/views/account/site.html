@@ -1,0 +1,47 @@
+{# The site with a name, or the form that makes one. `hosting` is in `src/http/handlers/hosting.rs`. #}
+{% set name = page.name %}
+{% set at = "/account/names/" ~ name.id ~ "/site" %}
+{% if page.hosting.can_make %}
+<section>
+  <h2>Make a site with this name</h2>
+  <form class="fields" method="post" action="{{ at }}">
+    <label>What is the site called? <input name="title" value="{{ page.hosting.title }}" required maxlength="{{ page.hosting.longest_title }}" autocomplete="off"></label>
+    <fieldset>
+      <legend>The language of the site</legend>
+      <label class="choice"><input type="radio" name="language" value="en" checked> <span>English</span></label>
+      <label class="choice"><input type="radio" name="language" value="nb"> <span lang="nb">Norsk bokmål</span></label>
+    </fieldset>
+    <button class="button button-solid" type="submit">Make the site</button>
+  </form>
+  <p>It takes less than a minute, and costs you nothing while we test this. You can change the title and add languages later.</p>
+</section>
+{% else %}
+{% set site = page.hosting.site %}
+<section{% if site.is_on_its_way %} data-follow="{{ at }}/wait?knows={{ site.mark }}"{% endif %}>
+  <h2>Your site</h2>
+  <p role="status">
+    {%- if site.phase == "starting" %}<b>We’re getting it ready.</b> It takes less than a minute, and this page shows when it’s done.
+    {%- elif site.phase == "runs" %}<b>It’s running</b> at <a class="link" href="{{ site.address }}">{{ site.address }}</a>.
+    {%- elif site.phase == "stopping" %}<b>We’re stopping it.</b>
+    {%- elif site.phase == "stopped" %}<b>It’s stopped.</b> Nobody can open it. Everything on it is still there.
+    {%- elif site.phase == "deleting" %}<b>We’re deleting it.</b> First we make a backup.
+    {%- elif site.phase == "deleted" and site.until %}<b>It’s deleted.</b> Until {{ moment(site.until) }}, you can bring it back as it was. After that we erase the backup.
+    {%- elif site.phase == "deleted" %}<b>It’s deleted,</b> and it’s too late to bring it back.
+    {%- elif site.phase == "held-back" %}<b>We’ve stopped it,</b> because you can’t use this name at the moment. Everything on it is still there.
+    {%- elif site.phase == "full" %}<b>There’s no room for it on our servers right now.</b> We’re sorry. It starts by itself when there is.
+    {%- else %}<b>Something went wrong with it, and it isn’t your fault.</b> We’re trying again by ourselves. If it lasts, write to <a class="link" href="mailto:post@siglar.no">post@siglar.no</a>.
+    {%- endif %}</p>
+  {% if site.is_slow and site.phase in ["starting", "stopping", "deleting"] %}<p>It takes longer than usual. You don’t have to wait here: it goes on by itself.</p>{% endif %}
+  {% if site.is_on_its_way %}<p><a class="link" href="/account/names/{{ name.id }}">Look again</a></p>{% endif %}
+  <div class="choices">
+    {% if site.phase == "runs" and site.is_maker %}<a class="button button-solid" href="{{ site.begins }}">Open the site</a>{% endif %}
+    {% if site.may_change %}
+    {% if site.phase == "runs" %}{{ act(at ~ "/stop", "Stop it") }}{% endif %}
+    {% if site.phase == "stopped" and name.may_change %}{{ act(at ~ "/start", "Start it", solid=true) }}{% endif %}
+    {% if site.phase == "deleted" and site.until and name.may_change %}{{ act(at ~ "/bring-back", "Bring it back", solid=true) }}{% endif %}
+    {% if site.phase not in ["deleting", "deleted"] %}<a class="button button-line" href="{{ at }}/delete">Delete it</a>{% endif %}
+    {% endif %}
+  </div>
+  {% if site.phase == "runs" and site.is_maker %}<p>“Open the site” signs you in to it as its administrator, with this account.</p>{% endif %}
+</section>
+{% endif %}

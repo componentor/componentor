@@ -104,6 +104,8 @@ async fn run(
     if let Some(root) = std::env::var_os("SystemRoot") {
         command.env("SystemRoot", root);
     }
+    #[cfg(unix)]
+    crate::updates::link::leave_signals_as_usual(&mut command);
     let mut child = {
         let _alone = STARTING_PROGRAMS.write().await;
         command.spawn().map_err(|error| failed(&error))?

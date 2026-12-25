@@ -21,6 +21,13 @@ pub const CHECK_SITE_NAME: Limit = Limit::new("check-site-name", 30, Duration::f
 /// Reserving a site name, releasing it or taking it back, for each person.
 pub const CHANGE_SITE_NAME: Limit = Limit::new("change-site-name", 10, Duration::from_hours(1));
 
+/// Making, starting, stopping, deleting and bringing back a site, for each person. All of them count together.
+pub const CHANGE_SITE: Limit = Limit::new("change-site", 30, Duration::from_hours(1));
+
+/// Codes that a site asks about and that aren't good, for each address. Many sites can ask from one address, so a good code
+/// works also after this many.
+pub const WRONG_SITE_CODE: Limit = Limit::new("wrong-site-code", 300, Duration::from_mins(1));
+
 /// Creating an organization or an invitation to one, for each person. Both count together.
 pub const ORGANIZE: Limit = Limit::new("organize", 10, A_DAY);
 

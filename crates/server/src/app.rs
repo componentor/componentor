@@ -19,45 +19,49 @@ use crate::providers::{
 };
 use crate::routes;
 use crate::start::StartServiceProvider;
+use crate::updates::UpdatesServiceProvider;
 
 laravel::db::migrations!(fn laravel_migrations = "database/migrations/laravel");
 
 pub fn configure() -> ApplicationBuilder {
-    Application::configure()
-        .with_providers(|providers| {
-            // First, so that nothing touches the database while a backup takes its place.
-            providers.add(BackupServiceProvider);
-            // Not the name that componentor.com uses: on `localhost`, both apps would get the same cookie.
-            providers.add(Accounts {
-                cookie: "componentor_site_session",
-                listener: None,
-            });
-            providers.add(StartServiceProvider);
-            providers.add(ViewServiceProvider);
-            providers.add(DashboardServiceProvider);
-            providers.add(ApiServiceProvider);
-            providers.add(LiveServiceProvider);
-            providers.add(MediaServiceProvider);
-            providers.add(ConnectionsServiceProvider);
-            providers.add(DesignServiceProvider);
-            providers.add(
-                Migrations::of(&SITE)
-                    .keeping(&BeforeMigrating)
-                    .repaired_by(&["restore", "restore:clean-up"]),
-            );
-        })
-        .with_middleware(|middleware, config| {
-            middleware.append(layer(CompressionLayer::new()));
-            if promises_https(&config.app) && config.section::<Https>().always {
-                middleware.append(strict_transport_security);
-            }
-        })
-        .with_errors(other_address::explain)
-        .with_migrations(laravel_migrations())
-        .with_schema(laravel::db::schema!("database/schema"))
-        .with_routing(|routing, _| {
-            routing.web(routes::web::routes).api(routes::api::routes).health("/up");
-        })
+    let app = Application::configure();
+    #[cfg(unix)]
+    let app = app.with_errors(crate::updates::elsewhere::listen);
+    app.with_providers(|providers| {
+        // First, so that nothing touches the database while a backup takes its place.
+        providers.add(BackupServiceProvider);
+        // Not the name that componentor.com uses: on `localhost`, both apps would get the same cookie.
+        providers.add(Accounts {
+            cookie: "componentor_site_session",
+            listener: None,
+        });
+        providers.add(StartServiceProvider);
+        providers.add(UpdatesServiceProvider);
+        providers.add(ViewServiceProvider);
+        providers.add(DashboardServiceProvider);
+        providers.add(ApiServiceProvider);
+        providers.add(LiveServiceProvider);
+        providers.add(MediaServiceProvider);
+        providers.add(ConnectionsServiceProvider);
+        providers.add(DesignServiceProvider);
+        providers.add(
+            Migrations::of(&SITE)
+                .keeping(&BeforeMigrating)
+                .repaired_by(&["restore", "restore:clean-up"]),
+        );
+    })
+    .with_middleware(|middleware, config| {
+        middleware.append(layer(CompressionLayer::new()));
+        if promises_https(&config.app) && config.section::<Https>().always {
+            middleware.append(strict_transport_security);
+        }
+    })
+    .with_errors(other_address::explain)
+    .with_migrations(laravel_migrations())
+    .with_schema(laravel::db::schema!("database/schema"))
+    .with_routing(|routing, _| {
+        routing.web(routes::web::routes).api(routes::api::routes).health("/up");
+    })
 }
 
 pub fn create() -> Application {

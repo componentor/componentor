@@ -10,6 +10,7 @@
 //! Whoever builds a [`Caller`] vouches for it. The core believes what it says about the user and the
 //! connection, so only sign-in may make one.
 
+pub mod identities;
 mod pictures;
 pub mod roles;
 #[cfg(test)]

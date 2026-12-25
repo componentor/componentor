@@ -997,7 +997,7 @@ async fn an_account_with_anything_in_it_is_not_empty(app: Application) -> larave
         .collect();
     // A session, a log entry, a closed notice and the note about the terms aren't something to miss. Neither is a review or a complaint
     // before anyone was warned. `bans.rs`, `fair_names.rs`, `site_names.rs` and `staff.rs` have tests of their own for
-    // theirs. Invitations, stops and searches for an owner are about an organization, and whoever belongs to one isn't empty.
+    // theirs. A site has a name, so whoever has one isn't empty. Invitations, stops and searches for an owner are about an organization, and whoever belongs to one isn't empty.
     assert_eq!(
         theirs,
         BTreeSet::from([
@@ -1008,6 +1008,7 @@ async fn an_account_with_anything_in_it_is_not_empty(app: Application) -> larave
             "deleted_accounts",
             "emails",
             "former_addresses",
+            "hosted_sites",
             "identities",
             "invitations",
             "memberships",
@@ -1023,6 +1024,7 @@ async fn an_account_with_anything_in_it_is_not_empty(app: Application) -> larave
             "second_steps",
             "sessions",
             "site_names",
+            "site_sign_ins",
             "staff",
             "unreachable_addresses"
         ])

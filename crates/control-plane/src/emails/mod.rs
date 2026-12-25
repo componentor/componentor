@@ -31,6 +31,7 @@ pub use self::reports::{Taken, take};
 
 use self::outbox::Kind;
 use crate::audit::Action;
+use crate::hosting;
 use crate::session::now;
 
 /// Something that happened in an account, as an email tells it.
@@ -43,6 +44,9 @@ struct Event {
     /// The last time.
     at: Timestamp,
     times: u32,
+    /// The addresses of the sites that go with the account, if it goes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    sites: Vec<String>,
 }
 
 /// What is worth an email to every address of the account (Decision 9), and no more. A changed contact address has
@@ -96,7 +100,16 @@ pub(crate) async fn contact_changed(person: Uuid, before: &str, after: &str) -> 
 }
 
 async fn tell(person: Uuid, to: Vec<String>, kind: Kind, action: Action, login: Option<String>) -> laravel::Result<()> {
+    let goes = matches!(
+        action,
+        Action::DeletionAsked | Action::AccountDeleted | Action::UnusedAccountDeleted
+    );
     let event = Event {
+        sites: if goes {
+            hosting::go_with(person).await?
+        } else {
+            Vec::new()
+        },
         what: action.as_str().to_owned(),
         login,
         at: now(),

@@ -14,6 +14,7 @@ use super::site_names::shown;
 use super::visitor::{asker, confirm_first, current, go, is_fresh, page, say, say_with, slow_down, warn};
 use crate::appeals::Decides;
 use crate::fair_names;
+use crate::hosting;
 use crate::organizations::ending::End;
 use crate::organizations::invitations::Made;
 use crate::organizations::members::{self, Changed};
@@ -369,7 +370,7 @@ pub async fn about_deleting(Params(id): Params<Uuid>, session: Session) -> larav
     };
     let data = data! {
         id, name => organization.name, others => members::list(id).await?.len() - 1,
-        names_count => site_names::newest_of(person.id, id, 1).await?.1,
+        names_count => site_names::newest_of(person.id, id, 1).await?.1, sites => hosting::of_accounts(&[id]).await?,
     };
     page(&session, "organization-delete", data).await
 }

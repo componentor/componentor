@@ -4,7 +4,8 @@
 {% block content %}
 <p class="site-name">You’re about to release <b>{{ page.name.name }}</b>.</p>
 <ul class="list">
-  <li>For 7 days, nobody else can reserve it, and you can take it back.</li>
+  {% if page.name.had_site %}<li>For a year, nobody else can reserve it, and you can take it back. That’s because there has been a site with it, and links to that site must not lead to somebody else’s.</li>
+  {% else %}<li>For 7 days, nobody else can reserve it, and you can take it back.</li>{% endif %}
   <li>After that it’s free for everyone, and someone else can have it.</li>
 </ul>
 <div class="choices">

@@ -6,7 +6,7 @@ import { accessibilityProblems, cutOff, expect, inEveryLook, readThrough, test, 
 // The download page opens together with it, and the front page then says other things.
 const FRONT = '/';
 const DOWNLOAD = '/download';
-const GUIDE = ['/guide/install', '/guide/first-page', '/guide/ai-tools', '/guide/backup-and-upgrade'];
+const GUIDE = ['/guide/install', '/guide/first-page', '/guide/ai-tools', '/guide/backup-and-upgrade', '/guide/update'];
 const PHONE = { width: 390, height: 844 };
 
 test('it is closed on the site as it is today', async ({ page }) => {

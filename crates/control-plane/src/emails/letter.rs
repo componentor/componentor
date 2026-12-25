@@ -20,7 +20,7 @@ use crate::organizations::ownership::{self, Mine};
 use crate::safety::{self, Period};
 use crate::session::now;
 use crate::sign_in::Providers;
-use crate::{bans, leaving, people, unused};
+use crate::{bans, hosting, leaving, people, unused};
 
 /// Who it's from (Decision 3).
 pub(super) const FROM: &str = "account@componentor.com";
@@ -126,12 +126,16 @@ pub(super) async fn write(kind: Kind, person: Uuid, address: &str, content: &str
                 true => None,
                 false => mine,
             };
+            let sites = hosting::of_accounts(&[organization]).await?;
             Ok(mine.and_then(|mine| match kind {
                 Kind::OwnerWanted => about_the_question(&mine),
-                _ => about_the_end(&mine),
+                _ => about_the_end(&mine, sites),
             }))
         }
-        Kind::Unused => Ok(unused::is_unused(person).await?.map(about_unused)),
+        Kind::Unused => match unused::is_unused(person).await? {
+            Some(last) => Ok(Some(about_unused(last, hosting::go_with(person).await?))),
+            None => Ok(None),
+        },
         Kind::Forget | Kind::Unblock => Ok(None),
     }
 }
@@ -171,6 +175,7 @@ async fn about_changes(events: &[Event], state: &State) -> laravel::Result<Lette
             "The account will be deleted on {}. After that, nobody can get it back, not even us. Until then, whoever signs in can keep it.",
             moment(at)
         )));
+        parts.extend(about_sites(events, "are deleted with it"));
     }
     if events.iter().any(|event| event.is(Action::ProtectionBegan))
         && let Some(period) = state.period
@@ -248,6 +253,7 @@ async fn about_deletion(events: &[Event]) -> laravel::Result<Letter> {
             "It was deleted on {}.{why} Nobody can get it back, not even us.",
             moment(event.at)
         )));
+        parts.extend(about_sites(std::slice::from_ref(event), "were deleted with it"));
     }
     let before = in_words(&before).await?;
     if !before.is_empty() {
@@ -275,11 +281,19 @@ async fn about_deletion(events: &[Event]) -> laravel::Result<Letter> {
     })
 }
 
+/// The sites that go with an account, as they were when that was last decided.
+fn about_sites(events: &[Event], how: &str) -> Vec<Part> {
+    let Some(event) = events.iter().rfind(|event| !event.sites.is_empty()) else {
+        return Vec::new();
+    };
+    vec![text(format!("These sites {how}:")), Part::List(event.sites.clone())]
+}
+
 /// `last` is when they last signed in.
-fn about_unused(last: Timestamp) -> Letter {
+fn about_unused(last: Timestamp, sites: Vec<String>) -> Letter {
     let on = day(now() + unused::TOLD_BEFORE);
     let title = format!("Your unused account will be deleted on {on}");
-    let parts = vec![
+    let mut parts = vec![
         text(format!(
             "The last time anyone signed in to your Componentor account was on {}. We delete accounts that nobody has used for 24 months.",
             day(last)
@@ -293,6 +307,12 @@ fn about_unused(last: Timestamp) -> Letter {
             "If you do nothing, the account and everything in it is deleted, and your site names are released. Nobody can get it back after that, not even us.",
         ),
     ];
+    if !sites.is_empty() {
+        parts.push(text(
+            "These sites were stopped more than 24 months ago, and are deleted with it:",
+        ));
+        parts.push(Part::List(sites));
+    }
     Letter {
         subject: title.clone(),
         title,
@@ -334,13 +354,17 @@ fn about_the_question(mine: &Mine) -> Option<Letter> {
     })
 }
 
-fn about_the_end(mine: &Mine) -> Option<Letter> {
+fn about_the_end(mine: &Mine, sites: Vec<String>) -> Option<Letter> {
     let end = mine.end?;
     let title = format!("An organization you belong to will be deleted on {}", day(end.at));
     let mut parts = vec![text(format!(
         "Nobody can act as the owner of an organization that you belong to on Componentor, and nobody we asked wanted to be its owner. So it will be deleted on {}. Its site names are released then, and after 7 days anyone can reserve them. Nobody can get the organization back after that, not even us.",
         moment(end.at)
     ))];
+    if !sites.is_empty() {
+        parts.push(text("These sites are deleted with it:"));
+        parts.push(Part::List(sites));
+    }
     if mine.can_say_yes {
         parts.push(Part::Strong(
             "To keep it, become its owner before then. The first one who does decides about it from then on."

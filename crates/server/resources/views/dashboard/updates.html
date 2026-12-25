@@ -1,0 +1,33 @@
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.parts" import icon %}
+{% set here = "/dashboard/updates" %}{% set trail = [(t("menu-updates"), "/dashboard/updates")] %}
+{% block title %}{{ t("menu-updates") }}{% endblock %}
+{% block scripts %}<script type="module" src="/dashboard/updates.js"></script>{% if page.now %}<noscript><meta http-equiv="refresh" content="3"></noscript>{% endif %}{% endblock %}
+{% macro copy_choice(id, first) %}{% if first %}<label class="choice"><input class="check" type="checkbox" name="copy_exists" value="on" required aria-describedby="{{ id }}-help"><span>{{ t("update-copy-exists") }}</span><span class="help" id="{{ id }}-help">{{ t("update-copy-why") }}</span></label>{% endif %}{% endmacro %}
+{% block content %}<div class="page" data-version="{{ page.version }}"><h1>{{ t("menu-updates") }}</h1><p>{{ t("version-here", version=page.version) }}</p>
+{% if page.withdrawn %}<div class="notice notice-danger">{{ icon("alert") }}<div><b>{{ t("update-withdrawn", version=page.version) }}</b><p>{{ page.withdrawn }}</p><p>{% if page.newest %}{{ t("update-withdrawn-by-itself" if page.newest.by_itself else "update-withdrawn-newer", newest=page.newest.version) }}{% elif page.before %}{{ t("update-withdrawn-back", version=page.before) }}{% else %}{{ t("update-withdrawn-wait") }}{% endif %}</p></div></div>{% endif %}
+{% if page.behind %}<div class="notice notice-danger">{{ icon("alert") }}<div><b>{{ t("update-behind", version=page.behind) }}</b><p>{{ t("update-behind-text") }}</p></div></div>{% endif %}
+{% if page.now %}<div class="notice updating" role="status" data-changing>{{ icon("wait") }}<div><b>{{ t("update-back-to" if page.now.is_back else "update-to", version=page.now.version) }}</b><p>{{ t("update-step-" ~ page.now.step) }}</p>{% if page.now.part is not none %}<progress class="bar" max="100" value="{{ page.now.part }}" aria-label="{{ t("update-step-fetching") }}"></progress>{% endif %}<p>{{ t("update-meanwhile") }}</p></div></div>
+{% elif page.last and not page.last.worked %}<div class="notice notice-danger">{{ icon("alert") }}<div><b>{{ t(page.last.text, from=page.last.from, to=page.last.to) }}</b><p>{{ t("update-why-" ~ page.last.why[0]) if page.last.why else "" }} {{ t("update-as-before", version=page.last.from) }}</p>{% if page.last.why and page.last.why[1] %}<details><summary>{{ t("update-detail") }}</summary><pre class="said">{{ page.last.why[1] }}</pre></details>{% endif %}</div></div>
+{% elif page.last %}<p class="help">{{ t(page.last.text, from=page.last.from, to=page.last.to) }}{% if page.last.at %} · {{ date(page.last.at) }}{% endif %}</p>{% endif %}
+{% if page.newest and not (page.now and not page.now.is_back) %}<section class="group" aria-labelledby="new"><h2 id="new">{{ t("newer-title", newest=page.newest.version) }}</h2>
+<p>{{ date(page.newest.date) }}{% if page.newest.is_security %} · <b>{{ t("update-security") }}</b>{% endif %}</p>
+<div class="card new-in">{{ page.newest.notes }}</div>
+{% if page.newest.by_itself %}{% if page.stuck %}<div class="notice">{{ icon("info") }}<div><p>{{ t("update-stuck", since=date(page.stuck)) }}</p></div></div>{% else %}<p>{{ t("update-by-itself") }}</p>{% endif %}{% endif %}
+{% if page.unable == "container" %}<p>{{ t("update-container", minor=page.newest.minor) }}</p><pre class="command">docker pull {{ page.image }}:{{ page.newest.minor }}
+docker stop componentor
+docker rm componentor
+docker run -d --name componentor … {{ page.image }}:{{ page.newest.minor }}</pre><p class="help">{{ t("update-container-help") }}</p>
+{% elif page.unable %}<div class="notice">{{ icon("info") }}<div><p>{{ t("update-unable-" ~ page.unable) }}</p></div></div>
+{% elif not page.now %}<form class="form" method="post" action="/dashboard/updates"><input type="hidden" name="version" value="{{ page.newest.version }}">{{ copy_choice("copy", page.copy_first) }}
+<p class="help">{{ t("update-what-happens") }}</p><div class="form-end"><button class="button button-solid">{{ t("update-to", version=page.newest.version) }}</button></div></form>{% endif %}</section>
+{% elif not page.now %}<section class="group" aria-labelledby="new"><h2 id="new">{{ t("update-newest-here") if page.heard_at else t("update-not-asked-yet") }}</h2>{% if page.unable == "no-key" %}<p>{{ t("update-unable-no-key") }}</p>{% endif %}</section>{% endif %}
+{% if page.before and not page.now and not page.unable %}<section class="group" aria-labelledby="back"><h2 id="back">{{ t("update-back-to", version=page.before) }}</h2><p>{{ t("update-back-text", version=page.version) if page.back_changes else t("update-back-small", version=page.version) }}</p>
+<form class="form" method="post" action="/dashboard/updates"><input type="hidden" name="version" value="{{ page.before }}">{{ copy_choice("copy-back", page.copy_first_back) }}<div class="form-end"><button class="button button-line">{{ t("update-back-to", version=page.before) }}</button></div></form></section>{% endif %}
+<section class="group" aria-labelledby="choices"><h2 id="choices">{{ t("update-choices") }}</h2>
+{% if page.is_offered %}<form class="form" method="post" action="/dashboard/updates/choices">
+<label class="choice"><input class="switch" type="checkbox" role="switch" name="asks" value="on" aria-describedby="asks-help"{% if page.asks %} checked{% endif %}><span>{{ t("update-asks") }}</span><span class="help" id="asks-help">{{ t("update-asks-help") }}</span></label>
+<label class="choice"><input class="switch" type="checkbox" role="switch" name="patches" value="on" aria-describedby="patches-help"{% if page.patches %} checked{% endif %}><span>{{ t("update-patches") }}</span><span class="help" id="patches-help">{{ t("update-patches-help") }}</span></label>
+<div class="form-end"><button class="button button-line">{{ t("save") }}</button></div></form>
+{% if page.unable != "no-key" %}<form class="form" method="post" action="/dashboard/updates/look"><p class="help">{% if page.heard_at %}{{ t("update-heard", heard=date(page.heard_at), made=date(page.made)) }}{% else %}{{ t("update-never-heard") }}{% endif %}</p><div class="form-end"><button class="button button-line">{{ t("update-look") }}</button></div></form>{% endif %}
+{% else %}<div class="notice">{{ icon("info") }}<div><p>{{ t("update-off-for-server") }}</p></div></div>{% endif %}</section></div>{% endblock %}

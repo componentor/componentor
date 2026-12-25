@@ -28,4 +28,11 @@ export const serverEnv = (port) => ({
   PICTURE_MAX_MEGAPIXELS: '2',
   // Every test says it's another visitor, or they would use up each other's tries.
   TRUSTED_PROXIES: '127.0.0.1,::1',
+  SIGN_IN_FROM: '',
+  SIGN_IN_ASKS: '',
+  SIGN_IN_SITE: '',
 });
+
+/** For a site that is signed in to from componentor.com, which from-there.spec.js plays. */
+export const SITE_THERE = '018f0000-0000-7000-8000-00000000000a';
+export const thereEnv = (index) => ({ SIGN_IN_FROM: `http://127.0.0.1:${PORT + 7 + index}`, SIGN_IN_SITE: SITE_THERE });

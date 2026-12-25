@@ -10,7 +10,9 @@
 #
 # COMPONENTOR_BUILD_DIR is where the source code lies while it's built. The path ends up in the program, so it's one
 # without anybody's name. Default: /tmp/componentor-release.
+# The keys that the program trusts are in release/keys. This names others, for tests only.
 set -eu
+unset COMPONENTOR_RELEASE_KEYS
 
 # In a function, so that a change to this file while it runs can't be read halfway.
 main() {
@@ -24,6 +26,9 @@ wanted=${*:-mac linux image}
 
 if [ -n "$(git status --porcelain)" ]; then
   echo "There are changes that aren't in a commit. They aren't built." >&2
+fi
+if ! git ls-files 'release/keys/*.pub' | grep -q .; then
+  echo "There's no release key in release/keys, so this program can never update itself. Don't publish it." >&2
 fi
 # Not `mkdir -p`: whoever made it first could change what is built.
 if ! mkdir "$source"; then

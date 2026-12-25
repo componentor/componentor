@@ -38,7 +38,7 @@ use super::stored::has;
 use crate::migrations::SITE;
 
 /// The tables that aren't compared, and why nobody would miss what only an earlier one has in them.
-pub const LEFT_OUT: [(&str, &str); 19] = [
+pub const LEFT_OUT: [(&str, &str); 20] = [
     ("sessions", LOGIN),
     ("links", LOGIN),
     ("connections", LOGIN),
@@ -64,6 +64,7 @@ pub const LEFT_OUT: [(&str, &str); 19] = [
         "files that wait to be deleted. The pictures themselves are compared",
     ),
     ("contact", "about the place where a site runs, and not about the site"),
+    ("updates", "about the place where a site runs, and not about the site"),
     ("setup", "that somebody set the site up. Then it has a person too"),
     (
         "change_log_head",

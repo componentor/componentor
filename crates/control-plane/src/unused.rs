@@ -4,20 +4,21 @@
 //! accepted it: `people.told_unused_at`. So no email means no deletion.
 //!
 //! One sign-in is enough to keep the account, and so is getting past the first of two steps. Everything here looks
-//! again behind the lock that a sign-in takes too, so a sign-in at the last moment wins.
+//! again behind the lock that a sign-in takes too, so a sign-in at the last moment wins. An account with a site that runs, or
+//! that was stopped less than 24 months ago, isn't unused (record 0011, Decision 16).
 
 use std::time::Duration;
 
-use laravel::db::{self, Builder, col, values};
+use laravel::db::{self, Builder, Condition, col, values};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
 use crate::audit::{self, Action};
-use crate::emails;
 use crate::leaving::is_missed;
 use crate::organizations::ending;
 use crate::people;
 use crate::session::{self, now};
+use crate::{emails, hosting};
 
 const DAY: Duration = Duration::from_hours(24);
 
@@ -130,6 +131,11 @@ async fn begin_again(run: Run) -> laravel::Result<()> {
 pub async fn look() -> laravel::Result<()> {
     // First, because this may be the first thing that runs after a backup is restored.
     note_that_it_runs().await?;
+    // Somebody else in an organization can have started its site since. If that is stopped one day, they're told again.
+    people()
+        .filter(col("told_unused_at").is_not_null() & has_a_site())
+        .update(values! { told_unused_at: None::<Timestamp> })
+        .await?;
     let due: Vec<Uuid> = unused_for(UNUSED_FOR)
         .filter(col("told_unused_at").le(now() - TOLD_BEFORE))
         .pluck("id")
@@ -205,8 +211,7 @@ pub(crate) async fn is_unused(person: Uuid) -> laravel::Result<Option<Timestamp>
     }
 }
 
-/// Whether the account may be deleted without its owner asking. An account that pays will be an exception here too,
-/// when there are such accounts.
+/// Whether the account may be deleted without its owner asking. [`unused_for`] leaves out those with a site.
 async fn may_go(person: Uuid) -> laravel::Result<bool> {
     Ok(!is_missed(person).await?)
 }
@@ -232,11 +237,18 @@ pub(crate) async fn stop(person: Uuid) -> laravel::Result<()> {
     Ok(())
 }
 
-/// People who haven't signed in for this long, and whose account isn't waiting to be deleted anyway.
+/// Whoever has a site can use that every day without ever coming here, so their account is used too. That holds for 24
+/// months after the site was stopped.
+fn has_a_site() -> Condition {
+    hosting::is_used_by_people(now() - DAY * 731)
+}
+
+/// People who haven't signed in for this long and have no site, and whose account isn't waiting to be deleted anyway.
 fn unused_for(long: Duration) -> Builder {
     people()
         .use_write_connection()
         .filter(col("last_signed_in_at").le(now() - long) & col("delete_at").is_null())
+        .filter(!has_a_site())
 }
 
 fn one(person: Uuid, long: Duration) -> Builder {

@@ -9,6 +9,7 @@ use laravel::prelude::*;
 use super::passkey::{self, Used, answer, elsewhere, problem, too_many_questions};
 use super::sign_in::{Next, Wanted};
 use super::visit::{HOME, SIGN_IN, Visit, confirm_first, go, has_passkey};
+use crate::people::from_there;
 
 pub async fn show(session: Session, request: Request) -> laravel::Result<Response> {
     let visit = Visit::begin(session, request).await?;
@@ -22,8 +23,13 @@ pub async fn show(session: Session, request: Request) -> laravel::Result<Respons
     }
     let has_codes = second_step::codes_left(person.id).await? > 0;
     let has_passkey = has_passkey(person.id).await?;
+    // Whoever can do better isn't asked for less.
+    let from_there = !has_passkey && !has_codes && from_there::has_account(person.id).await?;
     visit
-        .page("confirm", data! { next, has_passkey, has_codes, email => person.email })
+        .page(
+            "confirm",
+            data! { next, has_passkey, has_codes, from_there, email => person.email },
+        )
         .await
 }
 

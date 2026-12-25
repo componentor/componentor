@@ -1,0 +1,32 @@
+[package]
+name = "componentor-hosting-worker"
+description = "The small program with rights over the servers: it makes, stops, backs up and deletes sites as the control plane wishes, and nothing else."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+# Few and small on purpose: this program has rights that no other of ours has.
+[dependencies]
+componentor-hosting-wire.workspace = true
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+getrandom = "0.4"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+tokio = { version = "1", features = ["macros", "process", "rt", "signal", "time"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["io-util", "net", "test-util"] }
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "componentor-hosting"
+path = "src/main.rs"

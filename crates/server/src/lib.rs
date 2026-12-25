@@ -30,5 +30,6 @@ pub mod seeders;
 pub mod site;
 pub mod start;
 pub mod testing;
+pub mod updates;
 
 pub use app::{configure, create};

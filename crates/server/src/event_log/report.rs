@@ -11,6 +11,7 @@ use std::hash::Hash;
 use componentor_core::access::Action;
 use componentor_core::ports::StoredChange;
 use componentor_core::{ActorKind, Id, Kind};
+use componentor_migrations::Release;
 use laravel::db;
 use laravel::str::Uuid;
 
@@ -151,8 +152,12 @@ impl Lines {
     }
 }
 
-/// One of our own words for what happened. A database that somebody else has written in could have anything there.
+/// One of our own words for what happened, or a version. A database that somebody else has written in could have anything
+/// there.
 fn plain(word: &str) -> &str {
+    if word.parse::<Release>().is_ok() {
+        return word;
+    }
     let is_ours = word.len() <= 40
         && word
             .bytes()
@@ -167,6 +172,7 @@ mod tests {
     #[test]
     fn only_our_own_words_get_through() {
         assert_eq!(plain("recovery_code_used"), "recovery_code_used");
+        assert_eq!(plain("0.12.3"), "0.12.3");
         for other in [
             "Ann Berg",
             "ann@a.example",

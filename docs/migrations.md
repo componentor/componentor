@@ -49,7 +49,7 @@ If the server's tables changed, also regenerate the client schema. The command i
 
 ## Rules
 
-- **Never change a migration that a release has run.** Add a new one. That includes the order of its changes.
+- **Never change a migration that a release has run.** Add a new one. That includes the order of its changes. A test compares each one with `crates/server/tests/all/released`, where the migrations of every release that is out are written down. When you raise the version, write down those of the version before.
 - **Add to a release only until it's out.** `migrate` also runs a migration that was added to a release the database already has. But `migrate:back` goes back to a release, so it can't undo only that migration, and an older program of the same release isn't refused.
 - **Add first, remove later.** The previous minor release must be able to use the database, because it may still be running. Stop using a column in one release, and remove it in the next.
 - **If the previous minor release can't use the database,** say which release is the oldest that can: `"2.0.0" usable from "1.9.0" => [...]`. Older programs then refuse to start.

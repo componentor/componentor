@@ -140,7 +140,7 @@ pub fn remove(path: &Path) -> io::Result<()> {
 
 /// What SQLite has beside a database. It can hold what isn't in the database yet, and spoils any other one.
 pub const OF_SQLITE: [&str; 3] = ["-journal", "-wal", "-shm"];
-pub(super) const MIGRATING: &str = ".migrating";
+pub(crate) const MIGRATING: &str = ".migrating";
 /// Files of our own beside the database, by the end of their names. The last two have more after that.
 const OURS: [&str; 8] = [
     MIGRATING,

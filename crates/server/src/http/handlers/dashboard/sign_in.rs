@@ -14,7 +14,7 @@ use laravel::str::Uuid;
 use super::passkey::{self, Used, answer, problem, too_many_questions};
 use super::visit::{HOME, SIGN_IN, Visit, go};
 use crate::people::links::{self, Link};
-use crate::people::{self, setup, with_email};
+use crate::people::{self, from_there, setup, with_email};
 
 const CODE: &str = "/dashboard/sign-in/code";
 pub const LINK: &str = "/dashboard/sign-in/link";
@@ -57,7 +57,8 @@ pub async fn show(session: Session, request: Request) -> laravel::Result<Respons
     if !setup::is_done().await? {
         return go("/dashboard/setup");
     }
-    visit.page("sign-in", data! { next => form.path() }).await
+    let from_there = from_there::there().is_some();
+    visit.page("sign-in", data! { next => form.path(), from_there }).await
 }
 
 pub async fn ask(session: Session, request: Request) -> laravel::Result<Response> {

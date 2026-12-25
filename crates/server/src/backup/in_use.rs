@@ -18,7 +18,7 @@ use super::place::{MIGRATING, beside, remove_database, sqlite_file};
 use super::restore::RESTORING;
 
 pub(super) const IN_USE: &str = ".in-use";
-pub(super) const BACKING_UP: &str = ".backing-up";
+pub(crate) const BACKING_UP: &str = ".backing-up";
 
 /// The lock of this program.
 #[derive(Debug, Default)]
@@ -90,7 +90,7 @@ pub enum Alone {
 
 /// What came of asking for a lock without waiting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Lock {
+pub(crate) enum Lock {
     Taken,
     /// Another program has it.
     Refused,
@@ -112,7 +112,7 @@ impl Lock {
 }
 
 /// It's empty, so anybody may read it. That is enough to lock it, also when somebody else made it.
-pub(super) fn lock_file(path: &Path) -> io::Result<File> {
+pub(crate) fn lock_file(path: &Path) -> io::Result<File> {
     let mut options = OpenOptions::new();
     let opened = options.create(true).truncate(false).read(true).write(true).open(path);
     match opened {

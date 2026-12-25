@@ -346,7 +346,9 @@ test('the guide works, from nothing to an upgraded site', async ({ playwright, c
     });
 
     await test.step('upgrade', async () => {
-      if (usesDocker) await run(command('backup-and-upgrade', 'docker rm'));
+      // Nothing here contacts GitHub. updates/ tests the first, with a release server of its own, and the image is here.
+      command('update', usesDocker ? 'docker pull' : 'componentor-server update');
+      if (usesDocker) await run(command('update', 'docker rm'));
       else {
         await site.stop();
         await run(command('install', 'curl'));

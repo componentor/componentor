@@ -11,6 +11,7 @@ use crate::bans;
 use crate::data;
 use crate::details::{self, Chosen, Renamed};
 use crate::emails;
+use crate::hosting;
 use crate::leaving::{self, Kept, Left, WAIT};
 use crate::organizations::{self, ownership};
 use crate::rate_limits::{self, DOWNLOAD};
@@ -144,6 +145,7 @@ pub async fn about_deleting(session: Session) -> laravel::Result<Response> {
         emails_arrive => emails::arrive().await?,
         belongs_to_any => !mine.is_empty(),
         goes_along => they_need.iter().filter(|one| one.is_alone).filter_map(|one| name_of(one.id)).collect::<Vec<_>>(),
+        sites => hosting::go_with(person.id).await?,
         // With these, there's no button.
         held_back_by => mine.iter().filter(|one| held_back_by.contains(&one.id)).map(|one| {
             let search = searches.iter().find(|search| search.account_id == one.id);

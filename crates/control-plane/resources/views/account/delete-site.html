@@ -1,0 +1,15 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import act %}
+{% block title %}Delete a site{% endblock %}
+{% block content %}
+<p class="site-name">You’re about to delete the site <b>{{ page.name }}</b>, with everything on it.</p>
+<ul class="list">
+  <li>From then on, nobody can open it.</li>
+  <li>We make a backup first. For 30 days, you can bring the site back as it was. After that the backup is erased, and nobody can get it back.</li>
+  <li>You keep the name.</li>
+</ul>
+<div class="choices">
+  {{ act("/account/names/" ~ page.id ~ "/site/delete", "Delete the site", solid=true) }}
+  <a class="button button-line" href="/account/names/{{ page.id }}">Keep it</a>
+</div>
+{% endblock %}

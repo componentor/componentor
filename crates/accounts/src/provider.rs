@@ -68,11 +68,16 @@ impl ServiceProvider for Accounts {
     }
 }
 
+/// `localhost` has no HTTPS, and a browser refuses the `__Host-` prefix without it. Anywhere else the cookie always needs
+/// HTTPS, also when `APP_URL` is wrong. The prefix also means that no neighbour under the same domain, such as another
+/// site that we run, can put its own session here.
+fn is_plain(environment: &Environment, url: &str) -> bool {
+    matches!(environment, Environment::Local | Environment::Testing) && !url.starts_with("https:")
+}
+
 fn session_settings(name: &str, env: &Env) -> Session {
     let app = App::from_env(env);
-    // `localhost` has no HTTPS, and a browser refuses the `__Host-` prefix without it. Anywhere
-    // else the cookie always needs HTTPS, also when `APP_URL` is wrong.
-    let plain_http = matches!(app.env, Environment::Local | Environment::Testing) && !app.url.starts_with("https:");
+    let plain_http = is_plain(&app.env, &app.url);
 
     Session {
         driver: Driver::Custom(DRIVER.to_owned()),
@@ -93,5 +98,22 @@ fn session_settings(name: &str, env: &Env) -> Session {
         same_site: SameSite::Lax,
         expire_on_close: false,
         ..Session::from_env(env)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_developers_computer_has_a_cookie_without_the_prefix() {
+        for (environment, url, expected) in [
+            (Environment::Production, "https://bakery.example", false),
+            (Environment::Production, "http://bakery.example", false),
+            (Environment::Local, "https://bakery.example", false),
+            (Environment::Local, "http://localhost:8000", true),
+        ] {
+            assert_eq!(is_plain(&environment, url), expected, "{url}");
+        }
     }
 }

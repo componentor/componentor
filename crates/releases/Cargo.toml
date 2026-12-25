@@ -1,0 +1,37 @@
+[package]
+name = "componentor-releases"
+description = "The signed list of releases, and what is in their archives."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[features]
+# Makes signatures. Only for release/sign-release.sh and tests, and never in the program that people run.
+sign = []
+
+[[bin]]
+name = "componentor-sign"
+path = "src/bin/sign.rs"
+required-features = ["sign"]
+
+[dependencies]
+# Ed25519, ML-DSA-65 and SHA-256. The server has it already, for HTTPS.
+aws-lc-rs = "1.18"
+base64 = "0.23"
+componentor-migrations.workspace = true
+flate2 = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+tar = { version = "0.4", default-features = false }
+
+[dev-dependencies]
+tempfile = "3"
+# The tests sign lists with keys of their own.
+componentor-releases = { path = ".", features = ["sign"] }
+
+[lints]
+workspace = true

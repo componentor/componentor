@@ -17,6 +17,7 @@ mod discovery;
 pub mod emails;
 pub mod fair_names;
 pub mod guide;
+pub mod hosting;
 pub mod http;
 pub mod installations;
 pub mod leaving;

@@ -39,7 +39,7 @@
    place. `id` and `name` keep two of them on one page apart. On a phone, the menu opens from the button in
    `topbar`. #}
 {% macro side(id, items, here, site) %}<p class="side-site"><svg viewBox="0 0 582 737" aria-hidden="true"><use href="#mark"/></svg><b>{{ site }}</b></p>
-<ul>{% for item in items %}<li><a href="{{ item.link }}"{% if item.link == here %} aria-current="page"{% endif %}>{{ icon(item.icon) }}<span>{{ item.name }}</span></a></li>{% endfor %}</ul>{% endmacro %}
+<ul>{% for item in items %}<li><a href="{{ item.link }}"{% if item.mark %} aria-label="{{ item.name }}, {{ item.mark }}"{% endif %}{% if item.link == here %} aria-current="page"{% endif %}>{{ icon(item.icon) }}<span>{{ item.name }}</span>{% if item.mark %}<i class="waits" aria-hidden="true"></i>{% endif %}</a></li>{% endfor %}</ul>{% endmacro %}
 
 {# `me` is who is signed in: `name` and `initials`. Without `works`, as on the design page, nothing in the menu does. #}
 {% macro person(id, me, works=true) %}<c-menu class="menu-holder side-person"><button type="button" popovertarget="{{ id }}-person"><i class="by by-you" aria-hidden="true">{{ me.initials }}</i><span>{{ me.name }}</span>{{ icon("down") }}</button>

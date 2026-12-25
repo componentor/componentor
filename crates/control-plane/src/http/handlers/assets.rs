@@ -62,6 +62,13 @@ pub static NAMES_JS: File = File {
     cache: FOREVER,
     body: include_bytes!("../../../resources/names.js"),
 };
+/// How it goes with a site that is being made, stopped or deleted. Served only where there is hosting.
+pub static HOSTING_JS: File = File {
+    path: "/hosting.js",
+    content_type: "text/javascript; charset=utf-8",
+    cache: FOREVER,
+    body: include_bytes!("../../../resources/hosting.js"),
+};
 /// Sends the code in an invitation link on, and copies a new one.
 pub static INVITATION_JS: File = File {
     path: "/invitation.js",
@@ -116,6 +123,7 @@ pub async fn show(request: Request) -> laravel::Result<Response> {
             &ACCOUNT_CSS,
             &ACCOUNT_JS,
             &NAMES_JS,
+            &HOSTING_JS,
             &INVITATION_JS,
             &GUIDE_CSS,
             &GUIDE_JS,
@@ -138,6 +146,7 @@ pub struct Assets {
     account_css: String,
     account_js: String,
     names_js: String,
+    hosting_js: String,
     invitation_js: String,
     guide_css: String,
     guide_js: String,
@@ -152,6 +161,7 @@ pub static ASSETS: LazyLock<Assets> = LazyLock::new(|| Assets {
     account_css: versioned(&ACCOUNT_CSS),
     account_js: versioned(&ACCOUNT_JS),
     names_js: versioned(&NAMES_JS),
+    hosting_js: versioned(&HOSTING_JS),
     invitation_js: versioned(&INVITATION_JS),
     guide_css: versioned(&GUIDE_CSS),
     guide_js: versioned(&GUIDE_JS),

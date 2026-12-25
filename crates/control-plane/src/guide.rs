@@ -7,11 +7,16 @@
 //!   is in blocks marked `text`. The test in `crates/server/tests/browser/guide` runs the first and looks for the second.
 //! - **`{version}`, `{downloads}` and `{image}`** come from the settings, so nothing here says where to download from.
 //!
+//! - **What is only true from a version on** stands after `<!-- from 0.2.0 -->`, and what is only true before it after
+//!   `<!-- before 0.2.0 -->`, until `<!-- always -->`. The newest version decides, so a text can be here before that version
+//!   is out. A whole page has [`File::from`].
+//!
 //! The download page knows the same, and opens together with the guide.
 
 use std::fmt::Write as _;
 use std::sync::Arc;
 
+use componentor_migrations::Release;
 use laravel::config::Config;
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd, html};
 use serde::Serialize;
@@ -34,10 +39,18 @@ struct File {
     /// For search engines.
     about: &'static str,
     source: &'static str,
+    /// The version that brings what the page tells about.
+    from: Option<&'static str>,
+}
+
+impl File {
+    fn is_there(&self, newest: Release) -> bool {
+        self.from.is_none_or(|from| is_reached(from, newest))
+    }
 }
 
 /// In the order that people read them.
-const FILES: [File; 4] = [
+const FILES: [File; 5] = [
     File {
         name: "install.md",
         address: "/guide/install",
@@ -45,6 +58,7 @@ const FILES: [File; 4] = [
         who: "You",
         about: "How to install the first test version of Componentor on a Mac, on Linux, on Windows with Docker, or on a server.",
         source: include_str!("../../../docs/guide/install.md"),
+        from: None,
     },
     File {
         name: "first-page.md",
@@ -53,6 +67,7 @@ const FILES: [File; 4] = [
         who: "You",
         about: "How to set up a Componentor site in the browser, and write and publish your first page.",
         source: include_str!("../../../docs/guide/first-page.md"),
+        from: None,
     },
     File {
         name: "ai-tools.md",
@@ -61,6 +76,7 @@ const FILES: [File; 4] = [
         who: "AI",
         about: "How to connect Claude Code or another AI tool to a Componentor site, see what it did, and take it back.",
         source: include_str!("../../../docs/guide/ai-tools.md"),
+        from: None,
     },
     File {
         name: "backup-and-upgrade.md",
@@ -69,8 +85,42 @@ const FILES: [File; 4] = [
         who: "You",
         about: "How to back up a Componentor site, get the backup back, and upgrade to a new version.",
         source: include_str!("../../../docs/guide/backup-and-upgrade.md"),
+        from: None,
+    },
+    File {
+        name: "update.md",
+        address: "/guide/update",
+        lang: ENGLISH,
+        who: "You",
+        about: "How a Componentor site gets new versions by itself, how to choose the larger ones, and how to go back.",
+        source: include_str!("../../../docs/guide/update.md"),
+        from: Some("0.2.0"),
     },
 ];
+
+fn is_reached(version: &str, newest: Release) -> bool {
+    newest >= version.parse().expect("a version in the guide is one")
+}
+
+/// What is true with the newest version.
+fn true_now(source: &str, newest: Release) -> String {
+    let mut is_true = true;
+    let mut text = String::new();
+    for line in source.split_inclusive('\n') {
+        let mark = line
+            .trim()
+            .strip_prefix("<!-- ")
+            .and_then(|line| line.strip_suffix(" -->"));
+        match mark.map(|mark| mark.split_once(' ').unwrap_or((mark, ""))) {
+            Some(("from", version)) => is_true = is_reached(version, newest),
+            Some(("before", version)) => is_true = !is_reached(version, newest),
+            Some(("always", "")) => is_true = true,
+            _ if is_true => text.push_str(line),
+            _ => {}
+        }
+    }
+    text
+}
 
 /// The words around the texts.
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -101,6 +151,10 @@ fn words(_lang: &str) -> Words {
 #[derive(Debug, Serialize)]
 pub struct Facts {
     version: String,
+    #[serde(skip)]
+    newest: Release,
+    /// Whether that version gets the next small one by itself, and asks GitHub about it.
+    updates_itself: bool,
     /// The folder with the files, without a slash at the end.
     downloads: String,
     image: String,
@@ -115,7 +169,7 @@ impl Facts {
             Some(address) => format!("The source code is public, at {address}."),
             None => "The source repository is not public yet.".to_owned(),
         };
-        include_str!("../resources/llms-when-open.txt").replace("{source}", &source)
+        true_now(include_str!("../resources/llms-when-open.txt"), self.newest).replace("{source}", &source)
     }
 
     fn put_in(&self, text: &str) -> String {
@@ -174,14 +228,11 @@ pub fn opened(config: &Config) -> Option<Opened> {
     if !settings.is_open {
         return None;
     }
-    let version = config
-        .section::<Installations>()
-        .newest
-        .map(|newest| newest.to_string());
+    let newest = config.section::<Installations>().newest;
     let missing: Vec<_> = [
         ("DOWNLOADS_FROM", !settings.downloads.starts_with("https://")),
         ("IMAGE_FROM", settings.image.is_empty()),
-        ("NEWEST_VERSION", version.is_none()),
+        ("NEWEST_VERSION", newest.is_none()),
     ]
     .into_iter()
     .filter_map(|(name, is_missing)| is_missing.then_some(name))
@@ -190,8 +241,11 @@ pub fn opened(config: &Config) -> Option<Opened> {
         tracing::warn!("The guide stays closed, because it can't say where to download from: {missing:?}");
         return None;
     }
+    let newest = newest?;
     let facts = Facts {
-        version: version?,
+        version: newest.to_string(),
+        newest,
+        updates_itself: is_reached("0.2.0", newest),
         downloads: settings.downloads.trim_end_matches('/').to_owned(),
         image: settings.image.clone(),
         source: source(&settings.downloads),
@@ -203,7 +257,11 @@ pub fn opened(config: &Config) -> Option<Opened> {
 }
 
 fn pages(facts: &Facts) -> Vec<Arc<Page>> {
-    let mut pages: Vec<_> = FILES.iter().map(|file| read(file, facts)).collect();
+    let mut pages: Vec<_> = FILES
+        .iter()
+        .filter(|file| file.is_there(facts.newest))
+        .map(|file| read(file, facts))
+        .collect();
     let all: Vec<_> = pages
         .iter()
         .map(|page| {
@@ -245,7 +303,8 @@ fn id_of(title: &str) -> String {
 /// The first heading becomes the title, the first paragraph the lead, and the rest the page.
 fn read(file: &File, facts: &Facts) -> Page {
     let words = words(file.lang);
-    let mut events = Parser::new_ext(file.source, Options::ENABLE_SMART_PUNCTUATION).map(|event| match event {
+    let source = true_now(file.source, facts.newest);
+    let mut events = Parser::new_ext(&source, Options::ENABLE_SMART_PUNCTUATION).map(|event| match event {
         Event::Text(text) => Event::Text(facts.put_in(&text).into()),
         Event::Code(text) => Event::Code(facts.put_in(&text).into()),
         // HTML in the file is shown, and never becomes part of the page.
@@ -398,8 +457,14 @@ mod tests {
     use super::*;
 
     fn all() -> Vec<Arc<Page>> {
+        ["0.1.0", "0.2.0"].into_iter().flat_map(at).collect()
+    }
+
+    fn at(version: &str) -> Vec<Arc<Page>> {
         pages(&Facts {
-            version: "0.1.0".into(),
+            version: version.into(),
+            newest: version.parse().unwrap(),
+            updates_itself: true,
             downloads: "https://downloads.example/files".into(),
             image: "images.example/componentor".into(),
             source: None,
@@ -437,10 +502,38 @@ mod tests {
             .map(move |rest| rest.split(end).next().unwrap())
     }
 
+    /// Nobody can use it before that, so the site doesn't tell about it.
+    #[test]
+    fn updates_are_in_the_guide_from_the_version_that_has_them() {
+        let (before, after) = (at("0.1.0"), at("0.2.0"));
+        assert_eq!((before.len(), after.len()), (4, 5));
+        for page in &before {
+            for word in ["install themselves", "COMPONENTOR_UPDATES", "/guide/update"] {
+                assert!(!page.html.contains(word), "{word} in {}", page.title);
+            }
+        }
+        let text = |pages: &[Arc<Page>]| pages.iter().map(|page| page.html.as_str()).collect::<String>();
+        assert!(text(&before).contains("Updating is done by hand for now"));
+        assert!(!text(&after).contains("Updating is done by hand for now"));
+        assert!(text(&after).contains("install themselves"));
+    }
+
+    #[test]
+    fn a_mark_holds_until_the_next_one() {
+        let source = "a\n<!-- before 0.2.0 -->\nb\n<!-- from 0.2.0 -->\nc\n<!-- always -->\nd\n";
+        assert_eq!(true_now(source, "0.1.9".parse().unwrap()), "a\nb\nd\n");
+        assert_eq!(true_now(source, "0.2.0".parse().unwrap()), "a\nc\nd\n");
+    }
+
     #[test]
     fn every_link_leads_somewhere() {
-        let pages = all();
-        for page in &pages {
+        for pages in [at("0.1.0"), at("0.2.0")] {
+            lead_somewhere(&pages);
+        }
+    }
+
+    fn lead_somewhere(pages: &[Arc<Page>]) {
+        for page in pages {
             for link in between(&page.html, "href=\"", "\"").chain(between(&page.lead, "href=\"", "\"")) {
                 if link == "#i-copy" || link.starts_with("https://") {
                     continue;
@@ -501,6 +594,8 @@ mod tests {
         let file = File { source, ..FILES[0] };
         let facts = Facts {
             version: String::new(),
+            newest: "0.1.0".parse().unwrap(),
+            updates_itself: true,
             downloads: String::new(),
             image: "<script>".into(),
             source: None,

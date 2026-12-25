@@ -74,8 +74,8 @@
   <div class="own">
   <dl>
     <div class="in in-rise"><dt>Keep a backup</dt><dd>What you write can move on to the next test version. There’s no promise that you can go back to an older one. <a class="link" href="/guide/backup-and-upgrade">Back up and upgrade</a></dd></div>
-    <div class="in in-rise"><dt>Use the newest version</dt><dd>Only the newest test version gets security fixes. Updating is done by hand for now.</dd></div>
-    <div class="in in-rise"><dt>It tells us that it’s there</dt><dd>Once a day, your site sends us a random number and its version, so that we can count. You can turn it off when you set it up. <a class="link" href="/guide/install#what-your-site-tells-us">What your site tells us</a></dd></div>
+    <div class="in in-rise"><dt>Use the newest version</dt><dd>Only the newest test version gets security fixes. {% if facts.updates_itself %}Small updates install themselves, and larger ones wait for you. <a class="link" href="/guide/update">Update your site</a>{% else %}Updating is done by hand for now.{% endif %}</dd></div>
+    <div class="in in-rise"><dt>It tells us that it’s there</dt><dd>Once a day, your site sends us a random number and its version, so that we can count. You can turn it off when you set it up. {% if facts.updates_itself %}It also asks GitHub about new versions, about four times a day. {% endif %}<a class="link" href="/guide/install#what-your-site-tells-us">What your site tells us</a></dd></div>
   </dl>
   </div>
 </section>

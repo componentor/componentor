@@ -746,6 +746,12 @@ async fn nothing_of_a_deleted_organization_stays(app: Application) -> laravel::R
         db::table("reserving_stops")
             .insert(values! { id: uuid7(), account_id: account, reason: "x", stopped_by: person, stopped_at: now })
             .await?;
+        db::table("hosted_sites")
+            .insert(values! {
+                id: uuid7(), site_name_id: uuid7(), name: "x", account_id: account, made_by: person, title: "X",
+                language: "en", wish: "runs", round: 1, state_round: 0, made_at: now, changed_at: now,
+            })
+            .await?;
         db::table("name_reviews")
             .insert(values! { id: uuid7(), account_id: account, listed_at: now })
             .await?;

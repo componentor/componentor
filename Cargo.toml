@@ -5,7 +5,7 @@ members = ["crates/*", "plugins/*"]
 exclude = ["vendor/laravel-rust"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -16,8 +16,10 @@ publish = false
 [workspace.dependencies]
 componentor-accounts = { path = "crates/accounts" }
 componentor-core = { path = "crates/core" }
+componentor-hosting-wire = { path = "crates/hosting-wire" }
 componentor-migrations = { path = "crates/migrations" }
 componentor-pictures = { path = "crates/pictures" }
+componentor-releases = { path = "crates/releases" }
 componentor-store-laravel = { path = "crates/store-laravel" }
 componentor-storage-conformance = { path = "crates/storage-conformance" }
 # `float_roundtrip`: a number must read back exactly as it was saved.
