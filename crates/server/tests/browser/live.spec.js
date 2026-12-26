@@ -106,6 +106,36 @@ test('what an AI tool changes shows at once, with marks to keep or undo', async 
   expect((await stored()).content.root.map(({ id }) => id)).toEqual([first.id, hours.id, last.id]);
 });
 
+test('a long text that nobody knows the writer of each word of shows what it was', async ({ page, browserName, request, baseURL }) => {
+  // So many words between the first and the last that differ that they aren't compared one by one.
+  const words = [...Array(700)].map((_, index) => `word${index}`);
+  const long = (first, price, last) => [first, ...words.slice(0, 350), `costs ${price} kroner`, ...words.slice(350), last].join(' ');
+  const [was, now] = [long('First', 100, 'last.'), long('Foremost', 900, 'end.')];
+  const { edit, blocks } = await open(page, { browserName, request, baseURL }, [paragraph(was), paragraph('Welcome!')]);
+  await edit(replace(blocks[0], now));
+  const said = mark(page, 'changed the text');
+  await expect(said.locator('del')).toHaveText(was);
+  await expect(said.locator('ins')).toHaveCount(0);
+  const [before, after] = [said.getByRole('group', { name: 'Before', exact: true }), said.getByRole('group', { name: 'Now', exact: true })];
+  await expect(before.getByRole('deletion')).toHaveText(was);
+  await expect(after).toHaveText(now);
+  expect(await highlighted(page)).toEqual([]);
+  await check(page, 'marks-long');
+
+  // On a phone, both are read by scrolling in them, and the buttons are right below.
+  for (const box of [before, after]) {
+    await box.focus();
+    await expect(box).toBeFocused();
+    expect(await box.evaluate((box) => box.scrollHeight > box.clientHeight && box.clientHeight < 160)).toBe(true);
+  }
+  await said.getByRole('button', { name: /^Undo/ }).scrollIntoViewIfNeeded();
+  await expect(before).toBeInViewport();
+  await expect(after).toBeInViewport();
+  await answer(page, 'changed the text', 'Undo');
+  await expect(text(page)).toContainText('costs 100 kroner');
+  await expect(text(page)).not.toContainText('Foremost');
+});
+
 test('a link that goes somewhere else is shown with both addresses, as text', async ({ page, browserName, request, baseURL }) => {
   const to = (href) => [{ type: 'link', from: 0, to: 4, href }];
   const linked = (href) => ({ type: 'core/paragraph', props: { text: 'Book a table.', marks: to(href) } });

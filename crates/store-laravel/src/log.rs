@@ -8,7 +8,7 @@ use laravel::db::{Builder, Connection, Row, Values, col, is_unique_violation};
 use laravel::str::Uuid;
 
 use crate::convert::{read, read_id, read_timestamp, read_unsigned, signed, timestamp, uuid};
-use crate::{Refused, port};
+use crate::{Refused, port, sorted};
 
 /// Rows per insert. SQLite allows 32,766 parameters in a statement, and a row has at most 16.
 const BATCH: usize = 1_000;
@@ -86,12 +86,8 @@ pub(crate) async fn changes_after(connection: &Connection, after: Seq, limit: u3
 }
 
 pub(crate) async fn revisions(connection: &Connection, kind: Kind, id: Id) -> Result<Vec<Revision>> {
-    let rows = revisions_of(connection, kind, id)
-        .order_by("number")
-        .into_query()
-        .select()
-        .await
-        .map_err(port)?;
+    let sorted = revisions_of(connection, kind, id).order_by("number");
+    let rows = sorted::rows(sorted, None).await.map_err(port)?;
     rows.iter().map(read_revision).collect()
 }
 
@@ -165,13 +161,10 @@ pub(crate) async fn revisions_numbered(
         return Ok(Vec::new());
     }
     let numbers: laravel::Result<Vec<_>> = numbers.iter().map(|number| signed(*number)).collect();
-    let rows = revisions_of(connection, kind, id)
+    let sorted = revisions_of(connection, kind, id)
         .filter(col("number").is_in(numbers.map_err(port)?))
-        .order_by("number")
-        .into_query()
-        .select()
-        .await
-        .map_err(port)?;
+        .order_by("number");
+    let rows = sorted::rows(sorted, None).await.map_err(port)?;
     rows.iter().map(read_revision).collect()
 }
 
@@ -218,13 +211,10 @@ pub(crate) async fn changes(connection: &Connection, query: &ChangeQuery) -> Res
         rows = rows.filter(col("seq").lt(before.0));
     }
     let seq = col("seq");
-    let rows = rows
+    let sorted = rows
         .order_by(if query.newest_first { seq.desc() } else { seq.asc() })
-        .limit(u64::from(query.limit))
-        .into_query()
-        .select()
-        .await
-        .map_err(port)?;
+        .limit(u64::from(query.limit));
+    let rows = sorted::rows(sorted, None).await.map_err(port)?;
     rows.iter().map(read_change).collect()
 }
 

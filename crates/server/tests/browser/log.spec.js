@@ -81,6 +81,8 @@ test('the Event log works without scripts, page by page', async ({ page, browser
   await plain.getByRole('combobox', { name: 'What' }).selectOption({ label: 'Content' });
   await plain.getByRole('combobox', { name: 'Who' }).selectOption(me);
   await plain.getByRole('button', { name: 'Show', exact: true }).click();
+  // The page before has as many rows, with everybody's changes.
+  await expect(plain).toHaveURL((url) => url.searchParams.get('person') === me);
   await expect(plain.getByRole('row')).toHaveCount(51);
   const first = await plain.getByRole('row').allTextContents();
   await plain.getByRole('link', { name: 'Older' }).click();

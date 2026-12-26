@@ -50,7 +50,10 @@ pub use past::{MOST_BEHIND, MOST_BEHIND_FOR_AI};
 pub use site::{SiteView, TypeView};
 pub use undo::{QUIET_MINUTES, UndoneSession};
 
+use std::sync::Arc;
+
 use crate::access::{Access, Caller};
+use crate::page::Effort;
 use crate::ports::{Clock, Rng, Storage};
 use crate::{Error, Hlc, Result};
 
@@ -76,13 +79,22 @@ pub trait Host: Clock + Rng {
 pub struct Content<'a, S, H> {
     storage: &'a S,
     host: &'a H,
+    /// What is left of the work of comparing texts, for everything that is asked of this.
+    effort: Arc<Effort>,
 }
 
 impl<'a, S: Storage, H: Host> Content<'a, S, H> {
-    /// The operations on the content in `storage`.
+    /// The operations on the content in `storage`, for one request: however much it asks for, comparing texts takes only
+    /// so much work.
     #[must_use]
-    pub const fn new(storage: &'a S, host: &'a H) -> Self {
-        Self { storage, host }
+    pub fn new(storage: &'a S, host: &'a H) -> Self {
+        Self::within(storage, host, Arc::default())
+    }
+
+    /// The same, for a request that makes several of these. They share what may be spent.
+    #[must_use]
+    pub const fn within(storage: &'a S, host: &'a H, effort: Arc<Effort>) -> Self {
+        Self { storage, host, effort }
     }
 
     async fn access(&self, caller: &Caller) -> Result<Access> {

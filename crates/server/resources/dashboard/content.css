@@ -140,6 +140,7 @@
 .mark-end { padding: .375rem .875rem .625rem; pointer-events: auto; }
 .mark:not(.is-around) > .mark-end { padding-top: .75rem; }
 .mark .words { margin: 0 0 .25rem; font-size: var(--size-base); } .mark .words:empty { display: none; }
+.words-whole { display: block; max-height: 9rem; margin-bottom: .5rem; overflow: auto; }
 .mark .edit-end { margin-top: 0; } .mark .edit-end > span > span { color: var(--soft); }
 .mark .edit-end small { display: block; }
 .mark.is-undone { border-color: var(--edge); } .mark.is-undone .edit-who { display: none; }

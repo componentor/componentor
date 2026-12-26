@@ -4,13 +4,14 @@ use componentor_migrations::Migrations;
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 use laravel::http::layer;
+use tower::util::MapRequestLayer;
 use tower_http::compression::CompressionLayer;
 
 use crate::api::ApiServiceProvider;
 use crate::backup::BackupServiceProvider;
 use crate::backup::upgrade::BeforeMigrating;
 use crate::config::https::Https;
-use crate::http::other_address;
+use crate::http::{long_address, other_address};
 use crate::live::LiveServiceProvider;
 use crate::media::MediaServiceProvider;
 use crate::migrations::SITE;
@@ -51,6 +52,7 @@ pub fn configure() -> ApplicationBuilder {
         );
     })
     .with_middleware(|middleware, config| {
+        middleware.append(layer(MapRequestLayer::new(long_address::keep)));
         middleware.append(layer(CompressionLayer::new()));
         if promises_https(&config.app) && config.section::<Https>().always {
             middleware.append(strict_transport_security);

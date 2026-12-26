@@ -4,6 +4,7 @@
 //! The marks aren't stored. They are worked out from the history, change by change, and from what people have
 //! [kept](crate::content::Kept). So an undo, also one from the history, takes its marks with it.
 
+use std::cell::LazyCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::ops::Range;
@@ -19,7 +20,7 @@ use super::undo::{InTheWay, UNDO, check_effect, check_own};
 use super::{Content, Host, until_written};
 use crate::access::{Action, Caller};
 use crate::content::{Kept, fields, kept};
-use crate::page::{Arrangement, BlockId, LinkChange, Page, Text, Trace, What};
+use crate::page::{Arrangement, BlockId, Effort, LinkChange, Page, Text, Trace, What, turn};
 use crate::ports::Storage;
 use crate::schema::{Fields, Location};
 use crate::{Actor, ActorKind, Error, Guard, Hlc, Id, Result, RevisionInfo, Timestamp};
@@ -171,6 +172,9 @@ struct Open {
     trace: Option<Trace>,
 }
 
+/// Where the elements that are gone were in each version that something was taken away from.
+type Were = BTreeMap<*const State, BTreeMap<BlockId, Json>>;
+
 /// The marks of an entry, before they are put in a form for others.
 struct Walk {
     /// The entry at the end of it.
@@ -234,7 +238,7 @@ fn text_of(body: &Body, part: &Part) -> Option<Text> {
 
 impl Walk {
     /// Go through the first `end` revisions. `None` when there is nothing to mark, which is quick to see.
-    async fn through<S: Storage>(past: &Past<'_, S>, kept: &Kept, end: usize) -> Result<Option<Self>> {
+    async fn through<S: Storage>(past: &Past<'_, S>, kept: &Kept, end: usize, effort: &Effort) -> Result<Option<Self>> {
         let infos = &past.infos[..end];
         let new = |info: &RevisionInfo| is_ai(info) && kept.until < Some(info.hlc);
         let Some(first) = infos.iter().position(new) else {
@@ -259,7 +263,9 @@ impl Walk {
             match &before {
                 Some((version, before)) => {
                     let along = along.get_or_insert_with(|| Along::from(before));
-                    step(&mut open, along, kept, info, (*version, before), &after);
+                    step(&mut open, along, kept, info, (*version, before), &after, effort).await;
+                    // A history can be long, and others don't wait for all of it.
+                    turn().await;
                 }
                 None if new(info) && !kept.has(&kept_as(&Part::Live), info.hlc) => {
                     did(&mut open, Part::Live, info, &after);
@@ -296,6 +302,7 @@ impl Walk {
         let mut places: BTreeMap<Place, Vec<&Part>> = BTreeMap::new();
         let mut held = BTreeMap::new();
         let holders = page.holders();
+        let made_up_for = self.made_up_for();
         let mut old: BTreeMap<*const State, BTreeMap<BlockId, BlockId>> = BTreeMap::new();
         for (part, open) in &self.open {
             if let Part::Block(id, what) = part {
@@ -303,7 +310,7 @@ impl Walk {
                 let shows = match what {
                     What::Removed => !is_there,
                     What::Added => is_there,
-                    _ => is_there && !is_open(*id, What::Added) && !self.is_made_up_for(part),
+                    _ => is_there && !is_open(*id, What::Added) && !made_up_for.contains(part),
                 };
                 if !shows {
                     continue;
@@ -360,10 +367,11 @@ impl Walk {
         found
     }
 
-    fn marks(&self, schema: &Fields) -> Vec<Mark> {
+    fn marks(&self, schema: &Fields, effort: &Effort) -> Vec<Mark> {
         let (places, inside) = self.shown();
         let order: BTreeMap<BlockId, usize> = self.now.body.page.elements().map(|one| one.id()).zip(0..).collect();
         let gone = self.with_what_is_gone();
+        let mut were = Were::new();
         let mut marks: Vec<Mark> = places
             .into_iter()
             .map(|(place, parts)| {
@@ -396,7 +404,10 @@ impl Walk {
                         .max()
                         .unwrap_or(Timestamp::from_unix_millis(0)),
                     changes: all.iter().flat_map(|open| open.changes.iter().copied()).collect(),
-                    did: parts.into_iter().map(|part| self.did(part, schema, &gone)).collect(),
+                    did: parts
+                        .into_iter()
+                        .map(|part| self.did(part, schema, &gone, &mut were, effort))
+                        .collect(),
                     inside,
                     place,
                 }
@@ -428,7 +439,9 @@ impl Walk {
         for (part, open) in &self.open {
             match (part, &open.trace) {
                 (Part::Block(id, _), _) if !gone.contains_key(id) => {}
-                (Part::Block(id, What::Text), Some(trace)) => texts.extend(trace.original().map(|text| (*id, text))),
+                (Part::Block(id, What::Text), Some(trace)) if let Some(text) = trace.original() => {
+                    texts.push((*id, text))
+                }
                 (Part::Block(id, what), _) => parts.push((*id, what, &open.was.body.page)),
                 _ => {}
             }
@@ -438,8 +451,8 @@ impl Walk {
             .with_parts(&parts, texts)
     }
 
-    /// What was done to one part, as JSON. `gone` is the page with what was taken away.
-    fn did(&self, part: &Part, schema: &Fields, gone: &Page) -> Json {
+    /// What was done to one part, as JSON. `gone` is the page with what was taken away, and `places` where that was.
+    fn did(&self, part: &Part, schema: &Fields, gone: &Page, places: &mut Were, effort: &Effort) -> Json {
         let open = &self.open[part];
         let (was, now) = (&open.was.body, &self.now.body);
         let what = match part {
@@ -451,13 +464,18 @@ impl Walk {
         match part {
             Part::Block(_, What::Moved) => return json,
             Part::Block(id, What::Added) => {
-                let all = now.page.get(*id).map(links_in).unwrap_or_default();
+                let all = now.page.get(*id).map(|one| links_in(one, effort)).unwrap_or_default();
                 put_links(&mut json, &all);
                 return json;
             }
             Part::Block(id, What::Removed) => {
                 json["was"] = whole(gone, *id);
-                json["at"] = was.page.place_on(*id, &now.page);
+                json["at"] = places
+                    .entry(Arc::as_ptr(&open.was))
+                    .or_insert_with(|| was.page.places_on(&now.page, effort))
+                    .get(id)
+                    .cloned()
+                    .unwrap_or_else(|| json!({ "end_of": null }));
                 return json;
             }
             Part::Field(name) => {
@@ -495,6 +513,7 @@ impl Walk {
         let holders = self.now.body.page.holders();
         let is_open = |id: BlockId, what: What| self.open.contains_key(&Part::Block(id, what));
         let mut all = places.to_vec();
+        let mut known: BTreeSet<Place> = places.iter().cloned().collect();
         let mut next = 0;
         while let Some(place) = all.get(next).cloned() {
             next += 1;
@@ -512,7 +531,7 @@ impl Walk {
                 needs.extend(was.get(&id).filter(|holder| is_open(**holder, What::Removed)));
             }
             for id in needs {
-                if !all.contains(&Place::Block(id)) {
+                if known.insert(Place::Block(id)) {
                     all.push(Place::Block(id));
                 }
             }
@@ -520,10 +539,15 @@ impl Walk {
         all
     }
 
-    /// Whether `part` is a move that others, or the tools themselves, have made up for.
-    fn is_made_up_for(&self, part: &Part) -> bool {
+    /// The moves that others, or the tools themselves, have made up for.
+    fn made_up_for(&self) -> BTreeSet<&Part> {
         let is_new = |id| self.open.contains_key(&Part::Block(id, What::Added));
-        part.block().is_some_and(|id| !is_new(id)) && is_back(part, &self.open[part], &self.now.body)
+        let mut back = Back::of(&self.now.body);
+        let moves = self.open.iter().filter(|(part, open)| back.has(part, open));
+        moves
+            .map(|(part, _)| part)
+            .filter(|part| part.block().is_some_and(|id| !is_new(id)))
+            .collect()
     }
 
     /// Everything open in `places`, or all that shows. All moves together also have those that only show in where
@@ -532,13 +556,14 @@ impl Walk {
         let (shown, inside) = self.shown();
         let mut parts = BTreeSet::new();
         let page = &self.now.body.page;
+        let places: Option<BTreeSet<&Place>> = places.map(|places| places.iter().collect());
         if places.is_none() {
             let moved = |part: &&Part| matches!(part, Part::Block(id, What::Moved) if page.get(*id).is_some());
             parts.extend(self.open.keys().filter(moved).cloned());
         }
         for place in shown
             .keys()
-            .filter(|place| places.is_none_or(|places| places.contains(place)))
+            .filter(|place| places.as_ref().is_none_or(|places| places.contains(place)))
         {
             for part in self.open.keys() {
                 let same = match part {
@@ -556,20 +581,23 @@ impl Walk {
     }
 }
 
+/// Each of `places` once, because nobody checks how often a caller says the same.
+fn once(places: &[Place]) -> Vec<Place> {
+    places.iter().cloned().collect::<BTreeSet<_>>().into_iter().collect()
+}
+
 /// An element with everything inside it.
 fn whole(page: &Page, id: BlockId) -> Json {
     page.get(id).map_or(Json::Null, crate::page::Element::to_json)
 }
 
 /// The links in an element that is new, and in what is inside it.
-fn links_in(element: &crate::page::Element) -> Vec<LinkChange> {
+fn links_in(element: &crate::page::Element, effort: &Effort) -> Vec<LinkChange> {
     let mut found = Vec::new();
     let mut waiting = vec![element];
     while let Some(next) = waiting.pop() {
         if let Some(text) = next.text() {
-            let mut trace = Trace::new(&Text::default());
-            trace.change(&text, true);
-            found.extend(trace.links());
+            found.extend(Trace::between(&Text::default(), &text, effort).links());
         }
         let inside: Vec<_> = next.children().collect();
         waiting.extend(inside.into_iter().rev());
@@ -658,8 +686,7 @@ impl Along {
         if self.gone.is_empty() {
             return None;
         }
-        let ids = |state: &State| -> BTreeSet<BlockId> { state.body.page.elements().map(|one| one.id()).collect() };
-        let (was, is) = (ids(before), ids(after));
+        let (was, is) = (ids_of(before), ids_of(after));
         let back = self.gone.keys().copied().filter(|id| {
             let is_missed =
                 open.contains_key(&Part::Block(*id, What::Removed)) || !marks(&Part::Block(*id, What::Added));
@@ -711,6 +738,11 @@ impl Along {
     }
 }
 
+/// The elements on the page.
+fn ids_of(state: &State) -> BTreeSet<BlockId> {
+    state.body.page.elements().map(crate::page::Element::id).collect()
+}
+
 /// Remember that an AI tool did something to `part`.
 fn did<'a>(open: &'a mut BTreeMap<Part, Open>, part: Part, info: &RevisionInfo, was: &Arc<State>) -> &'a mut Open {
     let it = open.entry(part).or_insert_with(|| Open {
@@ -729,13 +761,14 @@ fn did<'a>(open: &'a mut BTreeMap<Part, Open>, part: Part, info: &RevisionInfo, 
 }
 
 /// Take in one change.
-fn step(
+async fn step(
     open: &mut BTreeMap<Part, Open>,
     along: &mut Along,
     kept: &Kept,
     info: &RevisionInfo,
     (version, really_before): (Version, &Arc<State>),
     after: &State,
+    effort: &Effort,
 ) {
     let marks = |part: &Part| is_ai(info) && !kept.has(&kept_as(part), info.hlc);
     let with_returned = along.bring_back(open, info, marks, really_before, after);
@@ -761,13 +794,12 @@ fn step(
                 .filter(|id| !last_in.values().flatten().any(|one| one == id))
                 .collect(),
         );
+        let page = &after.body.page;
+        let (had_places, by_had) = (had.arrangement(), page.in_place(&had));
+        let by_before = page.in_place(&before.body.page);
         let moved = back.filter(|id| {
-            let was = if had.get(**id).is_some() {
-                &had
-            } else {
-                &before.body.page
-            };
-            !after.body.page.is_in_place(**id, was)
+            let in_place = if had_places.has(**id) { &by_had } else { &by_before };
+            !in_place.contains(id)
         });
         changed.extend(moved.map(|id| Part::Block(*id, What::Moved)));
         // What a person took away is new when a tool puts it there again, also around something that isn't.
@@ -786,7 +818,12 @@ fn step(
     // What others put somewhere is there from now on, also for what the tools have moved.
     let mut placed = Vec::new();
     let mut theirs = BTreeSet::new();
+    let had = Arc::clone(&along.had);
+    let holders_now = LazyCell::new(|| after.body.page.holders());
+    let holders_before = LazyCell::new(|| before.body.page.holders());
+    let holders_had = LazyCell::new(|| had.body.page.holders());
     for part in &changed {
+        effort.rest().await;
         let place = Place::of(part);
         let marks = marks(part);
         if !marks {
@@ -833,9 +870,8 @@ fn step(
             // put it in here is not what they did.
             Part::Block(id, What::Moved)
                 if !marks && open.contains_key(part) && {
-                    let holder = |page: &Page| page.holders().get(id).copied();
-                    let now = holder(&after.body.page);
-                    now == holder(&before.body.page) && now != holder(&along.had.body.page)
+                    let now = holders_now.get(id);
+                    now == holders_before.get(id) && now != holders_had.get(id)
                 } => {}
             Part::Block(id, What::Moved) if !marks || is_theirs => {
                 open.remove(part);
@@ -844,7 +880,7 @@ fn step(
             _ => {
                 // A text can hold words of both. Anything else is whatever the last one made it.
                 match open.get_mut(part).map(|open| open.trace.as_mut()) {
-                    Some(Some(trace)) => trace.change(&text_of(&after.body, part).unwrap_or_default(), marks),
+                    Some(Some(trace)) => trace.change(&text_of(&after.body, part).unwrap_or_default(), marks, effort),
                     Some(None) if !marks => drop(open.remove(part)),
                     _ => {}
                 }
@@ -866,7 +902,7 @@ fn step(
         let it = did(open, part.clone(), info, was);
         if !is_known && let (Some(was), Some(now)) = (text_of(&was.body, part), text_of(&after.body, part)) {
             let mut trace = Trace::new(&was);
-            trace.change(&now, true);
+            trace.change(&now, true, effort);
             it.trace = Some(trace);
         }
     }
@@ -895,7 +931,10 @@ fn step(
             None => after.body.value(part) != open.was.body.value(part),
         },
     });
-    theirs.retain(|id| along.had.body.page.get(*id).is_some());
+    if !theirs.is_empty() {
+        let had = ids_of(&along.had);
+        theirs.retain(|id| had.contains(id));
+    }
     if !placed.is_empty() || !theirs.is_empty() {
         let (page, _) = along.had.body.page.with_from(&placed, &Arrangement::default());
         along.had = along.had.with_page(page.without(&theirs));
@@ -904,9 +943,11 @@ fn step(
         }
     }
     // Without what stood next to it, an element isn't back yet, whoever took that away: it can come back too.
-    let is_missed = |id: &BlockId| along.had.body.page.get(*id).is_some();
-    if along.gone.keys().any(is_missed) {
-        return;
+    if !along.gone.is_empty() {
+        let had = ids_of(&along.had);
+        if along.gone.keys().any(|id| had.contains(id)) {
+            return;
+        }
     }
     let news: BTreeSet<BlockId> = open
         .keys()
@@ -915,7 +956,8 @@ fn step(
         .collect();
     let is_old = |part: &Part| part.block().is_some_and(|id| !news.contains(&id));
     let mut moves = open.iter().filter(|(part, _)| is_move(part) && is_old(part));
-    if moves.all(|(part, open)| is_back(part, open, &after.body)) {
+    let mut back = Back::of(&after.body);
+    if moves.all(|(part, open)| back.has(part, open)) {
         open.retain(|part, _| !is_move(part) || !is_old(part));
     }
 }
@@ -944,9 +986,28 @@ fn is_type_back(part: &Part, open: &BTreeMap<Part, Open>, now: &Body) -> bool {
             .is_some_and(|open| open.was.body.value(part) == now.value(part))
 }
 
-/// Whether an element that was moved is where it was.
-fn is_back(part: &Part, open: &Open, now: &Body) -> bool {
-    matches!(part, Part::Block(id, What::Moved) if now.page.is_in_place(*id, &open.was.body.page))
+/// Whether elements that were moved are where they were. Many moves often start from one version.
+struct Back<'a> {
+    now: &'a Body,
+    in_place: BTreeMap<*const State, BTreeSet<BlockId>>,
+}
+
+impl<'a> Back<'a> {
+    const fn of(now: &'a Body) -> Self {
+        let in_place = BTreeMap::new();
+        Self { now, in_place }
+    }
+
+    fn has(&mut self, part: &Part, open: &Open) -> bool {
+        let Part::Block(id, What::Moved) = part else {
+            return false;
+        };
+        let in_place = self
+            .in_place
+            .entry(Arc::as_ptr(&open.was))
+            .or_insert_with(|| self.now.page.in_place(&open.was.body.page));
+        in_place.contains(id)
+    }
 }
 
 impl<S: Storage, H: Host> Content<'_, S, H> {
@@ -960,20 +1021,26 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
             let (_, loaded) = self.load_for(caller, id, Action::History).await?;
             let past = Past::load(self.storage, id).await?;
             let (kept, _) = kept::load(self.storage, id).await?;
-            let walk = Walk::through(&past, &kept, past.infos.len()).await?;
-            self.marks_of(&loaded, &past, walk).await
+            let walk = Walk::through(&past, &kept, past.infos.len(), &self.effort).await?;
+            self.marks_of(&loaded, &past, walk, &self.effort).await
         })
     }
 
     /// What a walk through all of the history found.
-    async fn marks_of(&self, loaded: &Loaded, past: &Past<'_, S>, walk: Option<Walk>) -> Result<Marks> {
+    async fn marks_of(
+        &self,
+        loaded: &Loaded,
+        past: &Past<'_, S>,
+        walk: Option<Walk>,
+        effort: &Effort,
+    ) -> Result<Marks> {
         // The history is read after the entry, so it can be ahead.
         let version = past.version_after(past.infos.len()).unwrap_or(loaded.version);
         let marks = match walk {
             None => Vec::new(),
             Some(walk) => {
                 let location = Location::PostType(loaded.state.post.post_type.clone());
-                walk.marks(&fields::of(self.storage, &location).await?)
+                walk.marks(&fields::of(self.storage, &location).await?, effort)
             }
         };
         Ok(Marks { version, marks })
@@ -1003,8 +1070,10 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         let end = past.position(seen)?;
         let last = past.infos[..end].last().map(|info| info.hlc).ok_or(Error::NotFound)?;
         let mut kept = before.clone();
+        // What is left is read with as much work as any other request has for it, so that it says the same as the next one.
+        let mut effort = Effort::default();
         let mut left = None;
-        if let Some(walk) = Walk::through(&past, &before, end).await? {
+        if let Some(walk) = Walk::through(&past, &before, end, &self.effort).await? {
             match places {
                 Some(places) if !places.contains(&Place::Entry) => {
                     for part in walk.parts_of(Some(places)) {
@@ -1014,7 +1083,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
                 _ => kept.keep_all(last),
             }
             // When that was the last of them, everything is kept, which is shorter.
-            left = Walk::through(&past, &kept, end).await?;
+            left = Walk::through(&past, &kept, end, &effort).await?;
             if left
                 .as_ref()
                 .is_none_or(|walk| !walk.hides && walk.shown().0.is_empty())
@@ -1032,9 +1101,12 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         }
         let left = match left.filter(|_| end == past.infos.len()) {
             Some(walk) => Some(walk),
-            None => Walk::through(&past, &kept, past.infos.len()).await?,
+            None => {
+                effort = Effort::default();
+                Walk::through(&past, &kept, past.infos.len(), &effort).await?
+            }
         };
-        self.marks_of(&loaded, &past, left).await
+        self.marks_of(&loaded, &past, left, &effort).await
     }
 
     /// Take back what AI tools did in `places`, or everywhere it's marked. `seen` is the version the caller looked
@@ -1066,11 +1138,11 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         let past = Past::load(self.storage, id).await?;
         let (kept_before, kept_record) = kept::load(self.storage, id).await?;
         let seen = past.position(seen)?;
-        let Some(walk) = Walk::through(&past, &kept_before, past.infos.len()).await? else {
+        let Some(walk) = Walk::through(&past, &kept_before, past.infos.len(), &self.effort).await? else {
             let entry = self.view(&access, &before).await?;
             return Ok(Unmarked { entry, change: None });
         };
-        let places = places.map(|places| walk.with_what_they_need(places));
+        let places = places.map(|places| walk.with_what_they_need(&once(places)));
         let parts = walk.parts_of(places.as_deref());
         if parts.is_empty() {
             let entry = self.view(&access, &before).await?;
@@ -1078,7 +1150,8 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         }
         // What is where it was needs no undoing, which others could be in the way of. All moves together do: one is
         // made up for by another.
-        let reverted = |part: &&Part| places.is_none() || !walk.is_made_up_for(part);
+        let made_up_for = walk.made_up_for();
+        let reverted = |part: &&Part| places.is_none() || !made_up_for.contains(part);
         let last = past.infos[..seen].last().map(|info| info.hlc);
         let unseen = parts
             .iter()
@@ -1235,18 +1308,9 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         let placed = changes.values().flatten().filter(is_placed).filter_map(Part::block);
         let had = walk.had.body.page.arrangement();
         state.body.page = state.body.page.arranged(&placed.collect(), &had);
-        // A text becomes what its mark says it was. Going back change by change can take a word along that a tool
-        // wrote first and someone else wrote again.
-        let mut texts = Vec::new();
-        for part in changes.values().flatten().collect::<BTreeSet<_>>() {
-            let original = walk.open.get(part).and_then(|open| open.trace.as_ref()?.original());
-            match (part, original) {
-                (Part::Block(id, _), Some(text)) => texts.push((*id, text)),
-                (part, Some(text)) => state.body.put_text(part, text.as_str()),
-                _ => {}
-            }
-        }
-        match state.body.page.with_parts(&[], texts).checked() {
+        // Each text is one from the history now, as it was before one of these changes. What the marks say of its words is
+        // for showing, and nothing is ever stored from that (record 0006, "As built").
+        match state.body.page.clone().checked() {
             Ok(page) => state.body.page = page,
             // Such as a paragraph that goes back into a quote, when someone has made it a heading since.
             Err(Error::Invalid(_)) => {

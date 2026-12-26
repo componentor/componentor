@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 export const repository = fileURLToPath(new URL('../../../../../', import.meta.url));
 export const work = join(repository, 'target/updates-test');
-export const VERSIONS = ['0.2.1', '0.2.2', '0.3.0'];
+export const VERSIONS = ['0.2.2', '0.2.3', '0.3.0'];
 export const system = process.platform === 'darwin' ? 'mac' : `linux-${process.arch === 'arm64' ? 'arm64' : 'x86_64'}`;
 export const archiveOf = (version, platform) => join(work, 'files', `v${version}`, `componentor-${version}-${platform}.tar.gz`);
 export const signer = join(work, 'componentor-sign');

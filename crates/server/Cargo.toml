@@ -30,6 +30,8 @@ fluent-bundle = { version = "0.16", default-features = false }
 form_urlencoded = "1"
 futures-util = "0.3"
 getrandom = "0.4"
+# The types of a request, as the framework has them.
+http = "1"
 # All three databases and both kinds of storage, always (Decisions 18, 19 and 76). Inertia is left out: sites and the admin are
 # built from web components with no frontend framework (Decision 46).
 laravel-rust = { workspace = true, features = ["database-postgres", "database-mysql", "database-sqlite", "minijinja", "s3"] }
@@ -48,6 +50,7 @@ tar = { version = "0.4", default-features = false }
 # Looking up the address of a tool's own document, to refuse those inside the server's network. And telling every
 # open page of the dashboard what happens. And starting the program that makes the copies of a picture.
 tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt", "signal", "sync", "time"] }
+tower = { version = "0.5", default-features = false, features = ["util"] }
 tower-http = { version = "0.7", features = ["compression-br", "compression-gzip"] }
 tracing = "0.1"
 unic-langid = { version = "0.9", default-features = false }

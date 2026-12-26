@@ -4,7 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value as Json, json};
 
-use super::flat::{Places, place, places, slots};
+use super::effort::Effort;
+use super::flat::{Places, places, slots};
 use super::trace::{LinkChange, Trace};
 use super::{BlockId, Element, Page, Text};
 
@@ -52,32 +53,48 @@ pub struct Difference {
     pub was: Json,
     /// What it is now.
     pub now: Json,
+    /// Of a changed text: what differs, word by word.
+    pub words: Vec<Word>,
+    /// The links that differ.
+    pub links: Vec<LinkChange>,
 }
 
 impl Difference {
+    fn new(block: BlockId, what: What, was: Json, now: Json, effort: &Effort) -> Self {
+        let text = |side: &Json| side.get("text").and_then(Json::as_str).unwrap_or_default().to_owned();
+        let words = match what {
+            What::Text => words_within(&text(&was), &text(&now), effort).0,
+            _ => Vec::new(),
+        };
+        let links = links(&what, &was, &now, effort);
+        Self {
+            block,
+            what,
+            was,
+            now,
+            words,
+            links,
+        }
+    }
+
     /// The difference as JSON. A changed text also has its `words`.
     #[must_use]
     pub fn to_json(&self) -> Json {
         let mut json = json!({
             "block": self.block.as_str(), "what": self.what.name(), "was": self.was, "now": self.now,
         });
-        let text = |side: &Json| side.get("text").and_then(Json::as_str).unwrap_or_default().to_owned();
         if self.what == What::Text {
-            json["words"] = words(&text(&self.was), &text(&self.now))
-                .iter()
-                .map(Word::to_json)
-                .collect();
+            json["words"] = self.words.iter().map(Word::to_json).collect();
         }
-        let links = links(&self.what, &self.was, &self.now);
-        if !links.is_empty() {
-            json["links"] = links.iter().map(LinkChange::to_json).collect();
+        if !self.links.is_empty() {
+            json["links"] = self.links.iter().map(LinkChange::to_json).collect();
         }
         json
     }
 }
 
 /// The links that differ between two values of a part: of a text, or of a whole element without what is inside it.
-fn links(what: &What, was: &Json, now: &Json) -> Vec<LinkChange> {
+fn links(what: &What, was: &Json, now: &Json, effort: &Effort) -> Vec<LinkChange> {
     let text = |side: &Json| {
         let props = match what {
             What::Text => side,
@@ -89,9 +106,11 @@ fn links(what: &What, was: &Json, now: &Json) -> Vec<LinkChange> {
             .and_then(|props| Text::from_props(props).ok())
             .unwrap_or_default()
     };
-    let mut trace = Trace::new(&text(was));
-    trace.change(&text(now), true);
-    trace.links()
+    let (was, now) = (text(was), text(now));
+    if !was.has_links() && !now.has_links() {
+        return Vec::new();
+    }
+    Trace::between(&was, &now, effort).links()
 }
 
 /// A part of a text that both versions have, or only one.
@@ -123,19 +142,23 @@ impl Page {
     /// is gone.
     #[must_use]
     pub fn differences(&self, now: &Self) -> Vec<Difference> {
+        self.differences_within(now, &Effort::default()).collect()
+    }
+
+    /// The same one by one, with what is left of the work for this request. When that is used up, the texts that come
+    /// after it are changed as a whole.
+    pub fn differences_within<'a>(&'a self, now: &'a Self, effort: &'a Effort) -> impl Iterator<Item = Difference> {
         let changes = self.compared(now).into_iter();
-        changes
-            .map(|(block, what, was, now)| {
-                let side = |element: Option<&Element>| match (element, &what) {
-                    (None, _) => Json::Null,
-                    // What is inside it has a difference of its own.
-                    (Some(element), What::Added | What::Removed) => element.bare().to_json(),
-                    (Some(element), what) => part(element, what),
-                };
-                let (was, now) = (side(was), side(now));
-                Difference { block, what, was, now }
-            })
-            .collect()
+        changes.map(move |(block, what, was, now)| {
+            let side = |element: Option<&Element>| match (element, &what) {
+                (None, _) => Json::Null,
+                // What is inside it has a difference of its own.
+                (Some(element), What::Added | What::Removed) => element.bare().to_json(),
+                (Some(element), what) => part(element, what),
+            };
+            let (was, now) = (side(was), side(now));
+            Difference::new(block, what, was, now, effort)
+        })
     }
 
     /// The same without what it was and is.
@@ -261,6 +284,12 @@ fn longest_rising(numbers: &[usize]) -> BTreeSet<usize> {
 /// and added ones are `now`.
 #[must_use]
 pub fn words(was: &str, now: &str) -> Vec<Word> {
+    words_within(was, now, &Effort::default()).0
+}
+
+/// The same with what is left of the work, and whether each word was looked at. When there isn't enough left, or a text
+/// is very long, everything between the first and the last word that differ is one replacement.
+pub(super) fn words_within(was: &str, now: &str, effort: &Effort) -> (Vec<Word>, bool) {
     let (was, now) = (split(was), split(now));
     let start = was.iter().zip(&now).take_while(|(one, other)| one == other).count();
     let (was_rest, now_rest) = (&was[start..], &now[start..]);
@@ -270,12 +299,12 @@ pub fn words(was: &str, now: &str) -> Vec<Word> {
 
     let mut found = Vec::new();
     was[..start].iter().for_each(|word| push(&mut found, Word::Same, word));
-    middle(was_middle, now_middle, &mut found);
+    let is_exact = middle(was_middle, now_middle, &mut found, effort);
     was[was.len() - end..]
         .iter()
         .for_each(|word| push(&mut found, Word::Same, word));
     put_at_words(&mut found);
-    found
+    (found, is_exact)
 }
 
 /// Between `p-1` and `p-2`, new is `p-1 ` before the other and not `1 p-` in the middle of it, though both say the
@@ -350,10 +379,13 @@ fn split(text: &str) -> Vec<&str> {
     parts
 }
 
-fn middle(was: &[&str], now: &[&str], found: &mut Vec<Word>) {
+/// Whether each word was looked at.
+fn middle(was: &[&str], now: &[&str], found: &mut Vec<Word>, effort: &Effort) -> bool {
     let width = now.len() + 1;
     let mut common = Vec::new();
-    if was.len().saturating_mul(now.len()) <= MAX_PAIRS {
+    let pairs = was.len().saturating_mul(now.len());
+    let is_exact = pairs <= MAX_PAIRS && effort.spend(pairs);
+    if is_exact {
         // `common[i][j]` is the most words that was[i..] and now[j..] have in common, in order.
         common = vec![0_u32; (was.len() + 1) * width];
         for i in (0..was.len()).rev() {
@@ -381,6 +413,7 @@ fn middle(was: &[&str], now: &[&str], found: &mut Vec<Word>) {
     }
     was[i..].iter().for_each(|word| push(found, Word::Removed, word));
     now[j..].iter().for_each(|word| push(found, Word::Added, word));
+    is_exact
 }
 
 /// Add `word`, to the last part if that is of the same sort.
@@ -412,36 +445,120 @@ impl Page {
         self.arrangement().holders()
     }
 
-    /// Whether `id` is where it was on `was`: in the same place, with those that are still around it on the same
-    /// sides of it.
-    pub(crate) fn is_in_place(&self, id: BlockId, was: &Self) -> bool {
+    /// The elements that are where they were on `was`: in the same place, with those that are still around them on the
+    /// same sides of them.
+    pub(crate) fn in_place(&self, was: &Self) -> BTreeSet<BlockId> {
         let (now, was) = (places(self), places(was));
-        let (Some((slot, at)), Some((was_slot, was_at))) = (place(&now, id), place(&was, id)) else {
-            return false;
-        };
-        let (around, was_around) = (&now[slot], &was[was_slot]);
-        let before: BTreeSet<&BlockId> = was_around[..was_at].iter().collect();
-        let after: BTreeSet<&BlockId> = was_around[was_at..].iter().collect();
-        slot == was_slot
-            && !around[..at].iter().any(|other| after.contains(other))
-            && !around[at..].iter().any(|other| before.contains(other))
+        let mut found = BTreeSet::new();
+        for (slot, around) in &now {
+            let Some(was_around) = was.get(slot) else { continue };
+            let positions: BTreeMap<&BlockId, usize> = was_around.iter().zip(0..).collect();
+            let known: Vec<(BlockId, usize)> = around
+                .iter()
+                .filter_map(|id| Some((*id, *positions.get(id)?)))
+                .collect();
+            // The first of those from here on.
+            let mut first_after = vec![usize::MAX; known.len() + 1];
+            for (index, (_, position)) in known.iter().enumerate().rev() {
+                first_after[index] = first_after[index + 1].min(*position);
+            }
+            let mut last_before = None;
+            for (index, (id, position)) in known.iter().enumerate() {
+                if last_before < Some(*position) && first_after[index + 1] > *position {
+                    found.insert(*id);
+                }
+                last_before = last_before.max(Some(*position));
+            }
+        }
+        found
     }
 
-    /// Where `id`, which was on this page, would be on `now`: next to what it stood next to.
-    pub(crate) fn place_on(&self, id: BlockId, now: &Self) -> Json {
-        let was = places(self);
-        let Some((slot, at)) = place(&was, id) else {
-            return json!({ "end_of": null });
-        };
-        let there = |other: &&BlockId| now.get(**other).is_some();
-        let around = &was[slot];
-        let owner = slot.as_ref().map(|(owner, _)| *owner);
-        if let Some(before) = around[..at].iter().rev().find(there) {
-            json!({ "after": before.as_str() })
-        } else if let Some(after) = around[at + 1..].iter().find(there) {
-            json!({ "before": after.as_str() })
-        } else {
-            json!({ "end_of": owner.as_ref().filter(|owner| now.get(**owner).is_some()).map(BlockId::as_str) })
+    /// Where each element that is on this page and not on `now` would be there: next to what it stood next to. All at once,
+    /// because each of thousands can have thousands of others around it that are gone too.
+    pub(crate) fn places_on(&self, now: &Self, effort: &Effort) -> BTreeMap<BlockId, Json> {
+        let there: BTreeSet<BlockId> = now.elements().map(Element::id).collect();
+        effort.looks(there.len());
+        let mut found = BTreeMap::new();
+        for (slot, around) in places(self) {
+            effort.looks(2 * around.len());
+            let owner = slot.map(|(owner, _)| owner).filter(|owner| there.contains(owner));
+            // The first one after each that is there.
+            let mut next = None;
+            let mut after = Vec::with_capacity(around.len());
+            for id in around.iter().rev() {
+                after.push(next);
+                if there.contains(id) {
+                    next = Some(*id);
+                }
+            }
+            let mut before = None;
+            for (id, after) in around.iter().zip(after.into_iter().rev()) {
+                if there.contains(id) {
+                    before = Some(*id);
+                    continue;
+                }
+                let place = match (before, after) {
+                    (Some(before), _) => json!({ "after": before.as_str() }),
+                    (None, Some(after)) => json!({ "before": after.as_str() }),
+                    (None, None) => json!({ "end_of": owner.as_ref().map(BlockId::as_str) }),
+                };
+                found.insert(*id, place);
+            }
         }
+        found
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value as Json, json};
+
+    use crate::page::{Effort, Page, counted};
+
+    /// `count` paragraphs, with ids that begin with `letter`.
+    fn full(count: usize, letter: char) -> Page {
+        let one = |index: usize| json!({ "id": format!("{letter}{index:09}"), "type": "core/paragraph", "version": 1, "props": { "text": "" } });
+        Page::from_json(&json!({ "format": 1, "root": (0..count).map(one).collect::<Json>() })).unwrap()
+    }
+
+    /// When a whole page is replaced, no element is looked for by going through all of the page once more for each other one.
+    #[test]
+    fn twice_as_many_elements_are_twice_as_much_work() {
+        let work = |count: usize| {
+            let (was, now) = (full(count, 'a'), full(count, 'b'));
+            let (places, compared) = counted::count(|| was.places_on(&now, &Effort::default()));
+            assert_eq!(places.len(), count);
+            assert!(places.values().all(|place| *place == json!({ "end_of": null })));
+            compared
+        };
+        let (half, all) = (work(1_000), work(2_000));
+        assert!(all < 3 * half && all < 200 * 2_000, "{half} and {all}");
+    }
+
+    /// What is gone goes next to what it stood next to, first after what was before it.
+    #[test]
+    fn what_is_gone_has_a_place_next_to_what_is_left() {
+        let was = full(5, 'a');
+        let left = was
+            .elements()
+            .map(|one| one.id())
+            .filter(|id| "a000000001 a000000003".contains(id.as_str()));
+        let left = left.collect();
+        let gone = was
+            .elements()
+            .map(|one| one.id())
+            .collect::<std::collections::BTreeSet<_>>();
+        let now = was.without(&gone.difference(&left).copied().collect());
+        let places: Vec<(String, Json)> = was
+            .places_on(&now, &Effort::default())
+            .into_iter()
+            .map(|(id, place)| (id.to_string(), place))
+            .collect();
+        let wanted = [
+            ("a000000000", json!({ "before": "a000000001" })),
+            ("a000000002", json!({ "after": "a000000001" })),
+            ("a000000004", json!({ "after": "a000000003" })),
+        ];
+        assert_eq!(places, wanted.map(|(id, place)| (id.to_owned(), place)));
     }
 }

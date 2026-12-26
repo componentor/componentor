@@ -20,9 +20,14 @@
 
 mod back;
 mod compare;
+mod counted;
+#[cfg(test)]
+mod depth_review;
 mod edit;
+mod effort;
 mod element;
 mod flat;
+mod linked;
 mod picture;
 mod render;
 mod revert;
@@ -32,6 +37,7 @@ mod tests;
 mod text;
 mod trace;
 
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::str::FromStr;
@@ -42,6 +48,8 @@ pub(crate) use back::Arrangement;
 pub use compare::{Difference, What, Word, words};
 pub use edit::{At, Edit, Edited};
 pub(crate) use edit::{numbered, read_list};
+pub use effort::Effort;
+pub(crate) use effort::turn;
 pub(crate) use element::one_line;
 pub use element::{MAX_WORDS, element_schemas};
 pub(crate) use picture::ids_in as pictures_in;
@@ -67,8 +75,26 @@ pub const MAX_BYTES: usize = 2 * 1024 * 1024;
 const MAX_NAME: usize = 64;
 
 /// The id of an element: ten lowercase letters and digits, unique on its page.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Eq)]
 pub struct BlockId([u8; 10]);
+
+impl PartialEq for BlockId {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+
+impl PartialOrd for BlockId {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for BlockId {
+    fn cmp(&self, other: &Self) -> Ordering {
+        counted::compare(&self.0, &other.0)
+    }
+}
 
 impl BlockId {
     const LETTERS: &'static [u8; 36] = b"abcdefghijklmnopqrstuvwxyz0123456789";
@@ -313,8 +339,9 @@ impl Page {
         let mut waiting: Vec<&Element> = self.root.iter().rev().collect();
         std::iter::from_fn(move || {
             let next = waiting.pop()?;
-            let inside: Vec<_> = next.children().collect();
-            waiting.extend(inside.into_iter().rev());
+            let start = waiting.len();
+            waiting.extend(next.children());
+            waiting[start..].reverse();
             Some(next)
         })
     }
@@ -322,7 +349,15 @@ impl Page {
     /// The element with `id`.
     #[must_use]
     pub fn get(&self, id: BlockId) -> Option<&Element> {
-        self.elements().find(|element| element.id == id)
+        fn find(among: &[Element], id: BlockId) -> Option<&Element> {
+            among.iter().find_map(|element| {
+                if element.id == id {
+                    return Some(element);
+                }
+                element.slots.values().find_map(|inside| find(inside, id))
+            })
+        }
+        find(&self.root, id)
     }
 }
 

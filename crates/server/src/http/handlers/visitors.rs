@@ -70,9 +70,9 @@ async fn front(request: Request) -> laravel::Result<Response> {
 }
 
 async fn other(request: Request) -> laravel::Result<Response> {
-    let path = request.uri().path().to_owned();
+    let path = request.path();
     // `/about/` is `/about`.
-    let path = path.strip_suffix('/').unwrap_or(&path);
+    let path = path.strip_suffix('/').unwrap_or(path);
     let parts: Result<Vec<String>, _> = path
         .split('/')
         .skip(1)
@@ -98,7 +98,7 @@ async fn answer(request: &Request, parts: &[String]) -> laravel::Result<Response
     match visitors.at(parts).await {
         Ok(At::Entry(shown)) => {
             let canonical = encoded(&shown.address);
-            if request.uri().path() != canonical {
+            if request.path() != canonical {
                 return Ok(moved(&canonical));
             }
             let page = entry(&visitors, &shown).await?;
@@ -106,7 +106,7 @@ async fn answer(request: &Request, parts: &[String]) -> laravel::Result<Response
         }
         Ok(At::Front(tag)) => {
             let canonical = encoded(&visitors.front(&tag).unwrap_or_default());
-            if request.uri().path() != canonical {
+            if request.path() != canonical {
                 return Ok(moved(&canonical));
             }
             newest(request, &visitors, &tag).await

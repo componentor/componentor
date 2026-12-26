@@ -146,6 +146,10 @@ impl Text {
         &self.marks
     }
 
+    pub(super) fn has_links(&self) -> bool {
+        self.marks.iter().any(|mark| matches!(mark.kind, MarkKind::Link(_)))
+    }
+
     /// Read the settings `text` and `marks` of an element.
     pub(super) fn from_props(props: &Map<String, Json>) -> Result<Self> {
         let text = match props.get("text") {

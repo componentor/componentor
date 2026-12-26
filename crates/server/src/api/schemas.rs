@@ -490,7 +490,7 @@ pub fn schemas() -> Json {
                     ("was?", anything("What it was. The whole element when it's gone.")),
                     ("now?", anything("What it is.")),
                     ("words?", about(words, "Only what the tools wrote is `added`, and only what they took out is \
-                                             `removed`.")),
+                                             `removed`. Everything is `same` when it isn't known who wrote what.")),
                     ("links?", links),
                     ("at?", refer("Place")),
                     ("withheld?", about(yes_no(), "Whether the values can't be sent yet.")),

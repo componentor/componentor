@@ -14,6 +14,10 @@ use super::{BlockId, Page, Text, What};
 pub struct Arrangement(Places);
 
 impl Arrangement {
+    pub(crate) fn has(&self, id: BlockId) -> bool {
+        self.0.values().any(|inside| inside.contains(&id))
+    }
+
     /// What each element is directly inside. The ones on the page itself aren't in it.
     pub(crate) fn holders(&self) -> BTreeMap<BlockId, BlockId> {
         let held = slots(&self.0).into_iter();
@@ -39,8 +43,8 @@ impl Page {
         let mut placed: BTreeSet<BlockId> = BTreeSet::new();
         // Several often come from one page.
         let mut sources: Vec<(&Self, Vec<BlockId>)> = Vec::new();
+        flat.detach_all(&wanted);
         for (id, page) in ids {
-            flat.detach(*id);
             match had_slots.get(id) {
                 Some(Some((owner, _))) if !flat.elements.contains_key(owner) && !wanted.contains(owner) => {}
                 Some(_) => drop(placed.insert(*id)),
@@ -97,9 +101,7 @@ impl Page {
             .copied()
             .filter(|id| flat.elements.contains_key(id) && is_here(id))
             .collect();
-        for id in &ids {
-            flat.detach(*id);
-        }
+        flat.detach_all(&ids);
         put_in_place(&mut flat.places, &had.0, &ids);
         let page = Self { root: flat.take(&None) };
         // What isn't moved with them can hold them, and would be in a circle then.

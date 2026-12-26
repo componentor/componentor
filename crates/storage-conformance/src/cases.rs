@@ -332,11 +332,21 @@ pub async fn ids_sort_by_creation_time_in_the_database<S: Storage>(storage: &S) 
 
 /// Paging with ties, in both directions, misses nothing and repeats nothing.
 pub async fn pages_cover_every_record_once<S: Storage>(storage: &S) {
+    read_in_pages(storage, "short").await;
+}
+
+/// Some databases sort whole rows, and have only so much room for that.
+pub async fn pages_of_very_long_records_are_in_order<S: Storage>(storage: &S) {
+    read_in_pages(storage, &"long ".repeat(100_000)).await;
+}
+
+async fn read_in_pages<S: Storage>(storage: &S, note: &str) {
     let world = World::default();
     let changes = world.changes(|builder| {
         for index in 0..11_i64 {
             let mut post = world.post(if index % 2 == 0 { "Even" } else { "Odd" }, &format!("post-{index}"));
             post.menu_order = index / 4;
+            post.fields = json!({ "note": note }).as_object().cloned().unwrap();
             builder.insert(post.to_record())?;
         }
         Ok(())
@@ -365,7 +375,7 @@ pub async fn pages_cover_every_record_once<S: Storage>(storage: &S) {
             let Some(next) = page.next else { break };
             query = query.after(next);
         }
-        assert_eq!(read, expected, "in pages of {limit}");
+        assert!(read == expected, "in pages of {limit}");
     }
 }
 
@@ -403,6 +413,35 @@ pub async fn some_columns_are_read_without_the_rest<S: Storage>(storage: &S) {
     }
     let refused = storage.rows(&query.limit(0), &["title"]).await;
     assert!(matches!(refused, Err(Error::Invalid(_))), "{refused:?}");
+}
+
+/// Some databases sort rows with everything in them, and in a memory that a single page doesn't fit in.
+pub async fn what_is_large_is_read_in_order<S: Storage>(storage: &S) {
+    let world = World::default();
+    let changes = world.changes(|builder| {
+        for (order, slug) in ["a", "b", "c"].into_iter().enumerate() {
+            let mut post = world.post(slug, slug);
+            post.menu_order = -i64::try_from(order).unwrap();
+            post.fields = json!({ "long": slug.repeat(700_000) }).as_object().cloned().unwrap();
+            builder.insert(post.to_record())?;
+        }
+        Ok(())
+    });
+    apply(storage, &changes).await;
+    let query = Query::new(Kind::Post).order_by("menu_order", false);
+    for limit in [1, 2, 9] {
+        let page = storage.query(&query.clone().limit(limit)).await.unwrap();
+        let slugs: Vec<_> = page.records.iter().map(|record| record.get("slug").cloned()).collect();
+        let expected = ["c", "b", "a"].map(|slug| Some(Scalar::Text(slug.into())));
+        assert_eq!(slugs, expected[..slugs.len()]);
+    }
+    let first = storage.query(&query).await.unwrap().records.remove(0);
+    let renamed = first.clone().with("title", Scalar::Text("New".into()));
+    let changes = world.changes(|builder| builder.update(&first, renamed).map(|_| ()));
+    apply(storage, &changes).await;
+    assert_eq!(storage.revisions(Kind::Post, first.id).await.unwrap().len(), 2);
+    let numbered = storage.revisions_numbered(Kind::Post, first.id, &[2, 1]).await.unwrap();
+    assert_eq!(numbered.iter().map(|one| one.number).collect::<Vec<_>>(), [1, 2]);
 }
 
 /// Every comparison means the same on every database, for columns and for typed fields.

@@ -24,7 +24,7 @@ impl Dice {
         Self(Cell::new(seed.wrapping_mul(0xD1B5_4A32_D192_ED03)))
     }
 
-    fn next(&self) -> u64 {
+    pub fn next(&self) -> u64 {
         self.0.set(self.0.get().wrapping_add(0x9E37_79B9_7F4A_7C15));
         let mut word = self.0.get();
         word = (word ^ (word >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -36,7 +36,7 @@ impl Dice {
         usize::try_from(self.next() % end.max(1) as u64).unwrap()
     }
 
-    fn one<'a, T>(&self, list: &'a [T]) -> &'a T {
+    pub fn one<'a, T>(&self, list: &'a [T]) -> &'a T {
         &list[self.below(list.len())]
     }
 }
@@ -1026,4 +1026,38 @@ fn deep(by_moving: bool) -> (Page, Vec<Edit>) {
         .iter()
         .map(|edit| Edit::from_json(edit.as_object().unwrap()).unwrap().unwrap());
     (page, edits.collect())
+}
+
+/// One element at a time, as the rule says it: it stands in the same place, and nothing around it has changed sides.
+#[test]
+fn what_is_where_it_was_is_found_for_all_at_once() {
+    let around = |page: &Page, id: BlockId| -> Option<(Option<BlockId>, Vec<BlockId>, Vec<BlockId>)> {
+        let holder = page.holders().get(&id).copied();
+        let ids: Vec<BlockId> = page.elements().map(|one| one.id).collect();
+        let there: Vec<BlockId> = ids
+            .iter()
+            .copied()
+            .filter(|id| page.holders().get(id).copied() == holder)
+            .collect();
+        let at = there.iter().position(|other| *other == id)?;
+        Some((holder, there[..at].to_vec(), there[at + 1..].to_vec()))
+    };
+    let (mut stayed, mut left) = (0, 0);
+    for seed in 0..200 {
+        let dice = Dice::new(seed);
+        let was = random_page(&dice);
+        let now = random_changes(&dice, &was, 4);
+        let found = now.in_place(&was);
+        for id in now.elements().map(|one| one.id) {
+            let is_there = around(&was, id).is_some_and(|(was_in, was_before, was_after)| {
+                let (is_in, before, after) = around(&now, id).unwrap();
+                is_in == was_in
+                    && !before.iter().any(|other| was_after.contains(other))
+                    && !after.iter().any(|other| was_before.contains(other))
+            });
+            assert_eq!(found.contains(&id), is_there, "seed {seed}");
+            *(if is_there { &mut stayed } else { &mut left }) += 1;
+        }
+    }
+    assert!(stayed > 100 && left > 100, "{stayed} {left}");
 }

@@ -127,18 +127,17 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
             }
             parts.push(json);
         }
+        let mut blocks = Vec::new();
+        for difference in was.body.page.differences_within(&now.body.page, &self.effort) {
+            blocks.push(difference.to_json());
+            self.effort.rest().await;
+        }
         Ok(json!({
             "from": from.to_string(),
             "to": to.to_string(),
             "status": { "was": was.post.status.as_str(), "now": now.post.status.as_str() },
             "parts": parts,
-            "blocks": was
-                .body
-                .page
-                .differences(&now.body.page)
-                .iter()
-                .map(|difference| difference.to_json())
-                .collect::<Json>(),
+            "blocks": blocks,
         }))
     }
 }

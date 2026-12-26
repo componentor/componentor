@@ -49,7 +49,7 @@ impl<'a, S: Storage> Office<'a, S> {
     }
 
     /// The operations.
-    pub const fn content(&self) -> Content<'_, S, World> {
+    pub fn content(&self) -> Content<'_, S, World> {
         Content::new(self.site.storage, &self.site.world)
     }
 

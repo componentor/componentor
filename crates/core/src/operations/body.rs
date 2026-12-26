@@ -258,16 +258,6 @@ impl Body {
         }
     }
 
-    /// Give a part that is one line of text another one.
-    pub(super) fn put_text(&mut self, part: &Part, text: &str) {
-        match part {
-            Part::Title => text.clone_into(&mut self.title),
-            Part::Slug => text.clone_into(&mut self.slug),
-            Part::Field(name) => drop(self.fields.insert(name.clone(), text.into())),
-            Part::Live | Part::Parent | Part::Block(..) => {}
-        }
-    }
-
     /// This without the change that turned `before` into `after`, or the parts that have changed since.
     /// `only` some of its parts, if that is given: then check the page once all of it is done.
     pub fn revert(

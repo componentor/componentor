@@ -273,7 +273,7 @@ export class Marks {
   lineOf({ place, by, did }) {
     const { editor } = this;
     const tools = [...new Set(by.map(({ tool }) => tool || editor.say('ai')))].join(', ');
-    const isLink = ({ words, links }) => links && (!words || words.every(({ what }) => what === 'same'));
+    const isLink = (one) => one.links && (!one.words || (one.words.every(({ what }) => what === 'same') && !this.isUnknown(one)));
     const what = did.map((one) => editor.say(`mark-${one.what.startsWith('setting:') ? 'setting' : ['text', 'value'].includes(one.what) && isLink(one) ? 'link' : one.what}`));
     const line = `${tools}: ${[...new Set(what)].join(', ')}`;
     const label = editor.labelOf(place);
@@ -338,6 +338,20 @@ export class Marks {
     return item;
   }
 
+  /** Whether a text was changed and nobody knows who wrote which words, so that no word says that it's new or gone. */
+  isUnknown({ was, now, words }) {
+    return Boolean(words?.every(({ what }) => what === 'same')) && this.editor.words(was) !== this.editor.words(now);
+  }
+
+  /** All of a text, in a box of its own that a long one is scrolled in. */
+  wholeOf(name, text) {
+    const box = Object.assign(document.createElement('span'), { className: 'words-whole', tabIndex: 0 });
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', this.editor.say(name));
+    box.append(text);
+    return box;
+  }
+
   /** What was there and what is there now: new words in `ins`, and old ones in `del`. */
   wordsOf({ place, did }) {
     const { editor } = this;
@@ -348,11 +362,16 @@ export class Marks {
       if (node) node.textContent = text;
       nodes.push(node ?? text);
     };
-    for (const { what, was, now, words, links, withheld } of did) {
+    for (const one of did) {
+      const { what, was, now, words, links, withheld } = one;
       // A field that is a link is shown as one.
       if (withheld || (links && !words && what === 'value')) continue;
       if (nodes.length) nodes.push(document.createElement('br'));
-      if (words) for (const word of words) add({ added: 'ins', removed: 'del' }[word.what], word.text);
+      if (this.isUnknown(one)) {
+        const gone = Object.assign(document.createElement('del'), { textContent: editor.words(was) });
+        if (gone.textContent) nodes.push(this.wholeOf('was', gone));
+        if (editor.words(now)) nodes.push(this.wholeOf('is-now', editor.words(now)));
+      } else if (words) for (const word of words) add({ added: 'ins', removed: 'del' }[word.what], word.text);
       else if (what === 'removed') add('del', editor.words(was));
       else if (was !== undefined || now !== undefined) {
         add('del', editor.words(was, place, what));

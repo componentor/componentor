@@ -10,6 +10,7 @@ mod convert;
 mod files;
 mod log;
 mod query;
+mod sorted;
 
 use std::fmt;
 use std::sync::LazyLock;
@@ -92,12 +93,9 @@ impl Storage for LaravelStore {
 
     async fn query(&self, query: &Query) -> Result<Page> {
         query.validate()?;
-        let rows = query::build(&self.connection()?, query)
-            .map_err(port)?
-            .into_query()
-            .select()
-            .await
-            .map_err(port)?;
+        let connection = self.connection()?;
+        let sorted = query::build(&connection, query).map_err(port)?;
+        let rows = sorted::rows(sorted, None).await.map_err(port)?;
         let mut records = rows
             .iter()
             .map(|row| read_record(query.kind, row))
@@ -116,13 +114,9 @@ impl Storage for LaravelStore {
         let names: Vec<&str> = std::iter::once("id")
             .chain(columns.iter().map(|column| column.name))
             .collect();
-        let mut rows = query::build(&self.connection()?, query)
-            .map_err(port)?
-            .select(names)
-            .into_query()
-            .select()
-            .await
-            .map_err(port)?;
+        let connection = self.connection()?;
+        let sorted = query::build(&connection, query).map_err(port)?;
+        let mut rows = sorted::rows(sorted, Some(&names)).await.map_err(port)?;
         rows.truncate(query.limit as usize);
         let read = |row| {
             let values = columns

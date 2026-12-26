@@ -1,15 +1,19 @@
 //! The cases about the marks on what AI tools changed, and keeping or undoing it (record 0006, decision 17).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::future::poll_fn;
+use std::pin::pin;
+use std::sync::Arc;
 
 use componentor_core::access::{Action, Caller, Permissions};
 use componentor_core::content::PostStatus;
 use componentor_core::operations::{Content, EntryView, Mark, Marks, NewEntry, News, Part, Place};
-use componentor_core::page::{Element, Look, Pictures, What};
+use componentor_core::page::{Effort, Element, Look, Pictures, What};
 use componentor_core::ports::{ChangeQuery, Storage};
 use componentor_core::{Error, Kind};
 use serde_json::{Value as Json, json};
 
+use crate::World;
 use crate::approved::{Approved, Before, Writer};
 use crate::languages::tag;
 use crate::operations::{EVERYTHING, Meanwhile, Office, ai, block, overtaken, paragraph, said, say, texts};
@@ -1224,4 +1228,147 @@ pub async fn a_save_while_the_marks_are_read_is_in_them<S: Storage>(storage: &S)
     );
     assert_eq!(marks.version, now.version);
     assert_eq!(there(&marks.marks[0].did[0]["words"]), "ONE more");
+}
+
+/// Do `asked` as one request, and see that all the comparing in it stays within what one may take, and that others get
+/// their turn all the time. That is counted in steps: how long a step takes depends on the computer.
+async fn within<S: Storage, T>(
+    office: &Office<'_, S>,
+    storage: &S,
+    asked: impl AsyncFnOnce(Content<'_, S, World>) -> T,
+) -> T {
+    /// A few comparisons of one long text.
+    const AT_ONCE: usize = 6_000_000;
+    let effort = Arc::new(Effort::default());
+    let mut asked = pin!(asked(Content::within(storage, office.world(), Arc::clone(&effort))));
+    let done = poll_fn(|context| {
+        let before = effort.spent();
+        let polled = asked.as_mut().poll(context);
+        let spent = effort.spent() - before;
+        assert!(spent <= AT_ONCE, "{spent} steps without a rest");
+        polled
+    })
+    .await;
+    assert!(effort.spent() <= Effort::most());
+    done
+}
+
+/// Many texts that each take as much to compare as one may. All of them together would keep a server busy, so those that
+/// come last are changed as a whole. Nothing fails, and nothing is said that isn't so.
+pub async fn comparing_many_long_texts_takes_only_so_much_work<S: Storage>(storage: &S) {
+    const TEXTS: usize = 40;
+    let office = Office::open(storage).await;
+    let ada = office.person("editor").await;
+    let tool = ai(&ada, "connection-1", EVERYTHING);
+    // Each sign is a word, in an order that never comes back.
+    let mut seed = 7_u64;
+    let mut signs = || -> Vec<String> {
+        let mut one = || -> String {
+            let sign = |_| {
+                seed = seed
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1_442_695_040_888_963_407);
+                ['!', '?', '.', ','][usize::try_from(seed >> 62).unwrap()]
+            };
+            (0..999).map(sign).collect()
+        };
+        (0..TEXTS).map(|_| one()).collect()
+    };
+    let write = |start: &EntryView, texts: &[String]| -> Json {
+        let texts = texts.iter().enumerate();
+        texts
+            .map(|(index, text)| json!({ "do": "replace_text", "block": block(start, index), "text": text }))
+            .collect()
+    };
+    // Only how they begin and end can be the same then.
+    let is_whole = |words: &Json| words.as_array().unwrap().len() <= 4;
+    let was = |words: &Json| -> String {
+        let words = words.as_array().unwrap().iter().filter(|word| word["what"] != "added");
+        words.map(|word| word["text"].as_str().unwrap()).collect()
+    };
+
+    let first = signs();
+    let start = office
+        .post(&ada, "Signs", &first.iter().map(String::as_str).collect::<Vec<_>>())
+        .await;
+    let id = start.id;
+    let mut now = start.clone();
+    let mut last = Vec::new();
+    for _ in 0..2 {
+        last = signs();
+        now = office.edit(&tool, &now, write(&start, &last)).await.unwrap().entry;
+    }
+
+    // Two versions, as the history shows them.
+    let compared = within(&office, storage, async |content| {
+        content.compare(&ada, id, start.version, now.version).await.unwrap()
+    })
+    .await;
+    let blocks = compared["blocks"].as_array().unwrap();
+    assert_eq!(blocks.len(), TEXTS);
+    for (index, one) in blocks.iter().enumerate() {
+        assert_eq!(
+            (was(&one["words"]), there(&one["words"])),
+            (first[index].clone(), last[index].clone())
+        );
+    }
+    assert!(!is_whole(&blocks[0]["words"]) && is_whole(&blocks[TEXTS - 1]["words"]));
+
+    // The marks, as the editor shows them.
+    let marks = within(&office, storage, async |content| content.marks(&ada, id).await.unwrap()).await;
+    assert_eq!(marks.marks.len(), TEXTS);
+    let mut unknown = 0;
+    for (index, mark) in marks.marks.iter().enumerate() {
+        let words = &mark.did[0]["words"];
+        assert_eq!(there(words), last[index]);
+        // Those that there was no work left for are said to be changed, and nothing about any word of them.
+        let is_known = words.as_array().unwrap().iter().any(|word| word["what"] != "same");
+        assert_eq!(mark.did[0]["was"]["text"], first[index]);
+        if is_known {
+            assert_eq!(was(words), first[index]);
+        }
+        unknown += usize::from(!is_known);
+    }
+    assert!(unknown > 0);
+
+    // Keeping some, and taking the others back.
+    let places: Vec<Place> = marks.marks[..2].iter().map(|mark| mark.place.clone()).collect();
+    let left = within(&office, storage, async |content| {
+        content.keep(&ada, id, now.version, Some(&places)).await.unwrap()
+    })
+    .await;
+    assert_eq!(left.marks.len(), TEXTS - 2);
+    let undone = within(&office, storage, async |content| {
+        content.undo_marks(&ada, id, now.version, None).await.unwrap()
+    })
+    .await;
+    let mut there_now = first.clone();
+    there_now[..2].clone_from_slice(&last[..2]);
+    assert_eq!(texts(&undone.entry.page), there_now);
+    let undone = within(&office, storage, async |content| {
+        content.undo(&ada, id, undone.change.unwrap()).await.unwrap()
+    })
+    .await;
+    assert_eq!(texts(&undone.page), last);
+
+    // A person writes in all of them too. What the tool did is never hidden for lack of work.
+    let theirs = signs();
+    let tools = office
+        .edit(&tool, &undone, write(&start, &signs()))
+        .await
+        .unwrap()
+        .entry;
+    office.edit(&ada, &tools, write(&start, &theirs)).await.unwrap();
+    let marks = within(&office, storage, async |content| content.marks(&ada, id).await.unwrap()).await;
+    let whole = marks.marks.iter().filter(|mark| is_whole(&mark.did[0]["words"]));
+    assert!(whole.count() > TEXTS / 4);
+    for mark in &marks.marks {
+        let Place::Block(id) = &mark.place else {
+            panic!("only texts")
+        };
+        let index = (0..TEXTS)
+            .find(|index| block(&start, *index) == id.to_string())
+            .unwrap();
+        assert_eq!(there(&mark.did[0]["words"]), theirs[index]);
+    }
 }

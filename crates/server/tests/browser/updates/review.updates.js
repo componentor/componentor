@@ -13,7 +13,7 @@ const test = base.extend({
     const port = 19400 + parallelIndex * 10;
     const folder = empty(join(work, `review-${parallelIndex}`));
     const github = await serve(folder, port + 5);
-    const site = download('0.2.1', { from: github.address, port });
+    const site = download('0.2.2', { from: github.address, port });
     const release = (version, more) => {
       cpSync(join(work, 'files', `v${version}`), join(folder, `v${version}`), { recursive: true });
       sign(folder, version, { database: version === '0.3.0' ? '0.3.0' : '0.2.0', ...more });
@@ -41,9 +41,9 @@ function planned(site, version, script, more = {}) {
   mkdirSync(join(site.programs, version), { recursive: true });
   writeFileSync(program, `#!/bin/sh\n${script}\n`);
   chmodSync(program, 0o755);
-  const state = site.state() ?? { launched: '0.2.1', current: '0.2.1', versions: [] };
+  const state = site.state() ?? { launched: '0.2.2', current: '0.2.2', versions: [] };
   state.versions.push({ version, sha256: createHash('sha256').update(readFileSync(program)).digest('hex') });
-  state.switch = { id: crypto.randomUUID(), from: '0.2.1', to: version, step: 'planned', by_hand: true, migrates: false, undo: false, ...more };
+  state.switch = { id: crypto.randomUUID(), from: '0.2.2', to: version, step: 'planned', by_hand: true, migrates: false, undo: false, ...more };
   writeFileSync(join(site.programs, 'state.json'), JSON.stringify(state));
   return program;
 }
@@ -51,7 +51,7 @@ const finished = (site) => expect.poll(() => { const s = site.state(); return Bo
 
 test('asking a downloaded program for its version changes nothing about the site', async ({ world }) => {
   const { site, port, release } = world;
-  release('0.2.2');
+  release('0.2.3');
   const running = await begin(world);
   expect((await site.commandMeanwhile('update')).ok).toBe(true);
   await answers(port);
@@ -64,8 +64,8 @@ test('asking a downloaded program for its version changes nothing about the site
   await answers(port);
   // It answers for itself, although the site uses another one.
   expect(looked).toContain('0.3.0');
-  expect(after).toBe('0.2.2');
-  expect(runs(again)).toContain('programs/0.2.2/');
+  expect(after).toBe('0.2.3');
+  expect(runs(again)).toContain('programs/0.2.3/');
 });
 
 test('a version that somebody changed on the disk isn’t started for the way back either', async ({ world }) => {
@@ -98,7 +98,7 @@ test('systemd stops everything while the database is changed: the change ends, a
 test('a version that ends soon after its three pages is left', async ({ world }) => {
   const { site, port } = world;
   await stop(await begin(world));
-  planned(site, '0.2.2', `exec python3 -c '
+  planned(site, '0.2.3', `exec python3 -c '
 import http.server, os, threading
 class Yes(http.server.BaseHTTPRequestHandler):
   protocol_version = "HTTP/1.1"
@@ -111,9 +111,9 @@ server.serve_forever()'`);
   for (let time = 0; time < 3; time += 1) codes.push(await site.start().ended);
   // Each time, whoever started it hears how it ended.
   expect(codes).toEqual([101, 101, 101]);
-  expect(site.state().current).toBe('0.2.1');
+  expect(site.state().current).toBe('0.2.2');
   expect(site.state().last.why.what).toBe('unsteady');
-  expect(site.state().not_by_itself).toEqual(['0.2.2']);
+  expect(site.state().not_by_itself).toEqual(['0.2.3']);
   site.start();
   await answers(port);
 });
@@ -129,7 +129,7 @@ test('the program that is out as 0.1.0 is followed by a newer one by hand', asyn
   const tables = () => site.query("select count(*) as many from sqlite_master where name = 'updates'")[0].many;
   expect(tables()).toBe(0);
   await stop(first);
-  const patch = site.unpack('0.2.2');
+  const patch = site.unpack('0.2.3');
   const about = JSON.parse(execFileSync(patch, ['about-this-program'], { encoding: 'utf8' }));
   const second = site.start({ with: patch });
   await answers(port);
@@ -143,14 +143,14 @@ test('the program that is out as 0.1.0 is followed by a newer one by hand', asyn
   expect(site.query("select count(*) as many from people where email = 'ann@example.com'".replace('people', 'users'))[0].many).toBe(1);
   await stop(larger);
   // A patch may not change the database.
-  expect(about.database, '0.2.2 changed the database of 0.1.0, and says that it does not').not.toBe('0.1.0');
+  expect(about.database, '0.2.3 changed the database of 0.1.0, and says that it does not').not.toBe('0.1.0');
 });
 
 // Round 2, on f725ab43: the trial, a change of the database that hangs, and two servers.
 
-/** A site that went to 0.2.2 by itself or by a command just now, so that 0.2.2 is on trial. It's stopped. */
+/** A site that went to 0.2.3 by itself or by a command just now, so that 0.2.3 is on trial. It's stopped. */
 async function onTrial(world) {
-  world.release('0.2.2');
+  world.release('0.2.3');
   const running = await begin(world);
   expect((await world.site.commandMeanwhile('update')).ok).toBe(true);
   await answers(world.port);
@@ -177,7 +177,7 @@ for (const [what, words, more] of [
     // Not an error of this version, and no proof for it either.
     expect(site.state().trial.ended).toBe(0);
     expect(site.state().not_by_itself).toEqual([]);
-    expect(site.state().current).toBe('0.2.2');
+    expect(site.state().current).toBe('0.2.3');
   });
 }
 
@@ -195,7 +195,7 @@ test('when a version is left after its trial, the other server with the same fol
   const [child] = execFileSync('pgrep', ['-P', String(one.child.pid)], { encoding: 'utf8' }).trim().split('\n').map(Number);
   process.kill(child, 'SIGKILL');
   expect(await one.ended).toBe(1);
-  await expect.poll(() => site.state().current, { timeout: 120_000 }).toBe('0.2.1');
+  await expect.poll(() => site.state().current, { timeout: 120_000 }).toBe('0.2.2');
   await pause(5000);
   expect(ended, 'the other server ended, with a code that systemd takes for a wish').toBe(null);
   await answers(port + 1);
@@ -227,40 +227,40 @@ test('a change of the database that hangs can be stopped from the terminal', asy
   expect([written.step, written.tries]).toEqual(['migrating', 1]);
 });
 
-/** The site as it is when `version` is on trial after 0.2.1, with a program that is only this script. It's stopped. */
+/** The site as it is when `version` is on trial after 0.2.2, with a program that is only this script. It's stopped. */
 async function scriptOnTrial(world, version, script, more = {}) {
   const { site } = world;
   await stop(await begin(world));
   planned(site, version, script);
   const { switch: { id }, ...state } = site.state();
-  writeFileSync(join(site.programs, 'state.json'), JSON.stringify({ ...state, switch: null, current: version, trial: { id, from: '0.2.1', by_hand: false, undo: false, copies: true, ...more } }));
+  writeFileSync(join(site.programs, 'state.json'), JSON.stringify({ ...state, switch: null, current: version, trial: { id, from: '0.2.2', by_hand: false, undo: false, copies: true, ...more } }));
 }
 
 test('a version that broke its own way to the database is left, and may try again a day later', async ({ world }) => {
   const { site, port } = world;
-  await scriptOnTrial(world, '0.2.2', 'echo "$1" >> "$HOME/calls"; exit 75');
+  await scriptOnTrial(world, '0.2.3', 'echo "$1" >> "$HOME/calls"; exit 75');
   const running = site.start();
-  await expect.poll(() => site.state().current, { timeout: 120_000 }).toBe('0.2.1');
+  await expect.poll(() => site.state().current, { timeout: 120_000 }).toBe('0.2.2');
   await answers(port);
   // The same starter goes on, because the older version was seen to work.
   expect(running.child.exitCode).toBe(null);
   const { not_by_itself: never, later, last, trial } = site.state();
-  expect([never, later.map(({ version }) => version), last.why.what, trial]).toEqual([[], ['0.2.2'], 'elsewhere', null]);
+  expect([never, later.map(({ version }) => version), last.why.what, trial]).toEqual([[], ['0.2.3'], 'elsewhere', null]);
   // Once, and once more after the older version had started.
   expect(readFileSync(join(site.home, 'calls'), 'utf8')).toBe('serve\nserve\n');
 });
 
 test('a database that comes back while the starter looks for the reason costs no version', async ({ world }) => {
   const { site, port } = world;
-  const real = site.unpack('0.2.2');
-  await scriptOnTrial(world, '0.2.2', `[ -e "$HOME/was-here" ] && exec "${real}" "$@"; touch "$HOME/was-here"; exit 75`);
+  const real = site.unpack('0.2.3');
+  await scriptOnTrial(world, '0.2.3', `[ -e "$HOME/was-here" ] && exec "${real}" "$@"; touch "$HOME/was-here"; exit 75`);
   const running = site.start();
   // Between two programs there is none.
   const now = () => { try { return runs(running); } catch { return ''; } };
-  await expect.poll(now, { timeout: 120_000 }).toContain('componentor-0.2.2');
+  await expect.poll(now, { timeout: 120_000 }).toContain('componentor-0.2.3');
   await answers(port);
   const { current, trial, later = [] } = site.state();
-  expect([current, trial.ended ?? 0, later]).toEqual(['0.2.2', 0, []]);
+  expect([current, trial.ended ?? 0, later]).toEqual(['0.2.3', 0, []]);
 });
 
 test('a version that can’t change the database back, because it broke the way there, is left after three tries', async ({ world }) => {
@@ -271,7 +271,7 @@ test('a version that can’t change the database back, because it broke the way 
     expect([site.state().switch.step, site.state().switch.tries]).toEqual(['returning', time]);
   }
   site.start();
-  await expect.poll(() => site.state().current, { timeout: 120_000 }).toBe('0.2.1');
+  await expect.poll(() => site.state().current, { timeout: 120_000 }).toBe('0.2.2');
   await answers(port);
   expect(readFileSync(join(site.home, 'calls'), 'utf8')).toBe('serve\nserve\n' + 'migrate:back\n'.repeat(3));
   await finished(site);
@@ -287,7 +287,7 @@ test('the way back waits for a database that nobody can reach, however often the
   await answers(port);
   await stop(running);
   const { trial: { id }, ...state } = site.state();
-  const back = { id, from: '0.2.1', to: '0.3.0', step: 'returning', by_hand: true, migrates: false, undo: true, changed: true, copies: true, after_trial: true, why: { what: 'unsteady', detail: '' } };
+  const back = { id, from: '0.2.2', to: '0.3.0', step: 'returning', by_hand: true, migrates: false, undo: true, changed: true, copies: true, after_trial: true, why: { what: 'unsteady', detail: '' } };
   writeFileSync(join(site.programs, 'state.json'), JSON.stringify({ ...state, trial: null, switch: back }));
   // Nobody can open that file.
   const database = join(site.home, 'Componentor/storage/app/database.sqlite');
@@ -298,7 +298,7 @@ test('the way back waits for a database that nobody can reach, however often the
   site.start();
   await finished(site);
   await answers(port);
-  expect(site.state().current).toBe('0.2.1');
+  expect(site.state().current).toBe('0.2.2');
   expect(site.query("select count(*) as many from sqlite_master where name = 'only_in_two'")[0].many).toBe(0);
 });
 
@@ -306,8 +306,8 @@ test('the way back waits for a database that nobody can reach, however often the
 
 test('a version that worked again after the look is looked at again the next time', async ({ world }) => {
   const { site, port } = world;
-  const real = site.unpack('0.2.2');
-  await scriptOnTrial(world, '0.2.2', `echo x >> "$HOME/calls"
+  const real = site.unpack('0.2.3');
+  await scriptOnTrial(world, '0.2.3', `echo x >> "$HOME/calls"
 case $(wc -l < "$HOME/calls" | tr -d ' ') in
 1) exit 75;;
 2) exec python3 -c '
@@ -321,7 +321,7 @@ exec "${real}" "$@"`);
   await expect.poll(() => `${running.text}`.includes('goes back to it') || (existsSync(join(site.home, 'calls')) && readFileSync(join(site.home, 'calls'), 'utf8').length > 4), { timeout: 120_000 }).toBe(true);
   await answers(port);
   expect(running.text.match(/Looking whether/g)?.length).toBe(2);
-  expect(site.state().current).toBe('0.2.2');
+  expect(site.state().current).toBe('0.2.3');
 });
 
 test('the version that was tried on the way back doesn’t outlive its starter', async ({ world }) => {
@@ -333,7 +333,7 @@ test('the version that was tried on the way back doesn’t outlive its starter',
   expect(ends).toEqual([75, 0, 75, 0, 75, 0]);
   const last = site.start();
   await answers(port);
-  expect([last.child.exitCode, site.state().current]).toEqual([null, '0.2.1']);
+  expect([last.child.exitCode, site.state().current]).toEqual([null, '0.2.2']);
 });
 
 /** The disk that TMPDIR is on is small (`SMALL_DISK=1`), and this takes all of it. */
@@ -343,7 +343,7 @@ const fill = (site) => {
   return () => rmSync(file);
 };
 for (const kind of ['full disk', 'folder that can’t be written', 'site that can’t be written at all']) {
-  for (const version of ['0.2.2', '0.3.0']) {
+  for (const version of ['0.2.3', '0.3.0']) {
     test(`a ${kind} costs ${version} nothing`, async ({ world }) => {
       test.skip(!process.env.SMALL_DISK, 'SMALL_DISK isn’t set');
       const { site, port } = world;

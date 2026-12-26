@@ -355,6 +355,26 @@ Where the records differ from each other:
 
 - **0002 keeps each version whole.** Two people who write in the same entry take turns, so none of their saves takes the place of another. The limits above bound that, but storing only what differs would be a decision of its own.
 
+Two rules since 0.2.2, for marks and for undo. "What was the text" and "who wrote which word" are two questions, and the answer to the second is never used for the first:
+
+1. **Undo only stores a text that is in the history.** It goes back change by change, and each text becomes what it was before a change by the tool. Has somebody changed it since, undo refuses (Decision 18), and nothing is stored. Is the text again exactly what the tool made of it, whoever wrote that, it goes back like any other. It's never put together from the marks. *Why:* it was, and the text could be damaged: words came back at the wrong place or twice. That took a paragraph of more than about 500 words, or a shorter one that had been changed several times, back and forth.
+2. **A mark never says that a tool wrote what a person wrote.** When it isn't known who wrote what, the mark only says that the text was changed, and points out no words. The dashboard then shows all of the text as it was, as removed, above the text as it is now, so that nothing changes unseen. That is so:
+    - when a change can't be followed word by word, because there are more than about 500 words between the first and the last that differ, or because a request has used up what it may spend on comparing;
+    - for a word that a tool took out and put in again, also at another place. It's shown as taken out, and not as new.
+
+    A link that only a tool can have made is still named, because it can lead somewhere bad. What a person took away and a tool puts there again is the tool's, as before.
+
+`crates/storage-conformance/tests/marks_and_undo.rs` and the tests of `crates/core/src/page/trace.rs` try both rules on many random histories, with every size of what may be spent.
+
+The work for marks, comparing, keeping and taking back grows with the page and with the history, and `crates/storage-conformance/tests/much_work.rs` measures it in steps. A page has at most 2,000 elements and 2 MB, and a text at most 50,000 characters and 2,000 marks. What grows with the words of a text times those of another, or with the pieces of a text times the places where it's cut, comes out of what a request may spend. Nothing may grow with the elements times the elements times the elements, or with the links of a text times its links: those are looked up.
+
+Known, for later: undo on a page of 2 MB can work for up to 2.3 seconds without giving other requests a turn, and longer the larger the page is and the more changes there are to take back. Comparing texts gives others their turn, but putting the page together without the changes doesn't.
+
+Two mistakes are known in what marks show, both also in 0.2.1. Nothing wrong is stored, and both are to be put right in 0.3.0:
+
+- A link that a person puts on words that a tool wrote is named as the tool's.
+- The text that a mark in the API says was there before (`was`) can be put together from the marks, with words glued together, and so be one that never was.
+
 ## Sources
 
 Read on 2026-12-22:

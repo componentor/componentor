@@ -29,8 +29,8 @@ fn every_migration_file_is_in_the_list() {
 /// cd crates/server/database/migrations && shasum -a 256 2*.rs laravel/*.rs
 /// ```
 ///
-/// Only the files that are new in the release are needed. This fails when the version is raised and the list of the one
-/// before is missing.
+/// Only the files that are new in the release are needed, so the list of one without any is empty. This fails when the
+/// version is raised and the list of the one before is missing.
 #[test]
 fn no_migration_of_a_release_that_is_out_has_changed() {
     use sha2::{Digest as _, Sha256};

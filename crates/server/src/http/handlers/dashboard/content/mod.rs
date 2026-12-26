@@ -9,9 +9,12 @@ mod history;
 mod list;
 mod view;
 
+use std::sync::Arc;
+
 use componentor_core::access::{Caller, Through, roles};
 use componentor_core::content::{PostStatus, PostType, post_type};
 use componentor_core::operations::{Content, Library};
+use componentor_core::page::Effort;
 use componentor_core::schema::{Field, MAIN_PICTURE};
 use componentor_core::{Error, Id};
 use componentor_store_laravel::LaravelStore;
@@ -164,6 +167,8 @@ pub async fn no(visit: &Visit, error: Error, back: &str) -> laravel::Result<Resp
 pub struct Desk {
     storage: Counted,
     host: Inject<ServerHost>,
+    /// The work that comparing may take for all of the request.
+    effort: Arc<Effort>,
     _turns: Vec<Turn>,
 }
 
@@ -178,6 +183,7 @@ impl Desk {
             Ok(turns) => Ok(Self {
                 storage: Counted::new(),
                 host,
+                effort: Arc::default(),
                 _turns: turns,
             }),
             Err(too_many) => Err(visit.slow_down(too_many).await?),
@@ -189,7 +195,7 @@ impl Desk {
     }
 
     pub fn content(&self) -> Content<'_, Counted, ServerHost> {
-        Content::new(&self.storage, &self.host)
+        Content::within(&self.storage, &self.host, Arc::clone(&self.effort))
     }
 
     pub fn library(&self) -> Library<'_, Counted, ServerHost> {

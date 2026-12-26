@@ -9,8 +9,12 @@ use std::task::Poll;
 use app::migrations::SITE;
 use componentor_core::access::Caller;
 use componentor_core::content::PostStatus;
+use componentor_core::files::FileKey;
 use componentor_core::operations::{Content, EntryEdit, EntryView};
-use componentor_core::{Error, Result};
+use componentor_core::ports::{Applied, ChangeQuery, Seq, Storage, StoredChange, Unused};
+use componentor_core::{
+    ChangeSet, Error, Id, Kind, Page, Query, Record, Result, Revision, RevisionInfo, Row, Timestamp,
+};
 use componentor_migrations::Migrator;
 use componentor_migrations::testing::{connect, rows, with_database};
 use componentor_storage_conformance::World;
@@ -19,6 +23,7 @@ use componentor_store_laravel::LaravelStore;
 use laravel::db::Connection;
 use serde_json::json;
 use tokio::sync::Barrier;
+use tokio::task::yield_now;
 
 async fn site(url: &str) -> Connection {
     let db = connect(url);
@@ -172,6 +177,87 @@ async fn publishing_while_others_work_loses_nothing() {
     .await;
 }
 
+/// Storage that pauses before everything it does. A quick answer needs no waiting, so without this there may be nowhere
+/// to stop.
+struct Pausing(LaravelStore);
+
+impl Storage for Pausing {
+    async fn apply(&self, changes: &ChangeSet) -> Result<Applied> {
+        yield_now().await;
+        self.0.apply(changes).await
+    }
+
+    async fn load(&self, kind: Kind, id: Id) -> Result<Option<Record>> {
+        yield_now().await;
+        self.0.load(kind, id).await
+    }
+
+    async fn query(&self, query: &Query) -> Result<Page> {
+        yield_now().await;
+        self.0.query(query).await
+    }
+
+    async fn rows(&self, query: &Query, columns: &[&str]) -> Result<Vec<Row>> {
+        yield_now().await;
+        self.0.rows(query, columns).await
+    }
+
+    async fn changes_after(&self, after: Seq, limit: u32) -> Result<Vec<StoredChange>> {
+        yield_now().await;
+        self.0.changes_after(after, limit).await
+    }
+
+    async fn revisions(&self, kind: Kind, id: Id) -> Result<Vec<Revision>> {
+        yield_now().await;
+        self.0.revisions(kind, id).await
+    }
+
+    async fn history(&self, kind: Kind, id: Id) -> Result<Vec<RevisionInfo>> {
+        yield_now().await;
+        self.0.history(kind, id).await
+    }
+
+    async fn revision(&self, kind: Kind, id: Id, number: u64) -> Result<Option<Revision>> {
+        yield_now().await;
+        self.0.revision(kind, id, number).await
+    }
+
+    async fn revisions_numbered(&self, kind: Kind, id: Id, numbers: &[u64]) -> Result<Vec<Revision>> {
+        yield_now().await;
+        self.0.revisions_numbered(kind, id, numbers).await
+    }
+
+    async fn changes(&self, query: &ChangeQuery) -> Result<Vec<StoredChange>> {
+        yield_now().await;
+        self.0.changes(query).await
+    }
+
+    async fn set_aside(&self, key: &FileKey, until: Timestamp) -> Result<()> {
+        yield_now().await;
+        self.0.set_aside(key, until).await
+    }
+
+    async fn unused_files(&self, which: Unused<'_>, limit: u32) -> Result<Vec<FileKey>> {
+        yield_now().await;
+        self.0.unused_files(which, limit).await
+    }
+
+    async fn forget_files(&self, key: &FileKey) -> Result<()> {
+        yield_now().await;
+        self.0.forget_files(key).await
+    }
+
+    async fn count(&self, query: &Query) -> Result<u64> {
+        yield_now().await;
+        self.0.count(query).await
+    }
+
+    async fn space_used(&self) -> Result<u64> {
+        yield_now().await;
+        self.0.space_used().await
+    }
+}
+
 /// Run `future` for this many steps, and then drop it, as when the server is stopped there.
 async fn stopped_after<T>(steps: usize, future: impl Future<Output = T>) -> Option<T> {
     let mut future = pin!(future);
@@ -191,7 +277,7 @@ async fn stopped_after<T>(steps: usize, future: impl Future<Output = T>) -> Opti
 async fn an_operation_that_stops_halfway_leaves_all_or_nothing() {
     with_database(async |url| {
         let db = site(url).await;
-        let storage = LaravelStore::on(db.clone());
+        let storage = Pausing(LaravelStore::on(db.clone()));
         let office = Office::open(&storage).await;
         let ada = office.person("administrator").await;
         let entry = office.post(&ada, "Bread", &["one", "two"]).await;
@@ -225,7 +311,6 @@ async fn an_operation_that_stops_halfway_leaves_all_or_nothing() {
                 "trash" => content.trash(&ada, id).await.map(drop),
                 _ => content.delete(&ada, id).await,
             };
-            // How many times depends on how busy the computer is, because a quick answer needs no waiting.
             let mut interrupted = 0;
             let mut steps = 1;
             loop {

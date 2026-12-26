@@ -66,8 +66,10 @@ macro_rules! for_each_case {
         $callback!(every_write_keeps_a_revision);
         $callback!(ids_sort_by_creation_time_in_the_database);
         $callback!(pages_cover_every_record_once);
+        $callback!(pages_of_very_long_records_are_in_order);
         $callback!(filters_on_columns_and_fields);
         $callback!(some_columns_are_read_without_the_rest);
+        $callback!(what_is_large_is_read_in_order);
         $callback!(text_compares_exactly);
         $callback!(large_changesets_are_written_whole);
         $callback!(history_is_read_without_snapshots_and_by_number);
@@ -248,6 +250,7 @@ macro_rules! for_each_mark_case {
         $callback!(any_series_of_changes_has_the_right_marks);
         $callback!(a_long_history_takes_few_queries);
         $callback!(a_save_while_the_marks_are_read_is_in_them);
+        $callback!(comparing_many_long_texts_takes_only_so_much_work);
     };
 }
 

@@ -1,6 +1,6 @@
 //! A page as a list of elements and who is inside whom, which is easier to change than a tree.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{BlockId, Element, MAX_DEPTH, Page, element};
 use crate::Result;
@@ -97,6 +97,13 @@ impl Flat {
     pub fn detach(&mut self, id: BlockId) {
         for inside in self.places.values_mut() {
             inside.retain(|other| *other != id);
+        }
+    }
+
+    /// The same for all of `ids`.
+    pub fn detach_all(&mut self, ids: &BTreeSet<BlockId>) {
+        for inside in self.places.values_mut() {
+            inside.retain(|id| !ids.contains(id));
         }
     }
 

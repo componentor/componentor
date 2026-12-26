@@ -7,7 +7,9 @@ use std::sync::Arc;
 
 use serde_json::{Value as Json, json};
 
-use super::compare::{Word, push, words};
+use super::compare::{Word, push, words_within};
+use super::effort::Effort;
+use super::linked::Linked;
 use super::text::{Mark, MarkKind, Text};
 
 /// Where a piece of a text comes from.
@@ -24,6 +26,9 @@ enum From {
     /// Others just put it there or gave it its look, and it can still turn out to be something they moved.
     New,
 }
+
+/// Cutting a text in so many places is no work to speak of.
+const FEW: usize = 8;
 
 /// The marks on a piece of a text, in order.
 type Look = Arc<[MarkKind]>;
@@ -102,9 +107,24 @@ impl LinkChange {
 }
 
 /// A text, with what the traced changes did to it.
+///
+/// It's for showing who wrote what, and never for storing a text: that is always one from the history.
 #[derive(Debug, Clone)]
 pub(crate) struct Trace {
     pieces: Vec<Piece>,
+    now: Text,
+    /// Whether it's known who wrote each word. It isn't any more when a change wasn't followed word by word, because the
+    /// text was too long for that or there was no work left. Then nothing is said about any word of it.
+    is_known: bool,
+    /// What it was before the first traced change that is still in it.
+    start: Text,
+    /// Whether others have changed it since then.
+    is_shared: bool,
+    linked: Linked,
+    /// The words that were there before the traced ones, and those that others wrote since.
+    others: BTreeSet<String>,
+    /// Those of them that the traced ones took out at some time.
+    taken: BTreeSet<String>,
 }
 
 /// `text` in pieces that look the same all through.
@@ -187,6 +207,24 @@ fn words_of(text: &str) -> impl Iterator<Item = &str> {
     words.filter(|word| !word.is_empty())
 }
 
+impl Piece {
+    const fn is_added(&self) -> bool {
+        matches!(self.from, From::Added | From::Leaving)
+    }
+}
+
+/// The words of `text` with where they are, in bytes.
+fn places(text: &str) -> impl Iterator<Item = (Range<usize>, &str)> {
+    let mut at = 0;
+    let words = text.split_inclusive(|character: char| !character.is_alphanumeric());
+    words.filter_map(move |part| {
+        let start = at;
+        at += part.len();
+        let word = part.trim_end_matches(|character: char| !character.is_alphanumeric());
+        (!word.is_empty()).then(|| (start..start + word.len(), word))
+    })
+}
+
 /// Tell which of the `pieces` that were added lose their last word to `changes` by someone else. Whoever writes over
 /// a word decides about the space around it too.
 fn find_leaving(pieces: &mut [Piece], changes: &[Word]) {
@@ -228,13 +266,23 @@ impl Trace {
     pub fn new(text: &Text) -> Self {
         Self {
             pieces: pieces_of(text),
+            now: text.clone(),
+            is_known: true,
+            start: text.clone(),
+            is_shared: false,
+            linked: Linked::new(text),
+            others: words_of(text.as_str()).map(str::to_owned).collect(),
+            taken: BTreeSet::new(),
         }
     }
 
-    /// What the text says.
-    fn text(&self) -> String {
-        let there = self.pieces.iter().filter(|piece| piece.from != From::Removed);
-        there.map(|piece| piece.text.as_str()).collect()
+    /// What became of `was` in one step, for comparing two versions. Where that isn't followed word by word, it's one
+    /// replacement: nobody asks who wrote it.
+    pub fn between(was: &Text, now: &Text, effort: &Effort) -> Self {
+        let mut trace = Self::new(was);
+        trace.follow(now, true, false, effort);
+        trace.now = now.clone();
+        trace
     }
 
     /// What it would say without the traced changes.
@@ -243,8 +291,11 @@ impl Trace {
         there.map(|piece| (piece.text.as_str(), piece.original()))
     }
 
-    /// The text without the traced changes: what everybody else made of it. `None` when it's too long to be one.
+    /// The text without the traced changes: what everybody else made of it. `None` when nobody knows.
     pub fn original(&self) -> Option<Text> {
+        if !self.is_known {
+            return None;
+        }
         let (mut text, mut marks, mut at) = (String::new(), Vec::new(), 0);
         for (piece, look) in joined(self.before()) {
             let to = at + piece.chars().count();
@@ -262,16 +313,66 @@ impl Trace {
     /// Whether nothing of the traced changes is left: it says and looks as if they had never been made.
     pub fn is_clean(&self) -> bool {
         let there = self.pieces.iter().filter(|piece| piece.from != From::Removed);
-        joined(self.before()) == joined(there.map(|piece| (piece.text.as_str(), &piece.look)))
+        self.is_known && joined(self.before()) == joined(there.map(|piece| (piece.text.as_str(), &piece.look)))
     }
 
     /// The text is `now`, because of a change that is `traced`, or because of someone else's.
-    pub fn change(&mut self, now: &Text, traced: bool) {
-        let changes = words(&self.text(), now.as_str());
+    pub fn change(&mut self, now: &Text, traced: bool, effort: &Effort) {
+        effort.reads_anyway(self.now.as_str().len() + now.as_str().len());
+        // Nothing that the traced ones did is in it, so whatever others do to it is theirs.
+        if !traced && self.is_clean() {
+            *self = Self::new(now);
+            return;
+        }
+        self.is_shared |= !traced;
+        self.linked.change(&self.now, now, traced);
+        // As it was before all of them. When a traced change takes away what others wrote since, that is one.
+        let is_back = *now == self.start && !(traced && self.is_shared);
+        self.is_known = self.is_known && self.follow(now, traced, true, effort);
+        if is_back || self.is_clean() {
+            *self = Self::new(now);
+        } else if !self.is_known {
+            self.pieces = pieces_of(now);
+        }
+        self.now = now.clone();
+    }
+
+    /// Follow each word to `now`. False when that isn't possible, because the text is too long or no work is left. When it's
+    /// `strict`, it ends there, and what is known of the text is of no use any more.
+    fn follow(&mut self, now: &Text, traced: bool, strict: bool, effort: &Effort) -> bool {
+        let text = self.now.as_str();
+        let (mut changes, is_exact) = words_within(text, now.as_str(), effort);
+        // The texts are cut in as many places as this, and what is left of them is copied each time.
+        let cuts = changes.len() + self.pieces.len() + 2 * now.marks().len();
+        // What was taken away stays here, and a long history can have more and more of it.
+        let gone = self.pieces.iter().filter(|piece| piece.from == From::Removed);
+        let gone: usize = gone.map(|piece| piece.text.len()).sum();
+        let is_followed =
+            (cuts <= FEW || effort.read(text.len() + now.as_str().len(), cuts)) && (gone == 0 || effort.read(gone, 1));
+        if strict && !(is_exact && is_followed) {
+            return false;
+        }
+        if !is_followed {
+            changes = vec![Word::Removed(text.to_owned()), Word::Added(now.as_str().to_owned())];
+        }
+        for change in &changes {
+            match change {
+                Word::Added(text) if !traced => self.others.extend(words_of(text).map(str::to_owned)),
+                Word::Removed(text) if traced => {
+                    let words = words_of(text).filter(|word| self.others.contains(*word));
+                    self.taken.extend(words.map(str::to_owned));
+                }
+                _ => {}
+            }
+        }
         if !traced {
-            if !self.is_clean() && self.is_written_back(now.as_str(), &changes) {
-                self.pieces = pieces_of(now);
-                return;
+            match self.is_written_back(now.as_str(), &changes, effort) {
+                None => return false,
+                Some(true) => {
+                    self.pieces = pieces_of(now);
+                    return true;
+                }
+                Some(false) => {}
             }
             find_leaving(&mut self.pieces, &changes);
         }
@@ -362,18 +463,22 @@ impl Trace {
             self.push(gone);
         }
         if traced {
-            self.put_back_again();
-        } else {
-            self.find_moved(dropped);
+            return self.put_back_again(effort);
         }
-        if self.is_clean() {
-            self.pieces = pieces_of(now);
+        let length = self.pieces.iter().map(|piece| piece.text.len()).sum();
+        let moved = dropped.iter().filter(|gone| has_word(&gone.text)).count();
+        // Each is looked for in all pieces and in what they say.
+        if !(effort.read(length, moved) && effort.spend(self.pieces.len().saturating_mul(moved))) {
+            return false;
         }
+        self.find_moved(dropped);
+        true
     }
 
     /// Whether someone else has made of the text what it was without the traced changes, and perhaps changed more in
     /// the same go. `changes` is what they did if they went on from what it says now.
-    fn is_written_back(&self, now: &str, changes: &[Word]) -> bool {
+    /// `None` when that can't be compared word by word.
+    fn is_written_back(&self, now: &str, changes: &[Word], effort: &Effort) -> Option<bool> {
         let size = |changes: &[Word]| -> usize {
             let sizes = changes.iter().map(|word| match word {
                 Word::Same(_) => 0,
@@ -383,12 +488,15 @@ impl Trace {
         };
         // Changed looks have to be followed one by one.
         if self.pieces.iter().any(|piece| piece.was.is_some()) {
-            return false;
+            return Some(false);
         }
         let before: String = self.before().map(|(text, _)| text).collect();
-        let since = words(&before, now);
+        let (since, is_exact) = words_within(&before, now, effort);
+        if !is_exact {
+            return None;
+        }
         if size(&since) > size(changes) {
-            return false;
+            return Some(false);
         }
         // Everything that was taken away is there again, and no word that was added still is.
         let new = since.iter().filter_map(|word| match word {
@@ -409,14 +517,19 @@ impl Trace {
             }
         }
         let mut at = 0;
-        self.pieces.iter().all(|piece| {
+        Some(self.pieces.iter().all(|piece| {
             if piece.from == From::Added {
                 return !words_of(&piece.text).any(|word| new.contains(word));
             }
             let here = at..at + piece.text.len();
             at = here.end;
-            piece.from != From::Removed || kept.iter().any(|kept| kept.start <= here.start && here.end <= kept.end)
-        })
+            if piece.from != From::Removed {
+                return true;
+            }
+            // They are in order.
+            let next = kept.partition_point(|kept| kept.start <= here.start);
+            next.checked_sub(1).is_some_and(|last| here.end <= kept[last].end)
+        }))
     }
 
     /// What someone else moves is not theirs for that. So of what they put there, whatever says and looks the same as
@@ -488,8 +601,10 @@ impl Trace {
         None
     }
 
-    /// Words that the traced ones took away and put there again are as they were.
-    fn put_back_again(&mut self) {
+    /// Words that the traced ones took away and put there again are as they were. False when some weren't compared word by
+    /// word.
+    fn put_back_again(&mut self, effort: &Effort) -> bool {
+        let mut is_exact = true;
         let mut waiting = std::mem::take(&mut self.pieces).into_iter().peekable();
         while let Some(piece) = waiting.next() {
             if piece.from == From::Others {
@@ -502,11 +617,15 @@ impl Trace {
             }
             let (gone, new): (Vec<_>, Vec<_>) = run.iter().cloned().partition(|piece| piece.from == From::Removed);
             let text = |pieces: &[Piece]| pieces.iter().map(|piece| piece.text.as_str()).collect::<String>();
-            let words = words(&text(&gone), &text(&new));
+            let (gone_text, new_text) = (text(&gone), text(&new));
+            let (words, is_compared) = words_within(&gone_text, &new_text, effort);
+            let is_followed =
+                is_compared && (words.len() <= FEW || effort.read(gone_text.len() + new_text.len(), words.len()));
+            is_exact &= is_followed;
             // Only a space in both says nothing about the words around it.
             let is_back = |word: &Word| matches!(word, Word::Same(text) if !text.trim().is_empty());
             let is_all_back = words.iter().all(|word| matches!(word, Word::Same(_)));
-            if !is_all_back && !words.iter().any(is_back) {
+            if !is_all_back && !(is_followed && words.iter().any(is_back)) {
                 run.into_iter().for_each(|piece| self.push(piece));
                 continue;
             }
@@ -537,6 +656,7 @@ impl Trace {
                 }
             }
         }
+        is_exact
     }
 
     fn push(&mut self, piece: Piece) {
@@ -549,23 +669,82 @@ impl Trace {
         }
     }
 
-    /// The text word by word. What isn't there any more is in it as removed.
+    /// The text word by word. What isn't there any more is in it as removed. When nobody knows who wrote what, it says
+    /// so of no word.
+    ///
+    /// A word that the traced ones took out and put in again, there or somewhere else, isn't said to be theirs, with the
+    /// signs around it, and one that only a part is known of isn't either.
     pub fn words(&self) -> Vec<Word> {
+        let now = self.now.as_str();
+        let mut kept = self.kept().into_iter().peekable();
         let mut found = Vec::new();
+        let mut at = 0;
         for piece in &self.pieces {
-            let sort = match piece.from {
-                From::Others | From::New => Word::Same,
-                From::Added | From::Leaving => Word::Added,
-                From::Removed => Word::Removed,
-            };
-            push(&mut found, sort, &piece.text);
+            if piece.from == From::Removed {
+                push(&mut found, Word::Removed, &piece.text);
+                continue;
+            }
+            let end = at + piece.text.len();
+            while at < end {
+                while kept.next_if(|place| place.end <= at).is_some() {}
+                let (to, is_kept) = match kept.peek().filter(|place| place.start < end) {
+                    Some(place) if place.start <= at => (place.end.min(end), true),
+                    Some(place) => (place.start, false),
+                    None => (end, false),
+                };
+                let is_theirs = piece.is_added() && !is_kept;
+                push(
+                    &mut found,
+                    if is_theirs { Word::Added } else { Word::Same },
+                    &now[at..to],
+                );
+                at = to;
+            }
         }
         found
+    }
+
+    /// Where the text looks added and nothing is said about it, in order.
+    fn kept(&self) -> Vec<Range<usize>> {
+        let mut at = 0;
+        let mut others = Vec::new();
+        for piece in self.pieces.iter().filter(|piece| piece.from != From::Removed) {
+            let here = at..at + piece.text.len();
+            at = here.end;
+            if !piece.is_added() {
+                others.push(here);
+            }
+        }
+        let mut kept = Vec::new();
+        let (mut last, mut is_last_theirs, mut is_last_kept) = (0, false, false);
+        for (place, word) in places(self.now.as_str()) {
+            let first = others.partition_point(|other| other.end <= place.start);
+            let there = others[first..].iter().take_while(|other| other.start < place.end);
+            let known: usize = there
+                .map(|other| other.end.min(place.end) - other.start.max(place.start))
+                .sum();
+            let is_theirs = known == 0 && !self.taken.contains(word);
+            let is_kept = known < place.len() && !is_theirs;
+            if (is_kept || is_last_kept) && !is_theirs && !is_last_theirs {
+                kept.push(last..place.start);
+            }
+            if is_kept {
+                kept.push(place.clone());
+            }
+            (last, is_last_theirs, is_last_kept) = (place.end, is_theirs, is_kept);
+        }
+        if is_last_kept {
+            kept.push(last..at);
+        }
+        kept
     }
 
     /// The links that the traced changes put there, took away or sent somewhere else. Other words in a link that
     /// goes where it went are no change of it.
     pub fn links(&self) -> Vec<LinkChange> {
+        if !self.is_known {
+            return self.linked.of_the_traced(&self.now);
+        }
         let mut found: Vec<LinkChange> = Vec::new();
         let mut add = |text: &str, was: Option<&str>, now: Option<&str>| match found.last_mut() {
             Some(last) if (last.was.as_deref(), last.now.as_deref()) == (was, now) => last.text.push_str(text),
@@ -599,13 +778,18 @@ impl Trace {
             let around = [stays(start.checked_sub(1)), stays(Some(index))];
             let all = &self.pieces[start..index];
             let of = |from: From| all.iter().filter(move |piece| piece.from == from);
-            let has = |from: From, link: &str| of(from).any(|piece| link_in(&piece.look) == Some(link));
+            let links_of = |from: From| {
+                of(from)
+                    .filter_map(|piece| link_in(&piece.look))
+                    .collect::<BTreeSet<&str>>()
+            };
+            let (added, removed) = (links_of(From::Added), links_of(From::Removed));
             let is_known = |link: &str| around.contains(&Some(link));
             let gone: Vec<&Piece> = of(From::Removed)
-                .filter(|piece| link_in(&piece.look).is_some_and(|link| !has(From::Added, link) && !is_known(link)))
+                .filter(|piece| link_in(&piece.look).is_some_and(|link| !added.contains(link) && !is_known(link)))
                 .collect();
             let new: Vec<&Piece> = of(From::Added)
-                .filter(|piece| link_in(&piece.look).is_some_and(|link| !has(From::Removed, link) && !is_known(link)))
+                .filter(|piece| link_in(&piece.look).is_some_and(|link| !removed.contains(link) && !is_known(link)))
                 .collect();
             if let ([gone], [new]) = (gone.as_slice(), new.as_slice()) {
                 add(&new.text, link_in(&gone.look), link_in(&new.look));
@@ -653,7 +837,7 @@ mod tests {
     #[test]
     fn only_the_traced_words_are_marked() {
         let mut trace = Trace::new(&plain("We close at 16 on Saturdays"));
-        trace.change(&plain("We close at 14 on Saturdays"), true);
+        trace.change(&plain("We close at 14 on Saturdays"), true, &Effort::default());
         let marked = |before: &str, after: &str| {
             vec![
                 Same(before.into()),
@@ -664,10 +848,18 @@ mod tests {
         };
         assert_eq!(trace.words(), marked("We close at ", " on Saturdays"));
         // Someone else goes on writing, before and after it.
-        trace.change(&plain("Now we close at 14 on Saturdays, blåbær"), false);
+        trace.change(
+            &plain("Now we close at 14 on Saturdays, blåbær"),
+            false,
+            &Effort::default(),
+        );
         assert_eq!(trace.words(), marked("Now we close at ", " on Saturdays, blåbær"));
         // They write over the word itself.
-        trace.change(&plain("Now we close at 13 on Saturdays, blåbær"), false);
+        trace.change(
+            &plain("Now we close at 13 on Saturdays, blåbær"),
+            false,
+            &Effort::default(),
+        );
         let words = trace.words();
         assert!(!words.iter().any(|word| matches!(word, Added(_))), "{words:?}");
     }
@@ -687,8 +879,8 @@ mod tests {
         let mut trace = Trace::new(&plain(""));
         for step in 0..texts.len().pow(3) {
             let now = texts[(step * 7 + step / 5) % texts.len()];
-            trace.change(&plain(now), step % 3 == 0);
-            assert_eq!(trace.text(), now);
+            trace.change(&plain(now), step % 3 == 0, &Effort::default());
+            assert_eq!(trace.now.as_str(), now);
         }
     }
 
@@ -696,25 +888,25 @@ mod tests {
     fn what_someone_put_in_is_known_until_nothing_of_it_is_left() {
         // Back as it was, in two steps.
         let mut trace = Trace::new(&plain("Close at 16"));
-        trace.change(&plain("Close at 14"), true);
-        trace.change(&plain("Close at 16"), true);
+        trace.change(&plain("Close at 14"), true, &Effort::default());
+        trace.change(&plain("Close at 16"), true, &Effort::default());
         assert!(trace.is_clean());
         assert_eq!(trace.words(), [Same("Close at 16".into())]);
         // Back as it was before someone else wrote in it isn't back.
-        trace.change(&plain("Close at 14"), true);
-        trace.change(&plain("We close at 14"), false);
-        trace.change(&plain("Close at 16"), true);
+        trace.change(&plain("Close at 14"), true, &Effort::default());
+        trace.change(&plain("We close at 14"), false, &Effort::default());
+        trace.change(&plain("Close at 16"), true, &Effort::default());
         assert!(!trace.is_clean());
         assert_eq!(trace.original().unwrap(), plain("We close at 16"));
-        trace.change(&plain("We close at 16"), true);
+        trace.change(&plain("We close at 16"), true, &Effort::default());
         assert!(trace.is_clean());
     }
 
     #[test]
     fn what_someone_only_moves_is_not_theirs() {
         let mut trace = Trace::new(&Text::plain("one two".into()));
-        trace.change(&Text::plain("new one two".into()), true);
-        trace.change(&Text::plain("one two new".into()), false);
+        trace.change(&Text::plain("new one two".into()), true, &Effort::default());
+        trace.change(&Text::plain("one two new".into()), false, &Effort::default());
         assert_eq!(
             trace.words(),
             [Word::Same("one two ".into()), Word::Added("new".into())]
@@ -733,60 +925,60 @@ mod tests {
         ] {
             let on = if before.contains("shop") { "our shop" } else { "p-2" };
             let mut trace = Trace::new(&plain(before));
-            trace.change(&linked(before, &[(on, to)], ""), true);
-            trace.change(&linked(after, &[(on, to)], ""), false);
+            trace.change(&linked(before, &[(on, to)], ""), true, &Effort::default());
+            trace.change(&linked(after, &[(on, to)], ""), false, &Effort::default());
             assert_eq!(links(&trace), [(on.into(), None, Some(to.into()))], "{before} {after}");
             assert_eq!(trace.original().unwrap(), plain(after));
         }
         // Words, with a space between them that was there.
         let mut trace = Trace::new(&plain("one two three"));
-        trace.change(&plain("one new-words two three"), true);
-        trace.change(&plain("one other two-four new-words"), false);
+        trace.change(&plain("one new-words two three"), true, &Effort::default());
+        trace.change(&plain("one other two-four new-words"), false, &Effort::default());
         let words = trace.words();
         assert!(words.contains(&Added("new-words".into())), "{words:?}");
         assert_eq!(trace.original().unwrap(), plain("one other two-four "));
         // What someone else wrote stays theirs, also when it says a part of the same.
         let mut trace = Trace::new(&plain("we close late"));
-        trace.change(&plain("we close late, close early"), true);
-        trace.change(&plain("we close late"), false);
+        trace.change(&plain("we close late, close early"), true, &Effort::default());
+        trace.change(&plain("we close late"), false, &Effort::default());
         assert!(trace.is_clean(), "{trace:?}");
     }
 
     #[test]
     fn whoever_writes_over_a_word_has_the_space_after_it_too() {
         let mut trace = Trace::new(&plain("one two three"));
-        trace.change(&plain("one two new three"), true);
-        trace.change(&plain("one other new three"), false);
-        trace.change(&plain("one two three"), false);
+        trace.change(&plain("one two new three"), true, &Effort::default());
+        trace.change(&plain("one other new three"), false, &Effort::default());
+        trace.change(&plain("one two three"), false, &Effort::default());
         assert!(trace.is_clean(), "{trace:?}");
         // What was taken away is there again, also between words that begin like it.
         let mut trace = Trace::new(&plain("p-1 p-2 p-3"));
-        trace.change(&plain("p-2 p-3"), true);
-        trace.change(&plain("p-2 p-5 p-3"), false);
-        trace.change(&plain("p-1 p-2 p-3"), false);
+        trace.change(&plain("p-2 p-3"), true, &Effort::default());
+        trace.change(&plain("p-2 p-5 p-3"), false, &Effort::default());
+        trace.change(&plain("p-1 p-2 p-3"), false, &Effort::default());
         assert!(trace.is_clean(), "{trace:?}");
     }
 
     #[test]
     fn words_that_are_put_back_around_a_new_one_are_there_once() {
         let mut trace = Trace::new(&plain("p-1 p-2 p-3"));
-        trace.change(&plain("p-1 new p-2 p-3"), true);
-        trace.change(&plain("new p-3"), true);
-        trace.change(&plain("p-1 new p-2 p-3"), false);
+        trace.change(&plain("p-1 new p-2 p-3"), true, &Effort::default());
+        trace.change(&plain("new p-3"), true, &Effort::default());
+        trace.change(&plain("p-1 new p-2 p-3"), false, &Effort::default());
         assert_eq!(trace.original().unwrap(), plain("p-1 p-2 p-3"));
     }
 
     #[test]
     fn what_is_put_back_is_as_it_was() {
         let mut trace = Trace::new(&Text::plain("one two".into()));
-        trace.change(&Text::default(), true);
-        trace.change(&Text::plain("one two three".into()), true);
+        trace.change(&Text::default(), true, &Effort::default());
+        trace.change(&Text::plain("one two three".into()), true, &Effort::default());
         assert_eq!(
             trace.words(),
             [Word::Same("one two".into()), Word::Added(" three".into())]
         );
         // So it's someone else who takes it away now, and not the tool that once did.
-        trace.change(&Text::default(), false);
+        trace.change(&Text::default(), false, &Effort::default());
         assert!(trace.is_clean(), "{trace:?}");
     }
 
@@ -796,13 +988,21 @@ mod tests {
         const BAD: &str = "https://bad.example";
         let start = linked("See our shop today", &[("our shop", GOOD)], "");
         let mut trace = Trace::new(&start);
-        trace.change(&linked("See our shop now", &[("our shop", BAD)], ""), true);
+        trace.change(
+            &linked("See our shop now", &[("our shop", BAD)], ""),
+            true,
+            &Effort::default(),
+        );
         let change = |text: &str, was: Option<&str>, now: Option<&str>| {
             (text.to_owned(), was.map(str::to_owned), now.map(str::to_owned))
         };
         assert_eq!(links(&trace), [change("our shop", Some(GOOD), Some(BAD))]);
         // Someone else takes the new word away again and makes some of it bold. The link is still what it was made.
-        trace.change(&linked("See our shop today", &[("our shop", BAD)], "shop"), false);
+        trace.change(
+            &linked("See our shop today", &[("our shop", BAD)], "shop"),
+            false,
+            &Effort::default(),
+        );
         assert!(!trace.is_clean());
         assert_eq!(links(&trace), [change("our shop", Some(GOOD), Some(BAD))]);
         assert_eq!(
@@ -811,18 +1011,313 @@ mod tests {
         );
         // Then they choose another link themselves.
         let theirs = linked("See our shop today", &[("our shop", "/shop")], "shop");
-        trace.change(&theirs, false);
+        trace.change(&theirs, false, &Effort::default());
         assert!(trace.is_clean() && links(&trace).is_empty());
 
         // Other words in the same link are no change of it.
         let mut trace = Trace::new(&start);
-        trace.change(&linked("See our new store today", &[("our new store", GOOD)], ""), true);
+        trace.change(
+            &linked("See our new store today", &[("our new store", GOOD)], ""),
+            true,
+            &Effort::default(),
+        );
         assert!(!trace.is_clean() && links(&trace).is_empty(), "{:?}", links(&trace));
         // New words with a link of their own are, and so is a link that is gone with its words.
         let mut trace = Trace::new(&start);
-        trace.change(&linked("See this today", &[("this", BAD)], ""), true);
+        trace.change(
+            &linked("See this today", &[("this", BAD)], ""),
+            true,
+            &Effort::default(),
+        );
         assert_eq!(links(&trace), [change("this", Some(GOOD), Some(BAD))]);
-        trace.change(&plain("See today"), true);
+        trace.change(&plain("See today"), true, &Effort::default());
         assert_eq!(links(&trace), [change("our shop", Some(GOOD), None)]);
+    }
+
+    /// When nobody knows who wrote the words, a link that only a tool can have made is still named.
+    #[test]
+    fn a_tools_link_is_named_with_no_work_left() {
+        let (to, theirs) = ("https://t.example", "https://p.example");
+        let nothing = left(0);
+        let start = linked("one our shop two", &[("two", theirs)], "");
+        let mut trace = Trace::new(&start);
+        let both = [("our shop", to), ("two", theirs)];
+        trace.change(&linked("one our shop two", &both, ""), true, &nothing);
+        trace.change(&linked("ONE our shop two THREE", &both, ""), false, &nothing);
+        assert!(!trace.is_known && trace.words() == [Same("ONE our shop two THREE".into())]);
+        assert_eq!(links(&trace), [("our shop".into(), None, Some(to.into()))]);
+        // Somebody writes in the link, so it's no longer only the tool's.
+        let both = [("our own shop", to), ("two", theirs)];
+        trace.change(&linked("ONE our own shop two THREE", &both, ""), false, &nothing);
+        assert_eq!(links(&trace), []);
+        // As it was before, nothing of the tool is left.
+        trace.change(&start, false, &nothing);
+        assert!(trace.is_clean() && trace.is_known);
+    }
+
+    /// What a tool only puts somewhere else is a person's there too, with its signs. What it writes next to it isn't.
+    #[test]
+    fn what_a_tool_only_moves_is_not_the_tools() {
+        let mut trace = Trace::new(&plain("one two three x,y"));
+        trace.change(&plain("one x,y two three"), true, &Effort::default());
+        assert!(
+            trace.words().iter().all(|word| !matches!(word, Added(_))),
+            "{:?}",
+            trace.words()
+        );
+        assert!(!trace.is_clean());
+        // A sign of its own is.
+        let mut trace = Trace::new(&plain("one two three"));
+        trace.change(&plain("one two, three"), true, &Effort::default());
+        assert_eq!(
+            trace.words(),
+            [Same("one two".into()), Added(",".into()), Same(" three".into())]
+        );
+    }
+
+    /// How many histories to try. More of them with `HISTORIES=100 cargo test --release`, which is so many times as many.
+    fn seeds(usual: u64) -> u64 {
+        std::env::var("HISTORIES").map_or(1, |times| times.parse().unwrap()) * usual
+    }
+
+    /// Whatever people and tools do, and however much work is left: nothing that a person wrote is said to be a tool's.
+    /// What a person took away is new when a tool puts it there again (record 0006, "As built").
+    #[test]
+    fn nothing_that_a_person_wrote_is_a_tools() {
+        let (mut known, mut unknown, mut marked) = (0, 0, 0);
+        for seed in 0..seeds(3_000) {
+            let dice = super::super::tests::Dice::new(seed);
+            let effort = left([0, 40, 300, 1_500, 6_000, Effort::most()][dice.below(6)]);
+            let mut next = 0;
+            let mut words: Vec<String> = (0..8).map(|word| format!("p{word}00")).collect();
+            let mut earlier: Vec<Text> = vec![plain(&words.join(" "))];
+            let mut trace = Trace::new(&earlier[0]);
+            let mut again = BTreeSet::new();
+            for step in 0..8 {
+                let traced = step == 0 || dice.below(2) == 0;
+                let who = if traced { 't' } else { 'p' };
+                let now = if dice.below(5) == 0 {
+                    // Back to what it was before.
+                    dice.one(&earlier).clone()
+                } else {
+                    for _ in 0..=dice.below(3) {
+                        let at = dice.below(words.len() + 1);
+                        match dice.below(4) {
+                            0 if at < words.len() => drop(words.remove(at)),
+                            1 if at < words.len() => {
+                                let word = words.remove(at);
+                                words.insert(dice.below(words.len() + 1), word);
+                            }
+                            2 if at < words.len() => {
+                                next += 1;
+                                words[at] = format!("{who}{next}x");
+                            }
+                            _ => {
+                                next += 1;
+                                words.insert(at, format!("{who}{next}x"));
+                            }
+                        }
+                    }
+                    let said = words.join([" ", " ", ", "][dice.below(3)]);
+                    let mut marks = Vec::new();
+                    if said.len() > 3 {
+                        let mut mark = |kind| {
+                            let from = dice.below(said.len() - 1);
+                            let to = (from + 1 + dice.below(said.len() - from)).min(said.len());
+                            marks.push(Mark { from, to, kind });
+                        };
+                        if dice.below(3) == 0 {
+                            mark(MarkKind::Bold);
+                        }
+                        if dice.below(4) == 0 {
+                            mark(MarkKind::Link(format!("https://{who}{}.example", dice.below(2))));
+                        }
+                    }
+                    Text::new(said, marks).unwrap()
+                };
+                words = words_of(now.as_str()).map(str::to_owned).collect();
+                for word in words_of(now.as_str()).filter(|word| words_of(trace.now.as_str()).all(|one| one != *word)) {
+                    if traced {
+                        again.insert(word.to_owned());
+                    } else {
+                        again.remove(word);
+                    }
+                }
+                trace.change(&now, traced, &effort);
+                assert_eq!(trace.now, now);
+                if trace.is_known {
+                    known += 1
+                } else {
+                    unknown += 1
+                }
+                let mut at = 0;
+                for word in trace.words() {
+                    let (Same(text) | Added(text)) = &word else { continue };
+                    let here = at..at + text.len();
+                    at = here.end;
+                    if !matches!(word, Added(_)) {
+                        continue;
+                    }
+                    for (place, word) in places(now.as_str()) {
+                        if place.start < here.end && here.start < place.end {
+                            marked += 1;
+                            assert!(
+                                word.starts_with('t') || again.contains(word),
+                                "seed {seed} step {step}: {word} in {trace:?}"
+                            );
+                        }
+                    }
+                }
+                earlier.push(now);
+            }
+        }
+        assert!(
+            known > 1_000 && unknown > 1_000 && marked > 1_000,
+            "{known} {unknown} {marked}"
+        );
+    }
+
+    /// Many links and many places where the look changes, which each cut the text once more.
+    #[test]
+    fn the_look_of_a_text_takes_only_so_much_work() {
+        let text = "a ".repeat(4_000);
+        let look = |odd: usize| {
+            let mark = |at: usize| Mark {
+                from: at * 4 + odd,
+                to: at * 4 + odd + 1,
+                kind: MarkKind::Link(format!("/{at}")),
+            };
+            Text::new(text.clone(), (0..1_990).map(mark).collect()).unwrap()
+        };
+        let effort = Effort::default();
+        let mut trace = Trace::new(&look(0));
+        for step in 0..100 {
+            trace.change(&look(step % 4), step % 3 == 0, &effort);
+            assert_eq!(trace.now.as_str(), text);
+            let _ = trace.links();
+        }
+        assert!(effort.spent() <= Effort::most());
+    }
+
+    /// An effort with this much left.
+    fn left(steps: usize) -> Effort {
+        let effort = Effort::default();
+        assert!(effort.spend(Effort::most() - steps));
+        effort
+    }
+
+    fn added(trace: &Trace) -> Vec<String> {
+        let words = trace.words().into_iter().filter_map(|word| match word {
+            Added(text) => Some(text),
+            _ => None,
+        });
+        words
+            .flat_map(|text| words_of(&text).map(str::to_owned).collect::<Vec<_>>())
+            .collect()
+    }
+
+    /// Histories in which everybody has words of their own, words move, and the look changes, also in the middle of a word.
+    /// With little or no work left, no word of a person is said to be a tool's that isn't with all the work there is.
+    #[test]
+    fn review_no_word_of_a_person_is_a_tools_with_little_work_left() {
+        let mut wrong = Vec::new();
+        for seed in 0..seeds(6_000) {
+            let dice = super::super::tests::Dice::new(seed);
+            let has_looks = seed % 2 == 1;
+            let little = left([0, 0, 50, 300, 1_500][dice.below(5)]);
+            let all = Effort::default();
+            let mut next = 0;
+            let mut words: Vec<String> = (0..8).map(|word| format!("p{word}00")).collect();
+            let start = plain(&words.join(" "));
+            let (mut trace, mut known) = (Trace::new(&start), Trace::new(&start));
+            for step in 0..7 {
+                let traced = step == 0 || dice.below(2) == 0;
+                for _ in 0..dice.below(4) {
+                    let at = dice.below(words.len() + 1);
+                    match dice.below(3) {
+                        0 if at < words.len() => drop(words.remove(at)),
+                        1 if at < words.len() => {
+                            let word = words.remove(at);
+                            words.insert(dice.below(words.len() + 1), word);
+                        }
+                        _ => {
+                            next += 1;
+                            words.insert(at, format!("{}{next}x", if traced { 't' } else { 'p' }));
+                        }
+                    }
+                }
+                let said = words.join(" ");
+                let mut marks = Vec::new();
+                if has_looks && said.len() > 3 && dice.below(2) == 0 {
+                    let from = dice.below(said.len() - 1);
+                    let to = from + 1 + dice.below(said.len() - from);
+                    marks.push(Mark {
+                        from,
+                        to: to.min(said.len()),
+                        kind: MarkKind::Bold,
+                    });
+                }
+                let now = Text::new(said, marks).unwrap();
+                trace.change(&now, traced, &little);
+                known.change(&now, traced, &all);
+                assert_eq!(trace.now, now);
+                let (some, right) = (added(&trace), added(&known));
+                let is_wrong = |word: &&String| word.starts_with('p') && !right.contains(word);
+                if let Some(word) = some.iter().find(is_wrong) {
+                    wrong.push(format!(
+                        "looks {has_looks} seed {seed} step {step}: {word} in {trace:?}"
+                    ));
+                    break;
+                }
+            }
+        }
+        let plain = wrong.iter().filter(|one| one.starts_with("looks false")).count();
+        assert!(
+            wrong.is_empty(),
+            "{} wrong, {plain} of them without looks; {}",
+            wrong.len(),
+            wrong.iter().min_by_key(|one| one.len()).unwrap()
+        );
+    }
+
+    /// A person changes a tool's text and changes it back. Taking the tool's change back then stores this text.
+    #[test]
+    fn review_what_was_there_before_a_tool_is_not_there_twice() {
+        for steps in [Effort::most(), 0] {
+            let effort = left(steps);
+            let mut trace = Trace::new(&plain("we bake rye bread every day"));
+            for (now, traced) in [
+                ("we bake good bread every day", true),
+                ("Now we bake good bread each day", false),
+                ("we bake good bread every day", false),
+            ] {
+                trace.change(&plain(now), traced, &effort);
+            }
+            // Or nobody knows, and then nothing is said of it.
+            if let Some(original) = trace.original() {
+                assert_eq!(original.as_str(), "we bake rye bread every day", "{steps} steps left");
+            }
+        }
+    }
+
+    /// A tool and a person link to the same address.
+    #[test]
+    fn review_a_persons_link_is_not_a_tools() {
+        let to = "https://t.example";
+        for steps in [Effort::most(), 0] {
+            let effort = left(steps);
+            let mut trace = Trace::new(&plain("one shop two"));
+            trace.change(&linked("one shop two", &[("shop", to)], ""), true, &effort);
+            trace.change(
+                &linked("one shop two three", &[("shop", to), ("three", to)], ""),
+                false,
+                &effort,
+            );
+            assert_eq!(
+                links(&trace),
+                [("shop".into(), None, Some(to.into()))],
+                "{steps} steps left"
+            );
+        }
     }
 }

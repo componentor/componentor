@@ -5607,7 +5607,7 @@
                           ],
                           "additionalProperties": false
                         },
-                        "description": "Only what the tools wrote is `added`, and only what they took out is `removed`."
+                        "description": "Only what the tools wrote is `added`, and only what they took out is `removed`. Everything is `same` when it isn't known who wrote what."
                       },
                       "links": {
                         "type": "array",
