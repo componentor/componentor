@@ -1,5 +1,6 @@
 // One picture. What describes it is saved while it's written, and a new file is sent with its progress in the dialog.
-import { refresh } from '../refresh.js';
+import { labelOf, Meanwhile } from '../meanwhile.js';
+import { isGone, refresh } from '../refresh.js';
 import { api } from './api.js';
 import { $, drawn, madeText, toast, words } from './common.js';
 import './moving.js';
@@ -12,21 +13,55 @@ const { picturePage: id } = $('[data-picture-page]').dataset;
 const form = $('[data-about-picture]');
 
 const field = (name) => form.elements[name];
-const NAMES = ['decorative', 'description', 'caption', 'name'];
-const valueOf = (name) => (name === 'decorative' ? field(name).checked : field(name).value);
-const sentOf = (name) => (name === 'decorative' ? field(name).defaultChecked : field(name).defaultValue);
+/** A text, as the server knows it. */
+const text = (name) => ({
+  name,
+  element: field(name),
+  label: labelOf(field(name)),
+  read: () => field(name).value,
+  write: (value) => {
+    field(name).value = value;
+  },
+  sent: () => field(name).defaultValue,
+  was: () => field(name).dataset.was,
+  say: (value) => value,
+});
+/** What a picture shows. `null` is that it's only decoration: that is instead of a description, so the two are one thing to
+ * choose about. What was written stays in its field, for whoever changes their mind. */
+const description = {
+  ...text('description'),
+  read: () => (field('decorative').checked ? null : field('description').value),
+  write: (value) => {
+    field('decorative').checked = value === null;
+    field('description').value = value ?? '';
+  },
+  sent: () => (field('decorative').defaultChecked ? null : field('description').defaultValue),
+  was: () => (field('decorative').dataset.was === 'yes' ? null : field('description').dataset.was),
+  say: (value) => value ?? labelOf(field('decorative')),
+};
+/** What to send for a value. */
+const edited = ([name, value]) => (name === 'description' ? { description: value ?? '', decorative: value === null } : { [name]: value });
 
-/** Whether two values are the same to the server, which leaves out what is around a text. */
-const isSame = (one, other) => (typeof one === 'string' ? one.trim() === other.trim() : one === other);
-
-/** Saves what is written, one time after the other. What the server knows is `known`. */
+/** Saves what is written, one time after the other. */
 class Saver {
   constructor() {
-    this.known = Object.fromEntries(NAMES.map((name) => [name, sentOf(name)]));
+    // From here on only this script changes what stands in the fields. Otherwise the ones that nobody has touched would follow
+    // the page by themselves, and nobody would know what stood there.
+    for (const name of ['description', 'caption', 'name']) field(name).value = field(name).value;
+    field('decorative').checked = field('decorative').checked;
+    /** The version whose values the person has seen. */
+    this.version = Number(form.dataset.version);
+    /** What was saved last. A page from before that says nothing new. */
+    this.last = this.version;
+    this.meanwhile = new Meanwhile(form, [description, text('caption'), text('name')], {
+      put: (notice) => form.before(notice),
+      chosen: () => this.save(),
+    });
     form.addEventListener('input', ({ target }) => {
       // A picture with a description is more than decoration.
       if (target === field('description') && target.value.trim()) field('decorative').checked = false;
       clearTimeout(this.pause);
+      this.meanwhile.typed();
       this.say('saving');
       this.pause = setTimeout(() => this.save(), PAUSE);
     });
@@ -38,20 +73,22 @@ class Saver {
     // A page that is left takes what is written along.
     addEventListener('visibilitychange', () => document.hidden && this.save());
     addEventListener('beforeunload', (event) => {
-      if (!this.changed()) return;
+      if (!this.changed().length && !this.meanwhile.asked.length) return;
       this.save();
       event.preventDefault();
     });
     // What was written before this script was here.
-    if (this.changed()) this.save();
+    if (this.isFromBefore || this.changed().length) this.save();
   }
 
-  /** What differs from what the server knows, or nothing. A picture always has a name. The description of one that is
-   * only decoration stays in its field, for whoever changes their mind. */
+  /** Whether the page came back because something in its form wasn't saved, and hasn't been brought up to date since. */
+  get isFromBefore() {
+    return form.dataset.notSaved !== undefined;
+  }
+
+  /** What can be saved. A picture always has a name. */
   changed() {
-    const isKept = (name) => (name === 'name' ? !valueOf(name).trim() : name === 'description' && field('decorative').checked);
-    const names = NAMES.filter((name) => !isKept(name) && !isSame(valueOf(name), this.known[name]));
-    return names.length ? Object.fromEntries(names.map((name) => [name, valueOf(name)])) : null;
+    return this.meanwhile.mine.filter(([name, value]) => name !== 'name' || value.trim());
   }
 
   say(state) {
@@ -75,47 +112,70 @@ class Saver {
   async all() {
     while (this.wanted) {
       this.wanted = false;
-      const edit = this.changed();
-      if (!edit) {
-        this.say('saved');
+      if (this.isFromBefore) {
+        // First comes what the server has now, because there can be something to choose.
+        await show();
+        this.wanted = !this.isFromBefore;
+        if (!this.wanted) this.say('failed');
+        continue;
+      }
+      const values = this.changed();
+      if (this.isGone || !values.length) {
+        // Also a name that is empty isn't saved.
+        this.say(this.isGone || this.meanwhile.isTyped ? 'failed' : 'saved');
         continue;
       }
       this.say('saving');
-      const { ok, status, json } = await api('POST', `/media/${id}/change`, { version: Number(form.dataset.version), ...edit });
+      this.isSending = true;
+      const edit = Object.assign({}, ...values.map(edited));
+      const { ok, status, json } = await api('POST', `/media/${id}/change`, { version: this.version, ...edit });
+      this.isSending = false;
       if (ok) {
-        // The server drops the description of what is only decoration. Someone who has already changed their mind keeps it.
-        Object.assign(this.known, edit, edit.decorative ? { description: '' } : {});
-        form.dataset.version = json.version;
+        this.meanwhile.saved(values);
+        this.last = json.version;
+        // Nobody else has changed anything in between.
+        if (json.version === this.version + 1) this.version = json.version;
         await show();
-        this.say(this.changed() ? 'saving' : 'saved');
-        this.wanted = Boolean(this.changed());
-      } else if (status === 409) {
-        // Someone else changed the same thing. The page gets theirs, and then what is written here is saved over it.
-        const before = form.dataset.version;
-        await show();
-        this.wanted = form.dataset.version !== before;
-        if (this.wanted) toast(words('overtaken'));
-        else this.say('failed');
-      } else {
-        this.say('failed');
-        if (json?.error?.message && status === 422) toast(json.error.message);
+        this.wanted = true;
+        continue;
       }
+      if (!status) this.meanwhile.unanswered(values);
+      const before = this.version;
+      await show();
+      // Someone else changed the same thing, or nobody knew whether it was saved. Now it's known.
+      this.wanted = (status === 409 || !status) && this.version !== before;
+      if (this.wanted) continue;
+      this.say('failed');
+      if (json?.error?.message && status === 422 && !this.isGone) toast(json.error.message);
     }
   }
 
-  /** What others wrote, where nothing is being written here. */
+  /** The page has what the server knows now. While something is on its way, it isn't known yet whose that is. */
   arrived() {
-    for (const name of NAMES) {
-      const isMine = (name === 'description' && field('decorative').checked) || !isSame(valueOf(name), this.known[name]);
-      this.known[name] = sentOf(name);
-      if (isMine) continue;
-      if (name === 'decorative') field(name).checked = sentOf(name);
-      else if (!isSame(field(name).value, sentOf(name))) field(name).value = sentOf(name);
+    if (this.isSending) return;
+    const { asked } = this.meanwhile;
+    const wasGone = this.isGone;
+    this.isGone = isGone || field('name').readOnly;
+    if (this.isGone) {
+      // The page says by itself that a picture is in the trash.
+      if (isGone || this.meanwhile.isTyped) this.meanwhile.gone();
+      this.say('failed');
+      return;
     }
+    const version = Number(form.dataset.version);
+    if (version < this.last || this.isFromBefore) return;
+    this.version = version;
+    if (wasGone) this.meanwhile.back();
+    this.meanwhile.arrived(form);
+    if (this.meanwhile.asked.length) this.say('failed');
+    // There's nothing to choose about any more, or the picture is back.
+    else if (asked.length || wasGone || !this.changed().length) this.save();
   }
 }
 
-const saver = field('description').readOnly ? null : new Saver();
+// The page of a form that wasn't saved has the address of the form. From here on it's the one of the picture.
+if (form.dataset.notSaved) history.replaceState(null, '', form.dataset.notSaved);
+const saver = field('description').readOnly && !form.dataset.notSaved ? null : new Saver();
 /** Bring the page up to date, without touching what is being written. */
 async function show() {
   await refresh();
@@ -126,7 +186,7 @@ document.addEventListener('live', (event) => {
   event.preventDefault();
   show();
 });
-addEventListener('online', () => saver?.changed() && saver.save());
+addEventListener('online', () => saver?.changed().length && saver.save());
 
 /* Another file */
 const dialog = $('#replace');

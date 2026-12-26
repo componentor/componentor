@@ -88,9 +88,9 @@ impl StandIn {
 
     /// Where nobody listens, like a provider that is down.
     pub fn down() -> Self {
-        let free = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        // Not one that was free a moment ago: another test could have it now. No ordinary program can take this one.
         Self {
-            base: format!("http://{free}"),
+            base: "http://127.0.0.1:1".to_owned(),
             shared: Arc::new(Shared {
                 mood: Mutex::new(Mood::Normal),
                 grants: Mutex::default(),

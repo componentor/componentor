@@ -8,6 +8,16 @@ test.skip(Boolean(process.env.BROWSER_TEST_URL), 'it needs a site with known use
 const DESK = { width: 1440, height: 844 };
 const table = (page) => page.getByRole('table', { name: 'Users' });
 
+/** Opens the page of the list that has the person with `email`, and gives the row. All tests in a browser share a site, so
+ * nobody knows how many pages there are. */
+async function listed(page, email) {
+  const row = table(page).getByRole('row').filter({ hasText: email });
+  const next = page.locator('.list-end [rel=next]');
+  await page.goto('/dashboard/users');
+  while (!(await row.count()) && (await next.count())) await page.goto(await next.getAttribute('href'));
+  return row;
+}
+
 test('an invitation makes someone a user, who can sign in with a passkey or a recovery code', async ({ page, browserName }) => {
   test.slow();
   await device(page, browserName);
@@ -84,8 +94,7 @@ test('an administrator invites, changes a role and removes someone', async ({ pa
   await press(theirs, 'Accept with a passkey');
   await saveCodes(theirs);
 
-  await page.goto('/dashboard/users');
-  const row = table(page).getByRole('row').filter({ hasText: email });
+  const row = await listed(page, email);
   await expect(row).toContainText('Editor');
   await row.getByRole('link', { name: 'Dina Example' }).click();
   await heading(page, 'Dina Example');
@@ -99,6 +108,7 @@ test('an administrator invites, changes a role and removes someone', async ({ pa
   await heading(theirs, 'Invite someone');
 
   // The question starts at the safe answer.
+  await listed(page, email);
   await row.getByRole('link', { name: 'Dina Example' }).click();
   const open = page.getByRole('button', { name: 'Remove from the site' });
   await open.focus();
@@ -112,6 +122,7 @@ test('an administrator invites, changes a role and removes someone', async ({ pa
   await open.click();
   await dialog.getByRole('button', { name: 'Remove' }).click();
   await notice(page).toContainText('Dina Example is removed from the site');
+  await listed(page, email);
   await expect(row).toHaveCount(0);
   await theirs.goto('/dashboard');
   await heading(theirs, 'Sign in');

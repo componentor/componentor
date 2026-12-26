@@ -397,6 +397,175 @@ test('what describes a picture is saved while it is written, and not lost when t
   await check(page, 'picture');
 });
 
+/** The page of a new picture, where nothing is sent by itself before the clock is moved. So the news is always first. */
+async function described(page, browserName, person = 'editor') {
+  await join(page, browserName, person, 'Dag Describer');
+  const { id } = await put(page, photo('buns.png', { width: 1400, height: 900 }));
+  await page.goto(`/dashboard/media/${id}`);
+  await heading(page, 'buns.png');
+  await page.clock.install();
+  const now = async () => (await send(page, 'GET', `/media/${id}`)).picture;
+  const field = (name) => page.getByRole('textbox', { name, exact: name === 'Name' });
+  return {
+    id,
+    now,
+    field,
+    theirs: async (edit) => send(page, 'POST', `/media/${id}/change`, { version: (await now()).version, ...edit }),
+    type: (name, words) => field(name).evaluate((field, words) => {
+      field.value = words;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    }, words),
+    sent: () => page.clock.runFor(2_000),
+    state: page.locator('[data-save]'),
+    notice: page.locator('.notice').filter({ hasText: 'Someone else has changed this in the meantime' }),
+  };
+}
+
+test('the rule for a field that two people change', async ({ page }) => {
+  await page.goto('/dev/design');
+  const after = await page.evaluate(async () => {
+    const { compare } = await import('/dashboard/meanwhile.js');
+    const all = [];
+    // Every combination of three values, the empty one and one that isn't a text among them.
+    const values = ['a', 'b', 'c', '', null];
+    for (const base of values) for (const mine of values) for (const theirs of values) all.push([base, mine, theirs, compare(base, mine, theirs)]);
+    return { all, spaces: compare('a', ' a ', 'b'), ticks: compare(false, true, true) };
+  });
+  expect(after.all).toHaveLength(125);
+  for (const [base, mine, theirs, got] of after.all) {
+    const [isMine, isTheirs] = [mine !== base, theirs !== base];
+    const wanted = isMine && isTheirs && mine !== theirs ? { value: mine, base, isAsked: true }
+      : { value: isMine ? mine : theirs, base: theirs, isAsked: false };
+    expect(got, JSON.stringify([base, mine, theirs])).toEqual(wanted);
+  }
+  expect(after.spaces).toEqual({ value: 'b', base: 'b', isAsked: false });
+  expect(after.ticks).toEqual({ value: true, base: true, isAsked: false });
+});
+
+test('what someone else writes about a picture meanwhile is never written over without a choice', async ({ page, browserName }) => {
+  const { now, field, theirs, type, sent, state, notice } = await described(page, browserName, 'author');
+  await type('Caption', 'Mine');
+  await theirs({ caption: 'Theirs' });
+  await expect(notice).toContainText('Caption: Theirs');
+  await sent();
+  await expect(state).toHaveText('Not saved');
+  expect((await now()).caption).toBe('Theirs');
+  await expect(field('Caption')).toHaveValue('Mine');
+  // Everything else is still saved.
+  await type('Description', 'Six buns');
+  await sent();
+  await expect.poll(now).toMatchObject({ caption: 'Theirs', description: 'Six buns' });
+  await expect(state).toHaveText('Not saved');
+  await check(page, 'picture-meanwhile');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await notice.getByRole('button', { name: 'Keep mine' }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(field('Caption')).toBeFocused();
+  await expect.poll(async () => (await now()).caption).toBe('Mine');
+  await expect(state).toHaveText('Saved');
+
+  await type('Caption', 'Mine again');
+  await theirs({ caption: 'Theirs again' });
+  await notice.getByRole('button', { name: 'Use theirs' }).click();
+  await expect(field('Caption')).toHaveValue('Theirs again');
+  await sent();
+  await expect(state).toHaveText('Saved');
+  expect((await now()).caption).toBe('Theirs again');
+});
+
+test('each field of a picture is a choice of its own, about what is there now', async ({ page, browserName }) => {
+  const { now, field, theirs, type, sent, state, notice } = await described(page, browserName);
+  await type('Caption', 'Mine');
+  await type('Name', 'my-name.png');
+  await theirs({ caption: 'First', name: 'their-name.png' });
+  await expect(notice.locator('[data-theirs] p')).toHaveText(['Caption: First', 'Name: their-name.png']);
+  // Whoever is about to choose keeps their place, and hears the new one once.
+  const row = notice.locator('[data-theirs] > div').first();
+  await row.getByRole('button', { name: 'Keep mine' }).focus();
+  await notice.evaluate((notice) => {
+    globalThis.said = [];
+    new MutationObserver(() => said.push(notice.querySelector('[data-said]').textContent)).observe(notice.querySelector('[data-said]'), { childList: true, characterData: true, subtree: true });
+  });
+  await theirs({ caption: 'Second', description: 'Buns' });
+  await expect(row).toContainText('Caption: Second');
+  await expect(field('Description')).toHaveValue('Buns');
+  await expect(notice).toHaveCount(1);
+  await expect(row.getByRole('button', { name: 'Keep mine' })).toBeFocused();
+  expect(await page.evaluate(() => said)).toEqual(['Someone else has changed this in the meantime. Caption: Second. Name: their-name.png']);
+  await row.getByRole('button', { name: 'Use theirs' }).click();
+  await expect(field('Caption')).toHaveValue('Second');
+  await expect(field('Name')).toHaveValue('my-name.png');
+  await expect(notice.locator('[data-theirs] p')).toHaveText(['Name: their-name.png']);
+  await sent();
+  expect(await now()).toMatchObject({ caption: 'Second', name: 'their-name.png', description: 'Buns' });
+  // Both have written the same by now.
+  await type('Name', 'their-name.png');
+  await expect(notice).toHaveCount(0);
+  await expect(state).toHaveText('Saved');
+});
+
+test('someone else can write back what was saved here before', async ({ page, browserName }) => {
+  const { now, field, theirs, type, sent, state, notice } = await described(page, browserName);
+  await type('Caption', 'A');
+  await sent();
+  await expect.poll(async () => (await now()).caption).toBe('A');
+  await expect(state).toHaveText('Saved');
+  await theirs({ caption: 'B' });
+  await expect(field('Caption')).toHaveValue('B');
+  await type('Caption', 'C');
+  await theirs({ caption: 'A' });
+  await expect(notice).toContainText('Caption: A');
+  await sent();
+  await expect(state).toHaveText('Not saved');
+  expect((await now()).caption).toBe('A');
+  // And back to what it was when it was opened here: then only mine has changed.
+  await theirs({ caption: 'B' });
+  await expect(notice).toHaveCount(0);
+  await expect.poll(async () => (await now()).caption).toBe('C');
+});
+
+test('that a picture is only decoration is a choice too', async ({ page, browserName }) => {
+  const { now, field, theirs, type, sent, state, notice } = await described(page, browserName);
+  const decoration = page.getByRole('checkbox', { name: 'Only decoration' });
+  await type('Description', 'Six buns');
+  await theirs({ decorative: true });
+  await expect(notice).toContainText('Description: Only decoration');
+  await expect(decoration).not.toBeChecked();
+  await expect(field('Description')).toHaveValue('Six buns');
+  await notice.getByRole('button', { name: 'Keep mine' }).click();
+  await sent();
+  await expect(state).toHaveText('Saved');
+  expect(await now()).toMatchObject({ decorative: false, description: 'Six buns' });
+  await theirs({ decorative: true });
+  await expect(decoration).toBeChecked();
+  await expect(notice).toHaveCount(0);
+});
+
+test('a picture that someone else throws away leaves what was written about it', async ({ page, browserName, problems }) => {
+  const { id, now, field, theirs, type, sent, notice } = await described(page, browserName);
+  const gone = page.locator('.notice').filter({ hasText: 'What you had open isn’t there any more' });
+  await type('Caption', 'Mine');
+  await theirs({ caption: 'Theirs' });
+  await expect(notice).toHaveCount(1);
+  await send(page, 'POST', `/media/${id}/trash`, {});
+  await expect(gone).toContainText('What you wrote is still here, so you can copy it.');
+  await expect(notice).toHaveCount(0);
+  await expect(field('Caption')).toHaveValue('Mine');
+  await sent();
+  expect((await now()).caption).toBe('Theirs');
+  // It comes back, and so does the choice.
+  await send(page, 'POST', `/media/${id}/restore`, {});
+  await expect(notice).toContainText('Caption: Theirs');
+  await expect(gone).toHaveCount(0);
+  await send(page, 'POST', `/media/${id}/trash`, {});
+  await expect(gone).toHaveCount(1);
+  await page.evaluate((id) => fetch(`/dashboard/media/${id}/delete`, { method: 'POST' }), id);
+  await sent();
+  await expect(gone).toHaveCount(1);
+  await expect(field('Caption')).toHaveValue('Mine');
+  forgetLostRequests(problems);
+});
+
 test('a file that is too large is made smaller before it replaces a picture', async ({ page, browserName }) => {
   await join(page, browserName, 'editor', 'Rolf Replacer');
   const { id } = await put(page, photo('small.png'));

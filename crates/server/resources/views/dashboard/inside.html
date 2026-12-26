@@ -1,7 +1,7 @@
 {# A page with the menu, for someone who is signed in. `here` is the link in the menu that it belongs to, and
    `full` leaves the whole space beside the menu to the page. #}
 {% extends "server::dashboard.layout" %}
-{% from "server::dashboard.parts" import app, topbar, notice_line %}
+{% from "server::dashboard.parts" import app, topbar, notice_line, icon %}
 {% block body %}
 {% set buttons %}{% block actions %}{% endblock %}{% endset %}
 {% set content %}{% block content %}{% endblock %}{% endset %}
@@ -13,4 +13,6 @@
   {% if live is not none %}<p class="hide" role="status" data-live-said="{{ t("live-said") }}"></p>{% endif %}
 </main>{% endif %}
 {% endcall %}
+{% if live is not none %}<template data-meanwhile data-title="{{ t("meanwhile") }}" data-empty="{{ t("meanwhile-empty") }}" data-gone="{{ t("meanwhile-gone") }}" data-gone-typed="{{ t("meanwhile-gone-typed") }}" data-yes="{{ t("value-yes") }}" data-no="{{ t("value-no") }}"><div class="notice" role="group" aria-label="{{ t("meanwhile") }}">{{ icon("alert") }}<div><b></b><p data-more></p><div class="theirs" data-theirs></div></div><p class="hide" role="alert" data-said></p></div>
+<div><p><bdi></bdi></p><div class="buttons"><button class="button button-line button-small" type="button" data-take>{{ t("meanwhile-take") }}</button><button class="button button-line button-small" type="button" data-keep>{{ t("meanwhile-keep") }}</button></div></div></template>{% endif %}
 {% endblock %}

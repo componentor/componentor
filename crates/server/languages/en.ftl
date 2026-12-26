@@ -612,6 +612,15 @@ preview-shared-open = Open in the dashboard
 
 ## Changes by AI and by others, while a page is open
 live-said = This page is up to date with what someone else just changed.
+meanwhile = Someone else has changed this in the meantime
+meanwhile-empty = nothing
+meanwhile-take = Use theirs
+meanwhile-keep = Keep mine
+meanwhile-gone = What you had open isn’t there any more. Someone else has changed or removed it.
+meanwhile-gone-typed = What you wrote is still here, so you can copy it.
+meanwhile-plain = Someone else has changed this in the meantime, so nothing is saved yet. You see what they wrote under each field that you both changed. Save again to keep what is in the fields.
+meanwhile-not-saved = It isn’t saved. What you wrote is still here, so you can copy it.
+meanwhile-theirs = Someone else wrote:
 heard-change = { $name } changed this page.
 marks = Changes by AI
 review-text = Read them, and keep or undo each one.
@@ -901,7 +910,6 @@ description = Description
 description-help = Say what it shows, for those who can’t see it.
 only-decoration = Only decoration
 caption = Caption
-picture-overtaken = Someone else changed the same thing. What you wrote is saved over it.
 pages-using = Used on
 used-nowhere = No pages yet.
 the-file = The file

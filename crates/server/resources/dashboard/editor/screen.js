@@ -2,6 +2,7 @@
 import {
   at, canIndent, chosen, indent, insertText, isCaret, linkAround, move, outdent, selectedRuns, setLink, setStyle, toggleList, toggleQuote,
 } from './actions.js';
+import { release } from '../meanwhile.js';
 import { refresh, steady } from '../refresh.js';
 import { Marks } from './marks.js';
 import { copyOfShot } from './dragging.js';
@@ -26,6 +27,16 @@ const PROBLEMS = {
   'too-long': ['not-saved', 'too-long'],
   'too-much': ['not-saved', 'too-much-text', 'try-again'],
 };
+
+/** Whether every version after `from`, up to `to`, is one of `made`. A version is the number of the entry, and then that of its
+ * working copy if it has one: `3` or `3.7`. */
+function isOnlyBy(made, from, to) {
+  const [[entry, copy = 0], [same, last]] = [from, to].map((version) => version.split('.').map(Number));
+  if (last === undefined ? copy : entry !== same) return from === to;
+  const [first, end, name] = last === undefined ? [entry, same, (number) => `${number}`] : [copy, last, (number) => `${entry}.${number}`];
+  for (let number = first + 1; number <= end; number += 1) if (!made.has(name(number))) return false;
+  return true;
+}
 
 class Editor extends HTMLElement {
   connectedCallback() {
@@ -243,7 +254,7 @@ class Editor extends HTMLElement {
     if (state !== 'saved') return;
     const { version, entry } = this.saver;
     this.marks?.settled(version);
-    for (const input of page.querySelectorAll('[data-version]')) input.value = version;
+    this.sayVersion();
     const isLive = entry.status === 'publish';
     const publish = page.querySelector('[data-publish]');
     if (publish) {
@@ -256,6 +267,15 @@ class Editor extends HTMLElement {
     const states = [...this.querySelectorAll('[data-status]')];
     if (states.some(({ dataset }) => dataset.status === now)) for (const status of states) status.hidden = status.dataset.status !== now;
     for (const discard of page.querySelectorAll('[data-discard]')) discard.hidden = now !== 'changed';
+  }
+
+  /** Tell the buttons which version they are about. A question that is open was asked about what was there then: it only
+   * goes along with what this page itself has saved since. */
+  sayVersion() {
+    const { version, made } = this.saver;
+    for (const input of page.querySelectorAll('[data-version]')) {
+      if (!input.closest('dialog[open], form[data-answered]') || isOnlyBy(made, input.value, version)) input.value = version;
+    }
   }
 
   way(name) {
@@ -318,6 +338,7 @@ class Editor extends HTMLElement {
   // Writing.
 
   listen() {
+    page.addEventListener('close', () => this.sayVersion(), { capture: true });
     page.addEventListener('live', (event) => {
       event.preventDefault();
       this.heard(event.detail);
@@ -366,11 +387,20 @@ class Editor extends HTMLElement {
       if (!form) return;
       event.preventDefault();
       const { submitter } = event;
+      // From here on it's about what the person saw, whatever others do until it's sent.
+      form.dataset.answered = '';
       submitter?.closest('dialog')?.close();
+      let isGone = false;
       this.leave(() => {
+        isGone = true;
         form.action = submitter?.getAttribute('formaction') ?? form.action;
         form.submit();
-      }, submitter?.matches('[data-publish]'));
+      }, submitter?.matches('[data-publish]')).finally(() => {
+        if (isGone) return;
+        delete form.dataset.answered;
+        release(form);
+        this.sayVersion();
+      });
     });
   }
 

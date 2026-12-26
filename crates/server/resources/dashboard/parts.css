@@ -352,6 +352,7 @@ li.edit::before { content: ""; position: absolute; top: 1.6em; left: 1.125rem; w
 .as-is { display: contents; }
 .app-content > .notice, .app-content > .as-is > .notice { margin-bottom: var(--space-4); }
 .notice-field { display: flex; gap: var(--space-2); grid-column: 1 / -1; margin-top: var(--space-2); } .field > .notice-field { margin-top: 0; }
+.theirs { display: grid; gap: var(--space-3); } .theirs .buttons { margin-top: var(--space-1); } .notice p:empty { display: none; } :is(.notice, .help) bdi { overflow-wrap: anywhere; } [data-lost] { display: contents; }
 .notice > .wide { grid-column: 1 / -1; } .notice code { color: var(--text); }
 @media (scripting: none) { .needs-script { display: none !important; } }
 

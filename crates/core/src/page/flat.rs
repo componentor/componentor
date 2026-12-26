@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{BlockId, Element, Page, element};
+use super::{BlockId, Element, MAX_DEPTH, Page, element};
 use crate::Result;
 
 /// A place that holds elements: the page itself, or a slot of an element.
@@ -10,6 +10,11 @@ pub(super) type Slot = Option<(BlockId, String)>;
 
 /// The elements of each place, in order. Empty places may be here, and mean nothing.
 pub(super) type Places = BTreeMap<Slot, Vec<BlockId>>;
+
+/// The most levels that a page made from here has. A page that may be saved has far fewer ([`MAX_DEPTH`]). What is only
+/// for comparing puts together elements from many versions, and can have more. Everything that walks a page goes one
+/// call deeper for each level, and a full stack ends the program. So no page has more than this, whatever it was made from.
+const MOST_LEVELS: usize = 5 * MAX_DEPTH;
 
 /// The places of `page`, without a copy of the elements.
 pub(super) fn places(page: &Page) -> Places {
@@ -97,8 +102,11 @@ impl Flat {
 
     /// The page, checked as any other. `None` when some elements are in a circle or in one that is gone, so
     /// that the page doesn't reach them.
-    pub fn build(self) -> Result<Option<Page>> {
-        self.build_unchecked().map(Page::checked).transpose()
+    pub fn build(mut self) -> Result<Option<Page>> {
+        let count = self.elements.len();
+        // One that is too deep doesn't have all of them either, and says why.
+        let page = Page { root: self.take(&None) }.checked()?;
+        Ok((page.elements().count() == count).then_some(page))
     }
 
     /// The same, for a page that more is done to before it's one that may be.
@@ -108,8 +116,15 @@ impl Flat {
         (page.elements().count() == count).then_some(page)
     }
 
-    /// The elements in `slot`, with everything inside them, taken out of here.
+    /// The elements in `slot`, with everything inside them, taken out of here. What is deeper than any page stays.
     pub fn take(&mut self, slot: &Slot) -> Vec<Element> {
+        self.take_from(slot, 1)
+    }
+
+    fn take_from(&mut self, slot: &Slot, level: usize) -> Vec<Element> {
+        if level > MOST_LEVELS {
+            return Vec::new();
+        }
         let ids = self.places.remove(slot).unwrap_or_default();
         let mut elements = Vec::with_capacity(ids.len());
         for id in ids {
@@ -118,7 +133,7 @@ impl Flat {
             };
             let names: Vec<_> = self.inside(id).map(|(name, _)| name.to_owned()).collect();
             for name in names {
-                let inside = self.take(&Some((id, name.clone())));
+                let inside = self.take_from(&Some((id, name.clone())), level + 1);
                 if !inside.is_empty() {
                     element.slots.insert(name, inside);
                 }

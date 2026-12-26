@@ -7,13 +7,13 @@ import { expect, test as base } from '@playwright/test';
 import { empty, serve, sign, system, work } from './places.js';
 import { answers, download, up } from './site.js';
 
-/** A folder for a release server, and a site with 0.2.0 that asks it. Each worker has ports of its own. */
+/** A folder for a release server, and a site with 0.2.1 that asks it. Each worker has ports of its own. */
 const test = base.extend({
   world: async ({}, use, { parallelIndex }) => {
     const port = 19100 + parallelIndex * 10;
     const folder = empty(join(work, `world-${parallelIndex}`));
     const github = await serve(folder, port + 5);
-    const site = download('0.2.0', { from: github.address, port });
+    const site = download('0.2.1', { from: github.address, port });
     const release = (version, more) => {
       const from = join(work, 'files', `v${version}`);
       if (!existsSync(join(folder, `v${version}`))) cpSync(from, join(folder, `v${version}`), { recursive: true });
@@ -43,13 +43,13 @@ const finished = (site, to, worked = true) => expect
 
 test('a patch installs itself, and the process and its port stay', async ({ world }) => {
   const { site, port, github, release } = world;
-  release('0.2.1');
+  release('0.2.2');
   const running = await begin(world);
   await site.quiet();
-  await finished(site, '0.2.1');
+  await finished(site, '0.2.2');
   await answers(port);
   expect(running.child.exitCode, 'whoever started it notices nothing').toBeNull();
-  expect(version(site)).toBe('0.2.1');
+  expect(version(site)).toBe('0.2.2');
   await expect.poll(() => logged(site, 'updated')).toBe(1);
   // The request says nothing about the site.
   const list = github.asked.find(({ url }) => url.endsWith('releases.json'));
@@ -61,25 +61,25 @@ test('a patch installs itself, and the process and its port stay', async ({ worl
   expect(await running.ended).toBe(0);
   site.start();
   await answers(port);
-  expect(version(site)).toBe('0.2.1');
+  expect(version(site)).toBe('0.2.2');
 });
 
 test('a larger version waits, and a command installs it and goes back again', async ({ world }) => {
   const { site, port, release } = world;
-  release('0.2.1');
+  release('0.2.2');
   release('0.3.0', { notes: 'New: tables.' });
   await begin(world);
   const checked = await site.commandMeanwhile('update', '--check');
   expect(checked.text).toContain('0.3.0 is out');
   expect(checked.text).toContain('New: tables.');
-  expect(version(site)).toBe('0.2.0');
+  expect(version(site)).toBe('0.2.1');
   const updated = await site.commandMeanwhile('update');
   expect(updated.ok, updated.text).toBe(true);
   expect([version(site), steps(site)]).toEqual(['0.3.0', 1]);
   await answers(port);
   const back = await site.commandMeanwhile('rollback');
   expect(back.ok, back.text).toBe(true);
-  expect([version(site), steps(site)]).toEqual(['0.2.0', 0]);
+  expect([version(site), steps(site)]).toEqual(['0.2.1', 0]);
   await answers(port);
   await expect.poll(() => logged(site, 'went_back')).toBe(1);
   // It doesn't come back by itself, and it can be chosen again.
@@ -121,9 +121,9 @@ function planned(site, version, script, more = {}) {
   mkdirSync(join(site.programs, version), { recursive: true });
   writeFileSync(program, `#!/bin/sh\n${script}\n`);
   chmodSync(program, 0o755);
-  const state = site.state() ?? { launched: '0.2.0', current: '0.2.0', versions: [] };
+  const state = site.state() ?? { launched: '0.2.1', current: '0.2.1', versions: [] };
   state.versions.push({ version, sha256: createHash('sha256').update(readFileSync(program)).digest('hex') });
-  state.switch = { id: crypto.randomUUID(), from: '0.2.0', to: version, step: 'planned', by_hand: true, migrates: false, undo: false, ...more };
+  state.switch = { id: crypto.randomUUID(), from: '0.2.1', to: version, step: 'planned', by_hand: true, migrates: false, undo: false, ...more };
   writeFileSync(join(site.programs, 'state.json'), JSON.stringify(state));
 }
 
@@ -149,7 +149,7 @@ server.serve_forever()'`, {}, 'bad_answer'],
     await finished(site, '0.3.0', false);
     await answers(port);
     expect(site.state().last.why.what).toBe(what);
-    expect(version(site)).toBe('0.2.0');
+    expect(version(site)).toBe('0.2.1');
     await expect.poll(() => logged(site, 'update_failed')).toBe(1);
   });
 }
@@ -171,28 +171,28 @@ test('a version that somebody changed on the disk isn’t started', async ({ wor
 if (system === 'mac') {
   test('a program without any signature for the Mac is refused there', async ({ world }) => {
     const { site, port, folder } = world;
-    pretend({ folder }, '0.2.1', 'exit 0');
+    pretend({ folder }, '0.2.2', 'exit 0');
     await begin(world);
     const said = await site.commandMeanwhile('update');
     expect(said.ok).toBe(false);
     expect(said.text).toContain('signature for the Mac');
     await answers(port);
-    expect(version(site)).toBe('0.2.0');
+    expect(version(site)).toBe('0.2.1');
   });
 }
 
 test('a file that somebody changed is never unpacked', async ({ world }) => {
   const { site, port, folder, release } = world;
-  release('0.2.1');
+  release('0.2.2');
   await begin(world);
-  const file = join(folder, 'v0.2.1', readdirSync(join(folder, 'v0.2.1')).find((name) => name.includes(system)));
+  const file = join(folder, 'v0.2.2', readdirSync(join(folder, 'v0.2.2')).find((name) => name.includes(system)));
   const bytes = readFileSync(file);
   bytes[bytes.length >> 1] ^= 1;
   writeFileSync(file, bytes);
   const said = await site.commandMeanwhile('update');
   expect(said.ok).toBe(false);
   expect(said.text).toContain('wrong-file');
-  expect(existsSync(join(site.programs, '0.2.1'))).toBe(false);
+  expect(existsSync(join(site.programs, '0.2.2'))).toBe(false);
   await answers(port);
 });
 
@@ -245,7 +245,7 @@ test('when the power goes on the way back, the next start finishes going back', 
   site.start();
   await finished(site, '0.3.0', false);
   await answers(port);
-  expect([version(site), steps(site)]).toEqual(['0.2.0', 0]);
+  expect([version(site), steps(site)]).toEqual(['0.2.1', 0]);
 });
 
 test('three power cuts are enough, and then the old version stays', async ({ world }) => {
@@ -277,7 +277,7 @@ test('two servers with one folder change together', async ({ world }) => {
   await answers(port + 1);
   expect([one.child.exitCode, two.child.exitCode]).toEqual([null, null]);
   expect(steps(site)).toBe(1);
-  expect(site.state().versions.map((kept) => kept.version).sort()).toEqual(['0.2.0', '0.3.0']);
+  expect(site.state().versions.map((kept) => kept.version).sort()).toEqual(['0.2.1', '0.3.0']);
   await expect.poll(() => logged(site, 'updated')).toBe(1);
   // Both run the new one.
   const programs = [one, two].map(({ child }) => execFileSync('pgrep', ['-lf', '-P', String(child.pid)], { encoding: 'utf8' }));
@@ -313,13 +313,13 @@ test('a kept version that somebody starts by its path doesn’t change what the 
   expect((await site.commandMeanwhile('update')).ok).toBe(true);
   expect((await site.commandMeanwhile('rollback')).ok).toBe(true);
   const kept = join(site.programs, '0.3.0/componentor-server');
-  expect(execFileSync(kept, ['--version'], { env: { HOME: site.home, PATH: process.env.PATH }, encoding: 'utf8' })).toContain('0.2.0');
-  expect(site.state().current).toBe('0.2.0');
+  expect(execFileSync(kept, ['--version'], { env: { HOME: site.home, PATH: process.env.PATH }, encoding: 'utf8' })).toContain('0.2.1');
+  expect(site.state().current).toBe('0.2.1');
 });
 
 test('a newer version that somebody downloads and starts is the one that runs', async ({ world }) => {
   const { site, port, release } = world;
-  release('0.2.1');
+  release('0.2.2');
   const running = await begin(world);
   expect((await site.commandMeanwhile('update')).ok).toBe(true);
   running.child.kill('SIGTERM');
@@ -333,7 +333,7 @@ test('a newer version that somebody downloads and starts is the one that runs', 
 
 test('a folder that can’t be written is said, and the site runs', async ({ world }) => {
   const { site, port, release } = world;
-  release('0.2.1');
+  release('0.2.2');
   const running = await begin(world);
   running.child.kill('SIGTERM');
   await running.ended;
@@ -371,7 +371,7 @@ test('what people wrote in a larger version that then ended again and again is k
     now = site.start();
     await answers(port);
   }
-  expect([version(site), steps(site)]).toEqual(['0.2.0', 0]);
+  expect([version(site), steps(site)]).toEqual(['0.2.1', 0]);
   expect(site.state().last.why.what).toBe('unsteady');
   expect(title()).toEqual(written);
   // A copy of what was there at the end, with what only the newer version has a place for.
@@ -392,10 +392,10 @@ class Some(http.server.BaseHTTPRequestHandler):
 server = http.server.HTTPServer(("127.0.0.1", ${port}), Some)
 os.write(0, b"listening 127.0.0.1:${port} localhost\\n")
 server.serve_forever()'`;
-  planned(site, '0.2.1', failing, { failing: ['/'] });
+  planned(site, '0.2.2', failing, { failing: ['/'] });
   const now = site.start();
-  await finished(site, '0.2.1');
-  expect(site.state().trial.from).toBe('0.2.0');
+  await finished(site, '0.2.2');
+  expect(site.state().trial.from).toBe('0.2.1');
   // This one doesn't know how to stop.
   process.kill(Number(execFileSync('pgrep', ['-P', String(now.child.pid)], { encoding: 'utf8' })), 'SIGKILL');
   await now.ended;

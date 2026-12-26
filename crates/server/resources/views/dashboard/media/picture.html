@@ -9,7 +9,7 @@
 {% block scripts %}<link rel="stylesheet" href="/dashboard/media.css"><script type="module" src="/dashboard/media/picture.js"></script>{% endblock %}
 
 {% block actions %}<div class="as-is" data-live="actions">
-{% if page.may_change %}<span class="who save-state needs-script" role="status" data-save="saved">{{ t("saved") }}</span>{% endif %}
+{% if page.may_change %}<span class="who save-state needs-script" role="status" data-save="{{ "failed" if page.was else "saved" }}">{{ t("not-saved" if page.was else "saved") }}</span>{% endif %}
 {% if page.newer %}<a class="button button-quiet button-icon not-on-phone" href="{{ page.newer }}" rel="prev" aria-label="{{ t("picture-newer") }}" title="{{ t("picture-newer") }}">{{ icon("back") }}</a>{% endif %}{% if page.older %}<a class="button button-quiet button-icon not-on-phone" href="{{ page.older }}" rel="next" aria-label="{{ t("picture-older") }}" title="{{ t("picture-older") }}">{{ icon("forward") }}</a>{% endif %}
 {% if page.may_replace %}<button class="button button-line not-on-phone" type="button" commandfor="replace" command="show-modal">{{ t("replace") }}</button>{% endif %}
 {% if page.may_restore %}<form method="post" action="{{ one.link }}/restore"><button class="button button-solid">{{ t("restore") }}</button></form>{% endif %}
@@ -21,8 +21,8 @@
   <div class="look-stage{% if one.is_drawing %} is-drawing{% endif %}" data-live="stage"><div class="look-view{% if one.is_tall %} is-tall{% endif %}" data-key="{{ page.file.key }}">{% if one.moves %}{{ moving(page.file.moving, one.shot.src, one.shot.width, one.shot.height, one.alt) }}{% else %}{{ photo(page.file.src, page.file.width, page.file.height, one.alt, srcset=page.file.srcset, sizes="(max-width: 60rem) 100vw, calc(100vw - 32rem)", eager=true) }}{% endif %}</div></div>
   <aside class="write-side" aria-label="{{ t("picture-about") }}">
     <div data-live="notices">{{ notice_line(notice) }}{% if page.in_trash %}<div class="notice">{{ icon("trash") }}<div><p>{{ t("picture-in-trash", days=page.days) }}</p></div></div>{% endif %}{% if page.written %}<div class="notice notice-ai">{{ by("ai") }}<div><p>{{ t("picture-written-by-ai", tool=page.written.by) }}</p></div>{% if page.may_change %}<form class="buttons" method="post" action="{{ one.link }}/undo"><button class="button button-line button-small" name="change" value="{{ page.written.change }}">{{ t("undo") }}</button></form>{% endif %}</div>{% endif %}</div>
-    <form class="fields" method="post" action="{{ one.link }}/change" autocomplete="off" data-live="about" data-about-picture data-version="{{ page.version }}"><input type="hidden" name="version" value="{{ page.version }}">
-      {{ describe(one.description, one.caption, one.name, one.decorative, page.may_change) }}
+    <form class="fields" method="post" action="{{ one.link }}/change" autocomplete="off" data-live="about" data-about-picture{% if page.was %} data-not-saved="{{ one.link }}"{% endif %} data-version="{{ page.version }}"><input type="hidden" name="version" value="{{ page.version }}">
+      {{ describe(page.texts.description, page.texts.caption, page.texts.name, page.texts.is_decorative, page.may_change, page.theirs, page.was) }}
       {% if page.may_change %}<div class="without-script"><button class="button button-solid">{{ t("save") }}</button></div>{% endif %}
     </form>
     <section aria-labelledby="used" data-live="used"><h2 id="used">{{ t("pages-using") }}</h2>{% if page.used.count %}{{ used(page.used.pages, page.used.others) }}{% else %}<p class="help">{{ t("used-nowhere") }}</p>{% endif %}</section>

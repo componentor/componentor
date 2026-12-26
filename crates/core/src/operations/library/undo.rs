@@ -156,6 +156,17 @@ impl<S: Storage, H: Host> Library<'_, S, H> {
         }
     }
 
+    /// A picture as it was at `seen`, for whoever looks at pictures.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Refused`] when the caller may not see pictures, and [`Error::NotFound`] when there's no such
+    /// version.
+    pub async fn as_seen(&self, caller: &Caller, id: Id, seen: u64) -> Result<Picture> {
+        self.load_for(caller, id, Action::UsePicture).await?;
+        self.version(id, seen).await
+    }
+
     async fn version(&self, id: Id, number: u64) -> Result<Picture> {
         let kept = self.storage.revision(Kind::Media, id, number).await?;
         Picture::from_record(&Record::from_snapshot(&kept.ok_or(Error::NotFound)?.snapshot)?)

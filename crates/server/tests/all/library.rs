@@ -369,11 +369,13 @@ async fn everything_works_without_scripts(app: Application) {
     let answer = ann.post(&at("change"), &form("1", "On the table")).await;
     let page = ann.follow(&answer).await;
     page.assert_see("Saved").assert_see("On the table</textarea>");
-    let answer = ann.post(&at("change"), &form("1", "Under it")).await;
-    ann.follow(&answer)
+    // Nothing that was typed is lost, and it says what is there now.
+    ann.post(&at("change"), &form("1", "Under it"))
         .await
-        .assert_see("Someone has changed this since you opened it.")
-        .assert_see("On the table</textarea>");
+        .assert_ok()
+        .assert_see("Someone else has changed this in the meantime, so nothing is saved yet.")
+        .assert_see("Under it</textarea>")
+        .assert_see("<bdi>On the table</bdi>");
     let mut decoration = form("2", "Text that stayed in its field").to_vec();
     decoration.push(("decorative", "yes"));
     ann.post(&at("change"), &decoration).await;
@@ -505,4 +507,177 @@ async fn a_form_can_only_be_so_large(app: Application) {
     let replace = format!("{}/replace", page_of(&bread));
     let answer = ann.send_files(&replace, "file", vec![("new.png", part(2))]).await;
     ann.follow(&answer).await.assert_see("A file can have up to 1 MB");
+}
+
+/// What the API says about the picture `at` this path.
+async fn picture(ann: &mut Browser<'_>, at: &str) -> Json {
+    let found: Json = ann.get(&format!("/api/v1{at}")).await.json();
+    found["picture"].clone()
+}
+
+/// Without scripts: only what someone changed is saved. What two people changed is shown with both, and nothing that was
+/// typed is lost.
+#[laravel::test]
+async fn what_two_people_write_about_a_picture_is_kept_without_scripts(app: Application) {
+    keep_files_apart();
+    let mut ann = ann(&app).await;
+    let bread = ann.upload("bread.png", photo(320, 200, 1)).await;
+    let (here, change) = (page_of(&bread), format!("{}/change", page_of(&bread)));
+    let at = format!("/media/{}", id(&bread));
+    let theirs = async |ann: &mut Browser<'_>, edit: Json| {
+        let mut edit = edit;
+        edit["version"] = picture(ann, &at).await["version"].clone();
+        ann.api(&format!("{at}/change"), edit).await["version"].to_string()
+    };
+    let first = bread["version"].to_string();
+
+    // Someone else wrote a description, and this form is from before it.
+    theirs(&mut ann, json!({ "description": "Rye" })).await;
+    let sent = [
+        ("version", first.as_str()),
+        ("name", "Bread"),
+        ("description", ""),
+        ("caption", "Fresh"),
+    ];
+    let saved = ann.post(&change, &sent).await;
+    assert_eq!(said(&ann.follow(&saved).await), "Saved");
+    let now = picture(&mut ann, &at).await;
+    assert_eq!(
+        [&now["name"], &now["description"], &now["caption"]],
+        ["Bread", "Rye", "Fresh"]
+    );
+
+    // Both change the description, and each something else.
+    let seen = now["version"].to_string();
+    let latest = theirs(&mut ann, json!({ "decorative": true, "caption": "Baked today" })).await;
+    let sent = [
+        ("version", seen.as_str()),
+        ("name", "Loaf"),
+        ("description", "Rye & <b>seeds</b>"),
+        ("caption", "Fresh"),
+    ];
+    let again = ann.post(&change, &sent).await;
+    again
+        .assert_ok()
+        .assert_see("Rye &amp; &lt;b&gt;seeds")
+        .assert_see("Someone else wrote:</b> <bdi>Only decoration</bdi>")
+        .assert_see("value=\"Loaf\"")
+        .assert_see("value=\"Baked today\"")
+        .assert_see(&format!("name=\"version\" value=\"{latest}\""));
+    assert_eq!(again.text().matches("Someone else wrote:").count(), 1);
+    assert!(said(&again).starts_with("Someone else has changed this in the meantime"));
+    let now = picture(&mut ann, &at).await;
+    assert_eq!([&now["name"], &now["caption"]], ["Bread", "Baked today"]);
+    // Whoever saves again has seen both.
+    let sent = [
+        ("version", latest.as_str()),
+        ("name", "Loaf"),
+        ("description", "Rye & seeds"),
+        ("caption", "Baked today"),
+    ];
+    ann.post(&change, &sent).await;
+    let now = picture(&mut ann, &at).await;
+    assert_eq!([&now["name"], &now["description"]], ["Loaf", "Rye & seeds"]);
+
+    // It went to the trash in the meantime.
+    ann.post(&format!("{here}/trash"), &[]).await;
+    let seen = now["version"].to_string();
+    let sent = [
+        ("version", seen.as_str()),
+        ("name", "Loaf"),
+        ("description", "A long story"),
+        ("caption", ""),
+    ];
+    let kept = ann.post(&change, &sent).await;
+    kept.assert_ok().assert_see("A long story");
+    assert!(said(&kept).starts_with("It isn’t saved."));
+}
+
+/// Without scripts a browser sends the lines of a text with other ends than they're kept with. That isn't writing.
+#[laravel::test]
+async fn lines_that_nobody_touched_are_no_reason_to_choose(app: Application) {
+    keep_files_apart();
+    let mut ann = ann(&app).await;
+    let bread = ann.upload("bread.png", photo(320, 200, 1)).await;
+    let (change, at) = (format!("{}/change", page_of(&bread)), format!("/media/{}", id(&bread)));
+    let edit = json!({ "version": bread["version"], "description": "One\ntwo" });
+    let seen = ann.api(&format!("{at}/change"), edit).await["version"].clone();
+    let edit = json!({ "version": seen, "description": "Three\nfour" });
+    ann.api(&format!("{at}/change"), edit).await;
+    let seen = seen.to_string();
+    let sent = [
+        ("version", seen.as_str()),
+        ("name", "bread.png"),
+        ("description", "One\r\ntwo"),
+        ("caption", "Fresh"),
+    ];
+    ann.post(&change, &sent).await;
+    let now = picture(&mut ann, &at).await;
+    assert_eq!([&now["description"], &now["caption"]], ["Three\nfour", "Fresh"]);
+
+    // A field for one line shows all the words of a text with more, and leaves it as it is.
+    let edit = json!({ "version": now["version"], "caption": "One\ntwo" });
+    let seen = ann.api(&format!("{at}/change"), edit).await["version"].to_string();
+    ann.get(&page_of(&bread)).await.assert_see("value=\"One two\"");
+    let sent = [
+        ("version", seen.as_str()),
+        ("name", "Bread"),
+        ("description", "Three\r\nfour"),
+        ("caption", "One two"),
+    ];
+    ann.post(&change, &sent).await;
+    let now = picture(&mut ann, &at).await;
+    assert_eq!([&now["name"], &now["caption"]], ["Bread", "One\ntwo"]);
+}
+
+/// A field that somebody emptied, a tick that was taken away, and a save of nothing: without scripts, from an old page.
+#[laravel::test]
+async fn what_was_emptied_on_purpose_is_saved_and_nothing_is_nothing(app: Application) {
+    keep_files_apart();
+    let mut ann = ann(&app).await;
+    let bread = ann.upload("bread.png", photo(320, 200, 1)).await;
+    let (change, at) = (format!("{}/change", page_of(&bread)), format!("/media/{}", id(&bread)));
+    let edit = json!({ "version": bread["version"], "decorative": true, "caption": "Fresh" });
+    let seen = ann.api(&format!("{at}/change"), edit).await["version"].clone();
+    let old = seen.to_string();
+
+    // Nothing was changed, so nothing of somebody else is either.
+    let edit = json!({ "version": seen, "name": "Theirs" });
+    ann.api(&format!("{at}/change"), edit).await;
+    let sent = [
+        ("version", old.as_str()),
+        ("name", "bread.png"),
+        ("description", ""),
+        ("decorative", "yes"),
+        ("caption", "Fresh"),
+    ];
+    let before = picture(&mut ann, &at).await;
+    ann.post(&change, &sent).await.assert_redirect_to(page_of(&bread));
+    assert_eq!(picture(&mut ann, &at).await["version"], before["version"]);
+
+    // The tick is taken away and the caption emptied.
+    let sent = [
+        ("version", old.as_str()),
+        ("name", "bread.png"),
+        ("description", ""),
+        ("caption", ""),
+    ];
+    ann.post(&change, &sent).await.assert_redirect_to(page_of(&bread));
+    let now = picture(&mut ann, &at).await;
+    assert_eq!(
+        [&now["name"], &now["caption"], &now["decorative"]],
+        [&json!("Theirs"), &json!(""), &json!(false)]
+    );
+
+    // A name can't be empty, and that isn't said to be saved.
+    let seen = now["version"].to_string();
+    let sent = [
+        ("version", seen.as_str()),
+        ("name", ""),
+        ("description", "Rye"),
+        ("caption", ""),
+    ];
+    let kept = ann.post(&change, &sent).await;
+    kept.assert_ok().assert_see("Rye</textarea>");
+    assert!(said(&kept).starts_with("It isn’t saved."));
 }

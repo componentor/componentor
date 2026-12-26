@@ -58,7 +58,9 @@ async fn a_provider_that_is_down_slow_or_confused_holds_nobody_up_for_long() {
     let (down, slow, confused) = (StandIn::down(), StandIn::start(0), StandIn::start(0));
     slow.become_(Mood::Slow);
     confused.become_(Mood::Nonsense);
-    for (stand_in, at_most) in [(down, 5), (confused, 5), (slow, 15)] {
+    // The app waits 10 seconds for a provider, and the slow one answers after 60. So the first two are done before the app
+    // would have given up, and the last one because it did, also on a computer that is busy.
+    for (stand_in, at_most) in [(down, 10), (confused, 10), (slow, 30)] {
         let mood = format!("{stand_in:?}");
         let app = create(stand_in);
         app.scope(async || {

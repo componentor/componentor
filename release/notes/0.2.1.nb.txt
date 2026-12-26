@@ -1,0 +1,5 @@
+Dette er en sikkerhetsoppdatering. En som har lov til å skrive på nettstedet ditt, eller et KI-verktøy som er koblet til det, kunne få hele nettstedet til å stoppe med én forespørsel. Versjon 0.1.0 og 0.2.0 har den feilen.
+
+Når to personer endret opplysningene om det samme bildet samtidig, kunne den ene erstatte det den andre skrev. Nå ser du hva den andre skrev, og velger selv.
+
+Og hvis noen andre endrer en side mens du blir spurt om å forkaste endringene, kan ikke deres endringer lenger bli forkastet sammen med dem.

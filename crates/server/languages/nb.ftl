@@ -612,6 +612,15 @@ preview-shared-open = Åpne i oversikten
 
 ## Endringer av KI og fra andre mens en side er åpen
 live-said = Siden er oppdatert med det noen andre nettopp endret.
+meanwhile = Noen andre har endret dette i mellomtiden
+meanwhile-empty = ingenting
+meanwhile-take = Bruk det andre skrev
+meanwhile-keep = Behold mitt
+meanwhile-gone = Det du hadde åpent, er ikke her lenger. Noen andre har endret eller fjernet det.
+meanwhile-gone-typed = Det du skrev, står her fortsatt, så du kan kopiere det.
+meanwhile-plain = Noen andre har endret dette i mellomtiden, så ingenting er lagret ennå. Under hvert felt som dere begge har endret, ser du hva den andre skrev. Lagre på nytt for å beholde det som står i feltene.
+meanwhile-not-saved = Det er ikke lagret. Det du skrev, står her fortsatt, så du kan kopiere det.
+meanwhile-theirs = Noen andre skrev:
 heard-change = { $name } endret denne siden.
 marks = Endringer av KI
 review-text = Les dem, og behold eller angre hver av dem.
@@ -901,7 +910,6 @@ description = Beskrivelse
 description-help = Si hva det viser, for dem som ikke kan se det.
 only-decoration = Bare pynt
 caption = Bildetekst
-picture-overtaken = Noen andre endret det samme. Det du skrev, er lagret over det.
 pages-using = Brukt på
 used-nowhere = Ingen sider ennå.
 the-file = Filen

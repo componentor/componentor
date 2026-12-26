@@ -1,13 +1,18 @@
 // Brings the title and the parts of a page with `data-live` up to date, without loading it again.
 //
 // The page is asked for once more, and only what the server now says differently is changed. Everything else is left as
-// it is: what is typed or chosen, the open menu, the focus, and what scripts have added.
+// it is: what is typed or chosen, the open menu, the focus, and what scripts have added. A window that someone has open
+// stays as it was too (see `meanwhile.js`).
+import { hold, isLost, isOpen, lose, release } from './meanwhile.js';
 import { showTimes } from './times.js';
 
 /** What the server sent last, for each part. This runs before any other script has changed the page. */
 const sent = new Map([...document.querySelectorAll('[data-live]')].map((part) => [part.dataset.live, part.cloneNode(true)]));
 
 let { title } = document;
+
+/** Whether the page itself is gone, such as that of something that was deleted for good. */
+export let isGone = false;
 
 /** The question that hasn't been asked yet, for everyone who wants one meanwhile. */
 let next = null;
@@ -30,7 +35,10 @@ function ask() {
 async function once() {
   // Nobody asked for it, so it doesn't count as using the site.
   const answer = await fetch(location.href, { headers: { 'x-by-itself': '1' }, cache: 'no-store' })
-    .then((response) => (response.ok && !response.redirected ? response.text() : null))
+    .then((response) => {
+      isGone = response.status === 404;
+      return response.ok && !response.redirected ? response.text() : null;
+    })
     // The connection is gone, or the page is being left. The next thing that's heard asks again.
     .catch(() => null);
   if (answer === null) return false;
@@ -59,13 +67,22 @@ const keyOf = (node) => (node.nodeType === Node.ELEMENT_NODE && (node.dataset?.k
 /** Make `now`, which began as `before`, what `next` is. */
 function update(now, before, next) {
   if (before.isEqualNode(next)) return;
+  if (now instanceof HTMLFormElement && isOpen(now)) {
+    hold(now, before, next, bring);
+  } else {
+    if (now instanceof HTMLFormElement) release(now);
+    bring(now, before, next);
+  }
+}
+
+function bring(now, before, next) {
   if (now.nodeType !== Node.ELEMENT_NODE) {
     if (now.nodeValue !== next.nodeValue) now.nodeValue = next.nodeValue;
     return;
   }
   for (const { name, value } of next.attributes) if (before.getAttribute(name) !== value) now.setAttribute(name, value);
   for (const { name } of [...before.attributes]) if (!next.hasAttribute(name)) now.removeAttribute(name);
-  const [here, old] = [[...now.childNodes], [...before.childNodes]];
+  const [here, old] = [[...now.childNodes].filter((node) => !isLost(node)), [...before.childNodes]];
   const isKnown = here.length === old.length && here.every((node, index) => node.nodeName === old[index].nodeName);
   const free = new Set(isKnown ? old.keys() : []);
   const nodes = [...next.childNodes].map((child) => {
@@ -78,7 +95,7 @@ function update(now, before, next) {
     return document.importNode(child, true);
   });
   const stays = new Set(nodes);
-  for (const node of here) if (!stays.has(node)) node.remove();
+  for (const node of here) if (!stays.has(node) && !lose(node)) node.remove();
   nodes.forEach((node, index) => {
     if (now.childNodes[index] !== node) now.insertBefore(node, now.childNodes[index] ?? null);
   });

@@ -11,6 +11,7 @@
 mod act;
 mod list;
 mod picture;
+mod typed;
 mod upload;
 mod view;
 

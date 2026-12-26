@@ -1,5 +1,6 @@
 //! How much a person and their AI tools can ask of the site in a while.
 
+use std::process::Command;
 use std::time::Duration;
 
 use app::changes::{id, uuid};
@@ -466,4 +467,55 @@ async fn only_a_few_calls_run_at_once(app: Application) {
     assert!(one_waits.await && two_waits.await);
     drop(first);
     assert!(one.works().await || two.works().await);
+}
+
+/// Someone puts lists inside each other, by a few edits in one call, far deeper than a page may be. They are told so, and
+/// the server goes on for everyone. A full stack would end it, so it's a program of its own here.
+#[laravel::test]
+async fn nobody_ends_the_server_with_edits_that_go_too_deep(app: Application) {
+    const CHILD: &str = "COMPONENTOR_TEST_DEEP";
+    let Ok(way) = std::env::var(CHILD) else {
+        for way in ["api", "tool"] {
+            let test = "limits::nobody_ends_the_server_with_edits_that_go_too_deep";
+            let mut command = Command::new(std::env::current_exe().unwrap());
+            command.args([test, "--exact", "--nocapture"]).env(CHILD, way);
+            let child = run_program(&mut command).await;
+            let said = String::from_utf8_lossy(&child.stderr);
+            assert!(child.status.success(), "{way}: {}: {said}", child.status);
+        }
+        return;
+    };
+    shelf(&app);
+    let mut ann = ann(&app).await;
+    let page = ann.write("page", "Lists", "").await;
+    let id = |letter: char, number: usize| format!("{letter}{number:09}");
+    // Ten lists with an item in each are the 20 levels of a page. Each edit puts ten more into the innermost.
+    let ten = |number: usize| {
+        (0..10).rev().fold(json!([]), |inside, level| {
+            let (list, item) = (id('a', number * 10 + level), id('b', number * 10 + level));
+            json!([{ "id": list, "type": "core/list", "slots": { "default": [
+                { "id": item, "type": "core/list-item", "props": { "text": "" }, "slots": { "default": inside } },
+            ] } }])
+        })[0]
+            .take()
+    };
+    let at = |number: usize| match number {
+        0 => json!({ "end_of": null }),
+        _ => json!({ "end_of": id('b', number * 10 - 1) }),
+    };
+    let edits: Vec<_> = (0..99)
+        .map(|number| json!({ "do": "insert", "block": ten(number), "at": at(number) }))
+        .collect();
+    let mut body = json!({ "version": page["version"], "edits": edits });
+    let said = if way == "api" {
+        let path = format!("/entries/{}/edits", page["id"].as_str().unwrap());
+        let (status, said) = ann.try_api(&path, body).await;
+        assert_eq!(status, 422, "{said}");
+        said.to_string()
+    } else {
+        body["id"] = page["id"].clone();
+        let tool = Tool::connect(&mut ann, &USUAL).await;
+        tool.try_call("edit_content", body).await.unwrap_err().to_string()
+    };
+    assert!(said.contains("at most 20 levels deep"), "{said}");
 }

@@ -115,6 +115,12 @@ pub fn routes(route: &mut Router) {
     route.get("/dashboard/live.js", || async {
         file(include_bytes!("../../../../resources/dashboard/live.js"), JAVASCRIPT)
     });
+    route.get("/dashboard/meanwhile.js", || async {
+        file(
+            include_bytes!("../../../../resources/dashboard/meanwhile.js"),
+            JAVASCRIPT,
+        )
+    });
     route.get("/dashboard/refresh.js", || async {
         file(include_bytes!("../../../../resources/dashboard/refresh.js"), JAVASCRIPT)
     });

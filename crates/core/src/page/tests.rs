@@ -468,6 +468,13 @@ fn a_page_has_limits() {
     let long = "a".repeat(40_000);
     let fits = MAX_BYTES / 41_000;
     assert!(Page::from_new_json(&paragraphs(fits, &long), &dice).is_ok());
+    // Also when it comes by many edits.
+    let another = Edit::Insert {
+        block: json!({ "type": "core/paragraph", "props": { "text": long } }),
+        at: At::EndOf(None),
+    };
+    let error = Page::default().edited(&vec![another; fits + 3], &dice).unwrap_err();
+    assert!(error.to_string().contains("bytes"), "{error}");
     let error = Page::from_new_json(&paragraphs(fits + 3, &long), &dice).unwrap_err();
     assert!(error.to_string().contains("bytes"), "{error}");
 
@@ -962,4 +969,61 @@ fn programs_are_told_what_became_of_each_picture() {
         json!({ "id": PICTURES[3], "state": "trash", "width": 1600, "height": 800 })
     );
     assert_eq!(pictures.to_json(true)[0]["name"], "a.jpg");
+}
+
+/// Lists inside each other, each put into the innermost by an edit of its own. A page has at most 20 levels, so it's
+/// refused, and the program goes on. A stack that is full would end the whole server, so this is done in a program of its
+/// own, with a stack as large as those of the server.
+#[test]
+fn edits_that_go_deeper_than_a_page_are_refused_and_do_not_end_the_program() {
+    const CHILD: &str = "COMPONENTOR_TEST_DEEP";
+    if let Ok(way) = std::env::var(CHILD) {
+        let thread = std::thread::Builder::new().stack_size(2 * 1024 * 1024);
+        let doing = thread.spawn(move || {
+            let (page, edits) = deep(way == "move");
+            page.edited(&edits, &Dice::new(1)).unwrap_err().to_string()
+        });
+        assert!(doing.unwrap().join().unwrap().contains("at most 20 levels deep"));
+        return;
+    }
+    for way in ["insert", "move"] {
+        let test = "page::tests::edits_that_go_deeper_than_a_page_are_refused_and_do_not_end_the_program";
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([test, "--exact", "--nocapture"])
+            .env(CHILD, way)
+            .output()
+            .unwrap();
+        assert!(
+            child.status.success(),
+            "{way}: {}: {}",
+            child.status,
+            String::from_utf8_lossy(&child.stderr)
+        );
+    }
+}
+
+/// A page and edits that together make lists 2,000 levels deep.
+fn deep(by_moving: bool) -> (Page, Vec<Edit>) {
+    let id = |letter: char, number: usize| format!("{letter}{number:09}");
+    // Ten lists with a point in each, inside each other: 20 levels.
+    let chain = |number: usize| {
+        (0..10).rev().fold(json!([]), |inside, level| {
+            let item = json!({ "id": id('b', number * 10 + level), "type": "core/list-item", "props": { "text": "" }, "slots": { "default": inside } });
+            json!([{ "id": id('a', number * 10 + level), "type": "core/list", "slots": { "default": [item] } }])
+        })
+    };
+    let into = |number: usize| json!({ "end_of": id('b', number * 10 - 1) });
+    let (count, edits): (usize, Vec<Json>) = if by_moving {
+        let moves = (1..100).map(|number| json!({ "do": "move", "block": id('a', number * 10), "at": into(number) }));
+        (100, moves.collect())
+    } else {
+        let inserts = (1..100).map(|number| json!({ "do": "insert", "block": chain(number)[0], "at": into(number) }));
+        (1, inserts.collect())
+    };
+    let root: Vec<Json> = (0..count).map(|number| chain(number)[0].clone()).collect();
+    let page = Page::from_new_json(&json!({ "root": root }), &Dice::new(1)).unwrap();
+    let edits = edits
+        .iter()
+        .map(|edit| Edit::from_json(edit.as_object().unwrap()).unwrap().unwrap());
+    (page, edits.collect())
 }

@@ -30,7 +30,7 @@
 </div>{% endblock %}
 
 {% block content %}<main class="write-frame">
-<div class="as-is" data-live="dialog">{% if page.may_discard %}<dialog class="dialog" id="discard" aria-labelledby="discard-ask" closedby="any"><form method="post" action="{{ page.page }}/discard" data-after-save><input type="hidden" name="version" value="{{ page.version }}" data-version>
+<div class="as-is" data-live="dialog">{% if page.may_discard %}<dialog class="dialog" id="discard" data-stays aria-labelledby="discard-ask" closedby="any"><form method="post" action="{{ page.page }}/discard" data-after-save><input type="hidden" name="version" value="{{ page.version }}" data-version>
   <h2 id="discard-ask">{{ t("discard-ask") }}</h2><p>{{ t("discard-text") }}</p>
   <div class="dialog-end"><button class="button button-line" type="button" commandfor="discard" command="close">{{ t("cancel") }}</button><button class="button button-danger">{{ t("discard") }}</button></div></form></dialog>{% endif %}</div>
 <{{ "c-editor" if page.may_edit else "div" }} class="write">

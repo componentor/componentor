@@ -20,6 +20,16 @@ export const SLOW = 10_000;
 const TRIES = 3;
 /** As wide as the largest copy of a picture that we make. With double density this is 27 million pixels. */
 const WIDTH = 2_600;
+/** Laid over each drawing, so that the photo of it is black. A photo is the only way to know that a browser is done, and it's
+ * packed as a PNG. Packing many colors can take 10 seconds for a drawing that is on the screen after half a second, and
+ * nobody who visits a page waits for that. One veil lets 1 part in 255 through, which can still be seen as noise. Two let
+ * nothing through, but no browser knows that, so none leaves out what is under them. */
+const VEIL = '<div style="position:absolute;inset:0;background:#000000fe"></div>'.repeat(2);
+/** A black photo is about 100 kB. One that is larger has something of the drawing in it, and its time says nothing. */
+const BLACK = 500_000;
+
+/** With nothing in it. What this takes is what the computer needs for anything at all just then. */
+const EMPTY = '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900" viewBox="0 0 900 900"/>';
 
 /** The same headers as our server's, because they are part of what a browser does. */
 const HEADERS = {
@@ -38,13 +48,18 @@ export function made(first, count) {
   });
 }
 
-/** Show each drawing as a picture on a page, {@link WIDTH} pixels wide on a screen with double density, and give `[{ ...drawing, time }]`, in milliseconds. `launch`
- * starts the browser. One that hangs is ended, and the next drawing gets a new one. `heard(drawing)` hears each result. */
-export async function timed(launch, drawings, { slow = SLOW, until = Infinity, heard = () => {} } = {}) {
+/** Show each drawing as a picture on a page, {@link WIDTH} pixels wide on a screen with double density, and give
+ * `[{ ...drawing, time }]`, in milliseconds. `launch` starts the browser. One that hangs is ended, and the next drawing gets
+ * a new one. `heard(drawing)` hears each result. The first `least` drawings are all shown, however long it takes, and the
+ * others `until` that moment. A slow one has the time `Infinity`, and `empty` is how long an empty drawing took right after
+ * it, so that nobody has to guess whether it was the drawing or the computer.
+ *
+ * The time is until the drawing is on the screen, and a little more: most browsers draw it once again for the photo. */
+export async function timed(launch, drawings, { slow = SLOW, tries = TRIES, least = 0, until = Infinity, heard = () => {} } = {}) {
   const server = createServer(({ url }, response) => {
-    const at = Number(url.match(/^\/(\d+)\.svg/)?.[1] ?? NaN);
-    if (Number.isNaN(at)) return response.writeHead(200, { 'content-type': 'text/html' }).end(url === '/' ? '' : `<body style="margin:0"><img src="${url}.svg" width="${WIDTH}">`);
-    return response.writeHead(200, HEADERS).end(readFileSync(drawings[at].file));
+    const at = url.match(/^\/(\d+|empty)\.svg/)?.[1];
+    if (!at) return response.writeHead(200, { 'content-type': 'text/html' }).end(url === '/' ? '' : `<body style="margin:0"><img src="${url}.svg" width="${WIDTH}">${VEIL}`);
+    return response.writeHead(200, HEADERS).end(at === 'empty' ? EMPTY : readFileSync(drawings[at].file));
   });
   await new Promise((ready) => { server.listen(0, '127.0.0.1', ready); });
   const origin = `http://127.0.0.1:${server.address().port}`;
@@ -65,21 +80,23 @@ export async function timed(launch, drawings, { slow = SLOW, until = Infinity, h
     }
     const since = performance.now();
     let late;
-    const isDone = await Promise.race([
-      page.goto(`${origin}/${at}`, { timeout: 0 }).then(() => page.screenshot({ timeout: 0 })).then(() => true, () => false),
-      new Promise((stop) => { late = setTimeout(stop, slow, false); }),
+    const photo = await Promise.race([
+      page.goto(`${origin}/${at}`, { timeout: 0 }).then(() => page.screenshot({ timeout: 0 })).catch(() => null),
+      new Promise((stop) => { late = setTimeout(stop, slow, null); }),
     ]);
+    const time = performance.now() - since;
     clearTimeout(late);
-    if (!isDone) await end();
-    return isDone ? performance.now() - since : Infinity;
+    if (!photo) await end();
+    else if (photo.length > BLACK) throw new Error(`The photo of drawing ${drawings[at]?.seed ?? at} isn't black, so packing it was timed too`);
+    return photo ? time : Infinity;
   };
   const results = [];
   try {
     for (const at of drawings.keys()) {
-      if (performance.now() > until) break;
+      if (at >= least && performance.now() > until) break;
       let time = Infinity;
-      for (let tries = 0; tries < TRIES && time === Infinity; tries += 1) time = await show(at);
-      results.push({ ...drawings[at], time });
+      for (let tried = 0; tried < tries && time === Infinity; tried += 1) time = await show(at);
+      results.push({ ...drawings[at], time, ...(time === Infinity && { empty: await show('empty') }) });
       heard(results.at(-1));
     }
   } finally {
@@ -97,11 +114,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   console.log(`${drawings.length} of ${count} random drawings were accepted. Slow ones are kept in ${kept}`);
   const all = await Promise.all(names.split(',').map(async (name) => {
     const results = await timed(() => playwright[name].launch(), drawings, {
-      heard: ({ seed, share, file, time }) => {
+      heard: ({ seed, share, file, time, empty }) => {
         if (time !== Infinity) return;
         mkdirSync(kept, { recursive: true });
         copyFileSync(file, join(kept, `${seed}.svg`));
-        console.log(`${name}: ${seed} takes longer than ${SLOW / 1_000} s, and is ${share} of what one may be`);
+        console.log(`${name}: ${seed} takes longer than ${SLOW / 1_000} s, and is ${share} of what one may be. An empty one took ${Math.round(empty)} ms right after it`);
       },
     });
     const times = results.map(({ time }) => time).sort((a, b) => a - b);

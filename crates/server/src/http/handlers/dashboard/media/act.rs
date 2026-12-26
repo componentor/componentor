@@ -3,7 +3,6 @@
 
 use std::collections::BTreeSet;
 
-use componentor_core::operations::library::PictureEdit;
 use componentor_core::{Error, Id};
 use fluent_bundle::FluentArgs;
 use laravel::prelude::*;
@@ -11,10 +10,12 @@ use laravel::prelude::*;
 use super::super::content::{Desk, caller, no, say_no, sent, value};
 use super::super::visit::{Visit, go};
 use super::list::Asked;
+use super::typed::Texts;
 use super::view::Used;
 use super::{LIBRARY, TRASH, page_of};
 use crate::api::ServerHost;
 use crate::media;
+use crate::people::Person;
 
 /// The most that is done at once. A page of the library has fewer.
 const AT_ONCE: usize = 100;
@@ -137,8 +138,7 @@ pub async fn act(
             let Some(version) = value(&sent, "version").and_then(|version| version.parse().ok()) else {
                 return visit.missing().await;
             };
-            let done = library.change(&me, id, version, &edit(&sent)).await;
-            (done.map(drop), "saved", here.clone())
+            return change(&visit, person, &desk, id, version, Texts::sent(&sent)).await;
         }
         "bring-back" => {
             let Some(earlier) = value(&sent, "earlier").and_then(|earlier| earlier.parse().ok()) else {
@@ -175,15 +175,46 @@ pub async fn act(
     go(&next)
 }
 
-/// What the form about a picture says. It always has everything.
-fn edit(sent: &[(String, String)]) -> PictureEdit {
-    let text = |name| value(sent, name).map(str::to_owned);
-    let decorative = value(sent, "decorative").is_some();
-    PictureEdit {
-        name: text("name"),
-        // Of one that is only decoration, the field can still have text in it.
-        description: if decorative { None } else { text("description") },
-        decorative: Some(decorative),
-        caption: text("caption"),
+/// Save what the form about a picture says. When someone else has written something in the meantime, only what this person
+/// changed is saved. If both have changed the same field, the form is shown again with what was typed, and theirs beside it.
+async fn change(
+    visit: &Visit,
+    person: &Person,
+    desk: &Desk,
+    id: Id,
+    mut seen: u64,
+    mut mine: Texts,
+) -> laravel::Result<Response> {
+    let (library, me) = (desk.library(), caller(person));
+    loop {
+        let was = match library.as_seen(&me, id, seen).await {
+            Ok(was) => Texts::of(&was),
+            Err(error) => return no(visit, error, &page_of(id)).await,
+        };
+        let has_changed = match library.change(&me, id, seen, &mine.edit(&was)).await {
+            Ok(_) => {
+                visit.say("saved")?;
+                return go(&page_of(id));
+            }
+            Err(Error::ReadAgain(_)) => true,
+            // It's in the trash, or a text is too long. What was typed is still there.
+            Err(Error::Invalid(_)) => false,
+            Err(error) => return no(visit, error, &page_of(id)).await,
+        };
+        let now = match library.get(&me, id).await {
+            Ok(now) => now.view,
+            Err(error) => return no(visit, error, &page_of(id)).await,
+        };
+        let typed = mine.compare(was, Texts::of(&now.picture), now.version);
+        if has_changed && !typed.is_asked() {
+            (mine, seen) = (typed.mine, typed.version);
+            continue;
+        }
+        visit.warn(if typed.is_asked() {
+            "meanwhile-plain"
+        } else {
+            "meanwhile-not-saved"
+        })?;
+        return super::picture::page(visit, person, desk, id, Some(typed)).await;
     }
 }

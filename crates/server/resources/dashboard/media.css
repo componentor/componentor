@@ -112,7 +112,7 @@
 .used .status { flex: none; font-size: var(--size-small); }
 .file-facts { display: grid; gap: .375rem; } .file-facts > div { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 1.5rem; } .file-facts dt { color: var(--soft); font-weight: 400; } .file-facts dt { flex: none; } .file-facts dd { min-width: 0; font-variant-numeric: tabular-nums; } .file-facts .who > span { overflow-wrap: anywhere; text-align: end; white-space: normal; }
 .look-at .more { margin-block: .25rem; } .copies { padding-bottom: var(--space-3); font-size: var(--size-small); }
-.look-at section > .notice { margin-top: var(--space-2); } .look-at [data-live="notices"] > .notice { margin-bottom: var(--space-4); }
+.look-at section > .notice { margin-top: var(--space-2); } .look-at :is(.write-side, [data-live="notices"]) > .notice { margin-bottom: var(--space-4); }
 .earlier { display: flex; align-items: center; gap: var(--space-3); } .earlier p { flex: 1; min-width: 0; line-height: 1.4; } .earlier small { display: block; color: var(--faint); }
 .dialog-replace { width: min(34rem, calc(100vw - 2rem)); }
 .before-after { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--space-3); } .before-after figcaption { margin-top: .375rem; color: var(--faint); font-size: var(--size-small); } .before-after > .icon { margin-bottom: 1.5rem; color: var(--faint); }

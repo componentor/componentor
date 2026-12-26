@@ -197,10 +197,18 @@ impl Desk {
     }
 }
 
-/// What a form sent, in its order. A name can be there several times.
+/// What a form sent, in its order. A name can be there several times. Browsers end the lines of a text with `\r\n`, and here
+/// they end as they are kept.
 pub fn sent(request: &Request) -> Vec<(String, String)> {
     let body = request.content().map(|body| &body[..]).unwrap_or_default();
-    form_urlencoded::parse(body).into_owned().collect()
+    form_urlencoded::parse(body)
+        .map(|(name, value)| (name.into_owned(), same_lines(&value)))
+        .collect()
+}
+
+/// A text whose lines all end with `\n`.
+pub fn same_lines(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
 }
 
 pub fn value<'a>(sent: &'a [(String, String)], name: &str) -> Option<&'a str> {

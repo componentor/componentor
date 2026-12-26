@@ -11,11 +11,13 @@ use serde::Serialize;
 
 use super::super::content::{Desk, Names, When, caller, no, user_of};
 use super::super::visit::Visit;
+use super::typed::{Texts, Theirs, Typed};
 use super::view::{One, Shot, Used, days_left, format_name, hidden};
 use super::{LIBRARY, page_of};
 use crate::api::ServerHost;
 use crate::config::pictures::Pictures;
 use crate::media::Copies;
+use crate::people::Person;
 
 /// The file of a picture.
 #[derive(Debug, Serialize)]
@@ -104,7 +106,6 @@ pub async fn show(
     let Some(person) = &visit.person else {
         return visit.sign_in_first();
     };
-    visit.follow().await?;
     let Ok(id) = id.parse::<Id>() else {
         return visit.missing().await;
     };
@@ -112,10 +113,22 @@ pub async fn show(
         Ok(desk) => desk,
         Err(response) => return Ok(response),
     };
+    page(&visit, person, &desk, id, None).await
+}
+
+/// The page about a picture, with what someone `typed` in its form if that couldn't be saved.
+pub async fn page(
+    visit: &Visit,
+    person: &Person,
+    desk: &Desk,
+    id: Id,
+    typed: Option<Typed>,
+) -> laravel::Result<Response> {
+    visit.follow().await?;
     let (library, me) = (desk.library(), caller(person));
     let found = match library.get(&me, id).await {
         Ok(found) => found,
-        Err(error) => return no(&visit, error, LIBRARY).await,
+        Err(error) => return no(visit, error, LIBRARY).await,
     };
     let view = &found.view;
     // What an AI tool did is marked, and what it wrote last can be taken back right here.
@@ -145,17 +158,48 @@ pub async fn show(
     let earlier = found
         .earlier
         .iter()
-        .map(|one| Earlier::new(&visit, desk.host(), id, one))
+        .map(|one| Earlier::new(visit, desk.host(), id, one))
         .collect::<Vec<_>>();
+    let (texts, theirs, base, version) = match typed {
+        // It's here to be copied, also when the picture is in the trash. Scripts go on from what it was.
+        Some(typed) => (typed.mine, typed.theirs, Some(typed.base), typed.version),
+        None => (Texts::of(&view.picture), Theirs::default(), None, view.version),
+    };
+    // What someone else wrote, in words.
+    let or_nothing = |text: String| {
+        if text.is_empty() {
+            visit.text("meanwhile-empty")
+        } else {
+            Ok(text)
+        }
+    };
+    let theirs = data! {
+        name => theirs.name.map(or_nothing).transpose()?,
+        caption => theirs.caption.map(or_nothing).transpose()?,
+        description => match theirs.description {
+            Some(Some(text)) => Some(or_nothing(text)?),
+            Some(None) => Some(visit.text("only-decoration")?),
+            None => None,
+        },
+    };
     let data = data! {
+        texts => data! {
+            name => texts.name, caption => texts.caption,
+            is_decorative => texts.description.is_none(), description => texts.description.unwrap_or_default(),
+        },
+        theirs,
+        was => base.map(|was| data! {
+            name => was.name, caption => was.caption,
+            is_decorative => was.description.is_none(), description => was.description.unwrap_or_default(),
+        }),
         base => LIBRARY,
-        one => One::new(&visit, person, &names, view)?,
+        one => One::new(visit, person, &names, view)?,
         uploaded_with => uploaded_with.map(whose).transpose()?,
         written => written.map(|last| Ok::<_, laravel::Error>(Written {
             change: last.change.to_string(),
             by: whose(&last.by)?,
         })).transpose()?,
-        version => view.version,
+        version,
         may_change => may(Action::ChangePicture) && !in_trash,
         may_replace => may(Action::ReplacePicture) && !in_trash,
         largest => config().section::<Pictures>().megabytes,
@@ -166,8 +210,8 @@ pub async fn show(
         newer => around.and_then(|around| around.newer).map(page_of),
         older => around.and_then(|around| around.older).map(page_of),
         in_trash, days => view.gone_at().map_or(0, |until| days_left(desk.host(), until)),
-        file => File::new(&visit, view),
-        used => Used::new(&visit, person, &desk, &found.used_in).await?,
+        file => File::new(visit, view),
+        used => Used::new(visit, person, desk, &found.used_in).await?,
         // One in the trash comes back first.
         earlier => if in_trash { Vec::new() } else { earlier },
     };

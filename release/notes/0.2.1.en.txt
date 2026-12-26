@@ -1,0 +1,5 @@
+This is a security update. Somebody who may write on your site, or an AI tool that is connected to it, could make the whole site stop with one request. Versions 0.1.0 and 0.2.0 have that mistake.
+
+When two people changed the details of the same picture at the same time, one could replace what the other wrote. Now you see what they wrote, and choose.
+
+And if someone else changes a page while you are asked about throwing away its changes, theirs can't be thrown away with them any more.

@@ -868,6 +868,63 @@ test('what is written is easy to use for everyone, published, changed and in the
   await notice(page).toContainText('It’s a draft again.');
 });
 
+test('throwing changes away doesn’t take what someone else wrote after the question', async ({ page, browserName, browser, problems }) => {
+  await join(page, browserName, 'editor', 'Kari Writer');
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  const other = await context.newPage();
+  await join(other, browserName, 'editor', 'Bo Beside');
+  await other.goto('/dashboard');
+  const entry = await openFull(page);
+  await api(page, 'POST', `/entries/${entry.id}/publish`, { version: (await stored(page, entry)).version });
+  await page.goto(`/dashboard/entries/${entry.id}`);
+  await ready(page);
+  await caret(page, 'Then');
+  await page.keyboard.type(' this');
+  await saved(page);
+  await press(page, 'More');
+  await page.getByRole('menuitem', { name: 'Throw away the changes' }).click();
+  const now = await stored(page, entry);
+  await api(other, 'POST', `/entries/${entry.id}/edits`, { version: now.version, edits: [{ do: 'set_title', title: 'Written meanwhile' }] });
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Written meanwhile');
+  await expect(page.locator('[data-save]')).toHaveText('Saved');
+  await page.getByRole('dialog').getByRole('button', { name: 'Throw away the changes' }).click();
+  await notice(page).toContainText('Someone has changed this since you opened it.');
+  expect((await stored(page, entry)).title).toBe('Written meanwhile');
+  // Asked again, it's about what is there now.
+  await ready(page);
+  await press(page, 'More');
+  await page.getByRole('menuitem', { name: 'Throw away the changes' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Throw away the changes' }).click();
+  await notice(page).toContainText('The changes are thrown away.');
+  await context.close();
+  forgetLostRequests(problems);
+});
+
+test('a question about a page that someone else throws away says so', async ({ page, browserName, browser, problems }) => {
+  await join(page, browserName, 'editor', 'Kari Writer');
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  const other = await context.newPage();
+  await join(other, browserName, 'editor', 'Bo Beside');
+  await other.goto('/dashboard');
+  const entry = await openFull(page);
+  await api(page, 'POST', `/entries/${entry.id}/publish`, { version: (await stored(page, entry)).version });
+  await page.goto(`/dashboard/entries/${entry.id}`);
+  await ready(page);
+  await caret(page, 'Then');
+  await page.keyboard.type(' this');
+  await saved(page);
+  await press(page, 'More');
+  await page.getByRole('menuitem', { name: 'Throw away the changes' }).click();
+  const dialog = page.getByRole('dialog');
+  await api(other, 'POST', `/entries/${entry.id}/trash`, {});
+  await expect(dialog).toContainText('What you had open isn’t there any more. Someone else has changed or removed it.');
+  await expect(dialog.getByRole('button', { name: 'Throw away the changes' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  await context.close();
+  forgetLostRequests(problems);
+});
+
 test('the fields of a type are filled in and saved', async ({ page, browserName }) => {
   await join(page, browserName, 'editor', 'Kari Writer');
   const entry = await open(page, { type: 'recipe', title: 'Buns' });

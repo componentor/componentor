@@ -2,7 +2,7 @@
 //
 //   npx playwright test --config updates/updates.config.js
 //
-// It builds three versions of the program from the last commit: 0.2.0, 0.2.1 and 0.3.0, which changes the database. They
+// It builds three versions of the program from the last commit: 0.2.1, 0.2.2 and 0.3.0, which changes the database. They
 // trust a key that is made here and thrown away. `UPDATES_KEEP=1` uses the programs of the last time. The Linux programs
 // run in a container, so Docker is needed for them. Nothing here contacts GitHub or componentor.com.
 import { devices } from '@playwright/test';
