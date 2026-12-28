@@ -154,6 +154,7 @@ macro_rules! for_each_operation_case {
     ($callback:ident) => {
         $callback!(edits_stay_in_the_draft_until_someone_publishes);
         $callback!(two_editors_keep_each_others_changes);
+        $callback!(what_somebody_begins_and_goes_on_with_is_not_written_over);
         $callback!(publishing_needs_the_version_that_was_seen);
         $callback!(autosaves_become_one_version);
         $callback!(every_operation_asks_who_is_calling);

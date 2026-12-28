@@ -1,7 +1,7 @@
 //! Making and editing entries. Several people can edit one at once: changes to different parts are all kept,
 //! and for the same part the last one wins (record 0006, decision 9).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use serde_json::{Value as Json, json};
@@ -17,7 +17,7 @@ use crate::content::{MayEdit, Post, PostStatus, language, post, post_type};
 use crate::page::{BlockId, Edit, Page, What, numbered};
 use crate::ports::Storage;
 use crate::record::Kind;
-use crate::{Error, Id, Result};
+use crate::{Actor, Error, Id, Result, Timestamp};
 
 /// The most edits in one call.
 pub const MAX_EDITS: usize = 500;
@@ -182,22 +182,25 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         }
 
         let (mut clashes, mut elsewhere) = (Vec::new(), Vec::new());
-        for (part, by) in others.parts {
-            if !touched.iter().any(|mine| overlaps(mine, &part)) {
-                elsewhere.push(part);
-                continue;
+        for (part, by) in &others.parts {
+            let over = others.written_over(&access, &touched, part, by);
+            if over.is_empty() {
+                elsewhere.push(part.clone());
             }
-            let clash = Clash {
-                theirs: now.value(&part),
-                yours: body.value(&part),
-                at: Some(by.1),
-                by: Some(by.0),
-                part,
-            };
-            // When both say the same, as when an answer got lost and the same is sent again, nothing is lost. An AI
-            // tool is told anyway: it works on something it hasn't seen.
-            if access.is_ai() || clash.theirs != clash.yours || matches!(clash.part, Part::Block(_, What::Removed)) {
-                clashes.push(clash);
+            for (part, by) in over {
+                let clash = Clash {
+                    theirs: now.value(&part),
+                    yours: body.value(&part),
+                    at: Some(by.1),
+                    by: Some(by.0),
+                    part,
+                };
+                // When both say the same, as when an answer got lost and the same is sent again, nothing is lost. An AI
+                // tool is told anyway: it works on something it hasn't seen.
+                if access.is_ai() || clash.theirs != clash.yours || matches!(clash.part, Part::Block(_, What::Removed))
+                {
+                    clashes.push(clash);
+                }
             }
         }
         if access.is_ai() && !clashes.is_empty() {
@@ -290,7 +293,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
                 parts.push((part, by.clone()));
             }
         }
-        Ok(Others { parts })
+        Ok(Others { parts, last })
     }
 
     /// Whether the last change to the working copy was by the same person in the same sitting. Then this save
@@ -349,10 +352,38 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
     }
 }
 
+/// Who changed something, and when.
+type By = (Actor, Timestamp);
+
 /// What others changed: each part, with who changed it last and when.
 #[derive(Default)]
 struct Others {
-    parts: Vec<(Part, (crate::Actor, crate::Timestamp))>,
+    parts: Vec<(Part, By)>,
+    /// Who changed each part last, also of an element that is new.
+    last: BTreeMap<Part, By>,
+}
+
+impl Others {
+    /// What the caller, who `touched` these parts, writes over of what `by` did to `part`.
+    ///
+    /// When an element is new since, that is what they touched of it. Someone who made it and has been alone with it
+    /// knows what it says, also when they send the version from before it: but not a person, who can have two windows.
+    fn written_over(&self, access: &Access, touched: &BTreeSet<Part>, part: &Part, by: &By) -> Vec<(Part, By)> {
+        let mine: Vec<&Part> = touched.iter().filter(|mine| overlaps(mine, part)).collect();
+        let is_removal = |part: &Part| matches!(part, Part::Block(_, What::Removed));
+        let Part::Block(block, What::Added) = part else {
+            return mine.first().map(|_| (part.clone(), by.clone())).into_iter().collect();
+        };
+        if mine.iter().any(|mine| is_removal(mine)) {
+            return vec![(part.clone(), by.clone())];
+        }
+        let mut writers = self.last.iter().filter(|(part, _)| part.block() == Some(*block));
+        if !access.is_dashboard() && writers.all(|(_, (actor, _))| *actor == access.actor()) {
+            return Vec::new();
+        }
+        let since = |mine: &Part| self.last.get(mine).filter(|last| last.1 >= by.1).unwrap_or(by).clone();
+        mine.into_iter().map(|mine| (mine.clone(), since(mine))).collect()
+    }
 }
 
 pub(super) fn not_in_trash(loaded: &Loaded) -> Result<()> {

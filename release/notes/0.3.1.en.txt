@@ -1,0 +1,15 @@
+You can now make menus: the links at the top and the bottom of your site.
+
+- Choose Menus in the dashboard, add pages, posts or your own addresses, and drag them into the order you want.
+- A menu follows its pages. With a new title or address, the link is right by itself.
+- An AI tool can no longer write over what you have just written without you knowing. If you had begun a new paragraph and were still writing, a connected tool could put its own text in its place, and neither of you was told. The same could happen between two people. Now the tool has to read the page again, and a person is told. Has a paragraph disappeared this way? What you wrote is in the page's history, right before the tool's change.
+- If you write in two windows at once, the page no longer says that you wrote over words that you could see there.
+- From this version on, your visitors don’t notice an update. If you installed Componentor before 0.3.0 on a Mac or on Linux, there is still a short gap each time, until you download the newest version once and start the site with it. The page Updates tells you if that goes for you. In a container, there is a gap whenever you start a new version yourself. Should an update ever make your visitors wait, the page says so before you start it.
+- No passkey on your device? You can use a password instead, when you set up a site, accept an invitation or sign in. You can also add one in your profile.
+- The Event log has one line for each time you sit down and write, and no longer one for nearly every key you press. That goes for what is in the log already, too.
+- Very long texts in languages such as Japanese and Russian can be saved. Until now, changing one could say that the site didn’t answer.
+- If somebody changed a title while you wrote, and you put the old one back, that is now saved.
+- When you and somebody else change the same text at the same time, you’re told what you wrote over in more cases, such as when the text had been removed and put back.
+- If several windows closed before what you wrote was saved, all of it comes back, and no longer only what was in one of them.
+- Pages that have been replaced many times open quickly again.
+- On MariaDB, a page with many lists inside each other can be saved.

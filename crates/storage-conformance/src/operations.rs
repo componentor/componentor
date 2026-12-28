@@ -352,6 +352,127 @@ pub async fn two_editors_keep_each_others_changes<S: Storage>(storage: &S) {
     );
 }
 
+/// Of a sitting only the last save is kept. So a tool can have read a new element as nobody knows it any more, and
+/// everything it does to it could go over words that it hasn't seen.
+pub async fn what_somebody_begins_and_goes_on_with_is_not_written_over<S: Storage>(storage: &S) {
+    let office = Office::open(storage).await;
+    let (ada, ben) = (office.person("editor").await, office.person("editor").await);
+    let tool = ai(&ada, "connection-1", EVERYTHING);
+    let program = Caller {
+        through: Through::Program("importer".into()),
+        ..ben.clone()
+    };
+    // Ada makes a heading in a quote, the caller reads it, and she goes on. The rest of the page is there since before.
+    let begun = async || {
+        let start = office.post(&ada, "Bread", &["one", "two"]).await;
+        let heading = json!({ "id": "heading001", "type": "core/heading", "props": { "text": "Fresh", "level": 2 } });
+        let list = json!({ "id": "newquote01", "type": "core/quote", "slots": { "default": [
+            { "id": "insidequot", "type": "core/paragraph", "props": { "text": "Inside" } }
+        ] } });
+        let after = |id: &str, block: &Json| json!({ "do": "insert", "block": block, "at": { "after": id } });
+        let first = json!([after(&block(&start, 0), &heading), after("heading001", &list)]);
+        let read = office.edit(&ada, &start, first).await.unwrap().entry;
+        let words = |id: &str, text: &str| json!({ "do": "replace_text", "block": id, "text": text });
+        let on = json!([words("heading001", "Fresh every day"), words("insidequot", "Inside it")]);
+        let now = office.edit(&ada, &read, on).await.unwrap().entry;
+        (read, now)
+    };
+    let edits = |last: &str| {
+        [
+            (
+                json!([{ "do": "replace_text", "block": "heading001", "text": "Better" }]),
+                "text",
+            ),
+            (
+                json!([{ "do": "set_marks", "block": "heading001", "marks": [{ "type": "bold", "from": 0, "to": 5 }] }]),
+                "text",
+            ),
+            (
+                json!([{ "do": "set", "block": "heading001", "settings": { "level": 3 } }]),
+                "setting:level",
+            ),
+            (
+                json!([{ "do": "move", "block": "heading001", "at": { "after": last } }]),
+                "moved",
+            ),
+            (json!([{ "do": "remove", "block": "heading001" }]), "added"),
+            (
+                json!([{ "do": "replace_text", "block": "insidequot", "text": "Better" }]),
+                "text",
+            ),
+            (json!([{ "do": "remove", "block": "newquote01" }]), "added"),
+        ]
+    };
+    for (index, count) in (0..7).zip([1, 1, 1, 1, 1, 1, 2]) {
+        let (read, now) = begun().await;
+        let (edit, what) = edits(&block(&now, 3))[index].clone();
+        let before = office.written().await;
+        let refused = overtaken(office.edit(&tool, &read, edit.clone()).await);
+        assert_eq!(office.written().await, before, "nothing was written: {edit}");
+        assert_eq!((refused.clashes.len(), refused.version), (count, now.version), "{edit}");
+        for clash in &refused.clashes {
+            assert_eq!(clash.to_json()["what"], what, "{edit}");
+            assert_eq!(
+                clash.by.as_ref().and_then(|by| by.id.clone()),
+                Some(ada.user.to_string())
+            );
+        }
+        // It reads again, and then it works.
+        let again = office.get(&tool, read.id).await;
+        office.edit(&tool, &again, edit).await.unwrap();
+
+        // Somebody else, and a program, are told. What says the same either way is nothing to tell.
+        for (caller, is_program) in [(&ben, false), (&program, true)] {
+            let (read, now) = begun().await;
+            let (edit, what) = edits(&block(&now, 3))[index].clone();
+            let done = office.edit(caller, &read, edit.clone()).await.unwrap();
+            let told: Vec<Json> = done
+                .overwritten
+                .iter()
+                .map(|clash| clash.to_json()["what"].clone())
+                .collect();
+            let expected = if what == "moved" {
+                Vec::new()
+            } else {
+                vec![json!(what); count]
+            };
+            assert_eq!(told, expected, "{edit} by a program: {is_program}");
+        }
+    }
+
+    // What she writes elsewhere is in nobody's way, and neither is what is next to it.
+    let (read, _) = begun().await;
+    let other = office.edit(&tool, &read, say(&read, 0, "eins")).await.unwrap();
+    assert!(other.overwritten.is_empty());
+    let next = json!([{ "do": "insert", "block": paragraph("next"), "at": { "after": "heading001" } }]);
+    office.edit(&tool, &read, next).await.unwrap();
+
+    // When somebody goes on in what a tool made, that is theirs too. Alone with it, the tool knows what it says.
+    let start = office.post(&ada, "Bread", &["one"]).await;
+    let made = json!([{ "do": "insert", "block": { "id": "bythetool1", "type": "core/paragraph", "props": { "text": "By a tool" } }, "at": { "end_of": null } }]);
+    let words = |text: &str| json!([{ "do": "replace_text", "block": "bythetool1", "text": text }]);
+    office.edit(&tool, &start, made).await.unwrap();
+    let on = office.edit(&tool, &start, words("By the tool")).await.unwrap();
+    assert!(on.overwritten.is_empty());
+    office
+        .edit(&ben, &on.entry, words("By the tool and Ben"))
+        .await
+        .unwrap();
+    let refused = overtaken(office.edit(&tool, &start, words("By me")).await);
+    assert_eq!(refused.clashes[0].theirs["text"], "By the tool and Ben");
+    assert_eq!(
+        refused.clashes[0].by.as_ref().and_then(|by| by.id.clone()),
+        Some(ben.user.to_string())
+    );
+    overtaken(office.edit(&tool, &on.entry, words("By me")).await);
+
+    // The same person in two windows is told as well, because each shows only what is written there.
+    let (read, _) = begun().await;
+    let late = json!([{ "do": "replace_text", "block": "heading001", "text": "Late" }]);
+    let late = office.edit(&ada, &read, late).await.unwrap();
+    assert_eq!(late.overwritten[0].theirs["text"], "Fresh every day");
+}
+
 /// Nobody publishes or discards what they haven't seen.
 pub async fn publishing_needs_the_version_that_was_seen<S: Storage>(storage: &S) {
     let office = Office::open(storage).await;

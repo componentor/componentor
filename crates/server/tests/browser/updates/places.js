@@ -15,7 +15,7 @@ export const PORTS = Number(process.env.UPDATES_PORTS ?? 19_000);
 export const OLD = process.env.OLD
   ? execFileSync('git', ['show', `${process.env.OLD}:Cargo.toml`], { cwd: repository, encoding: 'utf8' }).match(/^version = "(.*)"$/m)[1]
   : null;
-export const VERSIONS = [...(OLD ? [OLD] : []), '0.3.0', '0.3.1', '0.4.0'];
+export const VERSIONS = [...(OLD ? [OLD] : []), '0.3.1', '0.3.2', '0.4.0'];
 export const system = process.platform === 'darwin' ? 'mac' : `linux-${process.arch === 'arm64' ? 'arm64' : 'x86_64'}`;
 export const archiveOf = (version, platform) => join(work, 'files', `v${version}`, `componentor-${version}-${platform}.tar.gz`);
 export const signer = join(work, 'componentor-sign');

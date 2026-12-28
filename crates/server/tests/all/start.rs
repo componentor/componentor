@@ -371,6 +371,10 @@ async fn the_program_for_a_picture_leaves_the_site_alone() {
             .env("HOME", home)
             .env("APP_BASE_PATH", home)
             .current_dir(home);
+        // A program that is built to measure coverage writes what it saw where this says, or else in its own folder.
+        if let Some(file) = std::env::var_os("LLVM_PROFILE_FILE") {
+            program.env("LLVM_PROFILE_FILE", file);
+        }
         let done = run_program(&mut program).await;
         assert_eq!(done.status.code(), Some(ends), "{version}");
         assert!(done.stdout.is_empty() && done.stderr.is_empty(), "{version}");

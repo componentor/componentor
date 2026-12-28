@@ -308,6 +308,45 @@ pub(super) fn overlaps(mine: &Part, theirs: &Part) -> bool {
     match (mine, theirs) {
         // Whatever they did to an element is lost when it's removed.
         (Part::Block(one, What::Removed), Part::Block(other, _)) => one == other,
+        // All of an element is theirs when it wasn't there before. That's also all that is known of one that was made and
+        // written on in the same sitting: the version that the caller read may be gone, and with it what the element said.
+        (Part::Block(one, _), Part::Block(other, What::Added)) => one == other,
         _ => mine == theirs,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Part, overlaps};
+    use crate::page::What;
+
+    /// Every pair of changes to an element, and to two of them.
+    #[test]
+    fn what_goes_over_what() {
+        let whats = || {
+            let settings = ["style", "level"].map(|name| What::Setting(name.into()));
+            [What::Added, What::Removed, What::Text, What::Moved]
+                .into_iter()
+                .chain(settings)
+        };
+        let (here, there) = ("aaaaaaaaaa".parse().unwrap(), "bbbbbbbbbb".parse().unwrap());
+        for mine in whats() {
+            for theirs in whats() {
+                let expected = mine == theirs || mine == What::Removed || theirs == What::Added;
+                let [mine, other] = [here, there].map(|block| Part::Block(block, mine.clone()));
+                let theirs = Part::Block(here, theirs);
+                assert_eq!(overlaps(&mine, &theirs), expected, "{mine:?} over {theirs:?}");
+                assert!(!overlaps(&other, &theirs), "{other:?} over {theirs:?}");
+            }
+        }
+        let field = |name: &str| Part::Field(name.into());
+        let simple = [Part::Title, Part::Slug, Part::Parent, field("price"), field("colour")];
+        for (index, mine) in simple.iter().enumerate() {
+            for (other, theirs) in simple.iter().enumerate() {
+                assert_eq!(overlaps(mine, theirs), index == other, "{mine:?} over {theirs:?}");
+            }
+            assert!(!overlaps(mine, &Part::Block(here, What::Added)));
+            assert!(!overlaps(&Part::Block(here, What::Removed), mine));
+        }
     }
 }

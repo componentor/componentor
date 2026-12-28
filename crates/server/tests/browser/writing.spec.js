@@ -6,6 +6,7 @@ import { check, expect, forgetLostRequests, heading, join, notice, PHONE, press,
 import { finished, fromStoredPage, samePage, tidy, toStoredPage } from '../../resources/dashboard/editor/page.js';
 import { isAddress } from '../../resources/dashboard/editor/text.js';
 import { apply, merge, plan, writtenOver } from '../../resources/dashboard/editor/changes.js';
+import { connect } from './tool.js';
 import { blank, dice, step } from './writing.js';
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
@@ -486,6 +487,60 @@ test('two windows of the same person are two editors too', async ({ page, contex
   await expect(page.locator('[data-notice="overwritten"]')).toContainText('in another window');
   await expect(page.locator('[data-notice="overwritten"] blockquote')).toHaveText('Rye one');
   expect(outline((await stored(page, entry)).content.root)).toEqual(['paragraph Rye two']);
+});
+
+for (const isNew of [true, false]) test(`one's own words in ${isNew ? 'a new text' : 'a text from before'} are never told as written over, whatever the other window does elsewhere`, async ({ page, browserName }) => {
+  await join(page, browserName, 'editor', 'Kari Writer');
+  const entry = await open(page, { root: [paragraph('Rye'), paragraph('Wheat')] });
+  await caret(page, 'Rye');
+  if (isNew) await page.keyboard.press('Enter');
+  await page.keyboard.type('Fresh');
+  await saved(page);
+  const { version } = await stored(page, entry);
+  const together = await apart(page, entry);
+  // The other window saves in the same sitting, so what this one goes on from isn't in the history any more.
+  await api(page, 'POST', `/entries/${entry.id}/edits`, { version, edits: [{ do: 'replace_text', block: ids(entry.content.root)[1], text: 'Wheat elsewhere' }] });
+  await page.keyboard.type(' bread');
+  together();
+  await saved(page);
+  await expect.poll(async () => outline((await stored(page, entry)).content.root)).toEqual([...(isNew ? ['paragraph Rye', 'paragraph Fresh bread'] : ['paragraph RyeFresh bread']), 'paragraph Wheat elsewhere']);
+  await expect(page.locator('[data-notice="overwritten"]')).toHaveCount(0);
+});
+
+test('an AI tool or a person who read a text that somebody has just begun doesn’t take what they wrote since', async ({ page, context, browser, browserName, request, baseURL }) => {
+  await join(page, browserName, 'administrator', 'Kari Writer');
+  const entry = await open(page, { root: [paragraph('Rye')] });
+  const tool = await connect(await context.newPage(), request, baseURL, 'Claude');
+  await page.bringToFront();
+  await caret(page, 'Rye');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Fresh');
+  await saved(page);
+  const read = await tool('get_content', { id: entry.id });
+  const block = read.outline[1].id;
+  const other = await another(page, false, browser, browserName);
+  await other.goto(`/dashboard/entries/${entry.id}`);
+  await ready(other);
+  await caret(other, 'Fresh');
+  const together = await apart(other, entry);
+  await page.keyboard.type(' every day');
+  await saved(page);
+  await expect.poll(async () => outline((await stored(page, entry)).content.root)).toContain('paragraph Fresh every day');
+
+  const refused = await tool('edit_content', { id: entry.id, version: read.version, edits: [{ do: 'replace_text', block, text: 'Better' }] });
+  expect([refused.error.code, refused.error.clashes[0].theirs.text]).toEqual(['overtaken', 'Fresh every day']);
+  // Somebody else wins, and is told.
+  await other.keyboard.type(' of mine');
+  together();
+  await saved(other);
+  await expect(overwritten(other).locator('blockquote')).toHaveText('Fresh every day');
+  await expect(overwritten(other)).toContainText('Kari Writer changed the same text');
+  expect(outline((await stored(page, entry)).content.root)).toEqual(['paragraph Rye', 'paragraph Fresh of mine']);
+  // The tool reads it again, and then it can.
+  const now = await tool('get_content', { id: entry.id });
+  await tool('edit_content', { id: entry.id, version: now.version, edits: [{ do: 'replace_text', block, text: 'Better' }] });
+  await expect(text(page).getByText('Better', { exact: true })).toBeVisible();
+  await other.context().close();
 });
 
 test('what stops saving is said, and the words are kept', async ({ page, context, browserName }) => {
@@ -1485,6 +1540,7 @@ test('in a browser that keeps nothing, a post is saved and published', async ({ 
   await page.keyboard.type(' more');
   await expect.poll(async () => JSON.stringify((await stored(page, entry)).content.root)).toContain('First one more');
   await page.locator('[data-publish]').first().click();
-  await expect.poll(async () => (await stored(page, entry)).status).toBe('publish');
+  // Not from the page itself: publishing opens it again, and what a page asks while it's left gets no answer.
+  await expect.poll(async () => (await (await page.request.get(`/api/v1/entries/${entry.id}`)).json()).status).toBe('publish');
   problems.splice(0);
 });

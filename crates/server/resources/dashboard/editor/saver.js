@@ -9,6 +9,7 @@
 // An entry is `{ title, slug, parent, fields, page }` here.
 import { merge, plan, worthSaving, writtenOver } from './changes.js';
 import { finished, fromStoredPage, isTooLong, sameKind, samePage, samePlace, sameSettings, sameText } from './page.js';
+import { fromStored } from './text.js';
 
 /** The biggest request that browsers finish when its page is closed, in bytes. They refuse a bigger one that asks for it. */
 const KEEPALIVE = 60_000;
@@ -47,6 +48,18 @@ function clashesOf(seen, mine, theirs) {
     return !same(bare(value), bare(before)) && !same(value, here) && !same(here, before);
   });
   return [...parts.map(([name, value]) => ({ part: name, theirs: value ?? null })), ...writtenOver(seen.page, mine.page, theirs.page)];
+}
+
+/** Whether somebody who had read `seen` writes over something new with this. The site doesn't know each version of a sitting
+ * any more, and then also tells what was there already, such as this person's own words. */
+function isNews({ part, field, block, what, theirs }, seen) {
+  if (part !== 'block') return !same(theirs, partOf(seen, part === 'field' ? `field ${field}` : part) ?? null);
+  const line = seen.page.lines.find(({ id }) => id === block);
+  if (!line) return true;
+  if (what === 'text') return !sameText(line, { text: theirs?.text ?? '', marks: fromStored(theirs?.text ?? '', theirs?.marks) });
+  if (!what.startsWith('setting:')) return true;
+  const name = what.slice(8);
+  return !same(theirs, (name === 'level' ? line.level : line.settings?.[name]) ?? null);
 }
 
 /** Whether `now` shows that the change from `before` to `sent` was saved, though the answer never came. A save is done as a
@@ -272,6 +285,7 @@ export class Saver {
 
   saved(part, goal, { entry, overwritten }) {
     const before = this.base;
+    const news = overwritten.filter((clash) => isNews(clash, this.seen));
     this.made.add(entry.version);
     const mine = this.now();
     this.take(entry);
@@ -284,7 +298,7 @@ export class Saver {
       this.refused(name, null);
     }
     this.arrived(mergeEntries(goal, mine, this.base), entry);
-    if (overwritten.length) this.overwrote(overwritten);
+    if (news.length) this.overwrote(news);
   }
 
   /** Get the entry as it is on the site, and put what is on the screen on top of it. */

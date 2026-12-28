@@ -364,6 +364,14 @@ Where the records differ from each other:
 
 - **0002 keeps each version whole.** Two people who write in the same entry take turns, so none of their saves takes the place of another. The limits above bound that, but storing only what differs would be a decision of its own.
 
+One rule since 0.3.1, for what goes over what. **All of an element is somebody else's when it wasn't there at the version that the caller read, or when that isn't known.** Of a sitting only the last save is kept. So a tool could read a paragraph that somebody had just begun, and send another text for it when they had written on. The site compared with the version before that sitting, saw a new paragraph instead of a changed text, and let the tool through (Decision 16 says it must not be). A person, a program and a window that was behind weren't told either.
+
+- *Whoever reads again, can go on.* That is sometimes asked for though nothing has changed in the paragraph. While somebody writes, a tool can hear it several times.
+- *A tool that has been alone with what it made is let through.* It knows what it wrote.
+- *The editor leaves out what the person had seen.* It knows what each version that it goes on from said, also when the site doesn't any more. Without that, a second window made it say that they wrote over their own words, also in texts from before.
+- *Menus* keep every version, and undo only takes back changes that are kept. Neither had this mistake.
+- *What isn't seen:* a text that went back, in the same sitting, to exactly what it said before it. Nobody's words are lost then, because that text is in the history.
+
 Two rules since 0.2.2, for marks and for undo. "What was the text" and "who wrote which word" are two questions, and the answer to the second is never used for the first:
 
 1. **Undo only stores a text that is in the history.** It goes back change by change, and each text becomes what it was before a change by the tool. Has somebody changed it since, undo refuses (Decision 18), and nothing is stored. Is the text again exactly what the tool made of it, whoever wrote that, it goes back like any other. It's never put together from the marks. *Why:* it was, and the text could be damaged: words came back at the wrong place or twice. That took a paragraph of more than about 500 words, or a shorter one that had been changed several times, back and forth.

@@ -347,6 +347,40 @@ async fn a_tool_is_told_when_a_person_was_first(app: Application) {
     assert_eq!(first(&same)["text"], "Closed on Sundays");
 }
 
+/// A person who begins a text and writes on in it saves it many times, and only the last of them is kept. Whatever a tool
+/// or a program read of it meanwhile, the words since then stay or are told.
+#[laravel::test]
+async fn a_text_that_a_person_has_just_begun_is_theirs(app: Application) {
+    shelf(&app);
+    let mut ann = ann(&app).await;
+    let page = ann.write("page", "Hours", "Open").await;
+    let tool = Tool::connect(&mut ann, &USUAL).await;
+    let id = page["id"].as_str().unwrap();
+    let path = format!("/entries/{id}/edits");
+    let words = |text: &str| json!({ "do": "replace_text", "block": "freshwords", "text": text });
+    let from = |entry: &Value, edit: Value| json!({ "version": entry["version"], "edits": [edit] });
+    let block = json!({ "id": "freshwords", "type": "core/paragraph", "props": { "text": "Fresh" } });
+    let insert = json!({ "do": "insert", "block": block, "at": { "end_of": null } });
+    ann.api(&path, from(&page, insert)).await;
+    let read = tool.call("get_content", json!({ "id": id })).await;
+    ann.api(&path, from(&read, words("Fresh bread on Sundays"))).await;
+
+    let by_tool = |entry: &Value, text: &str| json!({ "id": id, "version": entry["version"], "edits": [words(text)] });
+    let error = tool
+        .try_call("edit_content", by_tool(&read, "Better"))
+        .await
+        .unwrap_err();
+    assert_eq!(error["code"], "overtaken");
+    assert_eq!(error["clashes"][0]["what"], "text");
+    assert_eq!(error["clashes"][0]["theirs"]["text"], "Fresh bread on Sundays");
+    let now = tool.call("get_content", json!({ "id": id })).await;
+    assert_eq!(now["outline"][1]["text"], "Fresh bread on Sundays");
+    tool.call("edit_content", by_tool(&now, "Fresh bread, also on Sundays"))
+        .await;
+    let now = tool.call("get_content", json!({ "id": id })).await;
+    assert_eq!(now["outline"][1]["text"], "Fresh bread, also on Sundays");
+}
+
 /// Whatever people and an AI do, undoing all of it gives the page they began with.
 #[laravel::test]
 async fn everything_undone_gives_the_same_page(app: Application) {
