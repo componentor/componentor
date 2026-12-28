@@ -126,6 +126,48 @@ async fn how_updates_work_is_shown_when_there_is_a_version_with_them(app: Applic
     app.get(PAGES[0]).await.assert_see("COMPONENTOR_UPDATES=off");
 }
 
+/// The same for menus.
+#[laravel::test(app = open)]
+async fn the_page_about_menus_waits_for_the_version_with_them(app: Application) {
+    let menus = "/guide/menus";
+    app.get(menus).await.assert_status(404);
+    let mut settings = SETTINGS;
+    settings[1].1 = "0.2.0";
+    let app = with(&settings);
+    app.get(menus).await.assert_status(404);
+    app.get(PAGES[1]).await.assert_dont_see(menus);
+    // What the public pages say of menus, and of passwords for whoever has no passkey.
+    app.get("/download")
+        .await
+        .assert_see("Themes and menus")
+        .assert_see("a passkey instead of a password");
+    app.get("/")
+        .await
+        .assert_see("Sign in without a password")
+        .assert_see("has no menus, themes or plugins yet");
+    app.get("/llms.txt").await.assert_see("Themes, menus and a visual");
+    settings[1].1 = "0.3.0";
+    let app = with(&settings);
+    app.get(menus).await.assert_ok().assert_see("Make the menu");
+    app.get(PAGES[1]).await.assert_see(menus);
+    app.get("/download")
+        .await
+        .assert_see("Menus, and pictures with a library")
+        .assert_see("Sign-in with a passkey, or a password")
+        .assert_dont_see("Themes and menus");
+    app.get("/")
+        .await
+        .assert_see("Sign in with a passkey")
+        .assert_see("you can choose a password")
+        .assert_see("has no themes or plugins yet")
+        .assert_dont_see("Themes and menus");
+    app.get("/llms.txt")
+        .await
+        .assert_see("a passkey or a password")
+        .assert_see("Themes and a visual")
+        .assert_dont_see("<!--");
+}
+
 #[laravel::test(app = open)]
 async fn the_commands_say_where_to_download_from(app: Application) {
     app.get(PAGES[0])

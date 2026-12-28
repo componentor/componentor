@@ -144,6 +144,7 @@ async fn a_change_in_any_column_is_noticed() {
     }
     for used in [
         "UPDATE passkeys SET credential = 'x', counter = 7, name = 'x', last_used_at = '2027-01-01 00:00:00'",
+        "UPDATE passwords SET hash = 'x', last_used_at = '2027-01-01 00:00:00'",
         "UPDATE second_steps SET app_last_code = 7, app_last_used_at = '2027-01-01 00:00:00'",
         "DELETE FROM recovery_codes",
     ] {

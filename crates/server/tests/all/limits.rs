@@ -4,7 +4,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use app::changes::{id, uuid};
-use app::limits::{Counted, enter, is_anyone_waiting, received};
+use app::limits::{Counted, enter, enter_to_read, is_anyone_waiting, received};
 use componentor_accounts::session::now;
 use componentor_accounts::testing::copies::with_two_copies;
 use componentor_core::access::{Caller, Connection, Permissions, Through};
@@ -65,6 +65,20 @@ fn wait(answer: &TestResponse) -> i64 {
 
 fn rename(entry: &Value, title: &str) -> Value {
     json!({ "id": entry["id"], "version": entry["version"], "edits": [{ "do": "set_title", "title": title }] })
+}
+
+/// They're written down after the answer, so this server also counts those that aren't written yet.
+#[laravel::test]
+async fn calls_that_only_read_count_from_the_first_moment(app: Application) {
+    app.freeze_second();
+    shelf(&app);
+    let mut ann = ann(&app).await;
+    let me = id_of(&app, ANN.1).await;
+    has_done(&app, me, "calls", 9_990).await;
+    for _ in 0..10 {
+        ann.get(POSTS).await.assert_ok();
+    }
+    wait(&ann.get(POSTS).await);
 }
 
 #[laravel::test]
@@ -438,8 +452,30 @@ async fn only_a_few_calls_run_at_once(app: Application) {
         turns
     };
 
-    let mut mine = running(Through::Dashboard, 8).await;
+    // Saves can wait for a change of the database. Whoever reads doesn't wait with them.
     let dashboard = [by(Through::Dashboard)];
+    let saves = running(Through::Dashboard, 8).await;
+    ann.get(&entry).await.assert_ok();
+    assert!(
+        waits(
+            ann.post(
+                &format!("/dashboard/entries/{}/publish", post["id"].as_str().unwrap()),
+                &[]
+            ),
+            &dashboard
+        )
+        .await
+    );
+    drop(saves);
+    let mut mine = Vec::new();
+    for _ in 0..8 {
+        mine.push(
+            app.scope(async || enter_to_read(&dashboard[0]).await)
+                .await
+                .unwrap()
+                .unwrap(),
+        );
+    }
     assert!(waits(ann.get(&entry), &dashboard).await);
     assert!(waits(ann.get("/dashboard/content/post"), &dashboard).await);
     bo.get(&entry).await.assert_ok();

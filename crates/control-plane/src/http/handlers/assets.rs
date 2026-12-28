@@ -40,13 +40,34 @@ macro_rules! file {
 static ENTER: File = file!("/enter.js", "text/javascript; charset=utf-8", FOREVER);
 static CSS: File = file!("/site.css", "text/css; charset=utf-8", FOREVER);
 static JS: File = file!("/site.js", "text/javascript; charset=utf-8", FOREVER);
-/// For the sign-in and account pages, on top of the site's own. It isn't in `public/`, because it's
-/// served only when there's a way to sign in.
-pub static ACCOUNT_CSS: File = File {
-    path: "/account.css",
+/// The colors and sizes of the sign-in and account pages, which are those of every Componentor app that people sign
+/// in to. These and the next aren't in `public/`, because they're served only when there's a way to sign in.
+pub static TOKENS_CSS: File = File {
+    path: "/tokens.css",
     content_type: "text/css; charset=utf-8",
     cache: FOREVER,
-    body: include_bytes!("../../../resources/account.css"),
+    body: componentor_design::TOKENS.as_bytes(),
+};
+/// The parts that those pages are made of.
+pub static PARTS_CSS: File = File {
+    path: "/parts.css",
+    content_type: "text/css; charset=utf-8",
+    cache: FOREVER,
+    body: componentor_design::PARTS.as_bytes(),
+};
+/// Their menus, in browsers that need help with them.
+pub static FRAME_JS: File = File {
+    path: "/frame.js",
+    content_type: "text/javascript; charset=utf-8",
+    cache: FOREVER,
+    body: componentor_design::FRAME.as_bytes(),
+};
+/// What only the sign-in and account pages have, on top of the parts.
+pub static ACCOUNT_CSS: File = File {
+    path: "/account-pages.css",
+    content_type: "text/css; charset=utf-8",
+    cache: FOREVER,
+    body: include_bytes!("../../../resources/account-pages.css"),
 };
 /// Passkeys, which browsers only offer to scripts.
 pub static ACCOUNT_JS: File = File {
@@ -120,6 +141,9 @@ pub async fn for_ai_tools(facts: Arc<Facts>) -> Response {
 pub async fn show(request: Request) -> laravel::Result<Response> {
     let Some(file) = files()
         .chain([
+            &TOKENS_CSS,
+            &PARTS_CSS,
+            &FRAME_JS,
             &ACCOUNT_CSS,
             &ACCOUNT_JS,
             &NAMES_JS,
@@ -132,9 +156,15 @@ pub async fn show(request: Request) -> laravel::Result<Response> {
     else {
         return super::pages::not_found().await;
     };
+    // While a new version of the app takes over, a page from one can ask the other for its files. What this one has is
+    // then not what that address stands for, so nobody may keep it.
+    let cache = match request.uri().query() {
+        Some(query) if query.starts_with("v=") && query != version(file) => "no-store",
+        _ => file.cache,
+    };
     Ok(file
         .body
-        .with_headers([("content-type", file.content_type), ("cache-control", file.cache)])
+        .with_headers([("content-type", file.content_type), ("cache-control", cache)])
         .into_response())
 }
 
@@ -143,6 +173,9 @@ pub async fn show(request: Request) -> laravel::Result<Response> {
 pub struct Assets {
     enter: String,
     css: String,
+    tokens_css: String,
+    parts_css: String,
+    frame_js: String,
     account_css: String,
     account_js: String,
     names_js: String,
@@ -158,6 +191,9 @@ pub struct Assets {
 pub static ASSETS: LazyLock<Assets> = LazyLock::new(|| Assets {
     enter: versioned(&ENTER),
     css: versioned(&CSS),
+    tokens_css: versioned(&TOKENS_CSS),
+    parts_css: versioned(&PARTS_CSS),
+    frame_js: versioned(&FRAME_JS),
     account_css: versioned(&ACCOUNT_CSS),
     account_js: versioned(&ACCOUNT_JS),
     names_js: versioned(&NAMES_JS),
@@ -172,7 +208,11 @@ pub static ASSETS: LazyLock<Assets> = LazyLock::new(|| Assets {
 });
 
 fn versioned(file: &File) -> String {
+    format!("{}?{}", file.path, version(file))
+}
+
+fn version(file: &File) -> String {
     let mut hasher = DefaultHasher::new();
     file.body.hash(&mut hasher);
-    format!("{}?v={:016x}", file.path, hasher.finish())
+    format!("v={:016x}", hasher.finish())
 }

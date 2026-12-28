@@ -10,6 +10,7 @@
 //! | `.lock` | locked by whoever changes `state.json` |
 //! | `.serving` | shared by every starter whose site runs, and held alone by the one that changes the version |
 //! | `.switching` | held by the one starter whose turn it is to change the version |
+//! | `.leading` | the same, among starters that can do it while the site runs |
 //! | `.started` | shared by every starter, from its first step to its last |
 //! | `.preparing` | locked by the one server that downloads |
 //!
@@ -39,10 +40,13 @@ const LOCK: &str = ".lock";
 const SERVING: &str = ".serving";
 const PREPARING: &str = ".preparing";
 const SWITCHING: &str = ".switching";
+const LEADING: &str = ".leading";
 const STARTED: &str = ".started";
 const NEW: &str = ".new-";
 const OWN: &str = ".own";
 const KEEPING: &str = ".keeping";
+/// The first version that can take visitors over from another one, and leave them to the next.
+const HANDS_OVER_SINCE: &str = "0.3.0";
 /// How many versions are kept (record 0001, Decision 82).
 pub const KEPT: usize = 3;
 /// How long a version waits that something outside it stood in the way of, in seconds.
@@ -67,6 +71,9 @@ pub struct About {
     /// The oldest version that can use the database as this one leaves it.
     #[serde(with = "as_text")]
     pub usable_from: Release,
+    /// The oldest version that can go on answering while this one changes the database. Those before 0.3.0 don't say it.
+    #[serde(default, with = "maybe_as_text", skip_serializing_if = "Option::is_none")]
+    pub beside: Option<Release>,
     /// How many keys it trusts.
     pub keys: usize,
 }
@@ -78,6 +85,7 @@ impl About {
             version: this(),
             database: SITE.last_change(),
             usable_from: SITE.usable_from(),
+            beside: Some(SITE.beside()),
             keys: Trust::built_in().len(),
         }
     }
@@ -149,6 +157,9 @@ pub struct Trial {
     /// Whether the database is changed back then, and whether the program copies it first.
     pub undo: bool,
     pub copies: bool,
+    /// Whether the version before can take the visitors over again while this one runs.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub beside: bool,
     /// How long it has run, in thousandths of a second.
     #[serde(default)]
     pub ran: u64,
@@ -192,6 +203,18 @@ pub struct Switch {
     pub failing: Vec<String>,
     #[serde(default)]
     pub why: Option<Why>,
+    /// Whether the version before goes on answering until the new one does. Never together with `undo`: the database stays
+    /// as the newer one leaves it, because the older one can use it. A starter that can't do it stops the site for a moment.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub beside: bool,
+    /// The version that must change the database back, when that is a newer one than the site uses.
+    #[serde(default, with = "maybe_as_text", skip_serializing_if = "Option::is_none")]
+    pub undone_by: Option<Release>,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref, reason = "serde asks for it")]
+const fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 impl Switch {
@@ -213,6 +236,8 @@ impl Switch {
             after_trial: false,
             failing: Vec::new(),
             why: None,
+            beside: false,
+            undone_by: None,
         }
     }
 }
@@ -402,6 +427,16 @@ impl State {
         older.filter(|version| *version < self.current && may(*version)).max()
     }
 
+    /// Whether the site has gone from this version to another one, while this one still runs.
+    #[must_use]
+    pub fn is_after(&self, version: Release) -> bool {
+        let both = |last: &Last| {
+            let pair = [last.from, last.to];
+            pair.contains(&version) && pair.contains(&self.current)
+        };
+        self.switch.is_none() && self.current != version && self.last.as_ref().is_some_and(both)
+    }
+
     /// The end of a switch, whichever way it went.
     pub fn finish(&mut self, worked: bool, at: i64) {
         let Some(switch) = self.switch.take() else { return };
@@ -427,6 +462,7 @@ impl State {
             by_hand: switch.by_hand,
             undo: switch.undo,
             copies: switch.copies,
+            beside: switch.beside,
             ran: 0,
             ended: 0,
         });
@@ -443,11 +479,25 @@ impl State {
     }
 }
 
+/// Whether a version can run beside another one.
+#[must_use]
+pub fn can_hand_over(version: Release) -> bool {
+    version >= HANDS_OVER_SINCE.parse().expect("it's a release")
+}
+
 /// As long as this is there, only its owner starts a version here.
 #[derive(Debug)]
 pub struct Alone {
-    _serving: File,
+    // Before the turn, so that nobody can come between.
+    serving: File,
     _turn: File,
+}
+
+impl Alone {
+    /// The site runs again, and no other starter had it for itself meanwhile.
+    pub fn serves(self) -> Option<File> {
+        self.serving.lock_shared().is_ok().then_some(self.serving)
+    }
 }
 
 /// The folder.
@@ -596,28 +646,54 @@ impl Programs {
         }
         let serving = lock_file(&self.folder.join(SERVING))?;
         serving.lock()?;
-        Ok(Some(Alone {
-            _serving: serving,
-            _turn: turn,
-        }))
+        Ok(Some(Alone { serving, _turn: turn }))
     }
 
-    /// The same for finding out whether the version that has just ended is to blame. Nothing when a site here runs or
-    /// another starter is at it: nobody stops those for this.
+    /// The same for finding out whether the version that has just ended is to blame. Nothing when another site here runs or
+    /// the version changes: then nobody looks, and the lock stays as it was.
+    ///
+    /// It's done with the lock that this starter has already, because a version that is leaving may still use the database.
+    /// Whoever wants that lock alone takes the turn first. So while this one has the turn, nobody can come between.
     ///
     /// # Errors
     ///
-    /// Fails when the folder can't be written, or its disk has no locks.
-    pub fn alone_already(&self) -> io::Result<Option<Alone>> {
+    /// Fails when the folder can't be written.
+    pub fn alone_already(&self, serving: &mut Option<File>) -> io::Result<Option<Alone>> {
         let turn = lock_file(&self.folder.join(SWITCHING))?;
         if Lock::of(turn.try_lock()) != Lock::Taken {
             return Ok(None);
         }
-        let serving = lock_file(&self.folder.join(SERVING))?;
-        Ok((Lock::of(serving.try_lock()) == Lock::Taken).then_some(Alone {
-            _serving: serving,
-            _turn: turn,
-        }))
+        let Some(file) = serving.take() else { return Ok(None) };
+        if Lock::of(file.try_lock()) == Lock::Taken {
+            return Ok(Some(Alone {
+                _turn: turn,
+                serving: file,
+            }));
+        }
+        *serving = file.lock_shared().is_ok().then_some(file);
+        Ok(None)
+    }
+
+    /// Wait until no other starter changes the version while the site runs, or follows such a change.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the disk has no locks.
+    pub fn leading(&self) -> io::Result<File> {
+        let file = lock_file(&self.folder.join(LEADING))?;
+        file.lock()?;
+        Ok(file)
+    }
+
+    /// The turn to change the version, while sites here run. Nothing when an older starter has it. That one waits until
+    /// every site has stopped.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the folder can't be written.
+    pub fn turn(&self) -> io::Result<Option<File>> {
+        let turn = lock_file(&self.folder.join(SWITCHING))?;
+        Ok((Lock::of(turn.try_lock()) == Lock::Taken).then_some(turn))
     }
 
     /// Whether anything can be written at all.
@@ -849,6 +925,30 @@ pub mod as_text {
     }
 }
 
+/// The same for one that may be missing.
+mod maybe_as_text {
+    use componentor_migrations::Release;
+    use serde::de::{Deserialize as _, Deserializer, Error as _};
+    use serde::ser::Serializer;
+
+    #[allow(clippy::ref_option, reason = "serde asks for it")]
+    pub fn serialize<S: Serializer>(release: &Option<Release>, to: S) -> Result<S::Ok, S::Error> {
+        match release {
+            Some(release) => to.collect_str(release),
+            None => to.serialize_none(),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Release>, D::Error> {
+        let text = Option::<String>::deserialize(from)?;
+        text.map(|text| {
+            text.parse()
+                .map_err(|_| D::Error::custom(format!("`{text}` isn't a version")))
+        })
+        .transpose()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -959,6 +1059,25 @@ mod tests {
                 "copies": false, "after_trial": false, "failing": [], "why": null,
             })
         );
+    }
+
+    /// Whoever started before others changed the version follows them, and nobody else.
+    #[test]
+    fn a_version_knows_that_the_site_has_gone_on() {
+        let mut state = State::first();
+        assert!(!state.is_after(version("0.1.0")), "nobody has changed it");
+        for (worked, current) in [(true, "0.1.1"), (false, "0.1.0")] {
+            state.switch = Some(switch("0.1.0", "0.1.1"));
+            assert!(!state.is_after(version("0.1.0")), "it isn't done");
+            state.finish(worked, 1);
+            for text in ["0.1.0", "0.1.1", "0.2.0"] {
+                assert_eq!(
+                    state.is_after(version(text)),
+                    text != current && text != "0.2.0",
+                    "{text}"
+                );
+            }
+        }
     }
 
     fn a_switch() -> Switch {

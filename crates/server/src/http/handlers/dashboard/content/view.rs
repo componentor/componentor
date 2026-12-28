@@ -6,10 +6,11 @@ use componentor_core::access::{Action, users};
 use componentor_core::content::all_with_ids;
 use componentor_core::operations::FoundEntry;
 use componentor_core::{Actor, ActorKind, Id, Kind, Timestamp};
+use componentor_design::initials;
 use componentor_store_laravel::LaravelStore;
 use serde::Serialize;
 
-use super::super::visit::{Visit, initials};
+use super::super::visit::Visit;
 use super::state;
 use crate::people::Person;
 

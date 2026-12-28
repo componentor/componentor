@@ -92,8 +92,20 @@ impl Connection {
         self.entry.base_path.clone()
     }
 
+    /// A SQLite reader of the writer's own file is never behind it (Componentor patch, see `COMPONENTOR_PATCHES.md`).
     fn uses_writer(&self, state: Option<&RoutingState>, force_write: bool) -> bool {
+        if self.entry.driver == Driver::Sqlite && self.reads_what_it_writes() {
+            return false;
+        }
         force_write || state.is_none_or(|state| state.uses_writer(self.entry.config.sticky))
+    }
+
+    /// Whether reads and writes have the same URL.
+    fn reads_what_it_writes(&self) -> bool {
+        use crate::config::database::{Host, Source};
+
+        let read = self.entry.config.read.as_ref().map(|read| read.hosts.as_slice());
+        matches!((read, self.entry.writer_source()), (Some([Host::Url(read)]), Source::Url(write)) if *read == write)
     }
 
     /// Lease a writer connection for the framework's own queries and transactions, which decide

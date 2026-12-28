@@ -520,8 +520,8 @@ async fn replace(
     if (staged.replaces() || sure.nobody_knows) && !sure.force {
         if staged.replaces() {
             console.warn(
-                "It takes the place of the site that is here now. People who were removed since then, and roles and \
-                 passkeys that were changed, are again as they were.",
+                "It takes the place of the site that is here now. People who were removed since then, and roles, \
+                 passkeys and passwords that were changed, are again as they were.",
             );
         }
         if sure.is_sent {

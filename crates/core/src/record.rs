@@ -66,11 +66,15 @@ pub enum Kind {
     Media,
     /// The file that a picture had before it was replaced.
     MediaFile,
+    /// A tree of links (record 0013).
+    Menu,
+    /// Which menu a place on the public pages shows.
+    MenuLocation,
 }
 
 impl Kind {
     /// Every kind, in a stable order.
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 22] = [
         Self::Option,
         Self::User,
         Self::UserIdentity,
@@ -91,6 +95,8 @@ impl Kind {
         Self::Relation,
         Self::Media,
         Self::MediaFile,
+        Self::Menu,
+        Self::MenuLocation,
     ];
 
     /// The name stored in the change log and revisions, such as `post_type`.
@@ -117,6 +123,8 @@ impl Kind {
             Self::Relation => "relation",
             Self::Media => "media",
             Self::MediaFile => "media_file",
+            Self::Menu => "menu",
+            Self::MenuLocation => "menu_location",
         }
     }
 
@@ -144,6 +152,8 @@ impl Kind {
             Self::Relation => "relations",
             Self::Media => "media",
             Self::MediaFile => "media_files",
+            Self::Menu => "menus",
+            Self::MenuLocation => "menu_locations",
         }
     }
 
@@ -171,6 +181,8 @@ impl Kind {
             Self::Relation => RELATION_COLUMNS,
             Self::Media => MEDIA_COLUMNS,
             Self::MediaFile => MEDIA_FILE_COLUMNS,
+            Self::Menu => MENU_COLUMNS,
+            Self::MenuLocation => MENU_LOCATION_COLUMNS,
         }
     }
 
@@ -450,6 +462,21 @@ const MEDIA_COLUMNS: &[Column] = &[
     Column::new("copies", JsonColumn),
     Column::new("hidden", JsonColumn),
     Column::new(FIELDS, JsonColumn),
+];
+
+const MENU_COLUMNS: &[Column] = &[
+    Column::text("name", 255),
+    Column::new("items", JsonColumn),
+    Column::new("live", JsonColumn),
+    Column::nullable("published_at", At),
+    Column::nullable("trashed_at", At),
+];
+
+const MENU_LOCATION_COLUMNS: &[Column] = &[
+    Column::text("location", 64),
+    Column::text("language", 35),
+    Column::text("shows", 16),
+    Column::nullable("menu_id", IdColumn),
 ];
 
 const MEDIA_FILE_COLUMNS: &[Column] = &[

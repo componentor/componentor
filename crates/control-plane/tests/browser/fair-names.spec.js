@@ -2,7 +2,22 @@
 // appeals. And staff close complaints.
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { ACCOUNTS, DATABASE, appoint, check, code, comeIn, heading, newAccount, press, signOut, status, type } from './accounts.js';
+import {
+  ACCOUNTS,
+  DATABASE,
+  OVERVIEW,
+  appoint,
+  check,
+  code,
+  comeIn,
+  goTo,
+  heading,
+  newAccount,
+  press,
+  signOut,
+  status,
+  type,
+} from './accounts.js';
 import { expect, test } from './support.js';
 
 test.use(ACCOUNTS);
@@ -57,7 +72,7 @@ async function comeInAsStaff(page, { email }, proof) {
   } else {
     await type(page, 'The 6 digits', proof);
   }
-  await heading(page, 'Your account');
+  await heading(page, OVERVIEW);
 }
 
 /** Leave this account for another. */
@@ -125,6 +140,8 @@ for (const javaScriptEnabled of [true, false]) {
 
       await changeTo(page, () => comeIn(page, 'Google', person));
       await expect(notice).toHaveCount(0);
+      await expect(page.getByText('Some names were released or frozen.')).toBeVisible();
+      await goTo(page, 'Site names', 'Your site names');
       await follow(page, `See why for ${shop}-0`);
       await heading(page, 'What we decided about your site names');
       await expect(page.getByText('This one is for sale on another site.')).toBeVisible();
@@ -145,6 +162,7 @@ for (const javaScriptEnabled of [true, false]) {
       await heading(page, 'A closed review');
 
       await changeTo(page, () => comeIn(page, 'Google', person));
+      await goTo(page, 'Site names', 'Your site names');
       await expect(page.getByRole('link', { name: `Release ${shop}-0`, exact: true })).toBeVisible();
       expect(outside).toEqual([]);
     });
@@ -187,6 +205,7 @@ test('staff close a complaint, also with the keyboard alone', async ({ page, bro
   await heading(page, 'A decision about site names');
 
   await changeTo(page, () => comeIn(page, 'Google', person));
+  await goTo(page, 'Site names', 'Your site names');
   await follow(page, `See why for ${shop}-1`);
   await expect(page.getByText('It’s somebody’s brand.')).toBeVisible();
   await expect(page.locator('body')).not.toContainText('Baker');
@@ -231,9 +250,9 @@ test('the pages about site names are easy to use everywhere', async ({ page }) =
   await check(page, 'A decision about site names');
 
   await changeTo(page, () => comeIn(page, 'Google', person));
-  await check(page, 'Your account');
+  await check(page, OVERVIEW);
   await page.getByText('See why, and answer').click();
-  await check(page, 'Your account');
+  await check(page, OVERVIEW);
   await page.goto('/account/names/new');
   await check(page, 'Reserve a site name');
   await page.goto(`/account/cases/${there.split('/').at(-1)}`);
@@ -242,10 +261,11 @@ test('the pages about site names are easy to use everywhere', async ({ page }) =
   await press(page, 'Send the answer');
   await status(page).toContainText('We’ve got your answer');
   await check(page, 'A warning about your site names');
-  await page.goto('/account');
+  await page.goto('/account/names');
+  await check(page, 'Your site names');
   await follow(page, `See why for ${shop}-2`);
   await check(page, 'What we decided about your site names');
-  await page.goto('/account');
+  await page.goto('/account/names');
   await follow(page, `${shop}-2`);
   await check(page, 'Your name is reserved');
 
@@ -261,6 +281,7 @@ test('the pages about site names are easy to use everywhere', async ({ page }) =
   await check(page, 'A decision about site names');
 
   await changeTo(page, () => comeIn(page, 'Google', person));
+  await goTo(page, 'Site names', 'Your site names');
   await follow(page, `${shop}-0`);
   await check(page, 'This name is released');
   await follow(page, 'See why, and how to appeal');

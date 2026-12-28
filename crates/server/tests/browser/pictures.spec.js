@@ -307,10 +307,18 @@ test('a picture is dragged with a ghost, and a line shows where it lands', async
   const to = await ghost.boundingBox();
   expect([Math.round(to.x - from.x), Math.round(to.y - from.y)]).toEqual([30, 30]);
   await expect(page.locator('.drop-line')).toBeAttached();
+  // At the edges of the window all of it is still there.
+  const { width, height } = page.viewportSize();
+  for (const [x, y] of [[width - 3, 300], [width - 3, height - 3], [2, 2]]) {
+    await page.mouse.move(x, y, { steps: 3 });
+    const box = await ghost.boundingBox();
+    expect([box.x >= 0, box.y >= 0, box.x + box.width <= width, box.y + box.height <= height], `${x}, ${y}`).toEqual([true, true, true, true]);
+  }
   await page.keyboard.press('Escape');
   await expect(ghost).toHaveCount(0);
   await page.mouse.up();
   expect(await shown(page)).toEqual(['one', '[loaf]', 'two', 'three']);
+  await moved.evaluate((element) => element.scrollIntoView({ block: 'center' }));
   at = await grab();
   await page.mouse.move(at.x + 20, await below(), { steps: 5 });
   await page.mouse.up();

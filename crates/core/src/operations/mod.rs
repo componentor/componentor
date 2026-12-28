@@ -18,6 +18,7 @@
 //! | `past` | an entry as it was at any version |
 //! | `library` | [`Library`]: the same for pictures (record 0009) |
 //! | `matches` | where a search is found |
+//! | `menus` | [`Menus`]: the same for menus (record 0013) |
 //! | `edit`, `lifecycle`, `undo`, `marks`, `news`, `find`, `history`, `site` | the operations |
 
 mod body;
@@ -30,6 +31,7 @@ pub mod library;
 mod lifecycle;
 mod marks;
 mod matches;
+pub mod menus;
 mod news;
 mod past;
 mod site;
@@ -45,6 +47,7 @@ pub use input::{EntryEdit, NewEntry, NewType};
 pub use library::Library;
 pub use marks::{KEEP, Mark, Marks, Place, Unmarked};
 pub use matches::{Found as FoundIn, FoundPlace};
+pub use menus::Menus;
 pub use news::{Called, News};
 pub use past::{MOST_BEHIND, MOST_BEHIND_FOR_AI};
 pub use site::{SiteView, TypeView};

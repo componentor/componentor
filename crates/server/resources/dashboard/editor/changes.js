@@ -198,6 +198,25 @@ export function merge(base, mine, theirs) {
   return tidy({ lines, ordered });
 }
 
+/** What is in `theirs` and not in `mine`, though both changed it since `seen`: in the form in which the API says what was written
+ * over. It's for when the API can't. */
+export function writtenOver(seen, mine, theirs) {
+  const [was, my] = [byId(seen), byId(mine)];
+  return theirs.lines.flatMap((there) => {
+    const [before, here] = [was.get(there.id), my.get(there.id)];
+    // What is new there stays, also when it isn't here yet.
+    if (!before && !here) return [];
+    const isOver = (same) => !(before && same(there, before)) && !(here && (same(there, here) || (before && same(here, before))));
+    const clash = (what, theirs) => ({ part: 'block', block: there.id, what, theirs });
+    const found = isText(there) && isOver(sameText) ? [clash('text', { text: there.text, marks: toStored(there) })] : [];
+    if (there.level && isOver((one, other) => one.level === other.level)) found.push(clash('setting:level', there.level));
+    for (const [name, value] of Object.entries(there.settings ?? {})) {
+      if (isOver((one, other) => one.settings?.[name] === other.settings?.[name])) found.push(clash(`setting:${name}`, value));
+    }
+    return found;
+  });
+}
+
 /** What two people say about the same picture. Each thing is by itself, as in the API. */
 function settingsOf(before, mine, theirs) {
   return theirs?.settings ? { ...theirs.settings, ...changedSettings(mine, before ?? {}) } : mine.settings;

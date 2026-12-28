@@ -54,7 +54,7 @@ async fn a_notice_stands_on_every_page_until_it_is_closed(app: Application) {
     let (mut ann, mut bo) = (Browser::new(&app), Browser::new(&app));
     ann.sign_up("google", ANN).await;
     bo.sign_up("google", BO).await;
-    ann.get("/account").await.assert_dont_see("Notices from us");
+    ann.get("/account/details").await.assert_dont_see("Notices from us");
     ann.get(LIST).await.assert_ok().assert_see("There are none yet.");
 
     app.travel(1.minutes());
@@ -87,7 +87,8 @@ async fn a_notice_stands_on_every_page_until_it_is_closed(app: Application) {
     }
     assert_eq!(count("closed_notices").await, 1);
     ann.get("/account").await.assert_see("The notice is closed.");
-    let after = ann.get("/account").await;
+    ann.get("/account").await.assert_dont_see("We move");
+    let after = ann.get("/account/details").await;
     after.assert_dont_see("We move").assert_see("Notices from us");
     ann.get(LIST).await.assert_see("We move").assert_dont_see("/close");
     // Bo closes his own.

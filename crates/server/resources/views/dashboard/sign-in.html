@@ -1,7 +1,14 @@
 {% extends "server::dashboard.alone" %}
-{% from "server::dashboard.parts" import passkey_form %}
+{% from "server::dashboard.parts" import passkey_form, password_field %}
 {% block title %}{{ t("sign-in") }}{% endblock %}
-{% block content %}<p>{{ t("sign-in-text") }}</p>
+{% block content %}{% if page.passkeys_work %}<p data-with-passkeys>{{ t("sign-in-text") }}</p>
 {% call passkey_form("/dashboard/sign-in/passkey", "/dashboard/sign-in", t("sign-in-with-passkey"), passkey_texts) %}{% if page.next %}<input type="hidden" name="next" value="{{ page.next }}">{% endif %}{% endcall %}
+<p class="or" data-with-passkeys>{{ t("or") }}</p>{% endif %}
+<form class="form" method="post" action="/dashboard/sign-in/password">{% if page.next %}<input type="hidden" name="next" value="{{ page.next }}">{% endif %}
+  <div class="field"><label for="email">{{ t("your-email") }}</label><input class="input" id="email" name="email" type="email" value="{{ page.email or "" }}" required autocomplete="username"></div>
+  {{ password_field("current") }}
+  <p class="error" role="alert">{{ page.error or "" }}</p>
+  <div class="form-end"><button class="button {{ "button-line" if page.passkeys_work else "button-solid" }}">{{ t("sign-in-with-password") }}</button></div>
+</form>
 {% if page.from_there %}<div class="form-end"><a class="button button-line" href="/dashboard/sign-in/componentor{% if page.next %}?next={{ page.next }}{% endif %}">{{ t("sign-in-from-there") }}</a></div>{% endif %}
 <p class="help"><a class="link" href="/dashboard/sign-in/code">{{ t("sign-in-lost") }}</a></p>{% endblock %}

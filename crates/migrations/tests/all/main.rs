@@ -3,6 +3,7 @@
 //!
 //! `budget.rs` has a program of its own, because it runs after all the others.
 
+mod beside;
 mod both_ways;
 mod commands;
 mod copies;

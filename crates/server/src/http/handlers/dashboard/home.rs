@@ -20,7 +20,7 @@ use super::visit::Visit;
 use crate::api::ServerHost;
 use crate::contact;
 use crate::event_log::{self, Through};
-use crate::people::{Person, from_there, passkeys_work};
+use crate::people::{Person, passkeys_work, passwords};
 use crate::start::lasting::Lasting;
 use crate::updates::Updates;
 
@@ -39,7 +39,8 @@ pub async fn show(host: Inject<ServerHost>, session: Session, request: Request) 
         return visit.sign_in_first();
     };
     visit.follow().await?;
-    let has_passkey = passkeys::has_any(person.id).await?;
+    let has_password = passwords::has(person.id).await?;
+    let has_own = has_password || passkeys::has_any(person.id).await?;
     let codes_left = second_step::codes_left(person.id).await?;
 
     let types = types_for(person).await?;
@@ -88,8 +89,8 @@ pub async fn show(host: Inject<ServerHost>, session: Session, request: Request) 
     let data = data! {
         lost, newer, version => contact::VERSION, proxy, by_ai, was_here => person.away_since.is_some(),
         log => event_log::may_read(&person.access).then(|| format!("{}?through={}", super::log::LOG, Through::Ai.as_str())),
-        needs_passkey => !has_passkey && passkeys_work() && !from_there::has_account(person.id).await?,
-        needs_codes => has_passkey && codes_left <= second_step::FEW,
+        needs_way_in => !has_password && !passwords::can_go(person.id).await?, passkeys_work => passkeys_work(),
+        needs_codes => has_own && codes_left <= second_step::FEW,
         codes_left,
         may_invite => person.access.has(CREATE_USERS),
         types => names.into_iter().collect::<BTreeMap<_, _>>(),

@@ -113,6 +113,7 @@ impl Site {
     }
 
     pub fn start(&self) -> Application {
+        app::testing::make_copies();
         let app = app::configure().for_testing(&self.folder).with_envs([
             ("APP_URL", "http://localhost"),
             ("DB_CONNECTION", "default"),
@@ -169,6 +170,9 @@ impl Site {
         let app = self.start();
         let mut ann = ann(&app).await;
         save_codes(&mut ann).await;
+        ann.post("/dashboard/profile/password", &[("password", PASSWORD)])
+            .await
+            .assert_redirect_to("/dashboard/profile");
         ann.upload("sea.png", photo(400, 300, 1)).await;
         ann.upload("film.gif", film(2)).await;
         ann.write("page", "Hello", "First").await;
@@ -288,6 +292,7 @@ async fn a_site_comes_back_with_its_pictures(_app: Application) {
     let app = site.start();
     let mut ann = ann(&app).await;
     save_codes(&mut ann).await;
+    ann.post("/dashboard/profile/password", &[("password", PASSWORD)]).await;
     let sea = ann.upload("sea.png", photo(400, 300, 1)).await;
     ann.upload("film.gif", film(2)).await;
     ann.upload("line.svg", drawing("<circle cx=\"5\" cy=\"5\" r=\"4\"/>"))
@@ -324,6 +329,8 @@ async fn a_site_comes_back_with_its_pictures(_app: Application) {
     // Going on after that: a picture is deleted for good, one is added, and somebody writes.
     let id = sea["id"].as_str().unwrap();
     ann.api(&format!("/media/{id}/trash"), json!({})).await;
+    ann.post("/dashboard/profile/password", &[("password", "a newer few words")])
+        .await;
     ann.write("page", "Later", "Second").await;
     ann.upload("new.png", photo(200, 200, 9)).await;
     drop(ann);
@@ -364,6 +371,8 @@ async fn a_site_comes_back_with_its_pictures(_app: Application) {
     ann.device = device;
     ann.sign_in().await;
     assert_eq!(ann.who().await.as_deref(), Some("Ann Berg"));
+    // And so does the password that she had then.
+    ann.another().sign_in_with(ANN.1, PASSWORD).await;
     let log = ann.get("/dashboard/log").await.text();
     assert!(
         log.contains("The server") && log.contains("Restored the site from a backup"),
@@ -396,6 +405,7 @@ async fn a_site_comes_back_with_its_pictures(_app: Application) {
         "revisions",
         "users",
         "passkeys",
+        "passwords",
         "recovery_codes",
         "options",
     ] {
@@ -1156,6 +1166,55 @@ async fn a_damaged_or_hostile_backup_changes_nothing() {
     let said = site.run(&format!("restore {} --force", to.display())).await;
     said.assert_failed().assert_error_output_contains("version 9.0.0");
     assert_eq!(site.content().await, before);
+}
+
+/// So whoever copies the file of a site that has stopped has all of it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_site_that_stops_leaves_everything_in_one_file() {
+    if is_another_database() {
+        return;
+    }
+    let site = Site::new();
+    site.run("migrate").await.assert_successful();
+    for _ in 0..20 {
+        let app = site.start();
+        app.scope(async || {
+            let read = async || db::table("posts").count().await.unwrap();
+            // Several connections, which all close when it stops.
+            futures_util::future::join_all((0..8).map(|_| read())).await;
+            db::table("posts").delete().await.unwrap();
+        })
+        .await;
+        drop(app);
+        site.closed().await;
+        for end in ["-wal", "-shm"] {
+            assert!(!site.folder.join(format!("database.sqlite{end}")).exists(), "{end}");
+        }
+    }
+}
+
+/// Two versions of a site stop at the same moment when somebody stops it right after an update. Of two that close the
+/// database at once, neither would be the last, so each waits for the other.
+#[tokio::test]
+async fn programs_close_the_database_one_after_another() {
+    if is_another_database() {
+        return;
+    }
+    let site = Site::filled().await;
+    let migrate = ["migrate", "--force"];
+    site.run_for_real(&migrate).await;
+    // As if another one were closing it.
+    let other = std::fs::File::open(site.database().parent().unwrap()).unwrap();
+    other.lock().unwrap();
+    let mut one = std::pin::pin!(site.run_for_real(&migrate));
+    let waits = tokio::time::timeout(std::time::Duration::from_secs(8), &mut one).await;
+    assert!(waits.is_err(), "it has ended before the other one was done");
+    drop(other);
+    let done = one.await;
+    assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+    for end in ["-wal", "-shm"] {
+        assert!(!site.folder.join(format!("database.sqlite{end}")).exists(), "{end}");
+    }
 }
 
 /// A site whose own database is beyond reading is what a backup is for.

@@ -10,13 +10,14 @@ use componentor_accounts::session::{self, NOTICE, Proof};
 use componentor_accounts::{passkeys, second_step};
 use componentor_core::access::roles::{LIST_USERS, MANAGE_OPTIONS, Role};
 use componentor_core::ports::Seq;
+use componentor_design::initials;
 use fluent_bundle::FluentArgs;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::view::minijinja::value::Value;
 use serde::{Deserialize, Serialize};
 
-use super::{content, media};
+use super::{content, media, menus};
 use crate::languages::Language;
 use crate::people::{self, Person};
 use crate::refusals::Place;
@@ -89,7 +90,7 @@ impl Visit {
             None => None,
         };
         if let Some(person) = person.as_mut().filter(|_| !is_by_itself(&request)) {
-            people::note_visit(person).await?;
+            people::note_visit(person);
         }
         if person.is_none() && session::person(&session).is_some() {
             session::sign_out(&session)?;
@@ -284,6 +285,9 @@ impl Visit {
         if media::may_open(person) {
             menu.push(Item::new(self.text("menu-media")?, media::LIBRARY, "media"));
         }
+        if menus::may_open(person) {
+            menu.push(Item::new(self.text("menu-menus")?, menus::PAGE, "menus"));
+        }
         if person.access.has(LIST_USERS) {
             menu.push(Item::new(self.text("menu-users")?, "/dashboard/users", "users"));
         }
@@ -360,30 +364,4 @@ pub fn confirm_first(next: &str) -> laravel::Result<Response> {
 /// Whether someone has a passkey, for pages that offer it.
 pub async fn has_passkey(person: Uuid) -> laravel::Result<bool> {
     passkeys::has_any(person).await
-}
-
-/// The first letters of the first and the last name.
-pub fn initials(name: &str) -> String {
-    let mut words = name.split_whitespace();
-    let first = words.next().and_then(|word| word.chars().next());
-    let last = words.next_back().and_then(|word| word.chars().next());
-    first.into_iter().chain(last).flat_map(char::to_uppercase).collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::initials;
-
-    #[test]
-    fn a_name_has_one_or_two_initials() {
-        for (name, expected) in [
-            ("Ann", "A"),
-            ("ann berg", "AB"),
-            ("Åse Marie Østby", "ÅØ"),
-            ("李 小龙", "李小"),
-            ("", ""),
-        ] {
-            assert_eq!(initials(name), expected, "{name}");
-        }
-    }
 }

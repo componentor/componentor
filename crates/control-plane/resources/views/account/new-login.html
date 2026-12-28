@@ -1,6 +1,7 @@
 {% extends "site::layouts.account" %}
 {% from "site::account.parts" import go_to, act, moment, passkey %}
 {% set login = page.login %}
+{% set here = "/account/security" %}{% set above = [("Sign-in and security", "/account/security")] %}
 {% block title %}{{ {
   "new": "Are you new here?",
   "known": "You already have an account",
@@ -11,10 +12,10 @@
   "taken": "This login belongs to another account"
 }[page.situation] }}{% endblock %}
 {% block content %}
-<p class="who"><b>{{ page.login }}</b> <span>{{ page.email or page.name }}</span></p>
+<p class="whose"><b>{{ page.login }}</b> <span>{{ page.email or page.name }}</span></p>
 {% if page.situation == "new" %}
 <p>We haven’t seen this {{ page.login }} login before.</p>
-<section>
+<section class="group">
   <h2>I’m new</h2>
   <p>You’ll get an account of your own, with the name “{{ page.name }}”.</p>
   <p>By creating an account you accept the <a class="link" href="/terms">terms of service</a> and confirm that you’re at least 18. The <a class="link" href="/privacy">privacy policy</a> says how we use your data.</p>
@@ -23,10 +24,10 @@
     <button class="button button-solid" type="submit">Create an account</button>
   </form>
 </section>
-<section>
+<section class="group">
   <h2>I already have an account</h2>
   <p>Sign in the way you usually do. Then you can connect {{ page.login }} to it.</p>
-  <div class="choices">
+  <div class="buttons">
     {% for provider in providers %}{{ go_to(provider, "Continue with " ~ provider.name, "join", solid=false) }}
     {% endfor %}
   </div>
@@ -35,17 +36,17 @@
 {% elif page.situation == "known" %}
 <p>There’s already an account with this email address. Sign in with {{ page.known|join(" or ") }}, then connect {{ page.login }}.</p>
 <p>We never connect logins by themselves, because an email address can change hands.</p>
-<div class="choices">
+<div class="buttons">
   {% for provider in providers if provider.name in page.known %}{{ go_to(provider, "Continue with " ~ provider.name, "join") }}
   {% endfor %}
 </div>
 {{ passkey("join") }}
 {% elif page.situation == "unverified" %}
 <p>{{ page.login }} hasn’t confirmed that this email address is yours, and we need one that works to reach you. Verify your address in your settings at {{ page.login }}, then sign in here again.</p>
-<section>
+<section class="group">
   <h2>I already have an account</h2>
   <p>Sign in the way you usually do. Then you can connect {{ page.login }} to it.</p>
-  <div class="choices">
+  <div class="buttons">
     {% for provider in providers %}{{ go_to(provider, "Continue with " ~ provider.name, "join", solid=false) }}
     {% endfor %}
   </div>
@@ -53,10 +54,10 @@
 </section>
 {% elif page.situation == "connect" %}
 <p>You’re signed in as {{ page.person }}. From then on, whoever can use this {{ page.login }} login can open your account. Only connect it if it’s yours.</p>
-<div class="choices">{{ act("/account/logins", "Connect " ~ page.login, solid=true) }}</div>
+<div class="buttons">{{ act("/account/logins", "Connect " ~ page.login, solid=true) }}</div>
 {% elif page.situation == "empty" %}
 <p>This login opens another account, which is empty. Delete that one and connect the login here?</p>
-<div class="choices">{{ act("/account/logins", "Delete the empty account and connect " ~ page.login, solid=true, delete_empty=true) }}</div>
+<div class="buttons">{{ act("/account/logins", "Delete the empty account and connect " ~ page.login, solid=true, delete_empty=true) }}</div>
 {% elif page.situation == "blocked" %}
 <p>It opened an account that was blocked and then deleted. It can’t open an account or be connected to one until {{ moment(page.blocked_until) }}.</p>
 <p>If you think that’s wrong, write to the address at the bottom of this page.</p>

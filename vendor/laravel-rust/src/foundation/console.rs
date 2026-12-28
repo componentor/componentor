@@ -231,9 +231,9 @@ impl Application {
         console.info(format!("Server running at `http://{address}`. Press Ctrl+C to stop."));
 
         let (stopping, stopped) = tokio::sync::oneshot::channel();
-        let listener = LimitedListener::new(listener, max_connections);
         let idle = (!idle_timeout.is_zero()).then_some(*idle_timeout);
         let body_timeout = (!body_timeout.is_zero()).then_some(*body_timeout);
+        let listener = LimitedListener::new(listener, max_connections).with_patience(body_timeout);
         let server = connections::serve(listener, self.router, idle, body_timeout, async move {
             shutdown.await;
             shared.shutdown.begin();
@@ -278,7 +278,7 @@ impl Application {
     }
 }
 
-fn close_database(shared: &App) -> impl Future<Output = ()> + Send + use<> {
+pub(super) fn close_database(shared: &App) -> impl Future<Output = ()> + Send + use<> {
     #[cfg(feature = "database")]
     let closing = shared
         .services
@@ -294,7 +294,7 @@ fn close_database(shared: &App) -> impl Future<Output = ()> + Send + use<> {
     }
 }
 
-async fn finish(shared: &Arc<App>, interrupted: impl Future<Output = ()>) {
+pub(super) async fn finish(shared: &Arc<App>, interrupted: impl Future<Output = ()>) {
     if shared.shutdown.is_stopping() {
         return;
     }
@@ -349,7 +349,7 @@ fn default_to_serve(arguments: &mut Vec<OsString>) {
     }
 }
 
-const CLOSING: std::time::Duration = std::time::Duration::from_secs(1);
+pub(super) const CLOSING: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// The application a command runs in, for a command that takes `&Application`.
 #[derive(Default)]

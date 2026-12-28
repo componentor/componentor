@@ -156,4 +156,4 @@ Step 1, the tables and core rules. The rules are in `crates/core/src/content`, a
 
 - **Terms follow the same rules as posts (Decisions 6 and 7),** with the same code.
 
-Not built yet: media and menus (Decision 8), which have no tables.
+Not built yet: media and menus (Decision 8), which have no tables. Menus came with 0.3.0, and the names of their items are in the menu itself (0013, Decisions 4 and 14).

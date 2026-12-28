@@ -649,7 +649,34 @@ test('one picture goes to the trash, comes back, and is deleted for good', async
   await expect(button(last, 'Cancel')).toBeFocused();
   await button(last, 'Delete for good').click();
   await notice(page).toContainText('The picture is deleted for good.');
+  // The same test in another browser has one with this name too.
+  await page.goto(MINE);
+  await expect(page.getByText('No pictures', { exact: false }).first()).toBeVisible();
   await expect(page.getByRole('link', { name: 'unwanted.png' })).toHaveCount(0);
+});
+
+test('the menu of a picture stays open when the pictures beside it go', async ({ page, browserName }) => {
+  await join(page, browserName, 'editor', 'Moa Menu');
+  await put(page, photo('left-of-it.png'));
+  const picture = await put(page, photo('in-the-middle.png'));
+  await put(page, photo('right-of-it.png'));
+  // Everyone's pictures are beside it, so the page hears here that there are none, whatever the other tests upload.
+  await page.route(`**/dashboard/media/${picture.id}`, async (route) => {
+    if (route.request().headers()['x-by-itself'] === undefined) return route.continue();
+    const response = await route.fetch();
+    const body = (await response.text()).replace(/<a [^>]*rel="(prev|next)".*?<\/a>/g, '');
+    return route.fulfill({ response, body });
+  });
+  await page.goto(`/dashboard/media/${picture.id}`);
+  const beside = page.locator('[data-live="actions"] a:is([rel="prev"], [rel="next"])');
+  await button(page, 'More for in-the-middle.png').click();
+  const item = page.getByRole('menuitem', { name: 'Move to trash' });
+  await expect(item).toBeVisible();
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('live', { detail: { name: 'news' }, cancelable: true })));
+  await expect(beside).toHaveCount(0);
+  await item.click();
+  await expect(page.getByRole('alertdialog', { name: 'Move “in-the-middle.png” to the trash?' })).toBeVisible();
+  await page.unrouteAll({ behavior: 'wait' });
 });
 
 test('a picture from someone else shows up by itself', async ({ page, browser, browserName, baseURL }) => {

@@ -169,6 +169,8 @@ pub struct StoredChange {
     pub seq: Seq,
     /// The event.
     pub event: ChangeEvent,
+    /// The action that its sitting began with. Its own, unless it took the place of [an earlier one](ChangeSet::superseded).
+    pub sitting: Id,
 }
 
 /// Which changes to read from the log.
@@ -186,6 +188,9 @@ pub struct ChangeQuery {
     pub entities: Option<Vec<Id>>,
     /// Only changes that say what was done, and not those that followed from them.
     pub named: bool,
+    /// Only changes that none has [taken the place of](ChangeSet::superseded). So of a sitting only the last one, as in the
+    /// history.
+    pub standing: bool,
     /// Only changes made after this moment.
     pub since: Option<Timestamp>,
     /// Only changes after this position.
@@ -248,7 +253,7 @@ pub trait Storage {
     async fn rows(&self, query: &Query, columns: &[&str]) -> Result<Vec<Row>>;
 
     /// Write `changes` in one transaction: every row, revision and change event, or none of them. The
-    /// revisions they supersede are deleted in it.
+    /// revisions they supersede are deleted in it, and the log says which of its changes those were.
     ///
     /// Its [guards](crate::Guard) are checked after the writes, and no other changeset may be written
     /// between that check and the end of the transaction.

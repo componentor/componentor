@@ -9,6 +9,7 @@ extern crate componentor_control_plane as app;
 
 mod bans;
 mod bans_copies;
+mod dashboard;
 mod database;
 mod deleted;
 mod disconnecting;

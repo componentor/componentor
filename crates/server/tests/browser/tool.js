@@ -38,13 +38,14 @@ export async function use(request, { client_id, verifier }, back, code) {
   const answer = await request.post('/oauth/token', { form });
   expect(answer.status()).toBe(200);
   const { access_token } = await answer.json();
-  return async (name, args) => {
+  const call = async (name, args) => {
     const response = await request.post('/mcp', {
       headers: { authorization: `Bearer ${access_token}`, 'mcp-protocol-version': '2025-11-25', accept: 'application/json, text/event-stream' },
       data: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
     });
     return response.status() === 200 ? (await response.json()).result.structuredContent : response.status();
   };
+  return Object.assign(call, { token: access_token });
 }
 
 /** Connect a tool for whoever is signed in on this page, with these rights besides the usual ones. The answer calls one of

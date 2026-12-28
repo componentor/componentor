@@ -8,9 +8,9 @@ It's free and open source, written in [Rust](https://rust-lang.org), and runs on
 
 | In it today | Planned, and not here yet |
 | --- | --- |
-| Setup in English or Norwegian, and sign-in with a passkey instead of a password | Themes, menus and a website builder |
+| Setup in English or Norwegian, and sign-in with a passkey or a password | Themes and a website builder |
 | Posts and pages: write, preview, publish, and go back to earlier versions | Plugins, which will run in a sandbox and ask for permission |
-| Pictures, and a library for them | Scheduled publishing and translation |
+| Menus, and pictures with a library for them | Scheduled publishing and translation |
 | Users with different rights, and a log of who did what | Apps for the desktop, iOS and Android, and a version that runs in the browser |
 | AI tools through MCP, the open standard they connect with, and an API | Hosting on [componentor.com](https://componentor.com) |
 | SQLite, PostgreSQL, MySQL and MariaDB | |
@@ -139,7 +139,7 @@ The first command puts back your copy of `storage/settings.env`, with the key. S
 
 Inside a container, `backup` can only write to `/app/storage/backups`. A backup that is there already is restored by its name.
 
-**A program on Mac or Linux updates itself** ([record 0012](docs/decisions/0012-updates.md)). Patches, such as from 0.1.2 to 0.1.3, install themselves when nobody is changing anything. Larger versions wait for a click in the dashboard under Updates, or for `componentor-server update`. `componentor-server rollback` goes back to the version before. It installs only what our release key has signed. `COMPONENTOR_UPDATES=off` stops it from asking for new versions.
+**A program on Mac or Linux updates itself** ([record 0012](docs/decisions/0012-updates.md)). Patches, such as from 0.1.2 to 0.1.3, install themselves when nobody is changing anything. Larger versions wait for a click in the dashboard under Updates, or for `componentor-server update`. From 0.3.0 on, the site stays up meanwhile, if the program that you start it with is 0.3.0 or newer. `componentor-server rollback` goes back to the version before. It installs only what our release key has signed. `COMPONENTOR_UPDATES=off` stops it from asking for new versions.
 
 **A container is replaced as a whole.** The image's tag `0.1` always has the newest patch of 0.1, so this gets it, with the same `docker run` as before at the end:
 
@@ -171,7 +171,7 @@ Componentor is under the [MIT License](LICENSE): use it for anything, also to ea
 
 **The name "Componentor" and the logo aren't under the MIT License,** and neither are the files here that have the logo: `mark.html` and `wordmark.html` in both apps, `icon.svg` in the dashboard, and `favicon.svg` and `social.png` on componentor.com. [TRADEMARK.md](TRADEMARK.md) says what you're welcome to do with them.
 
-It's built with the work of others, which keeps its own licenses. [Laravel for Rust](vendor/laravel-rust/LICENSE.md) is included here under the MIT License, and the font [Instrument Sans](crates/server/public/fonts/OFL.txt) under the SIL Open Font License. This writes the licenses of everything that ends up in the program, for the kind of computer you name:
+It's built with the work of others, which keeps its own licenses. [Laravel for Rust](vendor/laravel-rust/LICENSE.md) is included here under the MIT License, and the font [Instrument Sans](crates/server/public/fonts/OFL.txt) under the SIL Open Font License. The [list of common passwords](crates/server/src/people/passwords/common.txt) comes from [SecLists](crates/server/src/people/passwords/LICENSE-common.txt), under the MIT License. This writes the licenses of everything that ends up in the program, for the kind of computer you name:
 
 ```shell
 python3 release/notices.py licenses x86_64-unknown-linux-gnu

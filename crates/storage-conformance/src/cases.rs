@@ -444,6 +444,36 @@ pub async fn what_is_large_is_read_in_order<S: Storage>(storage: &S) {
     assert_eq!(numbered.iter().map(|one| one.number).collect::<Vec<_>>(), [1, 2]);
 }
 
+/// Some databases refuse JSON with many levels, or can't look into it. A hundred is the most that every one takes, and
+/// the history has three around what is written.
+pub async fn what_is_deep_is_kept_and_found<S: Storage>(storage: &S) {
+    let world = World::default();
+    let deep = |word: &str| (0..97).fold(json!(word), |inside, _| json!([inside]));
+    let mut post = world.post("Deep", "deep");
+    post.fields = json!({ "x": deep("first") }).as_object().cloned().unwrap();
+    let before = world.insert(storage, post.to_record()).await;
+    post.fields = json!({ "x": deep("second") }).as_object().cloned().unwrap();
+    let after = post.write_into(before.clone());
+    let changes = world.changes(|builder| builder.update(&before, after).map(|_| ()));
+    apply(storage, &changes).await;
+    let now = stored(storage, Kind::Post, post.id).await;
+    assert_eq!(now.get("fields"), Some(&Scalar::Json(json!({ "x": deep("second") }))));
+    let listed = storage
+        .query(&Query::new(Kind::Post).order_by("title", false))
+        .await
+        .unwrap();
+    assert_eq!(listed.records, [now]);
+    for (word, found) in [("second", 1), ("first", 0)] {
+        let query = Query::new(Kind::Post).filter(Filter::MayContain {
+            column: "fields".into(),
+            text: word.into(),
+        });
+        assert_eq!(storage.query(&query).await.unwrap().records.len(), found, "{word}");
+    }
+    let revisions = storage.revisions(Kind::Post, post.id).await.unwrap();
+    assert_eq!(Record::from_snapshot(&revisions[0].snapshot).unwrap(), before);
+}
+
 /// Every comparison means the same on every database, for columns and for typed fields.
 pub async fn filters_on_columns_and_fields<S: Storage>(storage: &S) {
     let world = World::default();
@@ -713,6 +743,87 @@ pub async fn a_superseded_revision_is_gone<S: Storage>(storage: &S) {
     apply(storage, &back).await;
     assert_eq!(stored(storage, Kind::Option, one.id).await.version, 4);
     assert_eq!(numbers(one.id).await, [2, 3, 4]);
+}
+
+/// The log keeps a change that another takes the place of, and says so. The one that does knows how the sitting began.
+pub async fn the_log_knows_what_was_superseded<S: Storage>(storage: &S) {
+    let world = World::default();
+    let one = world.insert(storage, option(&world, "one")).await;
+    let other = world.insert(storage, option(&world, "other")).await;
+    let update = async |supersedes: bool, name: &str| {
+        let before = stored(storage, Kind::Option, one.id).await;
+        let beside = stored(storage, Kind::Option, other.id).await;
+        let changes = world.changes(|builder| {
+            builder.update(&before, before.clone().with("name", text(name)))?;
+            // Written in the same action, and not superseded.
+            builder.update(&beside, beside.clone().with("name", text(&format!("beside {name}"))))?;
+            if supersedes {
+                builder.supersede(Kind::Option, one.id, before.version);
+            }
+            Ok(())
+        });
+        apply(storage, &changes).await;
+        changes.operation_id
+    };
+    let of = async |id, standing| {
+        let query = ChangeQuery {
+            entities: Some(vec![id]),
+            standing,
+            limit: 100,
+            ..ChangeQuery::default()
+        };
+        let found = storage.changes(&query).await.unwrap();
+        let found = found
+            .iter()
+            .map(|one| (one.event.revision, one.event.operation_id, one.sitting));
+        found.collect::<Vec<_>>()
+    };
+    let made = of(one.id, true).await[0].1;
+    let first = update(false, "a").await;
+    let second = update(true, "b").await;
+    let third = update(true, "c").await;
+    let fourth = update(false, "d").await;
+    assert_eq!(
+        of(one.id, false).await,
+        [
+            (1, made, made),
+            (2, first, first),
+            (3, second, first),
+            (4, third, first),
+            (5, fourth, fourth)
+        ]
+    );
+    assert_eq!(
+        of(one.id, true).await,
+        [(1, made, made), (4, third, first), (5, fourth, fourth)]
+    );
+    assert_eq!(of(other.id, true).await, of(other.id, false).await);
+    assert_eq!(of(other.id, true).await.len(), 5);
+    // A page of them has as many as it was asked for, however many are in between, in both directions.
+    let page = async |newest_first| {
+        let query = ChangeQuery {
+            entities: Some(vec![one.id]),
+            standing: true,
+            newest_first,
+            limit: 2,
+            ..ChangeQuery::default()
+        };
+        let found = storage.changes(&query).await.unwrap();
+        found.iter().map(|one| one.event.revision).collect::<Vec<_>>()
+    };
+    assert_eq!((page(true).await, page(false).await), (vec![5, 4], vec![1, 4]));
+    // Whoever follows the log hears every one.
+    let followed = storage.changes_after(Seq::START, 100).await.unwrap();
+    let mut followed: Vec<_> = followed
+        .iter()
+        .filter(|change| change.event.entity_id == one.id)
+        .collect();
+    followed.sort_by_key(|change| change.seq);
+    let followed: Vec<_> = followed
+        .iter()
+        .map(|change| (change.event.revision, change.sitting))
+        .collect();
+    assert_eq!(followed, [(1, made), (2, first), (3, first), (4, first), (5, fourth)]);
 }
 
 /// Changes are found by exactly who made them, or by the action they were part of, in either direction.

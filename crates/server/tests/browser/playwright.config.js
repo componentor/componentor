@@ -5,7 +5,8 @@
 //   npm test
 //
 // It builds and starts the server by itself, on ports and databases of its own: once with a site that is
-// set up, and twice for each browser with a new site, where the second one has an account at componentor.com. BROWSER_TEST_URL uses a server that already runs
+// set up, and three times for each browser with a new site: one is set up with a passkey, one from an account at
+// componentor.com, and one with a password. BROWSER_TEST_URL uses a server that already runs
 // instead, and then only the parts can be tested.
 import { availableParallelism } from 'node:os';
 import { defineConfig, devices } from '@playwright/test';
@@ -50,5 +51,6 @@ export default defineConfig({
     serve(port, [`setup --title "${SITE.title}" --name "${SITE.name}" --email ${SITE.email}`]),
     ...projects.map((_, index) => serve(port + 1 + index)),
     ...projects.map((_, index) => serve(port + 4 + index, [], thereEnv(index))),
+    ...projects.map((_, index) => serve(port + 10 + index)),
   ],
 });

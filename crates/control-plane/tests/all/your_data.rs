@@ -118,18 +118,18 @@ async fn the_account_page_knows_which_terms_were_accepted(app: Application) -> l
     let mut ann = Browser::new(&app);
     ann.sign_up("google", ANN).await;
     Browser::new(&app).sign_up("google", BO).await;
-    let page = ann.get("/account").await;
+    let page = ann.get("/account/details").await;
     assert_says(&page, &format!("in version {TERMS_VERSION}."));
     page.assert_dont_see("There’s a newer version");
 
     // The terms have changed since Ann accepted them. What Bo accepted says nothing about her.
     let hers = db::table("accepted_terms").filter(col("person_id").eq(person(ANN.email).await));
     hers.clone().update(values! { version: "2020-01-01" }).await?;
-    let page = ann.get("/account").await;
+    let page = ann.get("/account/details").await;
     assert_says(&page, "in version 2020-01-01. There’s a newer version now.");
 
     hers.delete().await?;
-    let page = ann.get("/account").await;
+    let page = ann.get("/account/details").await;
     assert_says(&page, "We have no note that you accepted");
     Ok(())
 }
@@ -196,7 +196,7 @@ async fn new_words_apply_from_their_day(app: Application) -> laravel::Result<()>
     let before = texts().await;
     let mut ann = Browser::new(&app);
     ann.sign_up("google", ANN).await;
-    assert_says(&ann.get("/account").await, "in version 2026-12-23.");
+    assert_says(&ann.get("/account/details").await, "in version 2026-12-23.");
     // Bo reads the old ones, and creates the account when they are over.
     let mut bo = Browser::new(&app);
     bo.go("google", "sign-in", BO).await;
@@ -211,7 +211,7 @@ async fn new_words_apply_from_their_day(app: Application) -> laravel::Result<()>
     assert!(after[0].contains("Version 2027-01-05") && after[2].contains("Versjon 2027-01-05"));
     assert!(after[1].contains("COMPONENTOR_CONTACT=off") && after[3].contains("COMPONENTOR_CONTACT=off"));
     assert_says(
-        &ann.get("/account").await,
+        &ann.get("/account/details").await,
         "in version 2026-12-23. There’s a newer version now.",
     );
     bo.post("/sign-in/new-login/create", &[("terms", "2026-12-23")])
@@ -281,7 +281,7 @@ async fn the_policy_before_stays_readable_when_the_next_one_applies(app: Applica
         assert_eq!(app.get(path).await.status(), 404, "{path}");
     }
     // The terms are the ones that she accepted.
-    let account = ann.get("/account").await.text();
+    let account = ann.get("/account/details").await.text();
     assert!(account.contains("in version 2026-12-25.") && !account.contains("There’s a newer version now"));
     Ok(())
 }
@@ -931,7 +931,9 @@ async fn an_address_reaches_only_one_account(app: Application) {
         email: BO.email,
         ..ANN
     };
-    ann.connect("github", shared).await.assert_redirect_to("/account");
+    ann.connect("github", shared)
+        .await
+        .assert_redirect_to("/account/security");
     ann.post("/account/details/email", &[("email", BO.email)]).await;
     assert_says(&ann.get(DETAILS).await, "Another account already uses that address");
     assert_eq!(ann.who().await.as_deref(), Some(ANN.email));
@@ -942,7 +944,7 @@ async fn an_address_reaches_only_one_account(app: Application) {
     let id = person(ANN.email).await;
     let google = login(id, "google").await;
     ann.post(&format!("/account/logins/{google}/remove"), &[]).await;
-    assert_says(&ann.get("/account").await, "Google is disconnected.");
+    assert_says(&ann.get("/account/security").await, "Google is disconnected.");
     assert_eq!(ann.who().await.as_deref(), Some(ANN.email));
     assert_eq!(bo.who().await.as_deref(), Some(BO.email));
     assert_says(&ann.get(DETAILS).await, "which none of your logins has any more");
@@ -975,14 +977,16 @@ async fn a_disconnected_login_takes_its_address_with_it(app: Application) {
         &[],
     )
     .await;
-    ann.get("/account").await.assert_dont_see("From now on we reach you");
+    ann.get("/account/security")
+        .await
+        .assert_dont_see("From now on we reach you");
     assert_eq!(ann.who().await.as_deref(), Some(ANN.email));
 
     ann.connect("github", unverified).await;
     ann.post(&format!("/account/logins/{}/remove", of_address(ANN.email).await), &[])
         .await;
     assert_says(
-        &ann.get("/account").await,
+        &ann.get("/account/security").await,
         "From now on we reach you at work@example.com.",
     );
     assert_eq!(ann.who().await.as_deref(), Some(WORK.email));
@@ -1100,10 +1104,10 @@ async fn a_change_is_never_pushed_out_of_sight(app: Application) -> laravel::Res
     ann.add_passkey(&mut Device::new(), "Phone").await;
     ann.connect("github", WORK).await;
     let lines = async |ann: &mut Browser<'_>| {
-        let page = ann.get("/account").await;
+        let page = ann.get("/account/security").await;
         let text = page.text();
         let list = text
-            .split("class=\"changes\"")
+            .split("id=\"lately\"")
             .nth(1)
             .unwrap()
             .split("</ul>")
@@ -1173,24 +1177,26 @@ async fn an_account_has_room_for_twenty_logins_and_passkeys(app: Application) ->
     }
     // The last that fits, and then one too many.
     ann.connect("github", WORK).await;
-    assert_says(&ann.get("/account").await, "GitHub is connected.");
+    assert_says(&ann.get("/account/security").await, "GitHub is connected.");
     let another = Someone { id: 6, ..WORK };
-    ann.connect("github", another).await.assert_redirect_to("/account");
-    assert_says(&ann.get("/account").await, "at most 20 logins");
+    ann.connect("github", another)
+        .await
+        .assert_redirect_to("/account/security");
+    assert_says(&ann.get("/account/security").await, "at most 20 logins");
     // Nor by way of an empty account.
     Browser::new(&app).sign_up("google", BO).await;
     ann.connect("google", BO).await.assert_redirect_to("/sign-in/new-login");
     ann.post("/account/logins", &[("delete_empty", "true")])
         .await
-        .assert_redirect_to("/account");
-    assert_says(&ann.get("/account").await, "at most 20 logins");
+        .assert_redirect_to("/account/security");
+    assert_says(&ann.get("/account/security").await, "at most 20 logins");
     assert_eq!(
         (people::logins(id).await?.len(), count("people").await),
         (MOST_LOGINS, 2)
     );
     // One that is there already isn't one more.
     ann.connect("github", WORK).await;
-    assert_says(&ann.get("/account").await, "already connected");
+    assert_says(&ann.get("/account/security").await, "already connected");
 
     // Those below are made up, and can't be read when a new one is asked for. So that comes first.
     let options = ann.ask_for_new().await;
@@ -1205,8 +1211,8 @@ async fn an_account_has_room_for_twenty_logins_and_passkeys(app: Application) ->
     }
     ann.keep_passkey(&reply, "Too many")
         .await
-        .assert_redirect_to("/account");
-    assert_says(&ann.get("/account").await, "at most 20 passkeys");
+        .assert_redirect_to("/account/security");
+    assert_says(&ann.get("/account/security").await, "at most 20 passkeys");
     assert_eq!(count("passkeys").await, passkeys::MOST);
     Ok(())
 }
@@ -1233,7 +1239,8 @@ async fn the_pages_load_only_our_own_script_and_are_never_kept(app: Application)
             .assert_header("cache-control", "no-store")
             .assert_header("x-frame-options", "DENY");
         let html = page.text();
-        assert_eq!(html.matches("<script").count(), 1, "{html}");
+        assert_eq!(html.matches("<script").count(), 2, "{html}");
+        assert_eq!(html.matches("<script type=\"module\" src=\"/frame.js?v=").count(), 1);
         for never in ["style=", "src=\"http", "href=\"http", "onclick", "data:"] {
             assert!(!html.contains(never), "{never} in {html}");
         }

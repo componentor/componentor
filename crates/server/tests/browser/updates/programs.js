@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { archiveOf, empty, repository, signer, system, VERSIONS, work } from './places.js';
+import { archiveOf, empty, NAME, OLD, repository, signer, system, VERSIONS, work } from './places.js';
 
 const run = (program, words, options = {}) => execFileSync(program, words, { stdio: ['ignore', 'inherit', 'inherit'], ...options });
 const JOBS = process.env.CARGO_BUILD_JOBS ?? '6';
@@ -14,6 +14,11 @@ pub fn change(step: &mut Step) {
     step.add_table("only_in_two", |table| {
         table.integer("id").primary();
     });
+  // On a table that everybody uses, so that a version that goes on meanwhile meets it.
+  step.add_column("posts", "only_in_two", |table| {
+    table.string("only_in_two").nullable();
+  });
+  step.add_index("posts", "only_in_two");
 }
 `;
 
@@ -25,10 +30,10 @@ function put(file, text) {
   }
 }
 
-/** The last commit, in the same folder each time. */
-function extract(folder) {
+/** A commit, in the same folder each time. */
+function extract(folder, commit = 'HEAD') {
   const fresh = empty(`${folder}-new`);
-  const archive = execFileSync('git', ['archive', 'HEAD'], { cwd: repository, maxBuffer: 1e9 });
+  const archive = execFileSync('git', ['archive', commit], { cwd: repository, maxBuffer: 1e9 });
   execFileSync('tar', ['-x', '-C', fresh], { input: archive });
   // By what is in the files, and not by their times.
   mkdirSync(folder, { recursive: true });
@@ -40,14 +45,15 @@ function extract(folder) {
 function become(folder, version) {
   const cargo = readFileSync(join(folder, 'Cargo.toml'), 'utf8');
   put(join(folder, 'Cargo.toml'), cargo.replace(/^version = ".*"$/m, `version = "${version}"`));
+  if (version === OLD) return;
   const migrations = join(folder, 'crates/server/database/migrations');
   const added = join(migrations, '2027_01_15_000000_create_only_in_two.rs');
   const list = readFileSync(join(repository, 'crates/server/database/migrations/mod.rs'), 'utf8');
-  if (version === '0.3.0') {
+  if (version === '0.4.0') {
     put(added, MIGRATION);
     const end = '],\n    }';
     if (!list.includes(end)) throw new Error('the list of migrations looks different now');
-    put(join(migrations, 'mod.rs'), list.replace(end, '],\n        "0.3.0" => ["2027_01_15_000000_create_only_in_two.rs"],\n    }'));
+    put(join(migrations, 'mod.rs'), list.replace(end, '],\n        "0.4.0" => ["2027_01_15_000000_create_only_in_two.rs"],\n    }'));
   } else {
     rmSync(added, { force: true });
     put(join(migrations, 'mod.rs'), list);
@@ -63,7 +69,8 @@ function pack(program, version, platform) {
 }
 
 export default function build() {
-  const wantsLinux = system === 'mac' && !process.argv.join(' ').match(/--project[= ](?!linux)/);
+  const asked = process.argv.join(' ');
+  const wantsLinux = system === 'mac' && (!asked.includes('--project') || /--project[= ](linux|again)/.test(asked));
   const platforms = [system, ...(wantsLinux ? ['linux-arm64'] : [])];
   const isThere = platforms.every((platform) => VERSIONS.every((version) => existsSync(archiveOf(version, platform))));
   if (process.env.UPDATES_KEEP && isThere) return;
@@ -76,25 +83,26 @@ export default function build() {
   }
   if (wantsLinux) {
     const image = 'FROM rust:1.100.1-slim-bookworm\nRUN apt-get update && apt-get install -y --no-install-recommends g++ make cmake\n';
-    run('docker', ['build', '--quiet', '--platform', 'linux/arm64', '--tag', 'componentor-updates-build', '-'], { input: image, stdio: ['pipe', 'inherit', 'inherit'] });
+    run('docker', ['build', '--quiet', '--platform', 'linux/arm64', '--tag', `${NAME}-build`, '-'], { input: image, stdio: ['pipe', 'inherit', 'inherit'] });
   }
   const words = ['build', '-j', JOBS, '-p', 'componentor-server'];
   const folder = join(work, 'source');
-  extract(folder);
   for (const version of VERSIONS) {
+    if (version === OLD || version === '0.3.0') extract(folder, version === OLD ? process.env.OLD : 'HEAD');
     become(folder, version);
     run('cargo', words, { cwd: folder, env: { ...process.env, ...PROFILE, COMPONENTOR_RELEASE_KEYS: join(work, 'keys'), CARGO_TARGET_DIR: join(work, 'target') } });
     pack(join(work, 'target/debug/componentor-server'), version, system);
   }
   for (const version of wantsLinux ? VERSIONS : []) {
+    if (version === OLD || version === '0.3.0') extract(folder, version === OLD ? process.env.OLD : 'HEAD');
     become(folder, version);
     // Sent to it: in a folder that both see, a file that has just changed can still have its old length there.
     const input = execFileSync('tar', ['-c', '-C', folder, '.'], { maxBuffer: 2e9, env: { ...process.env, COPYFILE_DISABLE: '1' } });
     run('docker', [
-      'run', '--rm', '--interactive', '--name', 'componentor-updates-build', '--platform', 'linux/arm64', '--volume', 'componentor-updates-target:/target',
-      '--volume', 'componentor-updates-cargo:/usr/local/cargo/registry', '--volume', `${join(work, 'keys')}:/keys:ro`, '--volume', `${work}:/out`,
+      'run', '--rm', '--interactive', '--name', `${NAME}-build`, '--platform', 'linux/arm64', '--volume', `${NAME}-target:/target`,
+      '--volume', `${NAME}-cargo:/usr/local/cargo/registry`, '--volume', `${join(work, 'keys')}:/keys:ro`, '--volume', `${work}:/out`,
       ...Object.entries({ ...PROFILE, COMPONENTOR_RELEASE_KEYS: '/keys', CARGO_TARGET_DIR: '/target' }).flatMap(([name, value]) => ['--env', `${name}=${value}`]),
-      '--workdir', '/target', 'componentor-updates-build', 'sh', '-c',
+      '--workdir', '/target', `${NAME}-build`, 'sh', '-c',
       `rm -rf source && mkdir source && tar -x -C source && cd source && export RUSTUP_TOOLCHAIN="$(ls /usr/local/rustup/toolchains)" && cargo ${words.join(' ')} && cp /target/debug/componentor-server /out/linux-program`,
     ], { input, stdio: ['pipe', 'inherit', 'inherit'] });
     pack(join(work, 'linux-program'), version, 'linux-arm64');

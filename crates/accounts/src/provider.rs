@@ -10,7 +10,7 @@ use laravel::time::ToSpan;
 
 use crate::http::short_cookies;
 use crate::session::{self, DRIVER, UNUSED_FOR};
-use crate::{Proxies, audit, proxies, rate_limits};
+use crate::{Proxies, audit, proxies, rate_limits, second_step};
 
 /// Adds everything here to an app: the session store, its settings, the encryption, the cookies' longest
 /// life, the proxies that may say who a visitor is, and the hourly clean-up.
@@ -23,6 +23,9 @@ pub struct Accounts {
     pub cookie: &'static str,
     /// Hears about each entry in the log, in the same transaction.
     pub listener: Option<audit::Listener>,
+    /// Whether someone has a proof of who they are that only this app knows of, such as a password. It counts as much as
+    /// a passkey: a login alone is no fresh check any more, and recovery codes stand in for it.
+    pub other_proof: Option<second_step::OtherProof>,
 }
 
 impl ServiceProvider for Accounts {
@@ -43,6 +46,7 @@ impl ServiceProvider for Accounts {
         // An address that can't be read stops the app, instead of trusting nobody silently.
         let trusted = app.config().section::<Proxies>().addresses();
         app.instance(audit::Listening(self.listener));
+        app.instance(second_step::Other(self.other_proof));
         app.instance(proxies::Said::default());
         app.middleware().prepend(proxies::say_once);
         app.middleware().prepend(short_cookies);

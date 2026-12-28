@@ -148,8 +148,8 @@ impl Storage for LaravelStore {
                     write_row(&connection, write).await?;
                 }
                 log::insert_revisions(&connection, &changes.revisions).await?;
-                log::delete_revisions(&connection, &changes.superseded).await?;
-                log::append_changes(&connection, &positions, &changes.events).await?;
+                let sittings = log::supersede(&connection, &changes.superseded).await?;
+                log::append_changes(&connection, &positions, &changes.events, &sittings).await?;
                 files::write(&connection, changes).await?;
                 for guard in &changes.guards {
                     check(&connection, guard).await?;

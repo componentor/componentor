@@ -120,7 +120,7 @@
 ## Sign-in to a site
 
 23. **Built once, used by both apps.** Passkeys, recovery codes, sessions and limits already exist for componentor.com accounts. They move to a shared crate, with their tests, and the site uses the same code.
-24. **Setup follows 0001/D77:** language, database, title and a first administrator with a passkey, protected by a one-time code.
+24. **Setup follows 0001/D77:** language, database, title and a first administrator with a passkey or a password (0001/D66, changed on 2026-12-27), protected by a one-time code.
 25. **Roles:** administrator, editor, author, contributor and subscriber, checked in the core (0002, Decision 5).
 
 ## Testing
@@ -155,12 +155,14 @@ On 2026-12-22, together with these four changes to what was decided or promised 
 
 ## As built
 
+The look of the dashboard, which is its colors, parts, frame and icons, is in `crates/design` since 2026-12-27, because the account pages of componentor.com have it too (0003).
+
 Step 2: what both apps use to let people in is in `crates/accounts`. The site's users and roles are in `crates/core/src/access`, and its setup, invitations and links in `crates/server/src/people`. The screens are in `crates/server/src/http/handlers/dashboard`. The founder hasn't seen the details below yet.
 
 - **Setup always needs a link from the server,** also on `localhost`. This differs from 0001/D77. *Why:* behind a proxy on the same machine, a stranger's request looks like one from `localhost`. The link works for 24 hours, or until there is a newer one.
 - **Setup doesn't ask about the database.** The server already needs one to start.
 - **The codes of links come after the `#` in the address.** Browsers don't send that part, so no log gets them. The database has only their hashes.
-- **A site offers passkeys and recovery codes, but no authenticator app.** Someone who lost their passkey signs in with their email address and a recovery code. Without those, `componentor-server login` prints a link that signs them in once, within 15 minutes.
+- **A site offers passkeys, passwords (since 2026-12-27, 0001/D66) and recovery codes, but no authenticator app.** Someone who lost their passkey or forgot their password signs in with their email address and a recovery code. Without those, `componentor-server login` prints a link that signs them in once, within 15 minutes.
 - **An invitation is a link that the inviter sends themselves.** It works once, for 7 days, and only while the inviter may still give that role.
 - **Nobody can give a role that does more than their own,** or change someone who can do more. The last administrator can't leave, be removed or get another role.
 - **Someone who is removed is signed out everywhere, and how they signed in is deleted.** If they have written something, their name stays with it.
@@ -184,6 +186,7 @@ Step 3: the page format is in `crates/core/src/page`, permissions in `access`, a
 - **The first elements are `core/heading`, `core/paragraph`, `core/list`, `core/list-item` and `core/quote`** (Decision 7). A page has at most 2,000 elements, 20 levels and 2 MiB. A text has at most 50,000 characters. Marks count in Unicode code points.
 - **The field `content` of every post type is a page.** It was rich text before.
 - **An edit names its version, and is done on the newest one** (Decisions 9 and 16). If someone else changed the same part since, a person wins and gets back what they wrote over. An AI tool is refused and gets both texts. *Why the difference:* Decision 9 is about people, and Decision 16 says an AI can't overwrite something newer.
+  - **Known limits in 0.3.0**, for 0.4.0 to fix: a sitting keeps only its last version, so when one person writes the same text in two windows, the site can't always tell what the slower window had seen. Then one window's words can be written over without a message, and they aren't in the history. And when the answer to a save is lost, so is the list of what that save wrote over; what others wrote is still in the history.
 - **Autosaves become one version** as long as the same person edits in the dashboard, nobody else edits in between, and there are less than 30 quiet minutes. Each request from an AI tool or a program is a version of its own.
 - **A draft remembers the version it was made from.** What nobody changed in the draft follows what is live, such as a price that is the same in every language.
 - **Publishing and discarding name the version that was seen.** If the draft has changed since, nothing happens.
@@ -202,7 +205,7 @@ Addresses and published pages:
 - **Languages other than the site's first start with their own path,** such as `/nb/om-oss`. The site's own words, such as `dashboard` and `api`, can't be used as the address of a page.
 - **One page has one address.** Another way to write it is sent on to the right one. An address that was changed stops working, and the edit screen says so. Forwarding old addresses is a later step.
 - **The address is made from the title when something is first published,** if nobody has written one. A page can't be published under a page that has no address.
-- **The home page shows the newest posts.** The menu has up to 8 published pages that aren't under another page. Both can be chosen once there are settings for them.
+- **The home page shows the newest posts.** The menu has up to 8 published pages that aren't under another page. Both can be chosen once there are settings for them. From 0.3.0 the menu can be chosen (0013).
 - **The author isn't shown to visitors.** That is a choice for the site, and it has no setting yet.
 - **Drafts, private, planned and trashed pages answer exactly like an address that doesn't exist.**
 
@@ -289,6 +292,12 @@ The Event log:
 - **Searching looks in titles and addresses,** among the 100 entries of each type that match and were changed last, and the same in the trash. What is deleted for good is in the log, but not in the search.
 - **It has no line for a role's old and new name,** because the audit log only says whose role was changed.
 - **New lines about content show by themselves.** Other lines show when the page is opened again.
+- **It has one line for each sitting, the same ones that the history has versions for** (2026-12-27). The founder asked for this, because there was a line for nearly every key that somebody pressed. We decided the details:
+  - A line says when it was last changed, and is in that place in the log. So when somebody writes on, the line goes to the front, and an open log changes that line instead of getting another one.
+  - What AI tools and programs do has a line for each request, as before, because the history has a version for each.
+  - **It's decided when a save is written down, not when the log is read.** `changes` has two more columns: `superseded` says that a later save took this one's place, and `sitting` which action the sitting began with. *Why:* a page of the log is read with one look in an index, however long somebody writes, and has no gaps. The log and the history can't come to disagree, because the same step that takes a version out of the history marks its change.
+  - What was logged before 0.3.0 gets its marks when the site is updated: a saved draft whose version isn't in the history any more is one that a later save took the place of. If two copies of the server run while a site is updated, what is saved through the old one after that has a line for each save.
+  - The live view, undo and backups still read every row in `changes`. No row is taken away.
 
 The first page:
 
@@ -368,12 +377,14 @@ Two rules since 0.2.2, for marks and for undo. "What was the text" and "who wrot
 
 The work for marks, comparing, keeping and taking back grows with the page and with the history, and `crates/storage-conformance/tests/much_work.rs` measures it in steps. A page has at most 2,000 elements and 2 MB, and a text at most 50,000 characters and 2,000 marks. What grows with the words of a text times those of another, or with the pieces of a text times the places where it's cut, comes out of what a request may spend. Nothing may grow with the elements times the elements times the elements, or with the links of a text times its links: those are looked up.
 
-Known, for later: undo on a page of 2 MB can work for up to 2.3 seconds without giving other requests a turn, and longer the larger the page is and the more changes there are to take back. Comparing texts gives others their turn, but putting the page together without the changes doesn't.
+**Since 0.3.0 it grows evenly with the history** (2026-12-27; the founder asked, and we decided the details). Before, it grew with the square of how often a page was replaced, because each change was compared with everything that the tools had done and taken away until then. Now the page as people had it is kept as one page that each change is made to (`page/gathered.rs`), and a change only looks at the elements it has to do with. What the marks say and what is stored are the same, byte for byte, in 1,500 made-up histories.
 
-Two mistakes are known in what marks show, both also in 0.2.1. Nothing wrong is stored, and both are to be put right in 0.3.0:
+Undo gives other requests a turn after each change that it takes back, and marks after every 500, so nobody waits for all of it. Known, for later: taking back everything on a page that people and tools have replaced in turns still grows faster than the history, because all that was taken away meanwhile comes back on the page while it works. When a person and a tool have replaced 1,900 paragraphs 26 times in turns, it takes 7 seconds, and 19 seconds for 52 times.
 
-- A link that a person puts on words that a tool wrote is named as the tool's.
-- The text that a mark in the API says was there before (`was`) can be put together from the marks, with words glued together, and so be one that never was.
+Since 0.3.0, both rules hold for all that marks show:
+
+- **What a mark says was there before (`was`) is a text from the history too.** For a text it's the one before the tool's first change. An element that was taken away is shown as it was before the tools came, or, if others have written in it since, as it was when it was taken away.
+- **Whoever sends a text to an address first has made the link**, whoever wrote the words it's on. Other words in the link, or moving it, don't change that. So a link that a person puts on a tool's words is the person's, and a tool's link is named also when a person has written in it. If a person has a link to an address, and a tool sends more words to the same one, that isn't named.
 
 ## Sources
 

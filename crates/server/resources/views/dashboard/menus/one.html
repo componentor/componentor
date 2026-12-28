@@ -1,0 +1,54 @@
+{# One menu. The items are a flat list with indents, so that a script can move them about, and every move is a form. #}
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.parts" import icon, status, menu, by, when, empty, toasts %}
+{% set here = page.list %}{% set trail = [(t("menu-menus"), page.list), (page.name, page.page)] %}
+{% block title %}{{ page.name }}{% endblock %}
+{% block scripts %}<link rel="stylesheet" href="/dashboard/menus.css"><script type="module" src="/dashboard/menus.js"></script>{% endblock %}
+{% block actions %}<div class="buttons" data-live="actions">{% if not page.is_trash %}
+  {% if page.may_publish and page.has_changes %}<form method="post" action="{{ page.page }}/publish"><input type="hidden" name="version" value="{{ page.version }}"><button class="button button-solid">{{ t("publish") }}</button></form>{% endif %}
+  {% call menu("more", t("menu-more-about", name=page.name)) %}
+    {% if page.languages|length > 1 %}{% for tag, name in page.languages %}<a href="{{ page.page }}/preview?language={{ tag }}">{{ t("menu-preview-in", language=name) }}</a>{% endfor %}{% else %}<a href="{{ page.page }}/preview">{{ t("preview") }}</a>{% endif %}
+    <a href="{{ page.page }}/history">{{ t("history") }}</a><button type="button" commandfor="rename" command="show-modal">{{ t("menu-rename") }}</button>
+    {% if page.has_changes and page.was_published %}<hr><button form="discard">{{ t("menu-discard") }}</button>{% endif %}
+    {% if page.may_trash %}<hr><button form="to-trash">{{ t("move-to-trash") }}</button>{% endif %}
+  {% endcall %}{% endif %}</div>{% endblock %}
+{% macro row(item) %}<li class="tree-item level-{{ item.level }}{% if item.hidden %} is-left-out{% endif %}" data-key="{{ item.id }}" data-level="{{ item.level }}" data-depth="{{ item.depth }}" data-parent="{{ item.parent }}" data-name="{{ item.name }}">
+  <button class="grip needs-script" type="button" data-grip aria-label="{{ t("menu-move", name=item.name) }}" aria-describedby="at-{{ item.id }}">{{ icon("grip") }}</button>
+  <div class="tree-text"><b>{{ item.name }}</b>{% if item.kind != item.name %}<small>{{ item.kind }}{% if item.leads %} · <bdi>{{ item.leads }}</bdi>{% endif %}</small>{% endif %}
+    {% if item.hidden %}<small class="tree-why">{{ icon("alert") }}{{ item.hidden }}</small>{% endif %}{% if item.missing %}<small class="tree-why">{{ icon("alert") }}{{ item.missing }}</small>{% endif %}
+    <span class="hide" id="at-{{ item.id }}" data-at>{{ item.at }}</span></div>
+  <button class="button button-quiet button-icon" type="button" commandfor="edit-{{ item.id }}" command="show-modal" aria-label="{{ t("menu-edit-item", name=item.name) }}">{{ icon("edit") }}</button>
+  {% call menu("more-" ~ item.id, t("menu-more-about", name=item.name)) %}{% for step, may in item.steps %}<button form="step" name="do" value="{{ step }}:{{ item.id }}"{% if not may %} disabled{% endif %}>{{ icon({"up": "up", "down": "lower", "in": "indent", "out": "outdent"}[step]) }}{{ t("menu-step-" ~ step) }}</button>{% endfor %}<hr>{% if item.link %}<a href="{{ item.link }}">{{ icon("pages") }}{{ t("menu-open-item") }}</a>{% endif %}<button form="step" name="do" value="remove:{{ item.id }}">{{ icon("trash") }}{{ t("menu-remove") }}</button>{% endcall %}
+  <dialog class="dialog" id="edit-{{ item.id }}" data-stays aria-labelledby="edit-{{ item.id }}-title" closedby="any"><form method="post" action="{{ page.page }}/item" data-stay><h2 id="edit-{{ item.id }}-title">{{ t("menu-edit-item", name=item.name) }}</h2>
+    <input type="hidden" name="version" value="{{ page.version }}"><input type="hidden" name="item" value="{{ item.id }}">
+    {% if item.address is not none %}<div class="field"><label for="address-{{ item.id }}">{{ t("menu-item-goes") }}</label><input class="input" id="address-{{ item.id }}" name="address" value="{{ item.address }}" maxlength="2000" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" required></div>{% endif %}
+    {% for tag, language, own, title in item.names %}<div class="field"><label for="name-{{ item.id }}-{{ tag }}">{{ t("menu-item-name-in", language=language) if item.names|length > 1 else t("menu-item-name") }}</label><input class="input" id="name-{{ item.id }}-{{ tag }}" name="name:{{ tag }}" value="{{ own }}" lang="{{ tag }}" maxlength="200" autocomplete="off" placeholder="{{ title }}"{% if item.address is none %} aria-describedby="name-{{ item.id }}-help"{% endif %}></div>{% endfor %}
+    {% if item.address is none %}<p class="help" id="name-{{ item.id }}-help">{{ t("menu-item-name-help") if item.link else t("menu-item-name-front-help") }}</p>{% endif %}
+    <div class="dialog-end"><button class="button button-line" type="button" commandfor="edit-{{ item.id }}" command="close">{{ t("cancel") }}</button><button class="button button-solid">{{ t("save") }}</button></div></form></dialog>
+</li>{% endmacro %}
+{% block content %}<div class="page menu-page"><h1>{{ page.name }}</h1>
+<p class="menu-state">{{ status(page.state) }}{% if page.shown_in %}<span>{{ t("menu-shown-in", places=page.shown_in) }}</span>{% endif %}</p>
+{% if page.is_trash %}<div class="notice">{{ icon("alert") }}<div><p>{{ t("menu-state-trash") }}</p></div><div class="buttons"><form method="post" action="{{ page.page }}/restore"><button class="button button-line">{{ t("restore") }}</button></form></div></div>
+{% else %}
+{# One notice, about what is left to do before visitors see it. #}
+{% if not page.shown_in %}{% set next = "menu-next-both" if page.has_changes else "menu-next-place" %}{% elif page.state == "draft" %}{% set next = "menu-next-publish" %}{% elif page.state == "changed" %}{% set next = "menu-state-changed" %}{% endif %}
+{% if next %}<div class="notice" data-key="next">{{ icon("alert") }}<div><p>{{ t(next) }}</p></div>{% if not page.shown_in and page.may_publish %}<div class="buttons">{% for location, name in page.free %}<form method="post" action="/dashboard/menus/place"><input type="hidden" name="location" value="{{ location }}"><input type="hidden" name="shows" value="{{ page.shows }}"><input type="hidden" name="back" value="{{ page.id }}"><button class="button button-line">{{ t("menu-show-in", place=name) }}</button></form>{% endfor %}</div>{% endif %}</div>{% endif %}
+<form id="step" method="post" action="{{ page.page }}/step" data-stay></form>
+<section class="group" aria-labelledby="items"><h2 id="items">{{ t("menu-items") }}</h2>
+  {% if page.rows %}<p class="needs-script" id="items-help">{{ t("menu-items-help") }}</p>
+  <ol class="card tree" data-tree="{{ page.page }}/move" aria-labelledby="items">{% for item in page.rows %}{{ row(item) }}{% endfor %}</ol>
+  {% else %}{% call empty(t("menu-empty"), t("menu-empty-text")) %}{% endcall %}{% endif %}
+  {% if page.last %}<div class="menu-last" data-key="last">{{ by(page.last.who.mark, page.last.who.name) }}<p><span class="hide">{{ t("menu-last") }}: </span>{{ page.last.did }} <small>{{ when(page.last.when) }}</small></p><form method="post" action="{{ page.page }}/undo" data-stay><input type="hidden" name="change" value="{{ page.last.change }}"><button class="button button-line button-small">{{ icon("undo") }}{{ t("undo") }}</button></form></div>{% endif %}</section>
+<section class="group menu-add" aria-labelledby="add"><h2 id="add">{{ t("menu-add") }}</h2>
+  <form method="get" action="{{ page.page }}" role="search" data-find><label class="input-icon"><span class="hide">{{ t("menu-add-find") }}</span><input class="input" type="search" name="find" value="{{ page.find }}" maxlength="200" autocomplete="off" placeholder="{{ t("menu-add-find") }}">{{ icon("search") }}</label><button class="button button-line without-script">{{ t("show") }}</button></form>
+  <form method="post" action="{{ page.page }}/add" data-stay>{% if page.addable %}<div class="card">{% for type in page.addable %}<fieldset data-key="{{ type.name }}"><legend>{{ type.name }}</legend>{% for entry in type.entries %}<label class="choice" data-key="{{ entry.id }}"><input class="check" type="checkbox" name="entry" value="{{ entry.id }}"><span class="menu-found"><span>{{ entry.title or t("no-title") }}</span>{% if entry.is_in %}<small>{{ t("menu-add-in") }}</small>{% elif entry.state not in ["published", "changed"] %}{{ status(entry.state) }}{% endif %}</span></label>{% endfor %}{% if type.more %}<p class="help">{{ t("menu-add-more") }}</p>{% endif %}</fieldset>{% endfor %}</div><div class="form-end"><button class="button button-line">{{ icon("plus") }}{{ t("menu-add-chosen") }}</button></div>{% elif page.find %}<p>{{ t("menu-add-found-nothing") }}</p>{% endif %}</form>
+  {% if not page.has_front %}<form method="post" action="{{ page.page }}/add" data-stay data-key="front"><button class="button button-line" name="front" value="yes">{{ icon("plus") }}{{ t("menu-add-front") }}</button></form>{% endif %}
+  <form class="card menu-own" method="post" action="{{ page.page }}/add" data-stay data-key="own" aria-labelledby="own"><h3 id="own">{{ t("menu-add-address") }}</h3>
+    <div class="field"><label for="own-address">{{ t("menu-item-goes") }}</label><input class="input" id="own-address" name="address" maxlength="2000" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="own-help" required><p class="help" id="own-help">{{ t("menu-add-address-help") }}</p></div>
+    <div class="field"><label for="own-name">{{ t("menu-item-name") }}</label><input class="input" id="own-name" name="name:{{ page.languages[0][0] }}" lang="{{ page.languages[0][0] }}" maxlength="200" autocomplete="off" required></div>
+    <div class="form-end"><button class="button button-line">{{ icon("plus") }}{{ t("menu-add-it") }}</button></div></form></section>
+<form id="discard" method="post" action="{{ page.page }}/discard"><input type="hidden" name="version" value="{{ page.version }}"></form>
+<form id="to-trash" method="post" action="{{ page.page }}/trash"></form>
+<dialog class="dialog" id="rename" data-stays aria-labelledby="rename-title" closedby="any"><form method="post" action="{{ page.page }}/rename" data-stay><h2 id="rename-title">{{ t("menu-rename") }}</h2><input type="hidden" name="version" value="{{ page.version }}"><div class="field"><label for="menu-name">{{ t("menu-name") }}</label><input class="input" id="menu-name" name="name" value="{{ page.name }}" maxlength="100" autocomplete="off" required aria-describedby="menu-name-help"><p class="help" id="menu-name-help">{{ t("menu-name-help") }}</p></div><div class="dialog-end"><button class="button button-line" type="button" commandfor="rename" command="close">{{ t("cancel") }}</button><button class="button button-solid">{{ t("save") }}</button></div></form></dialog>
+{% endif %}</div>
+<p class="hide" role="status" data-moved></p>{{ toasts() }}{% endblock %}

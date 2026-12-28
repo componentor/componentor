@@ -93,9 +93,9 @@ pub async fn end_every_session(person: Uuid) -> laravel::Result<()> {
     session::end_all(person).await
 }
 
-/// The person has just got their first passkey or second step. Everything after it, such as one more passkey,
+/// The person has just got their first passkey, second step or other proof. Needs [`lock_for`] first. Everything after it, such as one more passkey,
 /// is in the same period.
-pub(crate) async fn protection_begins(by: By) -> laravel::Result<()> {
+pub async fn protection_begins(by: By) -> laravel::Result<()> {
     one(by.person).update(values! { protected_since: now() }).await?;
     audit::record(by, Action::ProtectionBegan, None, None).await
 }

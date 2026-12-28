@@ -372,7 +372,7 @@ async fn receive(
     let Some(connection) = connection else {
         return Ok(over());
     };
-    connections::note_use(&connection).await?;
+    connections::note_use(&connection);
     let caller = connection.caller();
     if let Err(too_many) = crate::limits::enter(&caller).await? {
         let wait = too_many.wait.as_secs();

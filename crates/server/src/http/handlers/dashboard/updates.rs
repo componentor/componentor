@@ -97,7 +97,10 @@ async fn show(updates: Inject<Updates>, session: Session, request: Request) -> l
         unable => status.unable.map(Unable::as_str),
         is_offered => status.is_offered, asks => status.asks, patches => status.patches,
         heard_at => status.heard_at, made => status.made, copy_first, copy_first_back,
-        back_changes => status.back_changes_the_database, stuck => status.stuck,
+        gap => status.gap.0.as_str(), gap_back => status.gap.1.as_str(),
+        // While something is under way, only that counts.
+        gap_now => status.now.map(|(version, _)| if version < status.this { status.gap.1 } else { status.gap.0 }.as_str()),
+        has_old_starter => status.has_old_starter, back => status.back_leaves.as_str(), stuck => status.stuck,
         behind => status.behind.map(|behind| behind.to_string()),
         withdrawn => status.withdrawn.as_ref().map(|withdrawn| {
             in_language(&withdrawn.why, withdrawn.why_nb.as_deref(), visit.language)

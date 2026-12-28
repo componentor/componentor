@@ -10,6 +10,7 @@ use super::passkey::{self, Used, answer, elsewhere, problem, too_many_questions}
 use super::sign_in::{Next, Wanted};
 use super::visit::{HOME, SIGN_IN, Visit, confirm_first, go, has_passkey};
 use crate::people::from_there;
+use crate::people::passwords::{self, Typed};
 
 pub async fn show(session: Session, request: Request) -> laravel::Result<Response> {
     let visit = Visit::begin(session, request).await?;
@@ -23,12 +24,13 @@ pub async fn show(session: Session, request: Request) -> laravel::Result<Respons
     }
     let has_codes = second_step::codes_left(person.id).await? > 0;
     let has_passkey = has_passkey(person.id).await?;
+    let has_password = passwords::has(person.id).await?;
     // Whoever can do better isn't asked for less.
-    let from_there = !has_passkey && !has_codes && from_there::has_account(person.id).await?;
+    let from_there = !has_passkey && !has_password && !has_codes && from_there::has_account(person.id).await?;
     visit
         .page(
             "confirm",
-            data! { next, has_passkey, has_codes, from_there, email => person.email },
+            data! { next, has_passkey, has_password, has_codes, from_there, email => person.email },
         )
         .await
 }
@@ -67,6 +69,39 @@ pub async fn with_passkey(session: Session, request: Request) -> laravel::Result
         }
         Used::No(next) => confirm_first(next.as_deref().unwrap_or(HOME)),
         Used::Refused(page) => Ok(page),
+    }
+}
+
+#[derive(Debug)]
+#[laravel::input]
+pub struct WithPassword {
+    password: Option<Typed>,
+    next: Option<String>,
+}
+
+pub async fn with_password(session: Session, request: Request) -> laravel::Result<Response> {
+    let visit = Visit::begin(session, request).await?;
+    let Some(person) = &visit.person else {
+        return go(SIGN_IN);
+    };
+    let form: WithPassword = visit.request.parse()?;
+    let next = Next { next: form.next };
+    let next = next.path().unwrap_or(HOME);
+    let by = visit.by(person.id);
+    let password = form.password.unwrap_or_else(|| Typed::new(""));
+    match passwords::confirm(by, &password).await? {
+        // Whatever changed the password since then has signed this browser out, unless it's the one that did.
+        passwords::Tried::Right(entry) if entry.round == person.round => {
+            session::proved_again(&visit.session, Proof::Strong)?;
+            audit::record(by, Action::Confirmed, None, Some(passwords::KEY)).await?;
+            go(next)
+        }
+        passwords::Tried::Right(_) => go(SIGN_IN),
+        passwords::Tried::TooMany(too_many) => visit.slow_down(too_many).await,
+        passwords::Tried::Wrong => {
+            visit.warn("password-wrong-here")?;
+            confirm_first(next)
+        }
     }
 }
 

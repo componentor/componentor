@@ -55,7 +55,7 @@ test('an invitation makes someone a user, who can sign in with a passkey or a re
   await heading(page, 'Your profile');
   await signOut(page, 'Bo Example');
 
-  await page.getByRole('link', { name: 'I’ve lost my passkey' }).click();
+  await page.getByRole('link', { name: 'Lost your passkey, or forgotten your password?' }).click();
   await check(page, 'sign-in-code');
   await page.getByLabel('Your email address').fill(email);
   await page.getByLabel('Recovery code').fill('AAAA-BBBB-CCCC');
@@ -217,15 +217,30 @@ test('without a passkey on the device, the page says so and can be used again', 
 test.describe('without scripts', () => {
   test.use({ javaScriptEnabled: false });
 
-  test('a link can be pasted, and the pages say what passkeys need', async ({ page }) => {
-    const { link } = invitation('author');
+  test('a link can be pasted, and an invitation is accepted with a password', async ({ page }) => {
+    const { link, email } = invitation('author');
     await page.goto(link);
     await heading(page, 'Open your link');
     await page.getByLabel('Link', { exact: true }).fill(`http://localhost${link}`);
     await press(page, 'Continue');
     await heading(page, 'You’re invited to Harbour Workshop');
-    await expect(page.locator('noscript p').filter({ visible: true })).toContainText('Passkeys need JavaScript');
+    // There are no passkeys without scripts, so the page asks for a password at once, and offers nothing that can't work.
+    await expect(page.getByRole('button', { name: /passkey/ })).toHaveCount(0);
+    await expect(page.getByText('Show the password')).toBeHidden();
+    await page.getByLabel('Your name').fill('Hanna Example');
+    await page.getByLabel('Choose a password').fill('too short');
+    await press(page, 'Accept the invitation');
+    await expect(page.getByRole('alert')).toHaveText('That’s too short. Use at least 12 characters.');
+    await expect(page.getByLabel('Your name')).toHaveValue('Hanna Example');
+    await page.getByLabel('Choose a password').fill('quiet boats in the fog');
+    await press(page, 'Accept the invitation');
+    await heading(page, 'Save your recovery codes');
+    await page.context().clearCookies();
     await page.goto('/dashboard/sign-in');
     await expect(page.locator('noscript p').filter({ visible: true })).toContainText('Passkeys need JavaScript');
+    await page.getByLabel('Your email address').fill(email);
+    await page.getByLabel('Password', { exact: true }).fill('quiet boats in the fog');
+    await press(page, 'Sign in with a password');
+    await expect(page.getByText('Welcome, Hanna Example')).toBeVisible();
   });
 });

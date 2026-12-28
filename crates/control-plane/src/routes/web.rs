@@ -6,7 +6,8 @@ use laravel::prelude::*;
 use crate::guide::{self, Opened, Page};
 use crate::http::handlers::{
     account, assets, blocked, cases, emails, fair_names, hosting, installations, invitations, legal, notices,
-    organizations, pages, passkeys, safety, second_step, sign_in, site_names, staff, staff_organizations, your_data,
+    organizations, overview, pages, passkeys, safety, second_step, security, sign_in, site_names, staff,
+    staff_organizations, your_data,
 };
 use crate::http::middleware::{account_page, for_staff, with_session};
 use crate::installations::LONGEST;
@@ -39,6 +40,9 @@ pub fn routes(
     // doesn't exist.
     if !providers.is_empty() {
         for file in [
+            &assets::TOKENS_CSS,
+            &assets::PARTS_CSS,
+            &assets::FRAME_JS,
             &assets::ACCOUNT_CSS,
             &assets::ACCOUNT_JS,
             &assets::NAMES_JS,
@@ -55,7 +59,7 @@ pub fn routes(
         });
         route
             .middleware(with_session())
-            .group(|route| account_routes(route, providers));
+            .group(|route| account_routes(route, providers, opened.is_some()));
         route.prefix(staff::STAFF).middleware(for_staff()).group(staff_routes);
     }
     // The supplier of our emails calls this, if it does such a thing and is set up.
@@ -99,7 +103,8 @@ fn guide_routes(route: &mut Router, guide: Vec<Arc<Page>>) {
     }
 }
 
-fn account_routes(route: &mut Router, providers: &Providers) {
+/// `has_downloads` says whether there is a Componentor to download.
+fn account_routes(route: &mut Router, providers: &Providers, has_downloads: bool) {
     for key in providers.iter().map(Provider::key) {
         route.post(&format!("/auth/{key}"), move |session: Session, request: Request| {
             sign_in::start(key, session, request)
@@ -121,7 +126,10 @@ fn account_routes(route: &mut Router, providers: &Providers) {
     route.post("/sign-in/passkey", passkeys::ask);
     route.post("/sign-in/passkey/answer", passkeys::finish);
 
-    route.get("/account", account::show);
+    route.get(overview::OVERVIEW, move |session: Session| {
+        overview::show(session, has_downloads)
+    });
+    route.get(security::SECURITY, security::show);
     route.get(blocked::PAGE, blocked::show);
     route.post("/account/blocked/appeal", blocked::appeal);
     route.get("/account/details", your_data::details);
@@ -135,8 +143,9 @@ fn account_routes(route: &mut Router, providers: &Providers) {
     route.get("/account/names/{id}/release", site_names::about_releasing);
     route.post("/account/names/{id}/release", site_names::release);
     route.post("/account/names/{id}/take-back", site_names::take_back);
+    route.get(organizations::ORGANIZATIONS, organizations::list);
+    route.post(organizations::ORGANIZATIONS, organizations::create);
     route.get(organizations::NEW, organizations::new);
-    route.post("/account/organizations", organizations::create);
     route.prefix("/account/organizations/{id}").group(organization_routes);
     route.get(invitations::PAGE, invitations::show);
     route.post(invitations::PAGE, invitations::open);

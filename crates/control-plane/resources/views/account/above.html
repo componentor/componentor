@@ -1,0 +1,9 @@
+{# What every page says before its own text: what the last press led to, and what waits for the person. #}
+{% from "site::account.parts" import act, note %}
+{% if deletion %}{% call note(problem=true) %}<p><b>This account will be deleted on <time datetime="{{ deletion.at }}">{{ deletion.at|date("%B %-d, %Y at %H:%M") }} UTC</time>.</b> {% if deletion.can_keep and deletion.is_blocked %}Until then you can still keep it. After that, nobody can get it back.{% elif deletion.can_keep %}Until then it works as before. After that, nobody can get it back.{% else %}Finish signing in to keep it. If you can’t, undo the new protection with a login that you connected earlier: that keeps the account too.{% endif %}</p>
+{% if deletion.can_keep %}<div class="buttons">{{ act("/account/keep", "Keep my account", solid=true) }}</div>{% endif %}{% endcall %}{% endif %}
+{% if notice %}{% call note(problem=notice.problem, sign="alert" if notice.problem else "check", role="status") %}<p>{{ notice.text }}{% if notice.link %} <a class="link" href="{{ notice.link.path }}">{{ notice.link.text }}</a>{% endif %}</p>{% endcall %}{% endif %}
+{% if unreachable %}{% call note(problem=true) %}<p><b>Our emails don’t reach you at {{ unreachable }}.</b> We use that address to tell you when something changes in your account. <a class="link" href="/account/details">Choose another address</a>, or say so if it works now.</p>
+<div class="buttons">{{ act("/account/reachable", "It works now") }}</div>{% endcall %}{% endif %}
+{% if news %}{% for one in news %}{% include "site::account.news" %}{% endfor %}{% endif %}
+{% if warnings %}{% for warning in warnings %}{% include "site::account.warning" %}{% endfor %}{% endif %}

@@ -50,7 +50,7 @@ impl File {
 }
 
 /// In the order that people read them.
-const FILES: [File; 5] = [
+const FILES: [File; 6] = [
     File {
         name: "install.md",
         address: "/guide/install",
@@ -68,6 +68,15 @@ const FILES: [File; 5] = [
         about: "How to set up a Componentor site in the browser, and write and publish your first page.",
         source: include_str!("../../../docs/guide/first-page.md"),
         from: None,
+    },
+    File {
+        name: "menus.md",
+        address: "/guide/menus",
+        lang: ENGLISH,
+        who: "You",
+        about: "How to make a menu for a Componentor site, put it in the header or the footer, and change it.",
+        source: include_str!("../../../docs/guide/menus.md"),
+        from: Some("0.3.0"),
     },
     File {
         name: "ai-tools.md",
@@ -155,6 +164,8 @@ pub struct Facts {
     newest: Release,
     /// Whether that version gets the next small one by itself, and asks GitHub about it.
     updates_itself: bool,
+    /// Whether that version has menus, and a password for whoever has no passkey.
+    has_menus: bool,
     /// The folder with the files, without a slash at the end.
     downloads: String,
     image: String,
@@ -246,6 +257,7 @@ pub fn opened(config: &Config) -> Option<Opened> {
         version: newest.to_string(),
         newest,
         updates_itself: is_reached("0.2.0", newest),
+        has_menus: is_reached("0.3.0", newest),
         downloads: settings.downloads.trim_end_matches('/').to_owned(),
         image: settings.image.clone(),
         source: source(&settings.downloads),
@@ -457,7 +469,7 @@ mod tests {
     use super::*;
 
     fn all() -> Vec<Arc<Page>> {
-        ["0.1.0", "0.2.0"].into_iter().flat_map(at).collect()
+        ["0.1.0", "0.2.0", "0.3.0"].into_iter().flat_map(at).collect()
     }
 
     fn at(version: &str) -> Vec<Arc<Page>> {
@@ -465,6 +477,7 @@ mod tests {
             version: version.into(),
             newest: version.parse().unwrap(),
             updates_itself: true,
+            has_menus: true,
             downloads: "https://downloads.example/files".into(),
             image: "images.example/componentor".into(),
             source: None,
@@ -519,6 +532,15 @@ mod tests {
     }
 
     #[test]
+    fn menus_are_in_the_guide_from_the_version_that_has_them() {
+        let (before, after) = (at("0.2.0"), at("0.3.0"));
+        assert_eq!((before.len(), after.len()), (5, 6));
+        assert!(before.iter().all(|page| !page.html.contains("/guide/menus")));
+        assert_eq!(after[2].address, "/guide/menus");
+        assert!(after[1].html.contains("/guide/menus"));
+    }
+
+    #[test]
     fn a_mark_holds_until_the_next_one() {
         let source = "a\n<!-- before 0.2.0 -->\nb\n<!-- from 0.2.0 -->\nc\n<!-- always -->\nd\n";
         assert_eq!(true_now(source, "0.1.9".parse().unwrap()), "a\nb\nd\n");
@@ -527,7 +549,7 @@ mod tests {
 
     #[test]
     fn every_link_leads_somewhere() {
-        for pages in [at("0.1.0"), at("0.2.0")] {
+        for pages in [at("0.1.0"), at("0.2.0"), at("0.3.0")] {
             lead_somewhere(&pages);
         }
     }
@@ -596,6 +618,7 @@ mod tests {
             version: String::new(),
             newest: "0.1.0".parse().unwrap(),
             updates_itself: true,
+            has_menus: true,
             downloads: String::new(),
             image: "<script>".into(),
             source: None,

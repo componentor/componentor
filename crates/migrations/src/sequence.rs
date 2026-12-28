@@ -177,6 +177,22 @@ impl Sequence {
             .unwrap_or(Release::written("0.0.0"))
     }
 
+    /// The oldest release that can go on running while this sequence is run to its end. Usually that is
+    /// [`usable_from`](Self::usable_from), and a release whose migrations need the one before to stop can only
+    /// run beside its own.
+    #[must_use]
+    pub fn beside(&self) -> Release {
+        let needs_a_stop = |migration: &Listed| migration.operations(self).iter().any(Operation::needs_a_stop);
+        let stops = self
+            .migrations()
+            .filter(needs_a_stop)
+            .map(|migration| migration.release);
+        stops
+            .chain([self.usable_from()])
+            .max()
+            .unwrap_or(Release::written("0.0.0"))
+    }
+
     /// The releases that change the database although they are patches. There may be none: a patch installs itself, also
     /// where nobody has made a copy (record 0012, Decision 9).
     pub fn patches_that_change_the_database(&self) -> impl Iterator<Item = Release> {
@@ -316,6 +332,48 @@ mod tests {
             listed,
             expected.map(|(name, release, usable)| (name, release.into(), usable.into()))
         );
+    }
+
+    #[test]
+    fn a_change_that_the_version_before_could_undo_needs_it_to_stop() {
+        async fn write(_: &laravel::db::Connection) -> laravel::Result<()> {
+            Ok(())
+        }
+        fn column(step: &mut Step) {
+            step.add_column("posts", "subtitle", |table| {
+                table.string("subtitle").nullable();
+            });
+            step.add_index("posts", "subtitle");
+        }
+        fn filled(step: &mut Step) {
+            step.add_column("posts", "subtitle", |_| ()).filled_by(write);
+        }
+        fn filled_beside(step: &mut Step) {
+            step.add_column("posts", "subtitle", |_| ()).filled_beside(write);
+        }
+        fn table(step: &mut Step) {
+            step.add_table("menus", |_| ()).filled_by(write);
+        }
+        fn written(step: &mut Step) {
+            step.write(write, write);
+        }
+        fn written_beside(step: &mut Step) {
+            step.write_beside(write, write);
+        }
+        for (change, beside) in [
+            (column as fn(&mut Step), "0.1.0"),
+            (filled, "0.2.0"),
+            (filled_beside, "0.1.0"),
+            (table, "0.1.0"),
+            (written, "0.2.0"),
+            (written_beside, "0.1.0"),
+        ] {
+            let migrations = Box::leak(Box::new([Migration::new("2_a.rs", change)]));
+            let releases = Box::leak(Box::new([Releases::new("0.2.0", &[], migrations)]));
+            let sequence = Sequence::new("test", "0.2.0", releases);
+            assert_eq!(sequence.usable_from().to_string(), "0.1.0");
+            assert_eq!(sequence.beside().to_string(), beside);
+        }
     }
 
     #[test]

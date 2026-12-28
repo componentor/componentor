@@ -423,7 +423,7 @@ pub(crate) fn check_name(name: &str) -> Result<String> {
 }
 
 /// Letters that change how the text around them is shown can make `gpj.exe` look like `exe.jpg`.
-fn tidy(text: &str) -> String {
+pub(super) fn tidy(text: &str) -> String {
     let turns =
         |letter: char| matches!(letter, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}');
     text.chars()

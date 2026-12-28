@@ -13,6 +13,7 @@
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use componentor_accounts::audit::{self, Action};
+use componentor_accounts::notes;
 use componentor_accounts::people::TRIES;
 use componentor_accounts::session::{hex, now};
 use componentor_core::ports::Rng as _;
@@ -21,7 +22,7 @@ use laravel::str::{Uuid, uuid7};
 use laravel::time::Timestamp;
 use sha2::{Digest, Sha256};
 
-use super::{Connection, connections, delete, hash, limits};
+use super::{Connection, connections, delete, hash, limits, use_of};
 use crate::changes::SystemRandom;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,6 +117,7 @@ async fn locked(token: &str, kind: Kind) -> laravel::Result<Option<(Row, Connect
     let Some(before) = row(token, kind).await? else {
         return Ok(None);
     };
+    let used = notes::waits_since(&use_of(before.connection_id));
     let one = connections().filter(col("id").eq(before.connection_id));
     let connection: Option<Connection> = one.lock_for_update().first().await?;
     let row: Option<Row> = tokens()
@@ -123,7 +125,7 @@ async fn locked(token: &str, kind: Kind) -> laravel::Result<Option<(Row, Connect
         .lock_for_update()
         .first()
         .await?;
-    Ok(row.zip(connection))
+    Ok(row.zip(connection.map(|connection| connection.used_at(used))))
 }
 
 async fn use_up(row: &Row) -> laravel::Result<()> {
@@ -248,10 +250,12 @@ pub(super) async fn connection_of(token: &str) -> laravel::Result<Option<Connect
     if row.expires_at <= now() {
         return Ok(None);
     }
+    let used = notes::waits_since(&use_of(row.connection_id));
     let one = connections()
         .use_write_connection()
         .filter(col("id").eq(row.connection_id));
     let connection: Option<Connection> = one.first().await?;
+    let connection = connection.map(|connection| connection.used_at(used));
     Ok(connection.filter(Connection::is_live))
 }
 

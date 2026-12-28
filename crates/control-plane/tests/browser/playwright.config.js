@@ -85,7 +85,7 @@ export default defineConfig({
       COUNTING_WORDS_FROM: '2026-12-24',
       UPDATE_WORDS_FROM: '2026-12-25',
       INSTALLATIONS_OPEN: 'true',
-      NEWEST_VERSION: '0.2.0',
+      NEWEST_VERSION: '0.3.0',
       GUIDE_OPEN: 'true',
       DOWNLOADS_FROM: 'https://downloads.example/files',
       IMAGE_FROM: 'images.example/componentor',

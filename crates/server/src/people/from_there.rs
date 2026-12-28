@@ -21,7 +21,7 @@ use laravel::str::{Uuid, random};
 use serde::{Deserialize, Serialize};
 
 use super::setup::{self, Finished, Site};
-use super::{Newcomer, is_user, name};
+use super::{Newcomer, WayIn, is_user, name};
 use crate::changes;
 use crate::config::sign_in::SignIn;
 use crate::languages::Language;
@@ -224,9 +224,7 @@ pub async fn arrives(visitor: &Visitor, ip: IpAddr) -> laravel::Result<Came> {
             id,
             name: &visitor.name,
             email: &visitor.email,
-            passkey: "",
-            answer: None,
-            there: Some(visitor.account),
+            way_in: WayIn::There(visitor.account),
         };
         let site = Site {
             language: visitor.language,

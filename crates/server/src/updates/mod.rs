@@ -15,7 +15,8 @@
 //! | `commands` | `update` and `rollback` |
 //!
 //! **There is one way to another version,** whoever wants it: [`Updates::go`]. It puts the version in the folder, waits
-//! until nobody would lose anything, writes the switch down, and stops the server. The starter does the rest.
+//! until nobody would lose anything, writes the switch down, and tells the starter, which does the rest. Mostly this server
+//! goes on until the new version has the visitors, and otherwise it stops for the starter ([`Gap`]).
 
 mod commands;
 #[cfg(unix)]
@@ -30,7 +31,7 @@ pub mod programs;
 pub mod site;
 pub mod source;
 #[cfg(unix)]
-mod starter;
+pub mod starter;
 #[cfg(unix)]
 mod trial;
 
@@ -42,7 +43,7 @@ use std::time::Duration;
 
 use componentor_accounts::audit::{self, Action, By};
 use componentor_accounts::session::now;
-use componentor_migrations::Release;
+use componentor_migrations::{Migrator, Release};
 use componentor_releases::{Platform, Published, Trust, Withdrawn};
 use laravel::config::config;
 use laravel::container::{Inject, Registrar};
@@ -60,12 +61,13 @@ use crate::config::updates::Updates as Settings;
 use crate::contact;
 use crate::media::Uploads;
 use crate::media::worker::STARTING_PROGRAMS;
+use crate::migrations::SITE;
 use crate::people::setup;
 use crate::start::folder::Called;
 
 pub use prepare::Now;
 use prepare::is_whole;
-use programs::{ABOUT, About, Last, Programs, State, Step, Switch, Text, What, Why, this};
+use programs::{ABOUT, About, Last, Programs, State, Step, Switch, Text, What, Why, can_hand_over, this};
 use site::Heard;
 use source::{Source, Web};
 
@@ -93,6 +95,9 @@ pub fn answer(called: &Called) -> Option<ExitCode> {
     }
     #[cfg(unix)]
     {
+        if called.command() == Some("serve") {
+            link::take_sockets();
+        }
         link::take_signals();
         starter::begin(called)
     }
@@ -175,6 +180,8 @@ pub struct Updates {
     pub may_ask: bool,
     /// Stops the server, for the starter to go on. Nothing when there's no starter.
     pub stop: Option<fn()>,
+    /// Tells the starter that another version should run, while this one goes on. Nothing with a starter from before 0.3.0.
+    pub change: Option<fn()>,
     /// Whether a new program must have a signature for the Mac there. Only tests make programs without one.
     #[doc(hidden)]
     pub needs_mac_signature: bool,
@@ -234,8 +241,67 @@ pub struct Status {
     /// Whether a person must say first that there is a copy of the database, before the newest version, and before
     /// going back.
     pub needs_copy: (bool, bool),
-    /// Whether going back means a database of an older version.
-    pub back_changes_the_database: bool,
+    /// What visitors notice, of going to the newest version, and of going back.
+    pub gap: (Gap, Gap),
+    /// Whether the starter is from before 0.3.0, so that the site is gone for a moment each time. It never changes itself.
+    pub has_old_starter: bool,
+    pub back_leaves: Leaves,
+}
+
+/// What visitors notice of a change of version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gap {
+    /// Nothing.
+    None,
+    /// Some may wait. The database changes, and only the new version says whether that can be done under this one.
+    Waits,
+    /// The site is gone for a few seconds.
+    Gone,
+}
+
+impl Gap {
+    /// The end of the name of its text.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Waits => "waits",
+            Self::Gone => "gone",
+        }
+    }
+}
+
+/// What becomes of what only the newer version has a place for, when a site goes back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Leaves {
+    /// There's no such thing.
+    Nothing,
+    /// The older version can use the database with it.
+    InTheDatabase,
+    /// It's put aside for a while.
+    Aside,
+}
+
+impl Leaves {
+    /// The end of the name of its text.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Nothing => "small",
+            Self::InTheDatabase => "kept",
+            Self::Aside => "text",
+        }
+    }
+}
+
+/// How the site gets to another version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Way {
+    /// While this one runs.
+    beside: bool,
+    changes: bool,
+    undo: bool,
+    undone_by: Option<Release>,
 }
 
 /// What came of trying to change the version.
@@ -258,6 +324,7 @@ impl Updates {
             is_offered: true,
             may_ask: true,
             stop: None,
+            change: None,
             needs_mac_signature: cfg!(target_os = "macos"),
             locks_of: None,
             answers: OnceLock::new(),
@@ -283,13 +350,17 @@ impl Updates {
             folder.map(|folder| Programs::of(&folder))
         };
         #[cfg(unix)]
-        let stop = link::is_linked().then_some(link::stop as fn());
+        let (stop, change) = (
+            link::is_linked().then_some(link::stop as fn()),
+            link::is_handed_over().then_some(link::say_change as fn()),
+        );
         #[cfg(not(unix))]
-        let stop = None;
+        let (stop, change) = (None, None);
         Self {
             is_offered: section.allowed,
             may_ask: !called.is_for_developers && settings.app.env.is_production(),
             stop,
+            change,
             ..Self::new(Trust::built_in().clone(), Arc::new(Web(section.from.clone())), place)
         }
     }
@@ -386,16 +457,32 @@ impl Updates {
         let newest = list.as_ref().and_then(|list| list.newest_after(this())).cloned();
         let is_good = |version| list.as_ref().is_none_or(|list| list.withdrawn(version).is_none());
         let before = state.as_ref().and_then(|state| state.before(is_good));
-        let needs_copy = (
-            match &newest {
-                Some(newest) => needs_copy(changes_database(this(), newest.version, newest.database)).await?,
-                None => false,
+        let up = newest
+            .as_ref()
+            .is_some_and(|newest| changes_database(this(), newest.version, newest.database));
+        let back = match before {
+            Some(before) => {
+                let way = self.way_back(state.as_ref(), before).await?;
+                // The button says why it can't be done.
+                way.unwrap_or(Way {
+                    beside: false,
+                    changes: true,
+                    undo: true,
+                    undone_by: None,
+                })
+            }
+            None => Way {
+                beside: true,
+                changes: false,
+                undo: false,
+                undone_by: None,
             },
-            match before {
-                Some(before) => needs_copy(changes_database(this(), before, About::this().database)).await?,
-                None => false,
-            },
-        );
+        };
+        let gap = |to: Option<Release>, waits: bool| match to {
+            Some(to) if self.change.is_none() || !can_hand_over(to) => Gap::Gone,
+            _ if waits => Gap::Waits,
+            _ => Gap::None,
+        };
         // Between the click and the moment when a server begins.
         let wanted = row.as_ref().and_then(|row| Some((row.asked?, row.wanted()?)));
         let given_up = self.unwritten().as_ref().map(|last| last.id);
@@ -405,8 +492,27 @@ impl Updates {
             .filter(|(asked, version)| *version != this() && is_open(*asked))
             .map(|(_, version)| (version, Now::Waiting));
         let unable = self.unable();
+        // It's written down, so the starter has it. The last moment is when this server answers once more, although the site
+        // uses the other version already.
+        let changing = state.as_ref().and_then(|state| match &state.switch {
+            // It may wait for a version from before, which still sends something to somebody.
+            Some(switch) if switch.beside && switch.step == Step::Planned => Some((switch.to, Now::Waiting)),
+            Some(switch) => Some((switch.to, Now::Changing)),
+            None => (self.change.is_some() && state.is_after(this())).then_some((state.current, Now::Changing)),
+        });
         let running = *self.now();
         Ok(Status {
+            gap: (
+                gap(newest.as_ref().map(|newest| newest.version), up),
+                gap(before, !back.beside),
+            ),
+            has_old_starter: self.stop.is_some() && self.change.is_none(),
+            back_leaves: match back {
+                Way { undo: true, .. } => Leaves::Aside,
+                Way { changes: true, .. } => Leaves::InTheDatabase,
+                _ => Leaves::Nothing,
+            },
+            needs_copy: (needs_copy(up).await?, needs_copy(back.undo).await?),
             this: this(),
             is_offered: self.is_offered,
             asks: row.as_ref().is_none_or(|row| row.asks),
@@ -431,12 +537,9 @@ impl Updates {
                 .is_some_and(|(list, newest)| list.fixes_security(this(), newest.version)),
             newest,
             before,
-            now: running.or(waiting).filter(|_| unable.is_none()),
+            now: changing.or(running).or(waiting).filter(|_| unable.is_none()),
             unable,
             last: self.unwritten().clone().or_else(|| state.and_then(|state| state.last)),
-            needs_copy,
-            back_changes_the_database: before
-                .is_some_and(|before| changes_database(this(), before, About::this().database)),
         })
     }
 
@@ -560,7 +663,7 @@ impl Updates {
         };
         let gone = self.try_to_go(programs, to, wish, uploads).await?;
         match &gone {
-            Gone::Begun => self.say(to, Now::Changing),
+            Gone::Begun => *self.now() = None,
             // Whoever asked sees that it waits. Nobody waits for a patch that installs itself.
             Gone::NotYet if wish.by_hand => self.say(to, Now::Waiting),
             Gone::NotYet => *self.now() = None,
@@ -587,7 +690,7 @@ impl Updates {
         if let Some(withdrawn) = list.as_ref().and_then(|list| list.withdrawn(to)) {
             return Ok(Gone::Failed(Why::new(What::Withdrawn, &withdrawn.why)));
         }
-        let database = if to > this() {
+        let way = if to > this() {
             let release = list.and_then(|list| list.find(to).cloned());
             let Some(release) = release.filter(|release| release.from <= this()) else {
                 return Ok(Gone::Failed(Why::new(
@@ -603,7 +706,11 @@ impl Updates {
                     return Ok(Gone::Failed(why));
                 }
             }
-            release.database
+            let changes = changes_database(this(), to, release.database);
+            match self.way_up(programs, to, changes).await {
+                Ok(way) => way,
+                Err(why) => return Ok(Gone::Failed(why)),
+            }
         } else {
             let state = match prepare::read(programs) {
                 Ok(state) => state,
@@ -612,9 +719,12 @@ impl Updates {
             if !is_whole(programs, &state, to).await.unwrap_or_default() {
                 return Ok(Gone::Failed(Why::new(What::Changed, "it isn't here any more")));
             }
-            About::this().database
+            match self.way_back(Some(&state), to).await? {
+                Ok(way) => way,
+                Err(why) => return Ok(Gone::Failed(why)),
+            }
         };
-        let changes = changes_database(this(), to, database);
+        let changes = if to > this() { way.changes } else { way.undo };
         if !wish.copy_exists && needs_copy(changes).await? {
             return Ok(Gone::Failed(Why::new(
                 What::Database,
@@ -625,24 +735,23 @@ impl Updates {
             return Ok(Gone::NotYet);
         }
         self.say(to, Now::Waiting);
-        // Only the newer one knows whether the older one can use what it leaves.
-        let undo = changes
-            && match self.usable_from(programs, to).await {
-                Ok(usable_from) => is_sqlite()? || this().min(to) < usable_from,
-                Err(why) => return Ok(Gone::Failed(why)),
-            };
         let failing = match self.answers.get() {
             Some((address, host)) => pages::failing(address, host).await,
             None => Vec::new(),
         };
-        let held = {
+        // While this version goes on, they only matter to a change of the database. That takes the same locks itself, but it
+        // would give up after a while instead of coming back later.
+        let mut held = None;
+        if !way.beside || changes {
             let _still = STARTING_PROGRAMS.read().await;
-            hold_others(self.locks_of.as_deref())?
-        };
-        let Some(held) = held else {
-            return Ok(Gone::NotYet);
-        };
-        if !uploads.close() {
+            held = hold_others(self.locks_of.as_deref())?;
+            if held.is_none() {
+                return Ok(Gone::NotYet);
+            }
+        }
+        if way.beside {
+            held = None;
+        } else if !uploads.close() {
             return Ok(Gone::NotYet);
         }
         let switch = Switch {
@@ -652,33 +761,55 @@ impl Updates {
             step: Step::Planned,
             tries: 0,
             by_hand: wish.by_hand,
-            // Going back leaves a database that the older one can use, unless nobody else can be using it.
-            migrates: if to > this() { changes } else { undo },
-            undo,
+            // Going back leaves a database that the older one can use.
+            migrates: changes,
+            undo: way.undo,
             changed: false,
             copy_exists: wish.copy_exists,
             copies: is_sqlite()?,
             after_trial: false,
             failing,
             why: None,
+            beside: way.beside,
+            undone_by: way.undone_by,
         };
         let written = programs.change(|state| {
-            // Another server with this folder may have been first.
-            if state.switch.is_none() {
+            // Another server with this folder may have been first, or have changed it already.
+            let is_first = state.switch.is_none() && !state.is_after(this());
+            if is_first {
                 state.current = this();
                 state.switch = Some(switch);
                 if wish.by_hand {
                     state.asked = Some(wish.id);
                 }
             }
+            is_first
         });
-        if let Err(error) = written {
+        let is_first = match written {
+            Ok(is_first) => is_first,
+            Err(error) => {
+                uploads.open();
+                return Ok(Gone::Failed(Why::of_disk(&error)));
+            }
+        };
+        if way.beside {
+            if !is_first {
+                return Ok(Gone::NotYet);
+            }
+            if let Some(change) = self.change {
+                change();
+            }
+        } else if is_first {
+            self.held
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .extend(held.into_iter().flatten());
+            if let Some(stop) = self.stop {
+                stop();
+            }
+        } else {
             uploads.open();
-            return Ok(Gone::Failed(Why::of_disk(&error)));
-        }
-        self.held.lock().unwrap_or_else(PoisonError::into_inner).extend(held);
-        if let Some(stop) = self.stop {
-            stop();
+            return Ok(Gone::NotYet);
         }
         Ok(Gone::Begun)
     }
@@ -711,11 +842,53 @@ impl Updates {
         Ok(true)
     }
 
-    async fn usable_from(&self, programs: &Programs, to: Release) -> Result<Release, Why> {
-        if to < this() {
-            return Ok(About::this().usable_from);
+    /// Only the newer version knows what the older one can use.
+    async fn way_up(&self, programs: &Programs, to: Release, changes: bool) -> Result<Way, Why> {
+        let can = self.change.is_some() && can_hand_over(to);
+        let mut way = Way {
+            beside: can && !changes,
+            changes,
+            undo: false,
+            undone_by: None,
+        };
+        if changes {
+            let about = prepare::about(&programs.program(to)).await?;
+            way.beside = can && about.beside.is_some_and(|oldest| this() >= oldest);
+            let is_sqlite = is_sqlite().map_err(|error| Why::new(What::Database, error.to_string()))?;
+            // Otherwise the older one uses the database as the newer one leaves it.
+            way.undo = !way.beside && (is_sqlite || this() < about.usable_from);
         }
-        Ok(prepare::about(&programs.program(to)).await?.usable_from)
+        Ok(way)
+    }
+
+    /// The database may be of a newer version than this one, after going back from that. Then that one takes it back.
+    async fn way_back(&self, state: Option<&State>, to: Release) -> laravel::Result<Result<Way, Why>> {
+        let database = Migrator::new(db::default_connection()?, &SITE).release().await?;
+        let (mut about, mut undone_by) = (About::this(), None);
+        if let Some(database) = database.filter(|database| *database > this())
+            && let Ok(programs) = &self.programs
+        {
+            let kept = state.and_then(|state| state.versions.iter().map(|kept| kept.version).max());
+            let Some(newest) = kept.filter(|kept| *kept >= database) else {
+                let detail =
+                    format!("only version {database} can change the database back, and it isn't here any more");
+                return Ok(Err(Why::new(What::Changed, detail)));
+            };
+            match prepare::about(&programs.program(newest)).await {
+                Ok(said) => (about, undone_by) = (said, Some(newest)),
+                Err(why) => return Ok(Err(why)),
+            }
+        }
+        let changes = changes_database(about.version, to, about.database);
+        let is_usable = to >= about.usable_from;
+        let beside = self.change.is_some() && can_hand_over(to) && (!changes || is_usable);
+        let undo = changes && !beside && (is_sqlite()? || !is_usable);
+        Ok(Ok(Way {
+            beside,
+            changes,
+            undo,
+            undone_by: undone_by.filter(|_| undo),
+        }))
     }
 }
 
@@ -792,6 +965,19 @@ pub async fn follow(updates: Inject<Updates>, uploads: Inject<Uploads>) -> larav
         write_down(programs, last).await?;
     }
     let Some(stop) = updates.stop else { return Ok(()) };
+    #[cfg(unix)]
+    if link::is_leaving() {
+        return Ok(());
+    }
+    let is_beside = state.switch.as_ref().is_some_and(|switch| switch.beside);
+    if let Some(change) = updates.change.filter(|_| is_beside || state.is_after(this())) {
+        if !is_beside {
+            // The other version needs the database too. While this one can't reach it, there's no use in trying.
+            site::read().await?;
+        }
+        change();
+        return Ok(());
+    }
     if let Some(switch) = &state.switch {
         // Another server with this folder waits for this one. The version that is being tried goes on.
         #[cfg(unix)]
@@ -886,6 +1072,10 @@ pub async fn install_patch(updates: Inject<Updates>, uploads: Inject<Uploads>) -
         return Ok(());
     };
     let state = programs.read()?.unwrap_or_else(State::first);
+    #[cfg(unix)]
+    if link::is_leaving() || state.is_after(this()) {
+        return Ok(());
+    }
     let list = row.list(&updates.trust);
     let Some(patch) = list.as_ref().and_then(|list| list.patch_after(this())) else {
         return Ok(());
@@ -932,16 +1122,24 @@ pub async fn install_patch(updates: Inject<Updates>, uploads: Inject<Uploads>) -
 
 #[cfg(unix)]
 async fn say_listening(listens: Inject<Listens>, updates: Inject<Updates>) {
-    let url = config().app.url.clone();
-    let host = Url::parse(&url).ok().and_then(|url| {
+    if let Some(address) = listens.0.get() {
+        if !link::is_handed_over() {
+            link::say_listening(address, &name());
+        }
+        let _ = updates.answers.set((address.clone(), name()));
+    }
+}
+
+/// The name that visitors know this site by, with its port if it has one.
+#[cfg(unix)]
+#[must_use]
+pub fn name() -> String {
+    let url = Url::parse(&config().app.url).ok();
+    let name = url.and_then(|url| {
         let host = url.host_str()?.to_owned();
         Some(url.port().map_or_else(|| host.clone(), |port| format!("{host}:{port}")))
     });
-    if let Some(address) = listens.0.get() {
-        let host = host.unwrap_or_else(|| "localhost".to_owned());
-        link::say_listening(address, &host);
-        let _ = updates.answers.set((address.clone(), host));
-    }
+    name.unwrap_or_else(|| "localhost".to_owned())
 }
 
 #[derive(Debug)]

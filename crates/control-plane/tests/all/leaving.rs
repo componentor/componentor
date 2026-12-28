@@ -12,6 +12,7 @@ use laravel::testing::prelude::*;
 use laravel::time::{Timestamp, ToSpan};
 
 const ACCOUNT: &str = "/account";
+const SECURITY: &str = "/account/security";
 const DELETE: &str = "/account/delete";
 const KEEP: &str = "/account/keep";
 const UNDO: &str = "/sign-in/undo";
@@ -213,11 +214,11 @@ async fn being_signed_in_is_enough_to_keep_it(app: Application) {
     // No fresh check: the last one is too old.
     app.travel(11.minutes());
     let mut before = owner.clone();
-    owner.post(KEEP, &[]).await.assert_redirect_to(ACCOUNT);
+    owner.post(KEEP, &[]).await.assert_redirect_to(SECURITY);
     assert_eq!(before.who().await, None, "the browser gets a new token");
     assert_eq!((delete_at(ANN.email).await, logged("account_kept").await), (None, 1));
     assert_eq!(thief.who().await, None);
-    let page = owner.get(ACCOUNT).await;
+    let page = owner.get(SECURITY).await;
     page.assert_dont_see(BANNER);
     assert_says(&page, "Your account stays, and every other browser is signed out");
     assert_says(&page, "The account was kept");
@@ -229,7 +230,7 @@ async fn being_signed_in_is_enough_to_keep_it(app: Application) {
     // There's nothing to keep now, so that signs nobody out.
     owner.sign_in("google", ANN).await;
     thief.sign_in("google", ANN).await;
-    owner.post(KEEP, &[]).await.assert_redirect_to(ACCOUNT);
+    owner.post(KEEP, &[]).await.assert_redirect_to(SECURITY);
     assert!(thief.who().await.is_some());
     assert_eq!(logged("account_kept").await, 1);
 
@@ -307,8 +308,8 @@ async fn someone_at_the_second_step_learns_about_it(app: Application) {
     // Undoing the thief's second step keeps it.
     let mut owner = browser(&app, 1);
     owner.go("google", "sign-in", ANN).await;
-    owner.post(UNDO, &[]).await.assert_redirect_to(ACCOUNT);
-    let page = owner.get(ACCOUNT).await;
+    owner.post(UNDO, &[]).await.assert_redirect_to(SECURITY);
+    let page = owner.get(SECURITY).await;
     assert_says(&page, "Your account won’t be deleted");
     page.assert_dont_see(BANNER);
     assert_eq!((delete_at(ANN.email).await, logged("account_kept").await), (None, 1));
@@ -322,9 +323,9 @@ async fn someone_at_the_second_step_learns_about_it(app: Application) {
     app.travel(1.minute());
     let trip = owner.leave_for("google", &[("for", "undo")]).await;
     owner.arrive("google", &trip.answer(ANN)).await;
-    owner.post(UNDO, &[]).await.assert_redirect_to(ACCOUNT);
+    owner.post(UNDO, &[]).await.assert_redirect_to(SECURITY);
     owner
-        .get(ACCOUNT)
+        .get(SECURITY)
         .await
         .assert_dont_see("Your account won’t be deleted");
     assert_eq!(logged("account_kept").await, 1);

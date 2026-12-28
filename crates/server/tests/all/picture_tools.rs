@@ -17,6 +17,7 @@ use componentor_core::access::Through;
 use componentor_core::operations::library::Incoming;
 use futures_util::{StreamExt as _, stream};
 use laravel::axum::body::Bytes;
+use laravel::axum::http;
 use laravel::db::{self, col, values};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
@@ -26,7 +27,7 @@ use tokio::sync::watch;
 
 use crate::content_api::Known;
 use crate::mcp::let_ai_publish;
-use crate::media::{keep_files_apart, left, slowly, until_nothing_is_set_aside};
+use crate::media::{keep_files_apart, left, send_slowly, until_nothing_is_set_aside};
 use crate::photos::{drawing, film, photo};
 use crate::support::*;
 use crate::tool::*;
@@ -435,11 +436,13 @@ async fn an_address_for_a_file_works_once(app: Application) {
     let code = address.split(['/', '?']).nth(5).unwrap().to_owned();
     assert_eq!(code.len(), 64);
     // It may take longer than a page may.
-    let sent = slowly(send(&app, &address, photo(60, 40, 1))).await;
-    assert_eq!(sent.status(), 201, "{}", sent.text());
-    sent.assert_header("cache-control", "no-store");
-    assert!(sent.header("set-cookie").is_none());
-    let picture = &sent.json()["picture"];
+    let request = http::Request::put(address.strip_prefix(SITE).unwrap());
+    let sent = send_slowly(&app, request, photo(60, 40, 1)).await;
+    assert_eq!(sent.status, 201, "{}", sent.text);
+    assert_eq!(sent.headers["cache-control"], "no-store");
+    assert!(!sent.headers.contains_key("set-cookie"));
+    let answer: Value = serde_json::from_str(&sent.text).unwrap();
+    let picture = &answer["picture"];
     assert_eq!(picture["name"], "Brød & kake.png");
     let looked = tool.look(&picture["id"]).await;
     assert_eq!(

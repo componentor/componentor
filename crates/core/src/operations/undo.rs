@@ -16,6 +16,7 @@ use super::{Content, Host, until_written};
 use crate::access::{Access, Action, Caller};
 use crate::changeset::conflict;
 use crate::content::PostStatus;
+use crate::page::turn;
 use crate::ports::{ChangeQuery, Clock, Rng, Seq, Storage, StoredChange};
 use crate::query::{MAX_LIMIT, Query};
 use crate::record::{Kind, Scalar};
@@ -360,6 +361,8 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         let steps = past.runs(|info| changes.contains(&info.operation_id), |_, _| true);
         let mut states = past.states_around(&steps);
         for run in steps {
+            // There can be hundreds of them, and others don't wait for all.
+            turn().await;
             let after = past.version_after(run.end).ok_or(Error::NotFound)?;
             let after = states.at(after).await?;
             let result = match past.version_after(run.start) {
@@ -382,11 +385,12 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         InTheWay { wanted, parts }: InTheWay,
     ) -> Result<Error> {
         let last = past.who_changed(start).await?;
+        let (theirs, yours) = (now.state.body.values(), wanted.values());
         let clashes = parts
             .into_iter()
             .map(|part| Clash {
-                theirs: now.state.body.value(&part),
-                yours: wanted.value(&part),
+                theirs: theirs(&part),
+                yours: yours(&part),
                 by: last.get(&part).map(|(actor, _)| actor.clone()),
                 at: last.get(&part).map(|(_, at)| *at),
                 part,

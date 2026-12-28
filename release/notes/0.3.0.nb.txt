@@ -1,0 +1,13 @@
+Nå kan du lage menyer: lenkene øverst og nederst på nettstedet ditt.
+
+- Velg Menyer i kontrollpanelet, legg til sider, innlegg eller egne adresser, og dra dem i den rekkefølgen du vil ha.
+- En meny følger sidene sine. Får en side ny tittel eller adresse, blir lenken riktig av seg selv.
+- Fra og med denne versjonen merker de besøkende ikke en oppdatering. Installerte du Componentor før 0.3.0 på Mac eller Linux, er det fortsatt et kort avbrudd hver gang, til du laster ned den nyeste versjonen én gang og starter nettstedet med den. Siden Oppdateringer sier fra hvis det gjelder deg. I en container blir det et avbrudd når du selv starter en ny versjon. Må de besøkende en gang vente på en oppdatering, sier siden fra før du starter den.
+- Har ikke enheten din passnøkkel? Du kan bruke et passord i stedet, når du setter opp et nettsted, tar imot en invitasjon eller logger inn. Du kan også legge til et i profilen din.
+- Hendelsesloggen har én linje for hver gang du setter deg ned og skriver, og ikke lenger en for nesten hver tast du trykker på. Det gjelder også det som står i loggen fra før.
+- Svært lange tekster på språk som japansk og russisk kan lagres. Til nå kunne det stå at nettstedet ikke svarte når du endret en.
+- Hvis noen endret en tittel mens du skrev, og du satte den gamle tilbake, blir det nå lagret.
+- Når du og en annen endrer den samme teksten samtidig, får du i flere tilfeller vite hva du skrev over, som når teksten var fjernet og satt tilbake.
+- Hvis flere vinduer ble lukket før det du skrev var lagret, kommer alt tilbake, og ikke lenger bare det som sto i ett av dem.
+- Sider som er byttet ut mange ganger, åpnes raskt igjen.
+- På MariaDB kan en side med mange lister inni hverandre lagres.

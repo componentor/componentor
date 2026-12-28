@@ -1,16 +1,18 @@
 //! Revisions and the change log (record 0002, decisions 11 and 12).
 
+use std::collections::HashMap;
+
 use componentor_core::ports::{ChangeQuery, Seq, StoredChange};
 use componentor_core::{
     Actor, ActorKind, ChangeEvent, Error, Hlc, Id, Kind, Operation, Result, Revision, RevisionInfo,
 };
-use laravel::db::{Builder, Connection, Row, Values, col, is_unique_violation};
+use laravel::db::{Builder, Condition, Connection, Driver, Row, Values, col, is_unique_violation};
 use laravel::str::Uuid;
 
 use crate::convert::{read, read_id, read_timestamp, read_unsigned, signed, timestamp, uuid};
 use crate::{Refused, port, sorted};
 
-/// Rows per insert. SQLite allows 32,766 parameters in a statement, and a row has at most 16.
+/// Rows per insert. SQLite allows 32,766 parameters in a statement, and a row has at most 17.
 const BATCH: usize = 1_000;
 
 pub(crate) async fn insert_revisions(connection: &Connection, revisions: &[Revision]) -> laravel::Result<()> {
@@ -41,17 +43,18 @@ pub(crate) async fn take_positions(connection: &Connection, count: usize) -> lar
     Ok((last - count + 1..=last).map(Seq).collect())
 }
 
-/// Write `events` to the change log at `positions`.
+/// Write `events` to the change log at `positions`, with the sittings that they carry on.
 pub(crate) async fn append_changes(
     connection: &Connection,
     positions: &[Seq],
     events: &[ChangeEvent],
+    sittings: &Sittings,
 ) -> laravel::Result<()> {
     let entries: Vec<_> = positions.iter().zip(events).collect();
     for batch in entries.chunks(BATCH) {
         let rows = batch
             .iter()
-            .map(|(seq, event)| change_values(**seq, event))
+            .map(|(seq, event)| change_values(**seq, event, sittings))
             .collect::<laravel::Result<Vec<_>>>()?;
         connection.table("changes").insert(rows).await?;
     }
@@ -70,12 +73,19 @@ impl std::fmt::Display for MissingHead {
 
 impl std::error::Error for MissingHead {}
 
+/// A newer version may have written changes of kinds that this one doesn't know: it runs on the same database, or it did
+/// until somebody went back (record 0012, Decision 16).
+fn is_known() -> Condition {
+    col("entity_kind").is_in(Kind::ALL.map(Kind::as_str))
+}
+
 pub(crate) async fn changes_after(connection: &Connection, after: Seq, limit: u32) -> Result<Vec<StoredChange>> {
     let rows = connection
         .table("changes")
         // Whoever waits for the next change wants it now, and not when a replica has it too.
         .use_write_connection()
         .filter(col("seq").gt(after.0))
+        .filter(is_known())
         .order_by("seq")
         .limit(u64::from(limit))
         .into_query()
@@ -91,15 +101,30 @@ pub(crate) async fn revisions(connection: &Connection, kind: Kind, id: Id) -> Re
     rows.iter().map(read_revision).collect()
 }
 
-pub(crate) async fn delete_revisions(connection: &Connection, superseded: &[(Kind, Id, u64)]) -> laravel::Result<()> {
+/// The rows whose last change is carried on, and the action that the sitting of each began with.
+pub(crate) type Sittings = HashMap<(Kind, Id), Uuid>;
+
+/// Delete the revisions that new ones take the place of, and mark their changes in the log.
+///
+/// The changes are found by their action, which the revision knows. A row can have thousands of them, and this happens
+/// at every save.
+pub(crate) async fn supersede(connection: &Connection, superseded: &[(Kind, Id, u64)]) -> laravel::Result<Sittings> {
+    let mut sittings = Sittings::new();
     for (kind, id, number) in superseded {
-        let number = signed(*number)?;
-        revisions_of(connection, *kind, *id)
-            .filter(col("number").eq(number))
-            .delete()
-            .await?;
+        let revision = revisions_of(connection, *kind, *id).filter(col("number").eq(signed(*number)?));
+        let action: Option<Uuid> = revision.clone().use_write_connection().value("operation_id").await?;
+        let Some(action) = action else { continue };
+        revision.delete().await?;
+        let change = connection
+            .table("changes")
+            .filter(col("operation_id").eq(action))
+            .filter(col("entity_kind").eq(kind.as_str()))
+            .filter(col("entity_id").eq(uuid(*id)));
+        let began: Option<Option<Uuid>> = change.clone().use_write_connection().value("sitting").await?;
+        change.update(Values::new().set("superseded", true)).await?;
+        sittings.insert((*kind, *id), began.flatten().unwrap_or(action));
     }
-    Ok(())
+    Ok(sittings)
 }
 
 fn revisions_of(connection: &Connection, kind: Kind, id: Id) -> Builder {
@@ -169,7 +194,7 @@ pub(crate) async fn revisions_numbered(
 }
 
 pub(crate) async fn changes(connection: &Connection, query: &ChangeQuery) -> Result<Vec<StoredChange>> {
-    let mut rows = connection.table("changes");
+    let mut rows = connection.table("changes").filter(is_known());
     if let Some(actor) = &query.actor {
         rows = rows.filter(col("actor_kind").eq(actor.kind.as_str()));
         rows = rows.filter(match &actor.id {
@@ -210,12 +235,32 @@ pub(crate) async fn changes(connection: &Connection, query: &ChangeQuery) -> Res
     if let Some(before) = query.before {
         rows = rows.filter(col("seq").lt(before.0));
     }
+    if query.standing {
+        rows = standing(rows, connection.driver(), query.newest_first);
+    }
     let seq = col("seq");
     let sorted = rows
         .order_by(if query.newest_first { seq.desc() } else { seq.asc() })
         .limit(u64::from(query.limit));
     let rows = sorted::rows(sorted, None).await.map_err(port)?;
     rows.iter().map(read_change).collect()
+}
+
+/// Only the changes that no later save took the place of, by the index that has them alone.
+///
+/// With `superseded = false`, the databases that guess how many rows they will read go through all of a long sitting to
+/// find the lines next to it, because few rows are superseded on the whole. So they're asked for a range in the order of
+/// that index, which no other index has. It begins and ends at the right place, so nothing else is read. SQLite doesn't
+/// guess, and would read a range from its end.
+fn standing(rows: Builder, driver: Driver, newest_first: bool) -> Builder {
+    let superseded = || col("superseded");
+    match driver {
+        Driver::Sqlite => rows.filter(superseded().eq(false)),
+        _ if newest_first => rows.filter(superseded().le(false)).order_by(superseded().desc()),
+        _ => rows
+            .filter(superseded().ge(false) & superseded().lt(true))
+            .order_by(superseded().asc()),
+    }
 }
 
 fn revision_values(revision: &Revision) -> laravel::Result<Values> {
@@ -236,7 +281,7 @@ fn revision_values(revision: &Revision) -> laravel::Result<Values> {
         .set("created_at", timestamp(revision.created_at)?))
 }
 
-fn change_values(seq: Seq, event: &ChangeEvent) -> laravel::Result<Values> {
+fn change_values(seq: Seq, event: &ChangeEvent, sittings: &Sittings) -> laravel::Result<Values> {
     Ok(Values::new()
         .set("seq", seq.0)
         .set("id", uuid(event.id))
@@ -253,6 +298,7 @@ fn change_values(seq: Seq, event: &ChangeEvent) -> laravel::Result<Values> {
         .set("action", event.action.clone())
         .set("origin", event.origin.clone())
         .set("operation_id", uuid(event.operation_id))
+        .set("sitting", sittings.get(&(event.kind, event.entity_id)).copied())
         .set("created_at", timestamp(event.created_at)?))
 }
 
@@ -278,7 +324,10 @@ fn read_change(row: &Row) -> Result<StoredChange> {
         .as_array()
         .and_then(|names| names.iter().map(|name| name.as_str().map(str::to_owned)).collect())
         .ok_or_else(|| Error::Invalid("a change's `fields` must be a list of names".into()))?;
+    let operation_id = read_id(row, "operation_id")?;
+    let sitting = read::<Option<Uuid>>(row, "sitting")?;
     Ok(StoredChange {
+        sitting: sitting.map_or(operation_id, |id| Id::from_bytes(*id.as_bytes())),
         seq: Seq(read(row, "seq")?),
         event: ChangeEvent {
             id: read_id(row, "id")?,
@@ -291,7 +340,7 @@ fn read_change(row: &Row) -> Result<StoredChange> {
             actor: read_actor(row)?,
             action: read(row, "action")?,
             origin: read(row, "origin")?,
-            operation_id: read_id(row, "operation_id")?,
+            operation_id,
             created_at: read_timestamp(row, "created_at")?,
         },
     })

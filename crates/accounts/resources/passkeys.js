@@ -4,6 +4,9 @@
 // A form has `data-passkey` with the address to ask, a field `reply` for the answer, and an element with the
 // role `alert`. Pages in other languages than English give their own words in `data-passkey-texts`, as JSON
 // with the names in `texts`.
+//
+// A form that can be sent without a passkey too says in `data-way` whether it's asked for one now: `passkey`, or
+// another word. The page changes that, and says what to do where there are no passkeys.
 const texts = {
   NotAllowedError: 'Nothing was chosen, or it took too long. Please try again.',
   InvalidStateError: 'This device already has a passkey for your account.',
@@ -18,12 +21,13 @@ if (window.PublicKeyCredential && navigator.credentials) {
   // Back from another page: the browser may show this one as it was left.
   addEventListener('pageshow', () => forms.forEach((form) => wait(form, false)));
 } else {
-  forms.forEach((form) => tell(form, say(form, 'unsupported')));
+  forms.forEach((form) => form.dataset.way || tell(form, say(form, 'unsupported')));
 }
 
 function ready(form) {
   wait(form, false);
   form.addEventListener('submit', async (event) => {
+    if ((form.dataset.way ?? 'passkey') !== 'passkey') return;
     event.preventDefault();
     tell(form, '');
     wait(form, true);
@@ -78,7 +82,7 @@ function stop(form, problem) {
 }
 
 function wait(form, busy) {
-  form.querySelector('button').disabled = busy;
+  form.querySelector('button:not([type=button])').disabled = busy;
 }
 
 function tell(form, problem) {

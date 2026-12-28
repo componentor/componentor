@@ -5,9 +5,12 @@ import {
   anOldAccount,
   approve,
   check,
+  goTo,
   heading,
   newAccount,
+  OVERVIEW,
   press,
+  SECURITY,
   signIn,
   signOut,
   somebody,
@@ -30,13 +33,14 @@ for (const javaScriptEnabled of [true, false]) {
       await signIn(page, 'Google', email);
       await heading(page, 'Are you new here?');
       await press(page, 'Create an account');
-      await heading(page, 'Your account');
+      await heading(page, OVERVIEW);
+      await goTo(page, SECURITY);
       await expect(page.getByText('This is your only way in')).toBeVisible();
       await expect(page.getByRole('button', { name: /^Disconnect/ })).toHaveCount(0);
 
       await press(page, 'Connect GitHub');
       await approve(page, 'GitHub', email);
-      await heading(page, 'Your account');
+      await heading(page, SECURITY);
       await expect(page.getByText(/^GitHub was connected:/)).toBeVisible();
 
       await press(page, `Disconnect Google ${email}`);
@@ -48,7 +52,7 @@ for (const javaScriptEnabled of [true, false]) {
       await press(page, 'Sign out everywhere');
       await heading(page, 'Sign in');
       await signIn(page, 'GitHub', email);
-      await heading(page, 'Your account');
+      await heading(page, OVERVIEW);
       expect(outside).toEqual([]);
     });
 
@@ -65,7 +69,7 @@ for (const javaScriptEnabled of [true, false]) {
       await approve(page, 'Google', email);
       await heading(page, 'Connect this login?');
       await press(page, 'Connect GitHub');
-      await heading(page, 'Your account');
+      await heading(page, SECURITY);
       await expect(page.getByRole('status')).toContainText('GitHub');
     });
   });
@@ -78,13 +82,14 @@ test('an account that was opened by mistake makes room for its login', async ({ 
   await signOut(page);
   await newAccount(page, mine);
 
+  await goTo(page, SECURITY);
   await press(page, 'Connect GitHub');
   await approve(page, 'GitHub', mistake);
   await heading(page, 'Move this login?');
   expect(await accessibilityProblems(page)).toEqual([]);
   await press(page, 'Delete the empty account and connect GitHub');
-  await heading(page, 'Your account');
-  await expect(page.locator('.logins li')).toHaveCount(2);
+  await heading(page, SECURITY);
+  await expect(page.getByRole('button', { name: /^Disconnect/ })).toHaveCount(2);
 });
 
 test('changing your mind at the provider leads back, and nothing has happened', async ({ page }) => {
@@ -110,8 +115,8 @@ test('it works with only a keyboard, and shows where you are', async ({ page, br
   // Safari on a Mac only goes to buttons with the option key, unless its owner has chosen otherwise.
   const next = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
   const reach = async (name) => {
-    const button = page.getByRole('button', { name, exact: true });
-    for (let step = 0; step < 15; step += 1) {
+    const button = page.getByRole('button', { name });
+    for (let step = 0; step < 20; step += 1) {
       await page.keyboard.press(next);
       if (await button.evaluate((element) => element === document.activeElement)) break;
     }
@@ -124,8 +129,13 @@ test('it works with only a keyboard, and shows where you are', async ({ page, br
   await approve(page, 'Google', somebody());
   await heading(page, 'Are you new here?');
   await reach('Create an account');
-  await heading(page, 'Your account');
-  await reach('Sign out');
+  await heading(page, OVERVIEW);
+  // It's behind their name.
+  await reach(/Ann Example$/);
+  await expect(page.getByRole('menuitem', { name: 'Your details' })).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeFocused();
+  await page.keyboard.press('Enter');
   await heading(page, 'Sign in');
 });
 
@@ -139,18 +149,21 @@ test('the way to an account fits and has no accessibility problems, in light and
   await signIn(page, 'Google', email);
   await check(page, 'Are you new here?');
   await press(page, 'Create an account');
-  await check(page, 'Your account');
+  await check(page, OVERVIEW);
+  await goTo(page, SECURITY);
+  await check(page, SECURITY);
   await press(page, 'Connect GitHub');
   await approve(page, 'GitHub', email);
-  await check(page, 'Your account');
+  await check(page, SECURITY);
 });
 
 test('the pages that ask again fit and have no accessibility problems, in light and dark, on a phone and a desk', async ({ page }) => {
   test.slow();
   const email = await newAccount(page, longAddress());
+  await goTo(page, SECURITY);
   await press(page, 'Connect GitHub');
   await approve(page, 'GitHub', email);
-  await heading(page, 'Your account');
+  await heading(page, SECURITY);
   await page.goto('/account/confirm');
   await check(page, 'Sign in again');
   await press(page, 'Continue with Google');
@@ -177,7 +190,7 @@ test('the landing page leads to the sign-in page', async ({ page }) => {
 });
 
 test('without a provider there are no sign-in pages', async ({ request }) => {
-  for (const path of ['/sign-in', '/account', '/auth/google/callback', '/auth/github/callback', '/account.css', '/account.js', '/sign-in/second-step']) {
+  for (const path of ['/sign-in', '/account', '/auth/google/callback', '/auth/github/callback', '/account-pages.css', '/account.js', '/sign-in/second-step']) {
     expect((await request.get(`http://localhost:${port}${path}`)).status(), path).toBe(404);
   }
   expect(await (await request.get(`http://localhost:${port}/`)).text()).not.toContain('href="/sign-in"');

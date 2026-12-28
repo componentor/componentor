@@ -47,7 +47,7 @@ impl Browser<'_> {
         let reply = device.make(&options);
         let kept = self.keep_passkey(&reply, name).await;
         let to = kept.header("location").unwrap_or_default();
-        assert!(["/account", RECOVERY].contains(&to), "{to}");
+        assert!(["/account/security", RECOVERY].contains(&to), "{to}");
     }
 
     /// The new codes at [`TURN_ON`] or [`RECOVERY`].
@@ -67,7 +67,7 @@ impl Browser<'_> {
         let codes = self.see_codes(address).await;
         self.post(address, &[("code", &codes[3])])
             .await
-            .assert_redirect_to("/account");
+            .assert_redirect_to("/account/security");
         codes
     }
 

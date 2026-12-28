@@ -200,7 +200,7 @@ async fn a_login_is_connected_to_one_account_only() -> laravel::Result<()> {
             let (first, second) = tokio::join!(ann.connect("github", shared), bo.connect("github", shared));
             let mut went = [&first, &second].map(|answer| answer.header("location").unwrap());
             went.sort_unstable();
-            assert_eq!(went, ["/account", "/sign-in/new-login"]);
+            assert_eq!(went, ["/account/security", "/sign-in/new-login"]);
             assert_eq!(count(one, "identities").await, 3);
             assert_eq!(log(one, "login_connected").await, 1);
             clear(one).await;
@@ -317,7 +317,7 @@ async fn nobody_slips_in_while_the_others_are_signed_out() -> laravel::Result<()
                 tokio::time::sleep(std::time::Duration::from_micros(u64::from(round) * 300)).await;
                 thief.arrive("github", &answer).await
             });
-            removed.assert_redirect_to("/account");
+            removed.assert_redirect_to("/account/security");
             assert_eq!(came.status(), 303);
             assert_eq!(thief.who().await, None, "disconnecting, round {round}");
             assert!(owner.who().await.is_some());
@@ -334,7 +334,7 @@ async fn nobody_slips_in_while_the_others_are_signed_out() -> laravel::Result<()
                 tokio::time::sleep(std::time::Duration::from_micros(u64::from(round) * 300)).await;
                 thief.arrive("google", &answer).await
             });
-            turned_on.assert_redirect_to("/account");
+            turned_on.assert_redirect_to("/account/security");
             assert_eq!(thief.who().await, None, "turning it on, round {round}");
             assert!(owner.who().await.is_some());
             assert_eq!(count(one, "second_steps").await, 1);
@@ -348,7 +348,7 @@ async fn nobody_slips_in_while_the_others_are_signed_out() -> laravel::Result<()
                 tokio::time::sleep(std::time::Duration::from_micros(u64::from(round) * 300)).await;
                 thief.second_step(&codes[1]).await
             });
-            removed.assert_redirect_to("/account");
+            removed.assert_redirect_to("/account/security");
             assert_eq!(thief.who().await, None, "the second step, round {round}");
             assert!(owner.who().await.is_some());
             clear(one).await;
@@ -390,7 +390,7 @@ async fn two_browsers_that_sign_out_each_other_leave_one() -> laravel::Result<()
                 } else {
                     tokio::join!(a.post(&remove, &[]), b.keep_passkey(&passkey, "Phone"))
                 };
-                if removed.header("location") == Some("/account/confirm?next=/account") {
+                if removed.header("location") == Some("/account/confirm?next=/account/security") {
                     // The passkey was there before the fresh check, for which a login is then too little
                     // (Decision 44). So nothing was disconnected, and nobody was signed out.
                     assert_eq!((count(one, "passkeys").await, log(one, "login_removed").await), (1, 0));
@@ -399,7 +399,7 @@ async fn two_browsers_that_sign_out_each_other_leave_one() -> laravel::Result<()
                     continue;
                 }
                 assert_ne!(round % 4, 1);
-                removed.assert_redirect_to("/account");
+                removed.assert_redirect_to("/account/security");
                 assert_eq!((a.who().await.is_some(), b.who().await), (true, None));
                 let order = async || {
                     db::table("audit_log")
@@ -731,7 +731,7 @@ async fn nobody_slips_in_while_protection_is_undone() -> laravel::Result<()> {
                     _ => other.keep_passkey(&answer, "Another").await,
                 }
             });
-            undone.assert_redirect_to("/account");
+            undone.assert_redirect_to("/account/security");
             assert_eq!(log(one, "protection_undone").await, 1, "round {round}");
             assert_eq!(other.who().await, None, "round {round}");
             assert_eq!(thief.who().await, None, "round {round}");
@@ -824,7 +824,10 @@ async fn no_moment_is_right_to_swap_the_logins() -> laravel::Result<()> {
                 let mut owner = Browser::new(two);
                 owner.ip = [10, 0, round, 3].into();
                 owner.sign_in("google", ANN).await;
-                owner.post("/sign-in/undo", &[]).await.assert_redirect_to("/account");
+                owner
+                    .post("/sign-in/undo", &[])
+                    .await
+                    .assert_redirect_to("/account/security");
                 assert_eq!(count(one, "passkeys").await, 0);
             }
             clear(one).await;

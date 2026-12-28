@@ -135,6 +135,34 @@ async fn with_copies(test: impl AsyncFnOnce(&Application, &Application, &Opened)
     .unwrap();
 }
 
+/// A newer version runs beside this one, or did until somebody went back. What only that one knows is in the log too.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_only_a_newer_version_knows_is_passed_over() {
+    with_copies(async |one, _, opened| {
+        let mut ann = ann(one).await;
+        let entry = ann.write("page", "Opening hours", "We close at 16.").await;
+        let mut page = Page::open(&mut ann, opened, None).await;
+        let (start, _) = page.here().await;
+        let first = ann.api(&path(&entry, "/edits"), say(&entry, "We close at 15.")).await;
+        one.scope(async || {
+            let of_first = laravel::db::table("changes").filter(laravel::db::col("seq").gt(start));
+            of_first.update(laravel::db::values! { entity_kind: "stamp" }).await
+        })
+        .await
+        .unwrap();
+        ann.api(&path(&entry, "/edits"), say(&first["entry"], "We close at 14."))
+            .await;
+        // Only the second one, whoever reads it: this page, and one that comes back.
+        assert_eq!(page.news().await.1["action"], "edit");
+        let (_, heard) = Page::open(&mut ann, opened, Some(start)).await.here().await;
+        assert_eq!(heard.len(), 1);
+        ann.get(&format!("/dashboard/entries/{}/history", entry["id"].as_str().unwrap()))
+            .await
+            .assert_ok();
+    })
+    .await;
+}
+
 /// What a person and a tool do arrives, with who did it, on this copy of the server and on the other.
 #[tokio::test(flavor = "multi_thread")]
 async fn whoever_has_a_page_open_hears_what_others_do() {

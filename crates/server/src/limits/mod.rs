@@ -51,11 +51,21 @@ const UPLOADED: Amount = Amount::new("uploaded", 10 * 1_024 * MIB, HOUR.saturati
 /// The same for all the tools of one person: 40 of the largest ones, or hundreds of usual photos.
 const TOOL_UPLOADED: Amount = Amount::new("tool-uploaded", 1_024 * MIB, HOUR.saturating_mul(24));
 
-/// Calls at once by one person in the dashboard. A browser sends six at most over HTTP/1.1.
+/// Calls at once by one person in the dashboard, of those that read and those that change something. A browser sends six at
+/// most over HTTP/1.1.
 const AT_ONCE: Line = Line::new(8, 64);
 /// Calls at once over one connection, and by all the tools of one person.
 const AT_ONCE_FOR_A_CONNECTION: Line = Line::new(4, 16);
 const AT_ONCE_FOR_TOOLS: Line = Line::new(8, 32);
+
+/// Hashing passwords, for everyone together. Each needs 32 MiB and a whole core for a moment (`people::passwords`), so
+/// strangers who guess can use up neither. The line is a few seconds long.
+const PASSWORDS: Line = Line::new(2, 64);
+
+/// Wait for a turn to hash a password.
+pub async fn to_hash() -> Result<Turn, TooMany> {
+    turns::take(Key::Passwords, PASSWORDS).await
+}
 
 /// Count a call and wait for its turn. It lasts until the answer is made.
 pub async fn enter(caller: &Caller) -> laravel::Result<Result<Vec<Turn>, TooMany>> {
@@ -75,6 +85,19 @@ pub async fn enter(caller: &Caller) -> laravel::Result<Result<Vec<Turn>, TooMany
         }
     }
     Ok(Ok(turns))
+}
+
+/// The same for a call that only reads. It never waits for one that writes.
+pub async fn enter_to_read(caller: &Caller) -> laravel::Result<Result<Vec<Turn>, TooMany>> {
+    // Each call of a tool is counted with a write before it gets here.
+    if matches!(caller.through, Through::Ai(_)) {
+        return enter(caller).await;
+    }
+    let person = uuid(caller.user);
+    if let Err(too_many) = amounts::spend_afterwards(CALLS, person).await? {
+        return Ok(Err(too_many));
+    }
+    Ok(turns::take(Key::Reader(person), AT_ONCE).await.map(|turn| vec![turn]))
 }
 
 /// Whether someone may send one more file today. How many of them there are at once is up to
@@ -114,5 +137,6 @@ fn lines(caller: &Caller) -> Vec<(Key, Line)> {
 #[doc(hidden)]
 #[must_use]
 pub fn is_anyone_waiting(caller: &Caller) -> bool {
-    lines(caller).iter().any(|(key, _)| turns::waiting(key) > 0)
+    let reader = Key::Reader(uuid(caller.user));
+    turns::waiting(&reader) > 0 || lines(caller).iter().any(|(key, _)| turns::waiting(key) > 0)
 }

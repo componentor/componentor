@@ -226,6 +226,147 @@ async fn its_pages_have_everything_once(app: Application) {
     assert_eq!(keys(&html)[1..], first[..49]);
 }
 
+/// Save an entry with another title, as the editor does with every few letters.
+async fn save(browser: &mut Browser<'_>, entry: &Json, title: &str) -> Json {
+    let id = entry["id"].as_str().unwrap();
+    let edits = json!([{ "do": "set_title", "title": title }]);
+    let body = json!({ "version": entry["version"], "edits": edits });
+    browser.api(&format!("/entries/{id}/edits"), body).await["entry"].clone()
+}
+
+/// The changes in the history of an entry, the newest first.
+async fn history(browser: &mut Browser<'_>, entry: &Json) -> Vec<String> {
+    let path = format!("/api/v1/entries/{}/history", entry["id"].as_str().unwrap());
+    let found: Json = browser.get(&path).await.assert_ok().json();
+    let changes = found["changes"].as_array().unwrap().iter();
+    changes.map(|one| one["change"].as_str().unwrap().to_owned()).collect()
+}
+
+/// The changes that a page of the log links to.
+fn linked(html: &str) -> Vec<String> {
+    let links = html.split("/history?change=").skip(1).map(|rest| rest[..36].to_owned());
+    links.collect()
+}
+
+/// The editor saves all the time. The log has a line for each sitting, and those are the ones of the history.
+#[laravel::test]
+async fn a_sitting_is_one_line(app: Application) {
+    app.freeze_second();
+    shelf(&app);
+    let mut ann = ann(&app).await;
+    let mut bo = invited(&mut ann, BO, "editor").await;
+    let tool = connected(&mut bo, &tool::USUAL).await;
+    let mut entry = ann.write("page", "Hours", "We close at 16").await;
+    let content = format!("{LOG}?what=content");
+    let mut key = None;
+    for number in 0..8 {
+        app.travel(1.minute());
+        entry = save(&mut ann, &entry, &format!("Hours {number}")).await;
+        let html = ann.get(&content).await.assert_ok().text();
+        let edited = format!("Edited Hours {number}|You Ann Berg");
+        assert_eq!(lines(&html), [edited, format!("Made Hours {number}|You Ann Berg")]);
+        // It's the same line all the time, and links to the version that there is.
+        assert_eq!(key.get_or_insert_with(|| keys(&html)[0].clone()), &keys(&html)[0]);
+        assert_eq!(linked(&html), history(&mut ann, &entry).await);
+    }
+    // Somebody else in between, a pause, and a tool each begin another.
+    entry = save(&mut bo, &entry, "Hours of Bo").await;
+    entry = save(&mut ann, &entry, "Hours again").await;
+    entry = save(&mut ann, &entry, "Hours once more").await;
+    app.travel(31.minutes());
+    ann.sign_in().await;
+    entry = save(&mut ann, &entry, "Later").await;
+    let mut tool = tool;
+    tool.refresh().await;
+    for text in ["We close at 17", "We close at 18"] {
+        entry = now(&mut ann, &entry).await;
+        tool.call("edit_content", edit(&entry, text)).await;
+    }
+    let html = ann.get(&content).await.assert_ok().text();
+    let said = lines(&html);
+    let (person, other, ai) = (
+        "Edited Later|You Ann Berg",
+        "Edited Later|B Bo",
+        "Edited Later|AI Claude for Bo",
+    );
+    assert_eq!(said, [ai, ai, person, person, other, person, "Made Later|You Ann Berg"]);
+    assert_eq!(linked(&html), history(&mut ann, &entry).await);
+    // It's written down like that, and all the saves are there too for whoever follows the log.
+    let all = laravel::db::table("changes").filter(laravel::db::col("action").eq("edit"));
+    assert_eq!(all.count().await.unwrap(), 14);
+    // Only of one person, and only of a tool.
+    let bo_id = id_of(&app, BO.1).await;
+    let of_bo = ann.get(&format!("{content}&person={bo_id}")).await.text();
+    assert_eq!(lines(&of_bo), [ai, ai, other]);
+    let by_people = ann.get(&format!("{content}&through=people&search=later")).await.text();
+    assert_eq!(lines(&by_people).len(), 5);
+    let report = ann.get("/dashboard/log/report").await.text();
+    assert_eq!(report.matches("person 1  edit").count(), 3, "{report}");
+}
+
+/// A sitting with many saves takes no more room than any other, whichever way somebody turns the pages, also while it
+/// goes on.
+#[laravel::test]
+async fn a_long_sitting_leaves_every_page_full(app: Application) {
+    app.freeze_second();
+    let mut ann = ann(&app).await;
+    let content = format!("{LOG}?what=content");
+    for number in 0..45 {
+        ann.write("post", &format!("Before {number}"), "").await;
+    }
+    let mut entry = ann.write("post", "Long", "").await;
+    for number in 0..200 {
+        entry = save(&mut ann, &entry, &format!("Long {number}")).await;
+    }
+    for number in 0..60 {
+        ann.write("post", &format!("After {number}"), "").await;
+    }
+    let sitting = |html: &str| {
+        lines(html)
+            .iter()
+            .filter(|line| line.starts_with("Edited Long"))
+            .count()
+    };
+    let first = ann.get(&content).await.text();
+    let second = ann.get(&turns(&first).1.unwrap()).await.text();
+    let third = ann.get(&turns(&second).1.unwrap()).await.text();
+    assert_eq!([&first, &second, &third].map(|html| keys(html).len()), [50, 50, 7]);
+    assert_eq!([&first, &second, &third].map(|html| sitting(html)), [0, 1, 0]);
+    assert_eq!(turns(&third).1, None);
+    // And back.
+    let back = ann.get(&turns(&third).0.unwrap()).await.text();
+    assert_eq!(keys(&back), keys(&second));
+    let back = ann.get(&turns(&back).0.unwrap()).await.text();
+    assert_eq!(keys(&back), keys(&first));
+
+    // It goes on while somebody is between the pages. Then it's what happened last: it goes to the front, and everything
+    // else is there once.
+    entry = save(&mut ann, &entry, "Long and longer").await;
+    let mut all = keys(&first);
+    let mut html = first.clone();
+    while let Some(older) = turns(&html).1 {
+        html = ann.get(&older).await.text();
+        assert_eq!(sitting(&html), 0);
+        all.extend(keys(&html));
+        entry = save(&mut ann, &entry, &format!("Long {}", all.len())).await;
+    }
+    assert_eq!(all.len(), 106);
+    assert_eq!(all.iter().collect::<BTreeSet<_>>().len(), 106);
+    while let Some(newer) = turns(&html).0 {
+        html = ann.get(&newer).await.text();
+        entry = save(&mut ann, &entry, "Long and still going on").await;
+    }
+    assert_eq!(keys(&html).len(), 50);
+    assert_eq!(sitting(&html), 1);
+    assert_eq!(
+        keys(&html)[0],
+        keys(&second)[lines(&second)
+            .iter()
+            .position(|line| line.starts_with("Edited"))
+            .unwrap()]
+    );
+}
+
 #[laravel::test]
 async fn only_whoever_runs_the_site_may_read_it(app: Application) {
     let mut ann = ann(&app).await;

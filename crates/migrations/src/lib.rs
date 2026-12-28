@@ -19,6 +19,7 @@
 mod aside;
 mod commands;
 mod copies;
+mod deep_json;
 mod kept;
 mod lock;
 mod migrator;

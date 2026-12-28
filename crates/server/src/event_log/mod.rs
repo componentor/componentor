@@ -4,7 +4,7 @@
 //!
 //! | Where | What |
 //! |---|---|
-//! | `changes`, the change log | what people and AI tools did to the content |
+//! | `changes`, the change log | what people and AI tools did to the content. A sitting is one line, as in the history |
 //! | `audit_log` | signing in, users and roles, settings and connections |
 //! | `refusals` | what someone wanted to do and may not |
 //!
@@ -93,6 +93,10 @@ impl What {
                 Action::PasskeyAdded,
                 Action::PasskeyRemoved,
                 Action::PasskeyRefused,
+                Action::PasswordAdded,
+                Action::PasswordChanged,
+                Action::PasswordRemoved,
+                Action::SignInFailed,
                 Action::TwoFactorOn,
                 Action::TwoFactorOff,
                 Action::AppAdded,
@@ -249,6 +253,8 @@ async fn changed(asked: &Asked, way: Way) -> laravel::Result<Vec<Found>> {
         actor_kind: asked.through.map(Through::kind),
         entities: asked.entries.clone(),
         named: true,
+        // Of a sitting only the last save, which is the one that the history has.
+        standing: true,
         since: Some(Timestamp::from_unix_millis((now() - ENTRIES_FOR).as_millisecond())),
         before: way.below().map(seq),
         // Everything after the position before it.

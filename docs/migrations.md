@@ -39,11 +39,13 @@ If the server's tables changed, also regenerate the client schema. The command i
 | `remove_column` | Adds the column again, with its values |
 | `add_index`, `add_unique` | Removes the index |
 | `remove_index`, `remove_unique` | Adds it again |
+| `allow_deep_json` | Nothing: the older version can use the column too |
 | `write(forward, back)` | Runs your second function |
 
 - **Set aside** means kept in a table whose name starts with `aside_`. A run in the other direction puts it back, until it's deleted. See [What is set aside](#what-is-set-aside).
 - **First rows and values:** end `add_table` or `add_column` with `.filled_by(function)`. What was set aside wins over what the function writes.
 - **Say what you remove:** `remove_table` and `remove_column` take a definition, so that going back also works once the data is deleted. For a table, that is the whole table as it is just before you remove it, with every index and every column that was added later. The tests fail if it differs.
+- **JSON that can be deep:** MariaDB refuses 32 levels in a JSON column. Every column that holds what people write needs `allow_deep_json` after its table is made. MySQL takes 100 levels and no more, with those that the history has around it.
 - **Existing rows:** use `write`. It needs a function for each direction, or it doesn't compile. If the old value can't be worked out from the new one, add a new column instead of overwriting the old.
 - **Functions only read and write rows.** They must not change tables.
 
@@ -58,6 +60,17 @@ If the server's tables changed, also regenerate the client schema. The command i
 - **`remove_unique` can fail on the way back,** if two rows share a value by then. Nothing is lost: the message says what to fix, and the same command goes on.
 - **Don't reuse the name of a table you removed.** The table is only set aside, and on PostgreSQL and SQLite its indexes keep their names.
 - **Not supported yet:** setting a generated column aside.
+
+## While the site runs
+
+The new version changes the database while the version before goes on answering people ([record 0012](decisions/0012-updates.md), Decision 30). So the version before must be able to use the database at every moment, and to write to it.
+
+- **You mostly do nothing.** New tables, new columns that are nullable or have a default, and indexes are fine. So is removing what the version before doesn't use any more.
+- **`write`, and `filled_by` on a column, stop the site first,** because the version before could add rows in the old way after your function has gone through them. Visitors then wait for some seconds, also with a program that could do it otherwise.
+- **Promise that it doesn't matter** with `write_beside` and `filled_beside` instead. Use them only if both are true: the version before can use the rows as you leave them, and the new version can use rows that the version before writes after that. Mostly the second one means that the new version takes an empty value for "not filled yet".
+- **`usable from` counts too.** A version that can't use the database can't run beside the change either.
+- **Keep it short.** SQLite lets one write at a time, so everybody who saves waits until all of it is done. They wait up to two minutes. The other databases hold up writing to a table while it gets an index.
+- **On PostgreSQL a change gives up after 0.8 seconds** when somebody uses its table, lets them all go first and begins again, for ten minutes. On MySQL and MariaDB everybody waits behind the change, so don't make a backup at the same time.
 
 ## What is set aside
 

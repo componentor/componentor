@@ -281,7 +281,12 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         let last = past.who_changed(start).await?;
         let mut parts = Vec::new();
         for part in first.body.changes(&now.state.body) {
-            if let Some(by) = last.get(&part) {
+            // Something that was taken away and put back is as whoever put it back left it, though nobody changed its text.
+            let back = match &part {
+                Part::Block(id, _) => last.get(&Part::Block(*id, What::Added)),
+                _ => None,
+            };
+            if let Some(by) = back.into_iter().chain(last.get(&part)).max_by_key(|(_, at)| *at) {
                 parts.push((part, by.clone()));
             }
         }

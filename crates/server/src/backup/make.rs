@@ -263,20 +263,46 @@ async fn copy_database(db: &Connection, to: &Path) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Wait until no other run is giving a backup in this folder its name. Nothing on a disk without locks. Then only
+/// The right to give a backup in a folder its name, until it's dropped.
+struct Turn {
+    /// It's locked. Nothing on a disk without locks.
+    _file: Option<File>,
+    path: PathBuf,
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        // It's still locked, so whoever waits for it sees that it's gone, and makes a new one.
+        if let Err(error) = place::remove(&self.path) {
+            tracing::warn!(%error, "`{}` couldn't be removed. It's empty and can be deleted", self.path.display());
+        }
+    }
+}
+
+/// Wait until no other run is giving a backup in this folder its name. On a disk without locks nobody waits. Then only
 /// [`Seen`] tells that another one was faster.
-async fn turn(folder: &Path) -> laravel::Result<Option<File>> {
-    let Ok(folder) = File::open(folder) else {
-        return Ok(None);
-    };
-    Ok(tokio::task::spawn_blocking(move || match folder.lock() {
-        Ok(()) => Some(folder),
-        Err(error) => {
-            tracing::debug!(%error, "this disk can't lock folders");
-            None
+///
+/// The lock is on a hidden file, and not on the folder: SQLite's connections lock the folder of their database while
+/// they close, and whoever has the turn opens and closes databases in this one.
+async fn turn(folder: &Path) -> laravel::Result<Turn> {
+    let path = hidden(&folder.join("turn"), "");
+    Ok(tokio::task::spawn_blocking(move || -> io::Result<Turn> {
+        loop {
+            let file = place::private_file(&path)?;
+            if let Err(error) = file.lock() {
+                tracing::debug!(%error, "this disk can't lock files");
+                return Ok(Turn { _file: None, path });
+            }
+            // Whoever had it before has removed it.
+            if is_still_there(&file, &path)? {
+                return Ok(Turn {
+                    _file: Some(file),
+                    path,
+                });
+            }
         }
     })
-    .await?)
+    .await??)
 }
 
 /// A hidden file of this run alone, and a database beside it. Both go away with it.

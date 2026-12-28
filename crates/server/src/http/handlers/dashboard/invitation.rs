@@ -5,10 +5,13 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 
 use super::passkey::{self, ask_newcomer, elsewhere, problem, too_many_questions};
+use super::password::{Chosen, Way, choose};
 use super::visit::{Visit, go};
+use crate::changes;
 use crate::people::invitations::{self, Accepted};
 use crate::people::links::{self, Link, Purpose};
-use crate::people::{self, Newcomer, passkeys_work};
+use crate::people::passwords::Typed;
+use crate::people::{self, Newcomer, WayIn, is_encrypted, passkeys_work};
 
 pub const PAGE: &str = "/dashboard/invitation";
 
@@ -32,7 +35,7 @@ async fn over(visit: &Visit) -> laravel::Result<Response> {
     Ok(page.with_status(StatusCode::GONE))
 }
 
-async fn page(visit: &Visit, name: Option<&str>, error: Option<&str>) -> laravel::Result<Response> {
+async fn page(visit: &Visit, name: Option<&str>, way: Way, error: Option<&str>) -> laravel::Result<Response> {
     let Some((link, role)) = opened(visit).await? else {
         return over(visit).await;
     };
@@ -44,7 +47,7 @@ async fn page(visit: &Visit, name: Option<&str>, error: Option<&str>) -> laravel
             "invitation",
             data! {
                 role => visit.role(&role), about, email => link.email, name, error,
-                passkeys_work => passkeys_work(),
+                way => way.as_str(), passkeys_work => passkeys_work(), is_encrypted => is_encrypted(),
             },
         )
         .await?;
@@ -57,13 +60,14 @@ async fn page(visit: &Visit, name: Option<&str>, error: Option<&str>) -> laravel
 
 pub async fn show(session: Session, request: Request) -> laravel::Result<Response> {
     let visit = Visit::begin(session, request).await?;
-    page(&visit, None, None).await
+    page(&visit, None, Way::Passkey, None).await
 }
 
 #[derive(Debug)]
 #[laravel::input]
 pub struct Form {
     name: Option<String>,
+    password: Option<Typed>,
     reply: Option<String>,
 }
 
@@ -89,30 +93,44 @@ pub async fn accept(session: Session, request: Request) -> laravel::Result<Respo
     };
     let form: Form = visit.request.parse()?;
     let typed = form.name.as_deref();
+    let way = Way::of(form.reply.as_deref());
     let Some(name) = people::name(typed.unwrap_or_default()) else {
-        return page(&visit, typed, Some("name-error")).await;
+        return page(&visit, typed, way, Some("name-error")).await;
     };
-    // Without a passkey they could never sign in again.
-    let Some((id, answer, question)) = passkey::newcomer(&visit, form.reply.as_deref().unwrap_or_default()) else {
-        let wrong = if form.reply.is_some() {
-            "passkey-not-made"
-        } else {
-            "passkey-needed"
-        };
-        return page(&visit, typed, Some(wrong)).await;
+    let email = link.email.as_deref().unwrap_or_default();
+    // Without a passkey or a password they could never sign in again.
+    let made = passkey::newcomer(&visit, form.reply.as_deref().unwrap_or_default());
+    let passkey = visit.text("passkey")?;
+    let hash;
+    let (id, way_in) = match &made {
+        Some((id, answer, question)) => (
+            *id,
+            WayIn::Passkey {
+                name: &passkey,
+                answer,
+                question,
+            },
+        ),
+        None if way == Way::Passkey => return page(&visit, typed, way, Some("passkey-not-made")).await,
+        None => match choose(&visit, form.password.as_ref(), &name, email, None).await? {
+            Chosen::Good(made) => {
+                hash = made;
+                (changes::uuid(changes::new_id()?), WayIn::Password(&hash))
+            }
+            Chosen::No(wrong) => return page(&visit, typed, way, Some(wrong)).await,
+            Chosen::Refused(page) => return Ok(page),
+        },
     };
     let new = Newcomer {
         id,
         name: &name,
-        email: link.email.as_deref().unwrap_or_default(),
-        passkey: &visit.text("passkey")?,
-        answer: Some((&answer, &question)),
-        there: None,
+        email,
+        way_in,
     };
     match invitations::accept(link.id, new, visit.request.ip()).await? {
         Accepted::Done => {}
         Accepted::Gone => return over(&visit).await,
-        Accepted::BadPasskey => return page(&visit, typed, Some("passkey-not-made")).await,
+        Accepted::BadPasskey => return page(&visit, typed, way, Some("passkey-not-made")).await,
     }
     visit.session.forget(OPENED);
     people::choose_look(id, Some(visit.language.tag()), None).await?;

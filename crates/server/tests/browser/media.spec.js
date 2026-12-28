@@ -84,6 +84,14 @@ test('a broken upload goes on without choosing the file again, and a blocked one
   await expect(row('IMG_4811.jpg')).toHaveCount(0);
 });
 
+/** Whether all of the ghost is in the window. */
+const isWhole = (page) => page.locator('.ghost').evaluate((ghost) => {
+  const { left, right, top, bottom } = ghost.getBoundingClientRect();
+  const { clientWidth, clientHeight } = document.documentElement;
+  if (left < 0 || top < 0 || right > clientWidth || bottom > clientHeight) return [left, top, right, bottom, clientWidth, clientHeight].map(Math.round);
+  return true;
+});
+
 test('files over the window have a ghost that follows the pointer', async ({ page }) => {
   await page.goto(at('/library'));
   const over = (x, y) => page.evaluate(([clientX, clientY]) => {
@@ -99,6 +107,12 @@ test('files over the window have a ghost that follows the pointer', async ({ pag
   await over(420, 380);
   const to = await page.locator('.ghost').boundingBox();
   expect([Math.round(to.x - from.x), Math.round(to.y - from.y)]).toEqual([120, 80]);
+  // At the edges it goes to the other side of the pointer.
+  const { width, height } = page.viewportSize();
+  for (const [x, y] of [[width - 3, 300], [300, height - 3], [width - 3, height - 3], [2, 2]]) {
+    await over(x, y);
+    expect(await isWhole(page), `${x}, ${y}`).toBe(true);
+  }
 });
 
 test('one picture is replaced, and its trash names the pages', async ({ page }) => {
@@ -147,6 +161,18 @@ test('a picture in a page is dragged with a ghost, and a line shows where it lan
   await page.mouse.move(x + 240, y - 60, { steps: 3 });
   const to = await ghost.boundingBox();
   expect([Math.round(to.x - from.x), Math.round(to.y - from.y)]).toEqual([30, -160]);
+  const window = page.viewportSize();
+  for (const [x, y] of [[window.width - 3, 300], [window.width - 3, window.height - 3], [300, window.height - 3]]) {
+    await page.mouse.move(x, y, { steps: 3 });
+    expect(await isWhole(page), `${x}, ${y}`).toBe(true);
+  }
+  // The page scrolled at the bottom, and goes back.
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await picture.evaluate((element) => scrollBy({ top: element.getBoundingClientRect().top - 220, behavior: 'instant' }));
+  await page.mouse.move(x + 200, y + 200);
+  await page.mouse.down();
+  await page.mouse.move(x + 240, y - 60, { steps: 3 });
   const line = await page.locator('.drop-line').boundingBox();
   expect(line.width).toBeCloseTo(width, 0);
   expect(line.y).toBeLessThan(y);

@@ -303,7 +303,7 @@ fn render(markdown: &str, lang: &'static str, link: impl Fn(&'static str) -> Str
             // A wide table scrolls by itself, also with a keyboard.
             Event::Start(Tag::Table(columns)) => {
                 events.push(Event::Html(
-                    format!(r#"<div class="table" role="group" aria-label="{table}" tabindex="0">"#).into(),
+                    format!(r#"<div class="sheet" role="group" aria-label="{table}" tabindex="0">"#).into(),
                 ));
                 events.push(Event::Start(Tag::Table(columns)));
             }

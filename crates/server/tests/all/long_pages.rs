@@ -67,11 +67,10 @@ async fn a_long_page_is_written_published_and_found(app: Application) {
         }
     }
     let changes = ann.get(&format!("/api/v1{at}/history")).await.json();
-    if let Some(change) = changes["changes"][0]["id"].as_str() {
-        let (status, said) = ann.try_api(&format!("{at}/undo"), json!({ "change": change })).await;
-        if status != 200 {
-            failed.push(format!("undo: {status} {said}"));
-        }
+    let change = &changes["changes"][0]["change"];
+    let (status, said) = ann.try_api(&format!("{at}/undo"), json!({ "change": change })).await;
+    if status != 200 {
+        failed.push(format!("undo: {status} {said}"));
     }
     for action in ["unpublish", "trash", "restore"] {
         let (status, _) = ann.try_api(&format!("{at}/{action}"), json!({})).await;

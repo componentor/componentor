@@ -3,7 +3,7 @@
 
 use serde_json::{Map, Value as Json, json};
 
-use super::endpoints::{ENDPOINTS, Endpoint, Method, OnPictures, Operation};
+use super::endpoints::{ENDPOINTS, Endpoint, Method, OnMenus, OnPictures, Operation};
 use super::schemas::schemas;
 
 /// The whole document.
@@ -39,10 +39,10 @@ fn describe(endpoint: &Endpoint) -> Json {
         ("type", "The type of the entries, such as `post` or `page`."),
         (
             "id",
-            if matches!(endpoint.operation, Operation::Pictures(_)) {
-                "The id of the picture."
-            } else {
-                "The id of the entry."
+            match endpoint.operation {
+                Operation::Pictures(_) => "The id of the picture.",
+                Operation::Menus(_) => "The id of the menu.",
+                _ => "The id of the entry.",
             },
         ),
         ("name", "The name of the copy, such as `960.webp`."),
@@ -69,8 +69,12 @@ fn describe(endpoint: &Endpoint) -> Json {
 
     let mut responses = Map::new();
     let (status, about) = match endpoint.operation {
-        Operation::Create | Operation::Pictures(OnPictures::Upload) => ("201", "It's made."),
-        Operation::Delete | Operation::Pictures(OnPictures::Delete) => ("204", "It's gone."),
+        Operation::Create | Operation::Pictures(OnPictures::Upload) | Operation::Menus(OnMenus::Create) => {
+            ("201", "It's made.")
+        }
+        Operation::Delete | Operation::Pictures(OnPictures::Delete) | Operation::Menus(OnMenus::Delete) => {
+            ("204", "It's gone.")
+        }
         _ => ("200", "Done."),
     };
     let mut done = json!({ "description": about });

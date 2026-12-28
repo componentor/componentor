@@ -1,6 +1,7 @@
 // Only for the design of the library: it stands in for the server, so everything can be tried. A file that someone
 // chooses is drawn here in the page, and is never sent anywhere. The list of uploads, dropping files and stopping what
 // moves are the real ones.
+import { follow } from '/dashboard/ghost.js';
 import { $, $$, counted, drawn, toast, words } from '/dashboard/media/common.js';
 import { dropping } from '/dashboard/media/drop.js';
 import '/dashboard/media/moving.js';
@@ -397,7 +398,7 @@ if (blocks) {
     let scroll = 0;
     let at = down;
     const place = () => {
-      ghost.style.transform = `translate(${at.clientX + 14}px, ${at.clientY + 14}px)`;
+      follow(ghost, at);
       showLine(gap(at.clientY));
     };
     const along = () => {

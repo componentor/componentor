@@ -110,7 +110,7 @@ fn links(what: &What, was: &Json, now: &Json, effort: &Effort) -> Vec<LinkChange
     if !was.has_links() && !now.has_links() {
         return Vec::new();
     }
-    Trace::between(&was, &now, effort).links()
+    Trace::links_between(&was, &now, effort)
 }
 
 /// A part of a text that both versions have, or only one.
@@ -431,12 +431,35 @@ impl Page {
     /// What a part of an element says: its text and marks, a setting, or the whole element with what is inside
     /// it. `null` when the element isn't there.
     pub(crate) fn part(&self, id: BlockId, what: &What) -> Json {
-        self.get(id).map_or(Json::Null, |element| match what {
-            // For someone who has to choose, where it is now says nothing. What it is does.
-            What::Moved => element.to_json(),
-            what => part(element, what),
-        })
+        said_by(self.get(id), what)
     }
+
+    /// Its elements by their ids, for whoever asks for many. [`get`](Self::get) goes through the page each time.
+    pub(crate) fn by_id(&self) -> ById<'_> {
+        ById(self.elements().map(|element| (element.id, element)).collect())
+    }
+}
+
+/// The elements of a page by their ids.
+pub(crate) struct ById<'a>(BTreeMap<BlockId, &'a Element>);
+
+impl<'a> ById<'a> {
+    pub(crate) fn get(&self, id: BlockId) -> Option<&'a Element> {
+        self.0.get(&id).copied()
+    }
+
+    /// The same as [`Page::part`].
+    pub(crate) fn part(&self, id: BlockId, what: &What) -> Json {
+        said_by(self.get(id), what)
+    }
+}
+
+fn said_by(element: Option<&Element>, what: &What) -> Json {
+    element.map_or(Json::Null, |element| match what {
+        // For someone who has to choose, where it is now says nothing. What it is does.
+        What::Moved => element.to_json(),
+        what => part(element, what),
+    })
 }
 
 impl Page {

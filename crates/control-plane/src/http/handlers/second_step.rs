@@ -3,6 +3,7 @@
 use laravel::prelude::*;
 use laravel::resolve;
 
+use super::security::SECURITY;
 use super::sign_in::onward;
 use super::visitor::{
     RECOVERY_CODES, TooLate, asker, code_used, confirm_first, current, go, go_too_late, is_fresh, page, say, slow_down,
@@ -17,7 +18,6 @@ use crate::session::{self, Proof};
 use crate::sign_in::{Half, NewApp, NewCodes, Providers};
 use crate::{organizations, passkeys};
 
-const ACCOUNT: &str = "/account";
 const SIGN_IN_PAGE: &str = "/sign-in";
 const PAGE: &str = "/sign-in/second-step";
 const APP: &str = "/account/two-factor/app";
@@ -192,11 +192,11 @@ pub async fn save_app(session: Session, request: Request) -> laravel::Result<Res
     NewApp::forget(&session);
     if !added {
         warn(&session, NOTHING_CHANGED);
-        return go(ACCOUNT);
+        return go(SECURITY);
     }
     changed(&session)?;
     say(&session, "Your authenticator app is ready.");
-    go(ACCOUNT)
+    go(SECURITY)
 }
 
 /// The last page before two-factor sign-in turns on: the recovery codes.
@@ -206,7 +206,7 @@ pub async fn codes_to_turn_on(session: Session) -> laravel::Result<Response> {
         Err(elsewhere) => return Ok(elsewhere),
     };
     if second_step::is_on(person.id).await? || !can_turn_on(&session, &person).await? {
-        return go(ACCOUNT);
+        return go(SECURITY);
     }
     show_codes(&session, &person, CODES).await
 }
@@ -234,7 +234,7 @@ pub async fn turn_on(session: Session, request: Request) -> laravel::Result<Resp
     NewApp::forget(&session);
     if !done {
         warn(&session, NOTHING_CHANGED);
-        return go(ACCOUNT);
+        return go(SECURITY);
     }
     session::only_this_one(&session, asker.next_round()).await?;
     session::proved_again(&session, Proof::Strong)?;
@@ -242,7 +242,7 @@ pub async fn turn_on(session: Session, request: Request) -> laravel::Result<Resp
         &session,
         "Two-factor sign-in is on. From now on we ask for a second step when you sign in. Every other browser is signed out.",
     );
-    go(ACCOUNT)
+    go(SECURITY)
 }
 
 /// Recovery codes for someone with a passkey or two-factor sign-in on. This never turns it on.
@@ -252,7 +252,7 @@ pub async fn recovery_codes(session: Session) -> laravel::Result<Response> {
         Err(elsewhere) => return Ok(elsewhere),
     };
     if !second_step::has_strong_proof(person.id).await? {
-        return go(ACCOUNT);
+        return go(SECURITY);
     }
     show_codes(&session, &person, RECOVERY_CODES).await
 }
@@ -270,14 +270,14 @@ pub async fn save_recovery_codes(session: Session, request: Request) -> laravel:
     NewCodes::forget(&session);
     if !saved {
         warn(&session, NOTHING_CHANGED);
-        return go(ACCOUNT);
+        return go(SECURITY);
     }
     changed(&session)?;
     say(
         &session,
         "Your recovery codes are ready. If you had others, those don’t work any more.",
     );
-    go(ACCOUNT)
+    go(SECURITY)
 }
 
 /// The page with new codes, for one of the two addresses above.
@@ -316,7 +316,7 @@ async fn can_turn_on(session: &Session, person: &Person) -> laravel::Result<bool
 }
 
 pub async fn turn_off(session: Session, request: Request) -> laravel::Result<Response> {
-    let person = match trusted(&session, ACCOUNT).await? {
+    let person = match trusted(&session, SECURITY).await? {
         Ok(person) => person,
         Err(elsewhere) => return Ok(elsewhere),
     };
@@ -334,11 +334,11 @@ pub async fn turn_off(session: Session, request: Request) -> laravel::Result<Res
         }
         say(&session, done);
     }
-    go(ACCOUNT)
+    go(SECURITY)
 }
 
 pub async fn remove_app(session: Session, request: Request) -> laravel::Result<Response> {
-    let person = match trusted(&session, ACCOUNT).await? {
+    let person = match trusted(&session, SECURITY).await? {
         Ok(person) => person,
         Err(elsewhere) => return Ok(elsewhere),
     };
@@ -356,7 +356,7 @@ pub async fn remove_app(session: Session, request: Request) -> laravel::Result<R
         ),
         Removed::NotTheirs | Removed::NotYet { .. } => {}
     }
-    go(ACCOUNT)
+    go(SECURITY)
 }
 
 /// This browser gets a new token, and has just proved itself with the new thing.

@@ -8,6 +8,7 @@ use laravel::resolve;
 use serde::Serialize;
 
 use super::second_step::halfway;
+use super::security::SECURITY;
 use super::visitor::{TooLate, asker, current, go, go_too_late, page, say, warn};
 use crate::audit::By;
 use crate::people::{self, Asker};
@@ -15,7 +16,6 @@ use crate::session::{self, Proof};
 use crate::sign_in::{Half, NewApp, NewCodes, ProvedLogin, Providers};
 use crate::{leaving, passkeys, safety, second_step};
 
-const ACCOUNT: &str = "/account";
 const SIGN_IN_PAGE: &str = "/sign-in";
 const SECOND_STEP: &str = "/sign-in/second-step";
 const PAGE: &str = "/sign-in/undo";
@@ -74,7 +74,7 @@ pub async fn show(session: Session, request: Request) -> laravel::Result<Respons
         return go(SIGN_IN_PAGE);
     };
     let person = asker.by.person;
-    let back = if is_signed_in { ACCOUNT } else { SECOND_STEP };
+    let back = if is_signed_in { SECURITY } else { SECOND_STEP };
     let Some(period) = safety::period(person).await? else {
         warn(&session, OVER);
         return go(back);
@@ -145,5 +145,5 @@ pub async fn undo(session: Session, request: Request) -> laravel::Result<Respons
             "It’s undone: every passkey, two-factor sign-in and the recovery codes are gone, and every other browser is signed out.{kept} If someone else had set them up, disconnect every login below that isn’t yours. Then change your password at {name}, sign out its other devices there, and protect this account again."
         ),
     );
-    go(ACCOUNT)
+    go(SECURITY)
 }

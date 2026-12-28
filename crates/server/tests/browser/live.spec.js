@@ -348,6 +348,23 @@ test('lists, the history and the first page follow what happens, and leave what 
   expect(made.id).toBeTruthy();
 });
 
+test('a menu stays open when its row goes to another place in the list', async ({ page, browserName, request, baseURL }) => {
+  const { edit, entry } = await open(page, { browserName, request, baseURL }, [paragraph('One')], { title: 'Moves up' });
+  for (const title of ['Between', 'On top']) await api(page, 'POST', '/content/post', { title, content: { root: [] } });
+  await page.goto('/dashboard/content/post?author=me');
+  const titles = page.locator('tbody .cell-title a');
+  await expect(titles).toHaveText(['On top', 'Between', 'Moves up']);
+  await page.getByRole('row').filter({ hasText: 'Moves up' }).getByRole('button', { name: /^More/ }).click();
+  await expect(page.getByRole('menuitem', { name: 'Edit' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await edit(replace(entry.content.root[0], 'Two'));
+  await expect(titles).toHaveText(['Moves up', 'On top', 'Between']);
+  // Still the same menu, and the keyboard is where it was.
+  await expect(page.getByRole('menuitem', { name: 'Preview' })).toBeFocused();
+  await page.getByRole('menuitem', { name: 'Preview' }).click();
+  await expect(page).toHaveURL(new RegExp(`/dashboard/entries/${entry.id}/preview`));
+});
+
 test('windows share one connection, and nothing is missed while it’s gone', async ({ page, context, browserName, request, baseURL, problems }) => {
   const streams = new Set();
   context.on('request', (sent) => sent.url().includes('/dashboard/live?') && streams.add(sent));

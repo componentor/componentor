@@ -21,9 +21,13 @@ const MOST_EMPTY: usize = 1_000;
 /// Whose calls stand in the same line.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(super) enum Key {
+    /// What a person changes in the dashboard.
     Person(Uuid),
+    /// What they read there. A change can wait for another one, and nobody who reads waits with it.
+    Reader(Uuid),
     Tools(Uuid),
     Connection(String),
+    Passwords,
 }
 
 /// How many run at once, and how many can wait.

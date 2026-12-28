@@ -2,11 +2,12 @@
 -- tests/all/client_schema.rs. Don't edit it.
 
 CREATE TABLE `change_log_head` (`id` integer not null, `seq` integer not null, primary key (`id`));
-CREATE TABLE `changes` (`seq` integer not null, `id` varchar not null, `hlc` varchar not null, `entity_kind` varchar not null, `entity_id` varchar not null, `operation` varchar not null, `fields` text not null, `revision` integer not null, `actor_kind` varchar not null, `actor_id` varchar null, `origin` varchar not null, `operation_id` varchar not null, `created_at` datetime not null, `acts_for` varchar null, `tool` varchar null, `action` varchar null, primary key (`seq`));
+CREATE TABLE `changes` (`seq` integer not null, `id` varchar not null, `hlc` varchar not null, `entity_kind` varchar not null, `entity_id` varchar not null, `operation` varchar not null, `fields` text not null, `revision` integer not null, `actor_kind` varchar not null, `actor_id` varchar null, `origin` varchar not null, `operation_id` varchar not null, `created_at` datetime not null, `acts_for` varchar null, `tool` varchar null, `action` varchar null, `superseded` tinyint(1) not null default 0, `sitting` varchar null, primary key (`seq`));
 CREATE INDEX `changes_actor_kind_actor_id_seq_index` on `changes` (`actor_kind`, `actor_id`, `seq`);
 CREATE INDEX `changes_entity_kind_entity_id_index` on `changes` (`entity_kind`, `entity_id`);
 CREATE UNIQUE INDEX `changes_id_unique` on `changes` (`id`);
 CREATE INDEX `changes_operation_id_index` on `changes` (`operation_id`);
+CREATE INDEX `changes_superseded_seq_index` on `changes` (`superseded`, `seq`);
 CREATE TABLE `drafts` (`id` varchar not null, `version` integer not null, `clocks` text not null, `base_version` integer not null, `title` text not null, `slug` varchar not null, `parent_id` varchar null, `fields` text not null, `created_at` datetime not null, `updated_at` datetime not null, primary key (`id`));
 CREATE INDEX `drafts_updated_at_index` on `drafts` (`updated_at`);
 CREATE TABLE `field_groups` (`id` varchar not null, `version` integer not null, `clocks` text not null, `name` varchar not null, `title` varchar not null, `locations` text not null, `definitions` text not null, `source` varchar not null, `schema_version` integer not null, `sync_hash` varchar null, `created_at` datetime not null, `updated_at` datetime not null, primary key (`id`));
@@ -25,6 +26,10 @@ CREATE TABLE `media_files` (`id` varchar not null, `version` integer not null, `
 CREATE INDEX `media_files_created_at_index` on `media_files` (`created_at`);
 CREATE UNIQUE INDEX `media_files_file_key_unique` on `media_files` (`file_key`);
 CREATE INDEX `media_files_media_id_index` on `media_files` (`media_id`);
+CREATE TABLE `menu_locations` (`id` varchar not null, `version` integer not null, `clocks` text not null, `location` varchar not null, `language` varchar not null, `shows` varchar not null, `menu_id` varchar null, `created_at` datetime not null, `updated_at` datetime not null, primary key (`id`));
+CREATE UNIQUE INDEX `menu_locations_location_language_unique` on `menu_locations` (`location`, `language`);
+CREATE INDEX `menu_locations_menu_id_index` on `menu_locations` (`menu_id`);
+CREATE TABLE `menus` (`id` varchar not null, `version` integer not null, `clocks` text not null, `name` varchar not null, `items` text not null, `live` text not null, `published_at` datetime null, `trashed_at` datetime null, `created_at` datetime not null, `updated_at` datetime not null, primary key (`id`));
 CREATE TABLE `options` (`id` varchar not null, `version` integer not null, `clocks` text not null, `name` varchar not null, `value` text not null, `autoload` tinyint(1) not null, `secret` tinyint(1) not null, `source` varchar not null, `created_at` datetime not null, `updated_at` datetime not null, primary key (`id`));
 CREATE INDEX `options_autoload_index` on `options` (`autoload`);
 CREATE UNIQUE INDEX `options_name_unique` on `options` (`name`);

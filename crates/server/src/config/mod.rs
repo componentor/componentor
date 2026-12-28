@@ -1,7 +1,7 @@
 pub mod contact;
 pub mod copies;
 mod cors;
-mod database;
+pub mod database;
 mod filesystems;
 pub mod https;
 pub mod pictures;

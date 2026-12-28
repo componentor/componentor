@@ -1,7 +1,10 @@
 //! Amounts that are counted in the database, in short periods: a row for each period and not for each call.
 
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use componentor_accounts::notes;
 use componentor_accounts::rate_limits::TooMany;
 use componentor_accounts::session::now;
 use laravel::db::{self, Builder, Row, col, values};
@@ -97,6 +100,51 @@ pub(super) async fn spend(amount: Amount, person: Uuid, by: u64) -> laravel::Res
         return Ok(Err(too_many));
     }
     Ok(Ok(spent))
+}
+
+/// What is allowed already and isn't in the database yet.
+static NOT_WRITTEN: LazyLock<Mutex<HashMap<(&'static str, Uuid), u64>>> = LazyLock::new(Mutex::default);
+
+fn not_written() -> MutexGuard<'static, HashMap<(&'static str, Uuid), u64>> {
+    NOT_WRITTEN.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn is_written(key: (&'static str, Uuid), many: u64) {
+    let mut all = not_written();
+    if let Some(left) = all.get_mut(&key) {
+        *left = left.saturating_sub(many);
+        if *left == 0 {
+            all.remove(&key);
+        }
+    }
+}
+
+/// Count one more for a person who only reads. It's written down after the answer, so that nobody who reads waits for
+/// those who write (record 0012, Decision 30). Until then this server counts it by itself, and if it can't be written,
+/// the next one tries again. Another server hears of it a moment later.
+pub(super) async fn spend_afterwards(amount: Amount, person: Uuid) -> laravel::Result<Result<(), TooMany>> {
+    let key = (amount.name, person);
+    let more = {
+        let mut all = not_written();
+        let more = all.entry(key).or_default();
+        *more += 1;
+        *more
+    };
+    if let Err(too_many) = room_for(amount, person, more).await? {
+        is_written(key, 1);
+        return Ok(Err(too_many));
+    }
+    notes::note(format!("amount {} {person}", amount.name), async move {
+        loop {
+            let many = not_written().get(&key).copied().unwrap_or_default();
+            if many == 0 {
+                return Ok(());
+            }
+            note(amount, person, many).await?;
+            is_written(key, many);
+        }
+    });
+    Ok(Ok(()))
 }
 
 /// Whether `more` still fits into what a person may.

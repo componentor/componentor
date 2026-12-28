@@ -1,0 +1,11 @@
+{# A window about a menu that couldn't be saved, for whoever has no scripts: what was typed, and what someone else wrote. #}
+{% extends "server::dashboard.inside" %}
+{% set title = t("menu-rename") if page.action == "rename" else t("menu-edit-one") %}
+{% set here = page.list %}{% set trail = [(t("menu-menus"), page.list), (page.name, page.page), (title, page.page)] %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}<div class="page"><h1>{{ title }}</h1>
+<form class="form" method="post" action="{{ page.page }}/{{ page.action }}">
+  <input type="hidden" name="version" value="{{ page.version }}">{% if page.item %}<input type="hidden" name="item" value="{{ page.item }}">{% endif %}
+  {% for field in page.fields %}<div class="field"><label for="field-{{ loop.index }}">{{ field.label }}</label><input class="input" id="field-{{ loop.index }}" name="{{ field.name }}" value="{{ field.value }}"{% if field.language %} lang="{{ field.language }}"{% endif %}{% if field.name == "address" %} dir="ltr"{% endif %} autocomplete="off"{% if not page.is_there %} readonly{% endif %}{% if field.theirs %} aria-describedby="theirs-{{ loop.index }}"{% endif %}>{% if field.theirs %}<p class="help" id="theirs-{{ loop.index }}"><b>{{ t("meanwhile-theirs") }}</b> <bdi>{{ field.theirs }}</bdi></p>{% endif %}</div>{% endfor %}
+  <div class="form-end"><a class="button button-line" href="{{ page.page }}">{{ t("cancel") if page.is_there else t("menu-again-back") }}</a>{% if page.is_there %}<button class="button button-solid">{{ t("save") }}</button>{% endif %}</div>
+</form></div>{% endblock %}

@@ -1,5 +1,6 @@
 // Moving a picture with a mouse or a finger, and dropping files in the text. What is dragged follows the pointer, and a line
 // shows where it lands.
+import { follow } from '../ghost.js';
 import { $ } from '../media/common.js';
 import { dropping } from '../media/drop.js';
 
@@ -85,7 +86,7 @@ export class Dragging {
     let ghost;
     let at = down;
     const show = () => {
-      ghost.style.transform = `translate(${at.clientX + 14}px, ${at.clientY + 14}px)`;
+      follow(ghost, at);
       this.showLine(this.after(at.clientY));
     };
     const scroll = () => {

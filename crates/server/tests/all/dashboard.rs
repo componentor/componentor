@@ -9,7 +9,7 @@ use laravel::time::ToSpan;
 use crate::support::*;
 
 /// Every page behind the sign-in.
-const PAGES: [&str; 8] = [
+const PAGES: [&str; 9] = [
     "/dashboard",
     "/dashboard/content/post",
     "/dashboard/content/page",
@@ -17,6 +17,7 @@ const PAGES: [&str; 8] = [
     "/dashboard/users/invite",
     "/dashboard/profile",
     "/dashboard/profile/codes",
+    "/dashboard/profile/password",
     "/dashboard/profile/passkeys/new",
 ];
 
@@ -50,6 +51,9 @@ async fn nobody_gets_in_without_signing_in(app: Application) {
         "/dashboard/profile/sessions".to_owned(),
         "/dashboard/confirm".to_owned(),
         "/dashboard/confirm/code".to_owned(),
+        "/dashboard/confirm/password".to_owned(),
+        "/dashboard/profile/password".to_owned(),
+        "/dashboard/profile/password/remove".to_owned(),
     ] {
         stranger.post(&path, &[]).await.assert_redirect_to("/dashboard/sign-in");
     }
@@ -360,7 +364,7 @@ async fn the_last_passkey_stays(app: Application) {
     ann.post(&remove, &[]).await.assert_redirect_to("/dashboard/profile");
     ann.get("/dashboard/profile")
         .await
-        .assert_see("That’s your only passkey");
+        .assert_see("That’s your only way in");
     assert_eq!(count("passkeys").await, 1);
     ann.make_passkey(
         "/dashboard/profile/passkeys/ask",

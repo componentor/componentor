@@ -1,7 +1,7 @@
 //! The site's migrations. The rules they follow are tested in `crates/migrations`.
 
 use app::migrations::SITE;
-use componentor_core::content::{MayEdit, field_group, language, post};
+use componentor_core::content::{MayEdit, Menu, field_group, language, post};
 use componentor_core::schema::Location;
 use componentor_core::{ChangeSet, Record, Scalar};
 use componentor_migrations::testing::{assert_goes_both_ways, connect, execute, rows, schema, with_database};
@@ -123,7 +123,7 @@ async fn posts_from_before_languages_get_the_main_language_and_a_group_each() {
 
         // The real sequence, on a database that has run release 0.1.0 as it was.
         let ran = Migrator::new(db.clone(), &SITE).forward(None, quiet).await.unwrap();
-        assert_eq!(ran.migrations.len(), 26);
+        assert_eq!(ran.migrations.len(), 31);
         assert_eq!(language::main(&storage).await.unwrap().as_str(), "en");
         let languages = language::list(&storage).await.unwrap();
         assert_eq!(languages.len(), 1);
@@ -183,6 +183,47 @@ async fn write_as_before(storage: &LaravelStore, mut changes: ChangeSet) {
     changes.revisions.clear();
     changes.events.clear();
     apply(storage, &changes).await;
+}
+
+/// The same with its history, as versions up to 0.2 wrote it.
+async fn write_as_0_2(db: &Connection, storage: &LaravelStore, mut changes: ChangeSet) {
+    use laravel::db::{Values, col};
+    use laravel::str::Uuid;
+    let uuid = |id: componentor_core::Id| Uuid::from_bytes(*id.as_bytes());
+    let (events, superseded) = (
+        std::mem::take(&mut changes.events),
+        std::mem::take(&mut changes.superseded),
+    );
+    apply(storage, &changes).await;
+    for (kind, id, number) in superseded {
+        let its = db.table("revisions").filter(col("entity_kind").eq(kind.as_str()));
+        let its = its.filter(col("entity_id").eq(uuid(id)));
+        let one = its.filter(col("number").eq(i64::try_from(number).unwrap()));
+        assert_eq!(one.delete().await.unwrap(), 1);
+    }
+    for event in events {
+        execute(db, "UPDATE change_log_head SET seq = seq + 1".into()).await;
+        let head = db.table("change_log_head").pluck::<i64>("seq").await.unwrap();
+        let at = laravel::time::Timestamp::from_millisecond(event.created_at.unix_millis()).unwrap();
+        let row = Values::new()
+            .set("seq", head[0])
+            .set("id", uuid(event.id))
+            .set("hlc", event.hlc.to_string())
+            .set("entity_kind", event.kind.as_str())
+            .set("entity_id", uuid(event.entity_id))
+            .set("operation", event.operation.as_str())
+            .set("fields", json!(event.fields))
+            .set("revision", i64::try_from(event.revision).unwrap())
+            .set("actor_kind", event.actor.kind.as_str())
+            .set("actor_id", event.actor.id)
+            .set("acts_for", event.actor.acts_for.map(uuid))
+            .set("tool", event.actor.tool)
+            .set("action", event.action)
+            .set("origin", event.origin)
+            .set("operation_id", uuid(event.operation_id))
+            .set("created_at", at);
+        db.table("changes").insert(row).await.unwrap();
+    }
 }
 
 async fn insert_as_before(storage: &LaravelStore, world: &World, record: Record) -> Record {
@@ -313,6 +354,222 @@ async fn shared_fields_move_to_definitions_and_back() {
         assert_eq!(shared("page").await, ["author"]);
         let (group, _) = field_group::load(&storage, recipe.id).await.unwrap().unwrap();
         assert_eq!(group.fields.len(), 7, "the others are still defined");
+    })
+    .await;
+}
+
+/// Version 0.2.0 stops at a change of something it doesn't know. So the history of menus waits beside the menus, and
+/// everything is as it was after the next update (record 0013, Decision 16). It's what a real site has: a menu that was
+/// changed and published, its places, and people who go on working in 0.2.0 before they update again. Twice.
+#[tokio::test]
+async fn menus_with_everything_wait_while_people_work_in_the_old_version() {
+    with_database(async |url| {
+        use componentor_core::content::menu::{Goes, MenuItem, Placement, Shows};
+        use componentor_core::ports::Storage as _;
+        let db = connect(url);
+        let storage = LaravelStore::on(db.clone());
+        let world = World::default();
+        let quiet = &mut |_: &str| {};
+        let migrator = Migrator::new(db.clone(), &SITE);
+        migrator.forward(None, quiet).await.unwrap();
+        let post = world.insert(&storage, world.post("Bread", "bread").to_record()).await;
+        let mut menu = Menu {
+            id: world.id(),
+            name: "Hoved \u{1F35E} 'x' \"y\" \\".into(),
+            items: vec![MenuItem {
+                id: world.id(),
+                to: Goes::Address("/a?b='c'&d=%20".into()),
+                names: [("nb".parse().unwrap(), "Br\u{f8}d <b> \u{1F35E}".to_owned())].into(),
+                items: Vec::new(),
+            }],
+            live: Vec::new(),
+            published_at: None,
+            trashed_at: None,
+        };
+        let first = world.insert(&storage, menu.to_record()).await;
+        menu.live = menu.items.clone();
+        menu.published_at = Some(componentor_core::Timestamp::from_unix_millis(1_700_000_000_123));
+        let after = menu.write_into(first.clone());
+        apply(
+            &storage,
+            &world.changes(|builder| builder.update(&first, after).map(|_| ())),
+        )
+        .await;
+        for (location, language) in [("header", None), ("header", Some("nb")), ("footer", None)] {
+            let placement = Placement {
+                id: world.id(),
+                location: location.into(),
+                language: language.map(|tag| tag.parse().unwrap()),
+                shows: Shows::Menu(menu.id),
+            };
+            world.insert(&storage, placement.to_record()).await;
+        }
+        let menus = async || {
+            let mut all = rows(&db).await;
+            let is_ours = |row: &Vec<Option<String>>| {
+                let kind = |value: &String| ["menu", "menu_location"].contains(&value.trim_matches('\''));
+                row.iter().flatten().any(kind)
+            };
+            all.retain(|table, _| ["menus", "menu_locations", "changes", "revisions"].contains(&table.as_str()));
+            for table in ["changes", "revisions"] {
+                all.get_mut(table).unwrap().retain(is_ours);
+            }
+            all
+        };
+        let before = menus().await;
+        let whole = (schema(&db).await, rows(&db).await);
+        migrator.back("0.2.0".parse().unwrap(), quiet).await.unwrap();
+        migrator.forward(None, quiet).await.unwrap();
+        assert_eq!((schema(&db).await, rows(&db).await), whole);
+        assert_eq!((before["changes"].len(), before["revisions"].len()), (5, 5));
+        let mut post = post;
+        for round in 0..2 {
+            migrator.back("0.2.0".parse().unwrap(), quiet).await.unwrap();
+            // Nothing in the history is about anything that 0.2.0 doesn't know.
+            let there = menus().await;
+            assert!(
+                there["changes"].is_empty() && there["revisions"].is_empty(),
+                "{there:?}"
+            );
+            // People go on, and the history gets longer.
+            let title = Scalar::Text(format!("Bread {round}"));
+            let after = post.clone().with("title", title);
+            let update = world.changes(|builder| builder.update(&post, after).map(|_| ()));
+            write_as_0_2(&db, &storage, update).await;
+            post = storage
+                .load(componentor_core::Kind::Post, post.id)
+                .await
+                .unwrap()
+                .unwrap();
+            let new = world.post("New", &format!("new-{round}")).to_record();
+            let insert = world.changes(|builder| builder.insert(new).map(|_| ()));
+            write_as_0_2(&db, &storage, insert).await;
+            migrator.forward(None, quiet).await.unwrap();
+            assert_eq!(menus().await, before, "round {round}");
+        }
+        let kept = storage
+            .revision(componentor_core::Kind::Menu, menu.id, 1)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(
+            Menu::from_record(&Record::from_snapshot(&kept.snapshot).unwrap())
+                .unwrap()
+                .live
+                .is_empty()
+        );
+        let found = storage
+            .load(componentor_core::Kind::Menu, menu.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(Menu::from_record(&found).unwrap(), menu);
+        // And the log goes on after what was there.
+        let after = componentor_core::Scalar::Text("Later".into());
+        apply(
+            &storage,
+            &world.changes(|builder| builder.update(&found, found.clone().with("name", after)).map(|_| ())),
+        )
+        .await;
+        assert_eq!(
+            storage
+                .changes_after(componentor_core::ports::Seq(0), 100)
+                .await
+                .unwrap()
+                .len(),
+            11
+        );
+    })
+    .await;
+}
+
+/// What was saved before the upgrade shows as sittings too, also what 0.2 saved after going back. The rows of the log stay
+/// as they were (record 0006, decision 19).
+#[tokio::test]
+async fn the_log_from_before_has_the_sittings_of_the_history() {
+    with_database(async |url| {
+        use componentor_core::Kind;
+        use componentor_core::ports::{ChangeQuery, Seq, Storage as _};
+        let db = connect(url);
+        let storage = LaravelStore::on(db.clone());
+        let world = World::default();
+        let quiet = &mut |_: &str| {};
+        let migrator = Migrator::new(db.clone(), &SITE);
+        let old: Release = "0.2.0".parse().unwrap();
+        migrator.forward(Some(old), quiet).await.unwrap();
+
+        let post = world.post("Bread", "bread");
+        let write = async |changes| write_as_0_2(&db, &storage, changes).await;
+        write(world.changes(|builder| builder.insert(post.to_record()).map(|_| ()))).await;
+        let new = |title: &str| {
+            Record::new(Kind::Draft, post.id)
+                .with("base_version", Scalar::Int(1))
+                .with("title", Scalar::Text(title.into()))
+                .with("slug", Scalar::Text("bread".into()))
+                .with("parent_id", Scalar::Null)
+                .with("fields", Scalar::Json(json!({})))
+        };
+        // Whether each save takes the place of the one before.
+        let save = async |saves: &[bool]| {
+            for supersedes in saves {
+                let title = format!("Bread {}", world.id());
+                let before = storage.load(Kind::Draft, post.id).await.unwrap();
+                write(world.changes(|builder| {
+                    builder.does(post.id, "edit");
+                    let Some(before) = &before else {
+                        return builder.insert(new(&title)).map(|_| ());
+                    };
+                    let after = before.clone().with("title", Scalar::Text(title.clone()));
+                    builder.update(before, after)?;
+                    if *supersedes {
+                        builder.supersede(Kind::Draft, post.id, before.version);
+                    }
+                    Ok(())
+                }))
+                .await;
+            }
+        };
+        let lines = async || {
+            let query = ChangeQuery {
+                standing: true,
+                limit: 500,
+                ..ChangeQuery::default()
+            };
+            let found = storage.changes(&query).await.unwrap();
+            let drafts = found.iter().filter(|one| one.event.kind == Kind::Draft);
+            drafts.map(|one| one.event.revision).collect::<Vec<_>>()
+        };
+        let history = async || {
+            let infos = storage.history(Kind::Draft, post.id).await.unwrap();
+            infos.iter().map(|info| info.number).collect::<Vec<_>>()
+        };
+        save(&[false, true, true, false, false, true]).await;
+        migrator.forward(None, quiet).await.unwrap();
+        assert_eq!(lines().await, [3, 4, 6]);
+        assert_eq!(lines().await, history().await);
+        let whole = (schema(&db).await, rows(&db).await);
+        // Nothing is lost on the way, and what 0.2 saves meanwhile is marked too. The line that was the last one isn't any more.
+        migrator.back(old, quiet).await.unwrap();
+        migrator.forward(None, quiet).await.unwrap();
+        assert_eq!((schema(&db).await, rows(&db).await), whole);
+        migrator.back(old, quiet).await.unwrap();
+        save(&[true, true, false, true]).await;
+        migrator.forward(None, quiet).await.unwrap();
+        assert_eq!(lines().await, [3, 4, 8, 10]);
+        assert_eq!(lines().await, history().await);
+        // Today's version goes on with the last of them.
+        let before = storage.load(Kind::Draft, post.id).await.unwrap().unwrap();
+        let next = world.changes(|builder| {
+            builder.does(post.id, "edit");
+            builder.update(&before, before.clone().with("title", Scalar::Text("Last".into())))?;
+            builder.supersede(Kind::Draft, post.id, before.version);
+            Ok(())
+        });
+        apply(&storage, &next).await;
+        assert_eq!(lines().await, [3, 4, 8, 11]);
+        let all = storage.changes_after(Seq::START, 100).await.unwrap();
+        assert_eq!(all.len(), 12);
+        assert_eq!(all[11].sitting, all[10].event.operation_id);
     })
     .await;
 }

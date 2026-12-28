@@ -61,6 +61,11 @@ pub enum Action {
     PasskeyRemoved,
     /// A passkey was refused because it may have been copied.
     PasskeyRefused,
+    PasswordAdded,
+    PasswordChanged,
+    PasswordRemoved,
+    /// Someone tried to sign in, and couldn't. What with is written with it.
+    SignInFailed,
     TwoFactorOn,
     TwoFactorOff,
     AppAdded,
@@ -255,6 +260,10 @@ impl Action {
             Self::PasskeyAdded => "passkey_added",
             Self::PasskeyRemoved => "passkey_removed",
             Self::PasskeyRefused => "passkey_refused",
+            Self::PasswordAdded => "password_added",
+            Self::PasswordChanged => "password_changed",
+            Self::PasswordRemoved => "password_removed",
+            Self::SignInFailed => "sign_in_failed",
             Self::TwoFactorOn => "two_factor_on",
             Self::TwoFactorOff => "two_factor_off",
             Self::AppAdded => "app_added",
@@ -509,15 +518,20 @@ pub async fn lines(asked: &Lines) -> laravel::Result<Vec<Line>> {
 /// Note a failed second step after a login at `provider`, or a failed check of someone who is signed in.
 /// What was typed is never written down. Tries at the same moment may exceed the most in a day by a few.
 pub async fn record_failure(by: By, action: Action, provider: Option<&str>) -> laravel::Result<()> {
-    let today = failures_of(by.person, action, now() - DAY);
+    if may_record_failure(by.person, action, provider).await? {
+        record(by, action, None, provider).await?;
+    }
+    Ok(())
+}
+
+/// Whether [`record_failure`] would write one more down today.
+pub async fn may_record_failure(person: Uuid, action: Action, provider: Option<&str>) -> laravel::Result<bool> {
+    let today = failures_of(person, action, now() - DAY);
     let today = match provider {
         Some(provider) => today.filter(col("provider").eq(provider)),
         None => today,
     };
-    if today.count().await? < FAILURES_IN_A_DAY {
-        record(by, action, None, provider).await?;
-    }
-    Ok(())
+    Ok(today.count().await? < FAILURES_IN_A_DAY)
 }
 
 /// Failures of one kind, after one login.

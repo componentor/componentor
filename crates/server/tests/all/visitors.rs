@@ -48,7 +48,7 @@ async fn a_published_post_has_an_address_and_a_draft_has_none(app: Application) 
         .assert_ok()
         .assert_header("cache-control", "public, no-cache")
         .assert_header_missing("x-robots-tag")
-        .assert_see("<html lang=\"en\">")
+        .assert_see("<html lang=\"en\" dir=\"ltr\">")
         .assert_see("<title>Rye &lt;b&gt;bread&lt;/b&gt; · The Shop</title>")
         .assert_see("<meta name=\"description\" content=\"Good &amp; dark.\">")
         .assert_see("<p>Good &amp; dark.</p>")
@@ -174,6 +174,14 @@ async fn the_look_can_be_kept_for_good(app: Application) {
         .assert_header_contains("content-type", "text/css")
         .assert_header_contains("cache-control", "immutable")
         .assert_header_missing("set-cookie");
+    // A page from another version has a style too, but nobody keeps this one for that.
     let other = app.get("/site/0000000000000000.css").await;
-    assert_eq!(other.status().as_u16(), 404);
+    other.assert_ok().assert_header("cache-control", "no-cache");
+    for wrong in [
+        "/site/000000000000000.css",
+        "/site/0000000000000000",
+        "/site/000000000000000g.css",
+    ] {
+        assert_eq!(app.get(wrong).await.status().as_u16(), 404, "{wrong}");
+    }
 }

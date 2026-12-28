@@ -2,8 +2,10 @@
 //! `InterruptHandle` cancellation on future drop.
 
 use std::fmt;
+use std::fs::File;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -23,6 +25,9 @@ use super::error::{DatabaseError, ErrorKind, ServerError, classify_sqlite};
 use super::{DriverResult, DriverRow, LastInsertId};
 
 const STREAM_BATCH_SIZE: usize = 64;
+
+/// Held while a connection closes.
+static CLOSING: Mutex<()> = Mutex::new(());
 
 type SqliteResultSet = (Vec<SqliteRow>, DriverResult);
 
@@ -137,7 +142,7 @@ impl SqliteConn {
                     worker_closed.store(true, Ordering::Release);
                     return;
                 }
-                worker_loop(conn, &cmd_rx);
+                worker_loop(conn, &cmd_rx, folder_of(&options).as_deref());
                 worker_closed.store(true, Ordering::Release);
             })
             .map_err(DatabaseError::Io)?;
@@ -452,7 +457,18 @@ fn open_sqlite(options: &SqliteOptions) -> Result<Connection, DatabaseError> {
     Ok(conn)
 }
 
-fn worker_loop(conn: Connection, rx: &mpsc::Receiver<Command>) {
+/// Where the database is, if it's a file.
+fn folder_of(options: &SqliteOptions) -> Option<PathBuf> {
+    let is_file = !options.in_memory && options.filename != Path::new(":memory:");
+    let folder = is_file.then(|| options.filename.parent()).flatten()?;
+    Some(if folder.as_os_str().is_empty() {
+        PathBuf::from(".")
+    } else {
+        folder.to_owned()
+    })
+}
+
+fn worker_loop(conn: Connection, rx: &mpsc::Receiver<Command>, folder: Option<&Path>) {
     while let Ok(command) = rx.recv() {
         match command {
             Command::Ping { reply } => {
@@ -527,7 +543,13 @@ fn worker_loop(conn: Connection, rx: &mpsc::Receiver<Command>) {
         }
     }
     // `conn` drops here synchronously on the worker thread, running `sqlite3_close_v2` and
-    // checkpointing / removing `-wal` and `-shm` files before the thread exits.
+    // checkpointing / removing `-wal` and `-shm` files before the thread exits. One at a time: SQLite does that for
+    // the last connection, and of two that close at the same moment, neither is the last (Componentor patch, see
+    // `COMPONENTOR_PATCHES.md`). The lock on the folder does the same between programs. It isn't on the database itself,
+    // because closing that file again would take SQLite's own locks away. On a disk without locks, it's as without this.
+    let _alone = CLOSING.lock().unwrap_or_else(PoisonError::into_inner);
+    let folder = folder.and_then(|folder| File::open(folder).ok());
+    let _alone_here = folder.filter(|folder| folder.lock().is_ok());
     drop(conn);
 }
 

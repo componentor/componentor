@@ -7,7 +7,11 @@
 //!
 //! Anything else, and everything that isn't published, isn't there. Nothing here says which of the two it is.
 
-use std::collections::BTreeSet;
+mod menus;
+
+pub use menus::Link;
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value as Json};
 
@@ -19,7 +23,7 @@ use crate::page::{Page, Pictures, Placed};
 use crate::ports::Storage;
 use crate::query::{Cursor, Filter, MAX_LIMIT, Query, Target};
 use crate::record::{Kind, Scalar};
-use crate::{Error, Id, LanguageTag, Result, Timestamp};
+use crate::{Error, Id, LanguageTag, Result, Row, Timestamp};
 
 /// The first parts of addresses that the program itself uses. Its files have a dot in their names, which no slug
 /// has.
@@ -161,6 +165,38 @@ pub struct Visitors<'a, S> {
     types: Vec<PostType>,
 }
 
+/// What the address of an entry is made of.
+struct Spot {
+    post_type: String,
+    language: LanguageTag,
+    slug: String,
+    parent: Option<Id>,
+}
+
+impl Spot {
+    /// From a row with `type`, `slug` and `parent_id`.
+    fn of(row: &Row, language: LanguageTag) -> Self {
+        let text = |column| row.text(column).unwrap_or_default().to_owned();
+        Self {
+            post_type: text("type"),
+            language,
+            slug: text("slug"),
+            parent: row.id_in("parent_id"),
+        }
+    }
+}
+
+impl From<&Post> for Spot {
+    fn from(post: &Post) -> Self {
+        Self {
+            post_type: post.post_type.clone(),
+            language: post.language.clone(),
+            slug: post.slug.clone(),
+            parent: post.parent_id,
+        }
+    }
+}
+
 impl<'a, S: Storage> Visitors<'a, S> {
     /// Look at the site as a visitor. `None` when it has no language yet, before it's set up.
     ///
@@ -203,45 +239,72 @@ impl<'a, S: Storage> Visitors<'a, S> {
     ///
     /// Returns an error when storage fails.
     pub async fn address(&self, post: &Post) -> Result<Option<String>> {
-        self.address_of(&post.post_type, &post.language, &post.slug, post.parent_id)
-            .await
+        let found = self.addresses(vec![Spot::from(post)]).await?;
+        Ok(found.into_iter().next().flatten())
     }
 
-    async fn address_of(
-        &self,
-        post_type: &str,
-        tag: &LanguageTag,
-        slug: &str,
-        parent: Option<Id>,
-    ) -> Result<Option<String>> {
-        let Some(ty) = self.types.iter().find(|ty| ty.name == post_type && !ty.hidden) else {
-            return Ok(None);
-        };
-        let Some(front) = self.front(tag) else {
-            return Ok(None);
-        };
-        let mut parts = vec![slug.to_owned()];
-        let mut parent = parent.filter(|_| ty.hierarchical);
-        while let Some(id) = parent {
-            if parts.len() >= DEEPEST {
-                return Ok(None);
-            }
-            let query = Query::new(Kind::Post).column_eq("id", Scalar::Id(id)).limit(1);
-            let above = self.storage.rows(&query, &["slug", "parent_id"]).await?;
-            let Some(above) = above.first() else {
-                return Ok(None);
+    /// The address of each, as [`address`](Self::address) gives it. The pages above them are read level by level, so it
+    /// takes as many queries as there are levels, however many entries there are.
+    async fn addresses(&self, spots: Vec<Spot>) -> Result<Vec<Option<String>>> {
+        /// An address so far, from its end, and the page above that is still to come.
+        struct Way {
+            front: String,
+            parts: Vec<String>,
+            parent: Option<Id>,
+        }
+        let begin = |spot: Spot| {
+            let ty = self.types.iter().find(|ty| ty.name == spot.post_type && !ty.hidden)?;
+            let way = Way {
+                front: self.front(&spot.language)?,
+                parts: vec![spot.slug],
+                parent: spot.parent.filter(|_| ty.hierarchical),
             };
-            parts.push(above.text("slug").unwrap_or_default().to_owned());
-            parent = above.id_in("parent_id");
+            Some((ty, way))
+        };
+        let mut ways: Vec<_> = spots.into_iter().map(begin).collect();
+        let mut above: BTreeMap<Id, (String, Option<Id>)> = BTreeMap::new();
+        for _ in 1..DEEPEST {
+            let next = ways.iter().flatten().filter_map(|(_, way)| way.parent);
+            let unknown: BTreeSet<Id> = next.filter(|id| !above.contains_key(id)).collect();
+            let unknown: Vec<_> = unknown.into_iter().map(Scalar::Id).collect();
+            for some in unknown.chunks(MAX_LIMIT as usize) {
+                let query = Query::new(Kind::Post)
+                    .filter(Filter::In {
+                        target: Target::Column("id".into()),
+                        values: some.to_vec(),
+                    })
+                    .limit(MAX_LIMIT);
+                for row in self.storage.rows(&query, &["slug", "parent_id"]).await? {
+                    let slug = row.text("slug").unwrap_or_default().to_owned();
+                    above.insert(row.id, (slug, row.id_in("parent_id")));
+                }
+            }
+            for spot in &mut ways {
+                let Some((_, way)) = spot else { continue };
+                let Some(id) = way.parent else { continue };
+                if let Some((slug, parent)) = above.get(&id) {
+                    way.parts.push(slug.clone());
+                    way.parent = *parent;
+                } else {
+                    *spot = None;
+                }
+            }
+            if !ways.iter().flatten().any(|(_, way)| way.parent.is_some()) {
+                break;
+            }
         }
-        if parts.iter().any(String::is_empty) {
-            return Ok(None);
-        }
-        if ty.name != "page" {
-            parts.push(ty.name.clone());
-        }
-        parts.reverse();
-        Ok(Some(format!("{}/{}", front.trim_end_matches('/'), parts.join("/"))))
+        let address = |(ty, mut way): (&PostType, Way)| {
+            // Too deep, or something on the way has no slug.
+            if way.parent.is_some() || way.parts.iter().any(String::is_empty) {
+                return None;
+            }
+            if ty.name != "page" {
+                way.parts.push(ty.name.clone());
+            }
+            way.parts.reverse();
+            Some(format!("{}/{}", way.front.trim_end_matches('/'), way.parts.join("/")))
+        };
+        Ok(ways.into_iter().map(|way| way.and_then(address)).collect())
     }
 
     /// What is at an address, given as its parts: `/about/history` is `["about", "history"]`, decoded.
@@ -272,9 +335,11 @@ impl<'a, S: Storage> Visitors<'a, S> {
         // parents. So the whole address decides.
         let wanted = format!("/{}", parts.join("/"));
         let query = published(ty, tag).column_eq("slug", Scalar::Text(slug.clone()));
-        for record in crate::content::all(self.storage, query).await? {
-            let post = Post::from_record(&record)?;
-            if self.address(&post).await?.as_deref() == Some(&wanted) {
+        let posts = crate::content::all(self.storage, query).await?;
+        let posts: Vec<Post> = posts.iter().map(Post::from_record).collect::<Result<_>>()?;
+        let addresses = self.addresses(posts.iter().map(Spot::from).collect()).await?;
+        for (post, address) in posts.into_iter().zip(addresses) {
+            if address.as_deref() == Some(&wanted) {
                 let mut shown = shown(post, wanted)?;
                 let main = main_picture(&shown.post.fields).map(|placed| placed.id);
                 let used: Vec<_> = shown.page.pictures().map(|placed| placed.id).chain(main).collect();
@@ -305,12 +370,17 @@ impl<'a, S: Storage> Visitors<'a, S> {
         let page = self.storage.query(&query).await?;
         let more = page.next.is_some();
         let mut newest = Newest::default();
+        let mut posts = Vec::new();
         for record in &page.records {
             let post = Post::from_record(record)?;
             if more && let Some(at) = post.published_at {
                 newest.older = Some(format!("{}.{}", at.unix_millis(), post.id));
             }
-            if let Some(address) = self.address(&post).await? {
+            posts.push(post);
+        }
+        let addresses = self.addresses(posts.iter().map(Spot::from).collect()).await?;
+        for (post, address) in posts.into_iter().zip(addresses) {
+            if let Some(address) = address {
                 newest.posts.push(shown(post, address)?);
             }
         }
@@ -323,24 +393,28 @@ impl<'a, S: Storage> Visitors<'a, S> {
         Ok(newest)
     }
 
-    /// The published pages that are under no other, for the site's menu: title and address, in their order.
+    /// Whether visitors can see any page.
     ///
     /// # Errors
     ///
     /// Returns an error when storage fails.
-    pub async fn menu(&self, tag: &LanguageTag, limit: u32) -> Result<Vec<(String, String)>> {
-        let query = published("page", tag)
-            .filter(Filter::IsNull(Target::Column("parent_id".into())))
-            .order_by("menu_order", false)
-            .limit(limit);
-        let mut pages = Vec::new();
-        for page in self.storage.rows(&query, &["title", "slug"]).await? {
-            let text = |column| page.text(column).unwrap_or_default();
-            if let Some(address) = self.address_of("page", tag, text("slug"), None).await? {
-                pages.push((text("title").to_owned(), address));
-            }
-        }
-        Ok(pages)
+    pub async fn has_pages(&self, tag: &LanguageTag) -> Result<bool> {
+        Ok(!self.storage.rows(&top_pages(tag, 1), &[]).await?.is_empty())
+    }
+
+    /// The published pages that are under no other: title and address, in their order.
+    async fn pages(&self, tag: &LanguageTag, limit: u32) -> Result<Vec<(String, String)>> {
+        let query = top_pages(tag, limit);
+        let rows = self
+            .storage
+            .rows(&query, &["type", "title", "slug", "parent_id"])
+            .await?;
+        let spots = rows.iter().map(|row| Spot::of(row, tag.clone())).collect();
+        let pages = rows.iter().zip(self.addresses(spots).await?);
+        let title = |row: &Row| row.text("title").unwrap_or_default().to_owned();
+        Ok(pages
+            .filter_map(|(row, address)| Some((title(row), address?)))
+            .collect())
     }
 
     /// The other languages that an entry is published in, with its address there.
@@ -349,26 +423,29 @@ impl<'a, S: Storage> Visitors<'a, S> {
     ///
     /// Returns an error when storage fails.
     pub async fn versions(&self, post: &Post) -> Result<Vec<(LanguageTag, String)>> {
-        let mut found = Vec::new();
         // One for each language at most.
         let query = Query::new(Kind::Post)
             .column_eq("translation_group", Scalar::Id(post.translation_group))
             .column_eq("status", Scalar::Text(PostStatus::Publish.as_str().into()))
             .limit(MAX_LIMIT);
         let columns = ["type", "language", "slug", "parent_id"];
-        for other in self.storage.rows(&query, &columns).await? {
-            if other.id == post.id {
-                continue;
-            }
-            let text = |column| other.text(column).unwrap_or_default();
-            let tag: LanguageTag = text("language").parse()?;
-            let address = self.address_of(text("type"), &tag, text("slug"), other.id_in("parent_id"));
-            if let Some(address) = address.await? {
-                found.push((tag, address));
-            }
-        }
-        Ok(found)
+        let mut others = self.storage.rows(&query, &columns).await?;
+        others.retain(|other| other.id != post.id);
+        let tag = |row: &Row| row.text("language").unwrap_or_default().parse::<LanguageTag>();
+        let tags: Vec<_> = others.iter().map(tag).collect::<Result<_>>()?;
+        let spots = others.iter().zip(&tags).map(|(row, tag)| Spot::of(row, tag.clone()));
+        let addresses = self.addresses(spots.collect()).await?;
+        let found = tags.into_iter().zip(addresses);
+        Ok(found.filter_map(|(tag, address)| Some((tag, address?))).collect())
     }
+}
+
+/// The published pages that are under no other, in their order.
+pub(crate) fn top_pages(tag: &LanguageTag, limit: u32) -> Query {
+    published("page", tag)
+        .filter(Filter::IsNull(Target::Column("parent_id".into())))
+        .order_by("menu_order", false)
+        .limit(limit)
 }
 
 fn published(post_type: &str, tag: &LanguageTag) -> Query {

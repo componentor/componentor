@@ -1,5 +1,5 @@
 //! The dashboard (record 0006). Its pages are made here, and work before any script has loaded, except that
-//! browsers only offer passkeys to scripts.
+//! browsers only offer passkeys to scripts. Whoever has none uses a password.
 //!
 //! Every page but the files has a session, and is never cached. What someone may do is asked of the core at
 //! each request, and the pages only hide what it would refuse.
@@ -16,7 +16,9 @@ mod live;
 mod log;
 mod meanwhile;
 mod media;
+mod menus;
 mod passkey;
+mod password;
 mod preview;
 mod profile;
 mod settings;
@@ -48,6 +50,7 @@ pub fn routes(route: &mut Router) {
         route.get("/dashboard/sign-in", sign_in::show);
         route.post("/dashboard/sign-in", sign_in::with_passkey);
         route.post("/dashboard/sign-in/passkey", sign_in::ask);
+        route.post("/dashboard/sign-in/password", sign_in::with_password);
         route.get("/dashboard/sign-in/code", sign_in::code);
         route.post("/dashboard/sign-in/code", sign_in::with_code);
         route.get("/dashboard/sign-in/link", sign_in::link);
@@ -60,6 +63,7 @@ pub fn routes(route: &mut Router) {
         route.post("/dashboard/confirm", confirm::with_passkey);
         route.post("/dashboard/confirm/passkey", confirm::ask);
         route.post("/dashboard/confirm/code", confirm::with_code);
+        route.post("/dashboard/confirm/password", confirm::with_password);
 
         route.get("/dashboard/invitation", invitation::show);
         route.post("/dashboard/invitation", invitation::accept);
@@ -68,6 +72,7 @@ pub fn routes(route: &mut Router) {
         connect::routes(route);
         content::routes(route);
         media::routes(route);
+        menus::routes(route);
         preview::routes(route);
         settings::routes(route);
         updates::routes(route);
@@ -87,6 +92,9 @@ pub fn routes(route: &mut Router) {
         route.post("/dashboard/profile/passkeys/ask", profile::ask);
         route.post("/dashboard/profile/passkeys", profile::add_passkey);
         route.post("/dashboard/profile/passkeys/{id}/remove", profile::remove_passkey);
+        route.get("/dashboard/profile/password", profile::password);
+        route.post("/dashboard/profile/password", profile::set_password);
+        route.post("/dashboard/profile/password/remove", profile::remove_password);
         route.get("/dashboard/profile/codes", profile::codes);
         route.post("/dashboard/profile/codes", profile::save_codes);
         route.post("/dashboard/profile/sessions", profile::end_others);

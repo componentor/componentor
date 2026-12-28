@@ -3,7 +3,21 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { ACCOUNTS, DATABASE, check, code, heading, longProtected, newAccount, press, status, turnOn, type } from './accounts.js';
+import {
+  ACCOUNTS,
+  DATABASE,
+  OVERVIEW,
+  check,
+  code,
+  goTo,
+  heading,
+  longProtected,
+  newAccount,
+  press,
+  status,
+  turnOn,
+  type,
+} from './accounts.js';
 import { expect, test } from './support.js';
 
 test.use(ACCOUNTS);
@@ -40,9 +54,9 @@ test('a notice stays until it is closed, and then in the list', async ({ page })
   await page.goto('/account');
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
   await expect(page.getByRole('region', { name: title })).toContainText('The new terms apply from March 1, 2030.');
-  await check(page, 'Your account');
+  await check(page, OVERVIEW);
   await page.goto('/account/details');
-  await check(page, 'Your name and email address');
+  await check(page, 'Your details');
 
   // With the keyboard alone.
   const close = page.getByRole('button', { name: `Close the notice “${title}”` });
@@ -66,7 +80,7 @@ test('an address that our emails do not reach asks for another one', async ({ pa
   );
   await page.goto('/account');
   await expect(page.getByText(`Our emails don’t reach you at ${email}.`)).toBeVisible();
-  await check(page, 'Your account');
+  await check(page, OVERVIEW);
   await press(page, 'It works now');
   await status(page).toContainText(`We write to ${email} again.`);
   await expect(page.getByText('Our emails don’t reach you')).toHaveCount(0);
@@ -74,6 +88,7 @@ test('an address that our emails do not reach asks for another one', async ({ pa
 
 test('a deleted account is on the list outside the database', async ({ page }) => {
   const email = await newAccount(page);
+  await goTo(page, 'Your details');
   const id = await page.getByText('Your account ID').locator('.mono').textContent();
   const { key } = await turnOn(page);
   longProtected(email);

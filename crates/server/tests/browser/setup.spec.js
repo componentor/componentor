@@ -1,21 +1,12 @@
 // The first setup, on a site of its own for each browser. Its tests follow each other, on one site.
-import { execFileSync } from 'node:child_process';
-import { resolve } from 'node:path';
 import { check, device, expect, heading, notice, press, saveCodes, signOut, test } from './support.js';
-import { CRATE, PORT, serverEnv } from './servers.js';
+import { command, linkIn, portOf } from './setting-up.js';
 
-const portOf = (testInfo) => PORT + 1 + testInfo.config.projects.findIndex(({ name }) => name === testInfo.project.name);
-
-/** The program that the server runs. Not through Cargo, which waits for every other build on the computer. */
-const PROGRAM = resolve(CRATE, process.env.CARGO_TARGET_DIR ?? '../../target', 'debug/componentor-server');
-
-/** Run a command on the server, as whoever runs the site would. */
-const command = (port, ...words) => execFileSync(
-  PROGRAM,
-  words,
-  { cwd: CRATE, env: { ...process.env, ...serverEnv(port) }, encoding: 'utf8' },
-);
-const linkIn = (printed) => printed.match(/http\S+\/dashboard\/link#[0-9a-f]{64}/)[0];
+/** The tabs of the settings don't touch what is under them. */
+async function gapUnderTabs(page) {
+  const [tabs, below] = await Promise.all([page.locator('.page > .tabs'), page.getByRole('heading', { level: 1 })].map((part) => part.boundingBox()));
+  expect(below.y - tabs.y - tabs.height).toBeGreaterThanOrEqual(20);
+}
 
 test.skip(Boolean(process.env.BROWSER_TEST_URL), 'it needs a new site');
 test.describe.configure({ mode: 'serial' });
@@ -35,6 +26,73 @@ test('a stranger who gets to a new site first can’t set it up', async ({ page 
   await check(page, 'link');
 });
 
+test('a password is the other choice, and nothing that was typed is lost', async ({ page, browser, browserName, baseURL }, testInfo) => {
+  test.slow();
+  const link = linkIn(command(portOf(testInfo), 'setup'));
+  await device(page, browserName);
+  await page.goto(link);
+  await press(page, 'English');
+  await heading(page, 'Your site');
+  const [name, password] = [page.getByLabel('Your name'), page.getByLabel('Choose a password')];
+  await name.fill('Ann Example');
+  await expect(password).toBeHidden();
+  await press(page, 'Use a password instead');
+  await expect(password).toBeFocused();
+  await expect(name).toHaveValue('Ann Example');
+  await expect(page.getByRole('button', { name: 'Create the site', exact: true })).toBeVisible();
+  await password.fill('quiet boats');
+  await page.getByRole('checkbox', { name: 'Show the password' }).check();
+  await expect(password).toHaveAttribute('type', 'text');
+  await check(page, 'setup-site-password');
+  await press(page, 'Use a passkey instead');
+  await expect(password).toBeHidden();
+  await expect(name).toHaveValue('Ann Example');
+  await press(page, 'Use a password instead');
+  await expect(password).toHaveValue('quiet boats');
+  await page.getByLabel('Name of the site').fill('Harbour Workshop');
+  await page.getByLabel('Your email address').fill('ann@example.com');
+  await page.keyboard.press('Enter');
+  // The browser sent the form, with the password and no passkey.
+  await expect(page.getByRole('alert')).toHaveText('That’s too short. Use at least 12 characters.');
+  await expect(password).toHaveValue('');
+  await expect(name).toHaveValue('Ann Example');
+  await check(page, 'setup-site-password-error');
+
+  // A device without a lock of its own is asked for a password first, and can still use a phone or a key.
+  await page.addInitScript(() => {
+    window.PublicKeyCredential = class { static isUserVerifyingPlatformAuthenticatorAvailable = async () => false; };
+  });
+  await page.goto('/dashboard/setup/site');
+  await expect(password).toBeVisible();
+  await press(page, 'Use a passkey instead');
+  await expect(page.getByRole('button', { name: 'Create the site with a passkey' })).toBeFocused();
+
+  // When the device makes none, the other choice stands out.
+  await page.addInitScript(() => {
+    window.PublicKeyCredential = class { static isUserVerifyingPlatformAuthenticatorAvailable = async () => true; };
+    const create = async () => { throw new DOMException('No', 'NotAllowedError'); };
+    Object.defineProperty(navigator, 'credentials', { value: { create }, configurable: true });
+  });
+  await page.goto('/dashboard/setup/site');
+  await page.getByLabel('Name of the site').fill('Harbour Workshop');
+  await name.fill('Ann Example');
+  await page.getByLabel('Your email address').fill('ann@example.com');
+  await press(page, 'Create the site with a passkey');
+  await expect(page.getByRole('alert')).toHaveText('Nothing was chosen, or it took too long. Please try again.');
+  await check(page, 'setup-site-no-passkey');
+  await press(page, 'Use a password instead');
+  await expect(page.getByRole('alert')).toBeHidden();
+  await expect(name).toHaveValue('Ann Example');
+
+  // Without scripts too.
+  const plain = await browser.newContext({ baseURL, javaScriptEnabled: false, storageState: await page.context().storageState() });
+  const still = await plain.newPage();
+  await still.goto('/dashboard/setup/site');
+  await expect(still.getByLabel('Choose a password')).toBeVisible();
+  await expect(still.getByRole('button', { name: /passkey/ })).toHaveCount(0);
+  await plain.close();
+});
+
 test('the first administrator sets the site up with a passkey, and signs in again', async ({ page, browserName }, testInfo) => {
   test.slow();
   const port = portOf(testInfo);
@@ -51,10 +109,10 @@ test('the first administrator sets the site up with a passkey, and signs in agai
   await page.getByRole('button', { name: 'English' }).click();
   await heading(page, 'Your site');
   await check(page, 'setup-site');
-  // Whoever leaves it on has seen exactly what is sent.
-  const counted = page.getByRole('switch', { name: 'Let us count this site' });
+  // What is sent, exactly, is behind the link below it.
+  const counted = page.getByRole('switch', { name: 'Share basic usage data' });
   await expect(counted).toBeChecked();
-  await expect(counted).toHaveAccessibleDescription(/a random number made only for this, and the version, \d+\.\d+\.\d+\./);
+  await expect(counted).toHaveAccessibleDescription('Helps us improve Componentor. Never your content, or anything about your users.');
 
   // With the keyboard only, from the first field.
   await page.getByLabel('Name of the site').focus();
@@ -111,6 +169,7 @@ test('an administrator decides whether AI tools may publish', async ({ page }, t
   await page.goto('/dashboard');
   await page.getByRole('link', { name: 'Settings' }).filter({ visible: true }).click();
   await heading(page, 'AI connections');
+  await gapUnderTabs(page);
   const allow = page.getByRole('switch', { name: 'AI tools may publish' });
   await expect(allow).not.toBeChecked();
   await allow.check();
@@ -133,16 +192,17 @@ test('an administrator sees the version, and decides whether the site is counted
   await page.goto('/dashboard/settings');
   await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'Version' }).click();
   await heading(page, 'Version');
-  const counted = page.getByRole('switch', { name: 'Let us count this site' });
+  await gapUnderTabs(page);
+  const counted = page.getByRole('switch', { name: 'Share basic usage data' });
   await expect(counted).toBeChecked();
   await check(page, 'version');
   await counted.uncheck();
   await press(page, 'Save');
-  await notice(page).toContainText('The site sends nothing now.');
+  await notice(page).toContainText('The site shares nothing now.');
   await expect(counted).not.toBeChecked();
   await counted.check();
   await press(page, 'Save');
-  await notice(page).toContainText('The site is counted from now on.');
+  await notice(page).toContainText('The site shares basic usage data now.');
   await page.getByRole('link', { name: 'See what you can copy' }).click();
   await heading(page, 'For a report');
   const report = page.getByRole('textbox', { name: 'Version and events' });

@@ -92,6 +92,8 @@ export const cutOff = (page) => page.evaluate(() => {
   const found = [];
   const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (texts.nextNode()) {
+    // Only for screen readers.
+    if (texts.currentNode.parentElement.closest('.hide')) continue;
     const range = document.createRange();
     range.selectNodeContents(texts.currentNode);
     const outside = ({ width, left, right }) => width > 1 && (left < -1 || right > innerWidth + 1);

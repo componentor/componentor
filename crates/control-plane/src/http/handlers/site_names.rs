@@ -8,6 +8,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
+use super::cases;
 use super::hosting;
 use super::pages::not_found;
 use super::second_step::trusted;
@@ -309,6 +310,7 @@ pub async fn list(session: Session, Query(from): Query<After>) -> laravel::Resul
     let next = names.last().filter(|_| is_more).map(|name| name.id);
     let data = data! {
         names => shown(names), next, is_first => after.is_empty(), count => site_names::count(person.id).await?,
+        decisions => cases::decisions_for(person.id).await?,
     };
     page(&session, "names", data).await
 }

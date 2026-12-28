@@ -1,0 +1,17 @@
+{% extends "site::layouts.account" %}
+{% from "design::frame" import empty, icon %}
+{% from "site::account.parts" import role_name, will_be_deleted %}
+{% set here = "/account/organizations" %}
+{% block title %}Organizations{% endblock %}
+{% block action %}{% if page.organizations %}<a class="button button-solid" href="/account/organizations/new">{{ icon("plus") }}Create an organization</a>{% endif %}{% endblock %}
+{% block content %}
+{% if page.organizations %}<p>With an organization, several people can take care of the same site names.</p>
+<ul class="card things">
+  {% for one in page.organizations %}<li>
+    <div><b>{{ one.name }}</b> <small>{{ role_name(one.role) }}{% if not one.is_open %}. Needs two-factor sign-in{% endif %}{% if one.asks_you %}. Asks you to be the owner{% endif %}{% if one.end %}. It {{ will_be_deleted(one.end) }}{% endif %}</small></div>
+    <a class="button button-line button-small" href="/account/organizations/{{ one.id }}">Open<span class="hide"> {{ one.name }}</span></a>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}{% call empty("No organizations yet", "With an organization, several people can take care of the same site names.") %}<a class="button button-solid" href="/account/organizations/new">Create an organization</a>{% endcall %}{% endif %}
+{% endblock %}

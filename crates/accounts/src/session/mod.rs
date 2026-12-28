@@ -221,7 +221,7 @@ impl Ongoing {
         let (Some(person), Some(row)) = (person(session), store::row().await) else {
             return Ok(None);
         };
-        let row = store::live().filter(col("token_hash").eq(row) & col("person_id").eq(person));
+        let row = store::live_in(&row).filter(col("person_id").eq(person));
         Ok(row.value("id").await?.map(|id| Self { id, person }))
     }
 
@@ -291,7 +291,7 @@ pub async fn active(session: &Session) -> laravel::Result<Vec<Active>> {
 /// Delete the sessions that have ended by themselves. They are refused from the moment they end,
 /// so this only saves space. Safe to run from several copies of the app at once.
 pub async fn clean_up() -> laravel::Result<()> {
-    sessions().filter(store::has_ended()).delete().await?;
+    store::ended().delete().await?;
     Ok(())
 }
 

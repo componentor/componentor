@@ -2,10 +2,15 @@
 //
 //   npx playwright test --config updates/updates.config.js
 //
-// It builds three versions of the program from the last commit: 0.2.2, 0.2.3 and 0.3.0, which changes the database. They
-// trust a key that is made here and thrown away. `UPDATES_KEEP=1` uses the programs of the last time. The Linux programs
-// run in a container, so Docker is needed for them. Nothing here contacts GitHub or componentor.com.
+// It builds three versions of the program from the last commit: 0.3.0, 0.3.1 and 0.4.0, which changes the database. They
+// trust a key that is made here and thrown away. `OLD=<commit of 0.2.2>` also builds that one, for the way to and from a
+// version that can't leave its visitors to another one. `REAL=<folder>` has the released 0.2.0, 0.2.1 and 0.2.2, each in a
+// folder with its name, and uses them as they are. `UPDATES_KEEP=1` uses the programs of the last time. The Linux programs
+// run in a container, so Docker is needed for them. `UPDATES_NAME` is what their volumes and the image are called, for two
+// copies of this repository at once, and `UPDATES_PORTS` is where their ports begin. Nothing here contacts GitHub or
+// componentor.com.
 import { devices } from '@playwright/test';
+import { PORTS } from './places.js';
 
 const real = { testMatch: 'page.updates.js' };
 export default {
@@ -23,9 +28,12 @@ export default {
   projects: [
     { name: 'starter', testMatch: 'starter.updates.js' },
     { name: 'review', testMatch: 'review.updates.js' },
-    { name: 'chromium', ...real, use: { ...devices['Desktop Chrome'], port: 19010 } },
-    { name: 'firefox', ...real, use: { ...devices['Desktop Firefox'], port: 19020 } },
-    { name: 'webkit', ...real, use: { ...devices['Desktop Safari'], port: 19030 } },
-    { name: 'linux', testMatch: 'linux.updates.js', use: { ...devices['Desktop Chrome'], port: 19040 } },
+    { name: 'no-gap', testMatch: 'no-gap.updates.js', use: { ...devices['Desktop Chrome'] } },
+    { name: 'again', testMatch: 'again.updates.js', use: { ...devices['Desktop Chrome'] } },
+    { name: 'visitors', testMatch: 'visitors.updates.js', use: { ...devices['Desktop Chrome'] } },
+    { name: 'chromium', ...real, use: { ...devices['Desktop Chrome'], port: PORTS + 10 } },
+    { name: 'firefox', ...real, use: { ...devices['Desktop Firefox'], port: PORTS + 20 } },
+    { name: 'webkit', ...real, use: { ...devices['Desktop Safari'], port: PORTS + 30 } },
+    { name: 'linux', testMatch: 'linux.updates.js', use: { ...devices['Desktop Chrome'], port: PORTS + 40 } },
   ],
 };

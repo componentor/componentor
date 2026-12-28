@@ -1,4 +1,5 @@
 use componentor_accounts::Accounts;
+use componentor_design::Design;
 use componentor_email::Suppliers;
 use componentor_migrations::Migrations;
 use laravel::Application;
@@ -32,8 +33,10 @@ pub fn configure_with(sign_in: fn(&Config) -> Providers, suppliers: Suppliers) -
             providers.add(Accounts {
                 cookie: "componentor_session",
                 listener: Some(|entry| Box::pin(emails::happened(entry))),
+                other_proof: None,
             });
             providers.add(ControlPlane);
+            providers.add(Design);
             providers.add(EmailProvider {
                 suppliers: ours.clone(),
                 sign_in,

@@ -1,11 +1,11 @@
-//! The tools, exactly those in record 0006, Decision 15, and in record 0009 for pictures. Each is a name, what an AI reads about it, and an
+//! The tools, exactly those in record 0006, Decision 15, in record 0009 for pictures and in record 0013 for
+//! menus. Each is a name, what an AI reads about it, and an
 //! operation of the core.
 
 use std::sync::Arc;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use componentor_accounts::session::now;
 use componentor_core::access::roles::MANAGE_OPTIONS;
 use componentor_core::access::users::Standing;
 use componentor_core::operations::{
@@ -17,17 +17,16 @@ use fluent_bundle::FluentArgs;
 use serde_json::{Map, Value as Json, json};
 
 use super::Server;
+use super::menus::{Board, preview_link};
 use super::pictures::Desk;
 use super::schemas::{input, members_of, part, status, text, yes_no};
 use crate::address;
 use crate::api;
-use crate::changes;
 use crate::connections::Connection;
 use crate::connections::addresses::Site;
 use crate::languages::Language;
 use crate::limits::Counted;
 use crate::people;
-use crate::people::links::{self, About, Purpose};
 use crate::updates::Updates;
 
 /// A tool that an AI can call.
@@ -74,11 +73,14 @@ enum Does {
     Upload,
     UploadAddress,
     TrashPicture,
+    GetMenus,
+    SaveMenu,
+    PlaceMenu,
 }
 
 /// Every tool, in the order that an AI sees them. It's the same for everyone: a tool that a connection may not use
 /// says so, and who can change that.
-pub const TOOLS: [Tool; 17] = [
+pub const TOOLS: [Tool; 20] = [
     Tool {
         name: "get_site",
         title: "Look at the site",
@@ -132,7 +134,7 @@ pub const TOOLS: [Tool; 17] = [
     Tool {
         name: "trash_content",
         title: "Move to the trash",
-        description: "Move an entry to the trash. If it's published, it's taken off the site. undo_changes brings it \
+        description: "Move an entry or a menu to the trash. If it's published, it's taken off the site. undo_changes brings it \
                       back. Nothing is deleted for good. Only when the person asks for it.",
         effect: Effect::Changes,
         does: Does::Trash,
@@ -140,7 +142,7 @@ pub const TOOLS: [Tool; 17] = [
     Tool {
         name: "list_changes",
         title: "See the history",
-        description: "List the changes of an entry or a picture, the newest first: what was done, when, by whom and with which \
+        description: "List the changes of an entry, a picture or a menu, the newest first: what was done, when, by whom and with which \
                       tool. `yours` marks what was done over this connection, which is what you can undo. With `change`, \
                       you get one change of an entry, with what it was before and after.",
         effect: Effect::Reads,
@@ -151,9 +153,9 @@ pub const TOOLS: [Tool; 17] = [
         title: "Undo changes",
         description: "Undo a change of yours, by its `change` from list_changes. With `sitting`, everything you did \
                       around the same time is undone, on every entry: all changes without 30 quiet minutes in between. \
-                      Pictures in the library are undone one change at a time. Undoing that you made an entry or \
+                      Pictures and menus are undone one change at a time. Undoing that you made an entry or a menu or \
                       uploaded a picture moves it to the trash. That works even if you may not move anything else there, \
-                      as long as nobody else has changed or used it, and the entry was never published. \
+                      as long as nobody else has changed or used it, and it was never published. \
                       Nothing is lost: undoing is a change too. If someone else changed the same part since, nothing \
                       happens and you get both texts.",
         effect: Effect::Changes,
@@ -162,7 +164,7 @@ pub const TOOLS: [Tool; 17] = [
     Tool {
         name: "get_preview",
         title: "Get a preview link",
-        description: "Get a private link that shows how the draft will look, for the person you talk to. It works for \
+        description: "Get a private link that shows how the draft of an entry or a menu will look, for the person you talk to. It works for \
                       15 minutes, for everyone who has it.",
         effect: Effect::Adds,
         does: Does::Preview,
@@ -170,7 +172,7 @@ pub const TOOLS: [Tool; 17] = [
     Tool {
         name: "publish_content",
         title: "Publish",
-        description: "Publish the draft of an entry, so that all visitors see it. Only when the person asks for it. \
+        description: "Publish the draft of an entry or a menu, so that all visitors see it. Only when the person asks for it. \
                       `version` is the one you last read or got back.",
         effect: Effect::Publishes,
         does: Does::Publish,
@@ -241,6 +243,36 @@ pub const TOOLS: [Tool; 17] = [
         effect: Effect::Changes,
         does: Does::TrashPicture,
     },
+    Tool {
+        name: "get_menus",
+        title: "Look at the menus",
+        description: "Without `id`: the site's menus, and the places that show one, such as the header. A place whose \
+                      `shows` is `usual` has what `usual` says: the site's pages, or nothing. With `id`: that menu's \
+                      draft, with all items. `left_out` says why visitors don't see one. Keep `version`: save_menu and \
+                      publish_content need it.",
+        effect: Effect::Reads,
+        does: Does::GetMenus,
+    },
+    Tool {
+        name: "save_menu",
+        title: "Make or change a menu",
+        description: "Without `id`: make a menu, empty, from `items`, or from the site's pages with `from_pages`. With \
+                      `id` and `version`: change its draft. Then `items` is the whole menu as it should be: send every \
+                      item to keep with its `id`, in the new order and under the right one, and those you leave out are \
+                      removed. An item needs nothing more than its `id` to stay as it is, with those under it. Link to \
+                      pages with `entry`, never with their address. What others did to other items stays. Visitors see \
+                      it after publish_content, and place_menu if it has no place.",
+        effect: Effect::Changes,
+        does: Does::SaveMenu,
+    },
+    Tool {
+        name: "place_menu",
+        title: "Choose where a menu shows",
+        description: "Choose what a place of the site shows, such as `header` or `footer`. All visitors see it at once, \
+                      so only when the person asks for it. A menu must be published to be seen.",
+        effect: Effect::Publishes,
+        does: Does::PlaceMenu,
+    },
 ];
 
 /// Whether something was done over this connection.
@@ -251,8 +283,9 @@ pub(super) fn own(by: &Actor, connection: &Connection) -> bool {
 impl Tool {
     fn input(&self) -> Json {
         let id = || ("id", text("The id of the entry."));
+        let menu = || ("id", text("The id of the entry or menu."));
         let version = || ("version", text("The version of the entry that you saw."));
-        let either = || ("id", text("The id of the entry or picture."));
+        let either = || ("id", text("The id of the entry, picture or menu."));
         let picture = || ("id", text("The id of the picture."));
         let limit = || {
             let limit = json!({ "type": "integer", "minimum": 1, "maximum": 100, "description": "Otherwise 20." });
@@ -294,7 +327,7 @@ impl Tool {
                     .map(|(_, schema)| schema);
                 input(&[id(), version(), ("edits", edits.unwrap_or_default())])
             }
-            Does::Trash | Does::Preview => input(&[id()]),
+            Does::Trash | Does::Preview => input(&[menu()]),
             Does::History => input(&[
                 either(),
                 ("change?", text("Only this change of an entry, and what it did.")),
@@ -307,7 +340,7 @@ impl Tool {
                     yes_no("Undo everything you did around the same time. Otherwise only this change."),
                 ),
             ]),
-            Does::Publish => input(&[id(), version()]),
+            Does::Publish => input(&[menu(), ("version", text("The version that you saw."))]),
             Does::CreateType => input(&[
                 (
                     "name",
@@ -342,6 +375,31 @@ impl Tool {
             ]),
             Does::UploadAddress => input(&[("name?", text("The name of the file, such as `bread.jpg`."))]),
             Does::TrashPicture => input(&[picture(), ("restore?", yes_no("Take it out of the trash instead."))]),
+            Does::GetMenus => input(&[("id?", text("The id of a menu."))]),
+            Does::SaveMenu => {
+                let from_pages = "Only for a new menu: begin with the pages that the header shows by itself.";
+                input(&[
+                    ("id?", text("The menu to change. Otherwise a new one is made.")),
+                    (
+                        "version?",
+                        text("The version of the menu that you saw. Needed with `id`."),
+                    ),
+                    (
+                        "name?",
+                        text("What people call it. A new one needs it. Visitors don't see it."),
+                    ),
+                    ("items?", json!({ "type": "array", "items": part("MenuItemEdit") })),
+                    ("from_pages?", yes_no(from_pages)),
+                ])
+            }
+            Does::PlaceMenu => {
+                let members = members_of("MenuPlacing");
+                let members: Vec<_> = members
+                    .iter()
+                    .map(|(name, schema)| (name.as_str(), schema.clone()))
+                    .collect();
+                input(&members)
+            }
         }
     }
 
@@ -446,6 +504,16 @@ impl Arguments {
 
     pub(super) fn picture(&self) -> Result<Id> {
         self.id("id", "the id of a picture, from find_pictures")
+    }
+
+    pub(super) fn menu(&self) -> Result<Id> {
+        self.id("id", "the id of a menu, from get_menus")
+    }
+
+    /// The version of a menu that the tool saw.
+    pub(super) fn menu_version(&self) -> Result<u64> {
+        let version = self.text("version")?.and_then(|text| text.parse().ok());
+        version.ok_or_else(|| Error::Invalid("`version` must be the one from get_menus".into()))
     }
 
     pub(super) fn limit(&self) -> Result<Option<u32>> {
@@ -604,6 +672,11 @@ async fn perform(
         site,
         connection,
     };
+    let menus = Board {
+        host: &server.host,
+        storage: &storage,
+        connection,
+    };
     let caller = &connection.caller();
     let outline = |entry: EntryView| entry.to_outline_json();
     let json = match does {
@@ -614,6 +687,9 @@ async fn perform(
             json["address"] = site.name().into();
             if let Some(version) = version(connection).await? {
                 json["version"] = version;
+            }
+            if let Some(places) = menus.places().await? {
+                json["menu_places"] = places;
             }
             json["connection"] = json!({
                 "tool": connection.tool,
@@ -648,15 +724,21 @@ async fn perform(
             json["entry"] = outline(edited.entry);
             json
         }
-        Does::Trash => outline(content.trash(caller, arguments.entry()?).await?),
+        Does::Trash => match menus.trash(arguments.entry()?).await? {
+            Some(menu) => menu,
+            None => outline(content.trash(caller, arguments.entry()?).await?),
+        },
         Does::History => {
-            let id = arguments.id("id", "the id of an entry or a picture")?;
+            let id = arguments.id("id", "the id of an entry, a picture or a menu")?;
             let one = arguments.text("change")?.is_some();
-            if let Some(changes) = pictures.history(id).await? {
+            let changes = match pictures.history(id).await? {
+                None => menus.history(id).await?,
+                changes => changes,
+            };
+            if let Some(changes) = changes {
                 if one {
-                    return Err(
-                        Error::Invalid("`change` is only for entries. Leave it out for a picture".into()).into(),
-                    );
+                    let says = "`change` is only for entries. Leave it out for a picture or a menu";
+                    return Err(Error::Invalid(says.into()).into());
                 }
                 return Ok(changes.into());
             }
@@ -679,10 +761,13 @@ async fn perform(
             json!({ "changes": changes.iter().map(with_yours).collect::<Json>() })
         }
         Does::Undo => {
-            let entry = arguments.id("id", "the id of an entry or a picture")?;
+            let entry = arguments.id("id", "the id of an entry, a picture or a menu")?;
             let change = arguments.id("change", "the id of a change, from list_changes")?;
             let sitting = arguments.yes("sitting")?;
             if let Some(undone) = pictures.undo(entry, change, sitting).await? {
+                return Ok(undone.into());
+            }
+            if let Some(undone) = menus.undo(entry, change, sitting).await? {
                 return Ok(undone.into());
             }
             if sitting {
@@ -696,25 +781,20 @@ async fn perform(
         }
         Does::Preview => {
             let entry = arguments.entry()?;
+            if let Some(link) = menus.preview(entry).await? {
+                return Ok(link.into());
+            }
             let preview = content.preview(caller, entry).await?;
-            let about = About {
-                person: Some(connection.person_id),
-                entry: Some(changes::uuid(entry)),
-                connection: Some(connection.id),
-                ..About::default()
-            };
-            let (_, link) = links::make(Purpose::Preview, about).await?;
-            json!({
-                "title": preview.title,
-                "link": link,
-                "works_until": (now() + Purpose::Preview.lasts()).to_string(),
-            })
+            let mut json = preview_link(connection, entry).await?;
+            json["title"] = preview.title.into();
+            json
         }
         Does::Publish => {
-            let entry = content
-                .publish(caller, arguments.entry()?, arguments.version()?)
-                .await?;
-            outline(entry)
+            let id = arguments.entry()?;
+            match menus.publish(id, arguments).await? {
+                Some(menu) => menu,
+                None => outline(content.publish(caller, id, arguments.version()?).await?),
+            }
         }
         Does::CreateType => {
             let new = NewType::from_json(&arguments.all.clone().into())?;
@@ -728,6 +808,9 @@ async fn perform(
         Does::Upload => return pictures.upload(arguments).await,
         Does::UploadAddress => return pictures.upload_address(arguments).await,
         Does::TrashPicture => return pictures.trash(arguments).await,
+        Does::GetMenus => menus.get(arguments).await?,
+        Does::SaveMenu => menus.save(arguments).await?,
+        Does::PlaceMenu => menus.place(arguments).await?,
     };
     Ok(json.into())
 }
@@ -790,7 +873,8 @@ mod tests {
                 "get_content",
                 "list_changes",
                 "find_pictures",
-                "get_picture"
+                "get_picture",
+                "get_menus"
             ]
         );
     }

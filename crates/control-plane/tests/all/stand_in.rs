@@ -43,7 +43,9 @@ async fn both_providers_work_over_real_connections() {
             .assert_redirect_to("/sign-in/new-login");
         browser.create().await.assert_redirect_to("/account");
         let trip = browser.leave("github", "connect").await;
-        arrive(&mut browser, &base, &trip).await.assert_redirect_to("/account");
+        arrive(&mut browser, &base, &trip)
+            .await
+            .assert_redirect_to("/account/security");
 
         let mut later = Browser::new(&app);
         let trip = later.leave("github", "sign-in").await;

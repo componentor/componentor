@@ -10,13 +10,16 @@ use laravel::str::Uuid;
 use serde::Serialize;
 
 use super::passkey::{answer, elsewhere, problem, too_many_questions};
+use super::password::{Chosen, choose};
 use super::sign_in::end_others as sign_out_others;
 use super::visit::{HOME, SIGN_IN, Visit, confirm_first, go};
 use crate::languages::Language;
-use crate::people::{self, passkeys_work};
+use crate::people::passwords::{self, Kept, Typed};
+use crate::people::{self, is_encrypted, passkeys_work};
 use crate::site;
 
-const PAGE: &str = "/dashboard/profile";
+pub const PAGE: &str = "/dashboard/profile";
+pub const PASSWORD: &str = "/dashboard/profile/password";
 const NEW_PASSKEY: &str = "/dashboard/profile/passkeys/new";
 const CODES: &str = "/dashboard/profile/codes";
 
@@ -54,6 +57,7 @@ pub async fn show(session: Session, request: Request) -> laravel::Result<Respons
         passkeys => passkeys::list(person.id).await?,
         codes_left => second_step::codes_left(person.id).await?,
         passkeys_work => passkeys_work(),
+        password => passwords::info(person.id).await?, may_remove_password => passwords::can_go(person.id).await?,
     };
     visit.page("profile", data).await
 }
@@ -126,16 +130,21 @@ pub async fn choose_look(session: Session, request: Request) -> laravel::Result<
 
 pub async fn new_passkey(session: Session, request: Request) -> laravel::Result<Response> {
     let visit = Visit::begin(session, request).await?;
-    if visit.person.is_none() {
+    let Some(person) = &visit.person else {
         return visit.sign_in_first();
-    }
+    };
     if !passkeys_work() {
         return go(PAGE);
     }
     if !visit.is_fresh().await? {
         return confirm_first(NEW_PASSKEY);
     }
-    visit.page("new-passkey", data! {}).await
+    visit
+        .page(
+            "new-passkey",
+            data! { has_password => passwords::has(person.id).await? },
+        )
+        .await
 }
 
 pub async fn ask(session: Session, request: Request) -> laravel::Result<Response> {
@@ -220,14 +229,105 @@ pub async fn remove_passkey(
     if !visit.is_fresh().await? {
         return confirm_first(PAGE);
     }
-    // There's no other way in to a site, so the last one stays.
-    match passkeys::remove(visit.asker(person), passkey, || async { Ok(false) }).await? {
+    // The last one stays, unless a password is left.
+    let id = person.id;
+    match passkeys::remove(visit.asker(person), passkey, || passwords::has(id)).await? {
         Removed::Done(_) => {
             session::sign_in_methods_changed(&visit.session)?;
             visit.say("passkey-removed")?;
         }
         Removed::LastOne | Removed::LastSecondStep => visit.warn("passkey-last")?,
         Removed::NotTheirs | Removed::NotYet { .. } => visit.warn("passkey-not-there")?,
+    }
+    go(PAGE)
+}
+
+/// Choose a password, or another one.
+pub async fn password(session: Session, request: Request) -> laravel::Result<Response> {
+    let visit = Visit::begin(session, request).await?;
+    let Some(person) = &visit.person else {
+        return visit.sign_in_first();
+    };
+    if !visit.is_fresh().await? {
+        return confirm_first(PASSWORD);
+    }
+    password_page(&visit, person, None).await
+}
+
+async fn password_page(visit: &Visit, person: &people::Person, error: Option<&str>) -> laravel::Result<Response> {
+    let error = error.map(|name| visit.text(name)).transpose()?;
+    let failed = error.is_some();
+    let has_one = passwords::has(person.id).await?;
+    let page = visit
+        .page(
+            "password",
+            data! { has_one, email => person.email, error, is_encrypted => is_encrypted() },
+        )
+        .await?;
+    Ok(if failed {
+        page.with_status(StatusCode::UNPROCESSABLE_ENTITY)
+    } else {
+        page
+    })
+}
+
+#[derive(Debug)]
+#[laravel::input]
+pub struct NewPassword {
+    password: Option<Typed>,
+}
+
+pub async fn set_password(session: Session, request: Request) -> laravel::Result<Response> {
+    let visit = Visit::begin(session, request).await?;
+    let Some(person) = &visit.person else {
+        return visit.sign_in_first();
+    };
+    if !visit.is_fresh().await? {
+        return confirm_first(PASSWORD);
+    }
+    let form: NewPassword = visit.request.parse()?;
+    let hash = match choose(&visit, form.password.as_ref(), &person.name, &person.email, None).await? {
+        Chosen::Good(hash) => hash,
+        Chosen::No(wrong) => return password_page(&visit, person, Some(wrong)).await,
+        Chosen::Refused(page) => return Ok(page),
+    };
+    let asker = visit.asker(person);
+    match passwords::set(asker, &hash).await? {
+        Kept::SignedOut => return go(SIGN_IN),
+        Kept::Changed => {
+            session::only_this_one(&visit.session, asker.next_round()).await?;
+            session::proved_again(&visit.session, Proof::Strong)?;
+            visit.say("password-changed")?;
+        }
+        Kept::Added => {
+            session::sign_in_methods_changed(&visit.session)?;
+            session::proved_again(&visit.session, Proof::Strong)?;
+            if second_step::codes_left(person.id).await? == 0 {
+                visit.say("password-added-codes")?;
+                return go(CODES);
+            }
+            visit.say("password-added")?;
+        }
+    }
+    go(PAGE)
+}
+
+pub async fn remove_password(session: Session, request: Request) -> laravel::Result<Response> {
+    let visit = Visit::begin(session, request).await?;
+    let Some(person) = &visit.person else {
+        return visit.sign_in_first();
+    };
+    if !visit.is_fresh().await? {
+        return confirm_first(PAGE);
+    }
+    let asker = visit.asker(person);
+    match passwords::remove(asker).await? {
+        Removed::Done(_) => {
+            session::only_this_one(&visit.session, asker.next_round()).await?;
+            visit.say("password-removed")?;
+        }
+        Removed::LastOne | Removed::LastSecondStep => visit.warn("password-last")?,
+        Removed::NotTheirs | Removed::NotYet { .. } => visit.warn("password-not-there")?,
     }
     go(PAGE)
 }
@@ -251,7 +351,7 @@ pub async fn codes(session: Session, request: Request) -> laravel::Result<Respon
 
 #[derive(Debug)]
 #[laravel::input]
-pub struct Typed {
+pub struct TypedCode {
     code: Option<String>,
 }
 
@@ -263,7 +363,7 @@ pub async fn save_codes(session: Session, request: Request) -> laravel::Result<R
     if !visit.is_fresh().await? {
         return confirm_first(CODES);
     }
-    let form: Typed = visit.request.parse()?;
+    let form: TypedCode = visit.request.parse()?;
     let Some(new) = NewCodes::waiting(&visit.session) else {
         visit.warn("codes-too-late")?;
         return go(CODES);

@@ -181,12 +181,17 @@ async fn there_are_no_tools_for_what_ai_must_not_do(app: Application) {
             "upload_picture",
             "get_upload_address",
             "trash_picture",
+            "get_menus",
+            "save_menu",
+            "place_menu",
         ]
     );
     for other in [
         "delete_content",
         "delete_picture",
         "replace_picture",
+        "delete_menu",
+        "discard_menu",
         "change_role",
         "GET_SITE",
         "",

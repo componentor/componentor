@@ -78,7 +78,7 @@ Its async ports use `async fn` in traits with no `Send` bound, because futures i
 
    | Table | Holds | Notes |
    |---|---|---|
-   | `users` | id, login, email, display name, status, `fields` | Users can carry field groups (0001/D22). There are no passwords; sign-in is piece 3. |
+   | `users` | id, login, email, display name, status, `fields` | Users can carry field groups (0001/D22). How someone signs in isn't here, and neither is the hash of a password (0001, Decision 66): that is in tables of the server, which no client gets. |
    | `user_identities` | user, provider (`google`, `github`, `componentor`), subject | Several sign-in methods per user |
    | `roles`, `role_capabilities`, `user_roles` | roles and their capabilities, and a user's roles (several allowed) | The familiar role and capability names (Decision 5) |
    | `post_types` | name, labels, settings (hierarchical, archive, supports, API/MCP exposure), source, schema version | Registered in data, whether from code or the admin (0001/D22) |
@@ -401,4 +401,4 @@ Where the storage layer differs from the text above, and why.
 - **On PostgreSQL, the term in a list of a term's posts is part of the SQL text.** One plan for every term was slow for terms with few posts. A term whose posts are all old is still the slowest: 45 ms among 50,000 posts.
 - **`relations` follows the entry.** Rows are written in the same changeset as the save, also for relations inside groups and rows. They stay when the target is in the trash or deleted, so "what points at X" can still be answered. The entry keeps its value too. A field that becomes a relation is in the index from the entry's next save.
 
-Not built yet: live notification after a commit, revision retention, managed schema changes (Decision 8), and the tables for menus, media, installed packages and the import map.
+Not built yet: live notification after a commit, revision retention, managed schema changes (Decision 8), and the tables for menus (see 0013, which has two tables and not three), media, installed packages and the import map.

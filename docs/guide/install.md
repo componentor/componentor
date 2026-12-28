@@ -121,6 +121,10 @@ This part is for those who have looked after a server before. You need Docker, a
 
 3. Ask for the link, as in [step 3 for Windows](#on-windows), and open it.
 
+<!-- from 0.3.0 -->
+You sign in with a passkey, or with a password if your device has no passkeys. Both need HTTPS in front of the site, because your browser keeps you signed in only over an encrypted connection.
+<!-- always -->
+
 If the dashboard asks **Is there a proxy in front of this site?**, do as it says. A proxy is the program in front.
 
 ## Check the download

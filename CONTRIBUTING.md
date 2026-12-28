@@ -33,6 +33,7 @@ It opens on <http://localhost:8000>. The first time takes a few minutes. The [RE
 | `crates/server` | The CMS that people install: the dashboard, the website, the API, and access for AI tools |
 | `crates/pictures` | Reads pictures from strangers, and makes safe copies |
 | `crates/accounts` | Sign-in, shared by the server and componentor.com |
+| `crates/design` | Colors, parts, icons and the frame with the menu, shared by the server and componentor.com |
 | `crates/migrations` | Changes to the database, both ways |
 | `crates/control-plane` | The service behind componentor.com. You don't need it for your own site |
 | `crates/hosting-worker`, `crates/hosting-wire` | Makes the sites that componentor.com runs, and what the two say to each other. You don't need them either |

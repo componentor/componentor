@@ -1,102 +1,26 @@
-//! Your account: only what signing in needs. The full page comes in build step 8 of record 0003.
+//! The fresh check, the logins of an account, and signing out (record 0003, Decision 44).
 
 use laravel::prelude::*;
 use laravel::resolve;
 use laravel::str::Uuid;
-use laravel::time::Timestamp;
-use serde::Serialize;
 
+use super::places::place_of;
 use super::second_step::{CodeForm, PAUSED, WRONG_CODE, hours};
+use super::security::SECURITY;
 use super::sign_in::{Afterwards, connect, connected, no_room};
-use super::site_names::shown;
 use super::visitor::{asker, by, code_used, confirm_first, current, go, is_fresh, page, say, slow_down, warn};
-use super::{cases, organizations};
 use crate::audit::{self, Action, By};
-use crate::changes::describe;
-use crate::http::middleware::is_staff;
 use crate::http::return_path;
 use crate::people::{self, Connected, Removed};
 use crate::safety::{self, Period};
-use crate::second_step::{CONFIRMING, FEW, Tried, Used};
+use crate::second_step::{CONFIRMING, Tried, Used};
 use crate::session::{self, Proof};
 use crate::sign_in::{NewLogin, Providers};
-use crate::{bans, notices, passkeys, second_step, site_names, terms};
+use crate::{passkeys, second_step};
 
 const ACCOUNT: &str = "/account";
 const SIGN_IN_PAGE: &str = "/sign-in";
 const NEW_LOGIN: &str = "/sign-in/new-login";
-
-/// How many site names the page shows. The rest have a page of their own.
-const NEWEST_NAMES: u64 = 10;
-
-pub async fn show(session: Session) -> laravel::Result<Response> {
-    #[derive(Serialize)]
-    struct Login {
-        id: Uuid,
-        provider: String,
-        email: Option<String>,
-    }
-    #[derive(Serialize)]
-    struct Change {
-        text: String,
-        times: i64,
-        at: Timestamp,
-    }
-
-    let Some(person) = current(&session).await? else {
-        return go(SIGN_IN_PAGE);
-    };
-    let providers = resolve::<Providers>().await?;
-    let logins: Vec<_> = people::logins(person.id)
-        .await?
-        .into_iter()
-        .map(|login| Login {
-            id: login.id,
-            provider: providers.name(&login.provider),
-            email: login.email,
-        })
-        .collect();
-    let changes: Vec<_> = audit::changes(person.id)
-        .await?
-        .into_iter()
-        .map(|change| Change {
-            text: describe(
-                &change.action,
-                &change.provider.map(|key| providers.name(&key)).unwrap_or_default(),
-            ),
-            times: change.times,
-            at: change.last_at,
-        })
-        .collect();
-    let failures: Vec<_> = audit::failures(person.id)
-        .await?
-        .into_iter()
-        .map(|failures| {
-            let login = failures.provider.map(|key| providers.name(&key));
-            data! { login, days => failures.days, at => failures.last_at }
-        })
-        .collect();
-    let (passkeys, second_step) = (passkeys::list(person.id).await?, second_step::of(person.id).await?);
-    let codes_left = second_step::codes_left(person.id).await?;
-    let few_codes = codes_left <= FEW;
-    let terms = terms::accepted(person.id).await?.into_iter().next();
-    let terms_are_current = terms.as_ref().is_some_and(terms::Accepted::is_current);
-    let undo_until = safety::period(person.id).await?.map(Period::until);
-    let lifted = bans::lifted_lately(person.id).await?;
-    let is_staff = is_staff(&session).await?;
-    let names = shown(site_names::newest(person.id, NEWEST_NAMES).await?);
-    let names_count = site_names::count(person.id).await?;
-    let data = data! {
-        id => person.id, is_staff, organizations => organizations::of(person.id).await?, names, names_count,
-        decisions => cases::decisions_for(person.id).await?,
-        lifted => lifted.map(|ban| data! {
-            since => ban.banned_at, until => ban.lifted_at, why => ban.reason, lift_reason => ban.lift_reason,
-        }),
-        has_notices => notices::are_any().await?, terms, terms_are_current, undo_until,
-        name => person.name, email => person.email, logins, changes, failures, passkeys, second_step, codes_left, few_codes,
-    };
-    page(&session, "account", data).await
-}
 
 /// The fresh check (Decision 44): a passkey or a second step for whoever has one, and signing in again
 /// for everyone else.
@@ -114,7 +38,7 @@ pub async fn confirm(session: Session, Query(afterwards): Query<Afterwards>) -> 
     let paused = hours(second_step::paused(person.id, CONFIRMING).await?);
     let codes_left = second_step::codes_left(person.id).await?;
     let undo_until = safety::period(person.id).await?.map(Period::until);
-    let data = data! { theirs, has_passkey, second_step, codes_left, paused, undo_until, next => afterwards.next() };
+    let data = data! { theirs, has_passkey, second_step, codes_left, paused, undo_until, next => afterwards.next(), place => place_of(afterwards.next()) };
     page(&session, "confirm", data).await
 }
 
@@ -173,7 +97,7 @@ pub async fn connect_waiting(session: Session, request: Request) -> laravel::Res
     };
     let Some(identity) = NewLogin::waiting(&session) else {
         warn(&session, "That took too long. Nothing was connected. Please try again.");
-        return go(ACCOUNT);
+        return go(SECURITY);
     };
     if !is_fresh(&session, &person).await? {
         return confirm_first(NEW_LOGIN);
@@ -196,10 +120,10 @@ pub async fn remove_login(Params(id): Params<Uuid>, session: Session, request: R
         return go(SIGN_IN_PAGE);
     };
     if !is_fresh(&session, &person).await? {
-        return confirm_first(ACCOUNT);
+        return confirm_first(SECURITY);
     }
     let Some(proof) = session::fresh_proof(&session) else {
-        return confirm_first(ACCOUNT);
+        return confirm_first(SECURITY);
     };
 
     let providers = resolve::<Providers>().await?;
@@ -238,7 +162,7 @@ pub async fn remove_login(Params(id): Params<Uuid>, session: Session, request: R
             warn(&session, "That login isn’t connected to your account.");
         }
     }
-    go(ACCOUNT)
+    go(SECURITY)
 }
 
 pub async fn sign_out(session: Session) -> laravel::Result<Response> {

@@ -16,6 +16,7 @@ use laravel::time::{Timestamp, ToSpan};
 
 const UNDO: &str = "/sign-in/undo";
 const ACCOUNT: &str = "/account";
+const SECURITY: &str = "/account/security";
 const CONFIRM: &str = "/account/confirm?next=/account";
 const SECOND_STEP: &str = "/sign-in/second-step";
 const LINK: &str = "href=\"/sign-in/undo\"";
@@ -92,7 +93,7 @@ async fn old_account(app: &Application) {
 async fn thief(app: &Application) -> (Browser<'_>, Device) {
     let mut thief = browser(app, 66);
     thief.sign_in("google", ANN).await;
-    thief.connect("github", THIEF).await.assert_redirect_to(ACCOUNT);
+    thief.connect("github", THIEF).await.assert_redirect_to(SECURITY);
     app.travel(1.minute());
     let mut phone = Device::new();
     thief.add_passkey(&mut phone, "Not Ann’s").await;
@@ -101,7 +102,7 @@ async fn thief(app: &Application) -> (Browser<'_>, Device) {
 }
 
 async fn undo(browser: &mut Browser<'_>) {
-    browser.post(UNDO, &[]).await.assert_redirect_to(ACCOUNT);
+    browser.post(UNDO, &[]).await.assert_redirect_to(SECURITY);
 }
 
 #[laravel::test(app = create)]
@@ -119,7 +120,10 @@ async fn the_owner_throws_out_a_thief_who_added_a_passkey_first(app: Application
     // They can't change anything in the usual way, and that page shows the way out too.
     let id: Option<Uuid> = db::table("passkeys").value("id").await.unwrap();
     let remove = format!("/account/passkeys/{}/remove", id.unwrap());
-    owner.post(&remove, &[]).await.assert_redirect_to(CONFIRM);
+    owner
+        .post(&remove, &[])
+        .await
+        .assert_redirect_to("/account/confirm?next=/account/security");
     assert_says(&owner.get(CONFIRM).await, LINK);
 
     // Looking changes nothing.
@@ -137,7 +141,7 @@ async fn the_owner_throws_out_a_thief_who_added_a_passkey_first(app: Application
     undo(&mut owner).await;
     assert_eq!((protection().await, since().await), ([0, 0, 0], None));
     assert_eq!(logged("protection_undone").await, 1);
-    let page = owner.get(ACCOUNT).await;
+    let page = owner.get(SECURITY).await;
     assert_says(&page, "disconnect every login below that isn’t yours");
     assert_says(&page, "change your password at Google");
     assert_says(&page, "Every passkey and two-factor sign-in were undone with Google");
@@ -160,8 +164,8 @@ async fn the_owner_throws_out_a_thief_who_added_a_passkey_first(app: Application
         .await
         .unwrap();
     let remove = format!("/account/logins/{}/remove", theirs.unwrap());
-    owner.post(&remove, &[]).await.assert_redirect_to(ACCOUNT);
-    assert_says(&owner.get(ACCOUNT).await, "GitHub is disconnected");
+    owner.post(&remove, &[]).await.assert_redirect_to(SECURITY);
+    assert_says(&owner.get(SECURITY).await, "GitHub is disconnected");
     owner.add_passkey(&mut Device::new(), "Phone").await;
 }
 
@@ -227,9 +231,11 @@ async fn it_lasts_exactly_seven_days(app: Application) {
     // The page is open while the period ends.
     app.travel(1.second());
     owner.post(UNDO, &[]).await.assert_redirect_to(UNDO);
-    owner.get(UNDO).await.assert_redirect_to(ACCOUNT);
-    assert_says(&owner.get(ACCOUNT).await, "There’s nothing to undo.");
-    owner.get(ACCOUNT).await.assert_dont_see(LINK);
+    owner.get(UNDO).await.assert_redirect_to(SECURITY);
+    assert_says(&owner.get(SECURITY).await, "There’s nothing to undo.");
+    for page in [ACCOUNT, SECURITY] {
+        owner.get(page).await.assert_dont_see(LINK);
+    }
     owner.get(CONFIRM).await.assert_dont_see(LINK);
     assert_eq!(protection().await, [1, 0, 10]);
 }
@@ -312,9 +318,11 @@ async fn protection_from_before_has_no_period(app: Application) {
     ann.add_passkey(&mut Device::new(), "Phone").await;
     let nothing = values! { protected_since: None::<Timestamp> };
     db::table("people").update(nothing).await.unwrap();
-    ann.get(ACCOUNT).await.assert_dont_see(LINK);
+    for page in [ACCOUNT, SECURITY] {
+        ann.get(page).await.assert_dont_see(LINK);
+    }
     ann.post(UNDO, &[]).await.assert_redirect_to(UNDO);
-    ann.get(UNDO).await.assert_redirect_to(ACCOUNT);
+    ann.get(UNDO).await.assert_redirect_to(SECURITY);
     // One more doesn't begin one either.
     ann.add_passkey(&mut Device::new(), "Tablet").await;
     ann.turn_on().await;
@@ -330,7 +338,7 @@ async fn a_login_from_after_the_start_undoes_nothing(app: Application) {
     ann.sign_in("google", ANN).await;
     ann.turn_on().await;
     // In the same second doesn't count as before.
-    ann.connect("github", BO).await.assert_redirect_to(ACCOUNT);
+    ann.connect("github", BO).await.assert_redirect_to(SECURITY);
     app.travel(1.hour());
 
     let mut other = browser(&app, 2);
@@ -367,7 +375,7 @@ async fn a_login_from_an_empty_account_is_new(app: Application) {
         .assert_redirect_to("/sign-in/new-login");
     ann.post("/account/logins", &[("delete_empty", "true")])
         .await
-        .assert_redirect_to(ACCOUNT);
+        .assert_redirect_to(SECURITY);
     let mut thief = browser(&app, 2);
     thief.sign_in("github", THIEF).await;
     thief.post(UNDO, &[]).await.assert_redirect_to(UNDO);
@@ -459,7 +467,7 @@ async fn strangers_and_accounts_without_protection_get_nothing(app: Application)
     let mut bo = browser(&app, 2);
     bo.sign_up("google", BO).await;
     bo.post(UNDO, &[]).await.assert_redirect_to(UNDO);
-    bo.get(UNDO).await.assert_redirect_to(ACCOUNT);
+    bo.get(UNDO).await.assert_redirect_to(SECURITY);
     assert_eq!((protection().await, logged("protection_undone").await), ([1, 0, 10], 0));
     // The login that Ann proved belongs to Bo by now.
     let bo_id: Uuid = db::table("people")

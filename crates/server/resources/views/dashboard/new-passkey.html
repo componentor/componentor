@@ -5,4 +5,5 @@
 {% call passkey_form("/dashboard/profile/passkeys/ask", "/dashboard/profile/passkeys", t("new-passkey-make"), passkey_texts) %}
   <div class="field"><label for="name">{{ t("passkey-name") }} <small>{{ t("optional") }}</small></label><input class="input" id="name" name="name" maxlength="60" autocomplete="off" aria-describedby="name-help">{{ help("name", t("passkey-name-help")) }}</div>
 {% endcall %}
+{% if not page.has_password %}<p class="help"><a class="link" href="/dashboard/profile/password">{{ t("password-use") }}</a></p>{% endif %}
 <p class="help"><a class="link" href="/dashboard/profile">{{ t("cancel") }}</a></p>{% endblock %}

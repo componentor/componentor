@@ -568,7 +568,7 @@ async fn an_entry_lives_its_whole_life_over_the_api(app: Application) -> laravel
 
     let all = ENDPOINTS
         .iter()
-        .filter(|one| !matches!(one.operation, Operation::Pictures(_)));
+        .filter(|one| !matches!(one.operation, Operation::Pictures(_) | Operation::Menus(_)));
     let all: BTreeSet<_> = all.map(|endpoint| endpoint.name).collect();
     assert_eq!(*client.called.lock().unwrap(), all, "every endpoint is tried");
     Ok(())
@@ -666,6 +666,104 @@ async fn a_picture_lives_its_whole_life_over_the_api(app: Application) {
     client.ok("get", "/media", json!({})).await;
     let (status, refused) = client.send_file("/media", photo(10, 10, 1)).await;
     assert_eq!((status, &refused["error"]["code"]), (403, &json!("refused")));
+}
+
+/// Every endpoint for menus, and what is wrong in each way.
+#[laravel::test]
+async fn a_menu_lives_its_whole_life_over_the_api(app: Application) {
+    let storage = LaravelStore::new();
+    let office = Office::open(&storage).await;
+    let ada = office.person("editor").await;
+    let entry = office.post(&ada, "Bread", &["text"]).await;
+    let client = Client::new(app);
+    client.sign_in(&ada);
+    let items = json!([
+        { "entry": entry.id.to_string(), "items": [{ "address": "example.com", "names": { "en": "A friend" } }] },
+        { "front": true },
+    ]);
+    let (status, menu) = client
+        .call("post", "/menus", json!({ "name": "Main", "items": items }))
+        .await;
+    assert_eq!((status, &menu["state"]), (201, &json!("draft")));
+    assert_eq!(menu["items"][0]["title"], "Bread");
+    assert_eq!(menu["items"][0]["left_out"], "not_published");
+    assert_eq!(menu["items"][0]["items"][0]["address"], "https://example.com");
+    let id = menu["id"].as_str().unwrap().to_owned();
+    let at = |rest: &str| format!("/menus/{id}{rest}");
+    let front = menu["items"][1]["id"].clone();
+    let edit =
+        json!({ "version": menu["version"], "name": "Top", "items": [{ "id": front, "names": { "en": "Start" } }] });
+    let changed = client.ok("post", &at("/change"), edit).await;
+    assert_eq!(
+        (&changed["name"], &changed["items"][0]["names"]["en"]),
+        (&json!("Top"), &json!("Start"))
+    );
+    let live = client
+        .ok("post", &at("/publish"), json!({ "version": changed["version"] }))
+        .await;
+    assert_eq!(live["state"], "published");
+    let placed = client
+        .ok("post", "/menus/places", json!({ "location": "header", "shows": id }))
+        .await;
+    assert_eq!(placed["places"][0]["shows"], id.as_str());
+    assert_eq!(client.ok("get", "/menus/places", json!({})).await, placed);
+    let edit = json!({ "version": live["version"], "items": [] });
+    let empty = client.ok("post", &at("/change"), edit).await;
+    let back = client
+        .ok("post", &at("/discard"), json!({ "version": empty["version"] }))
+        .await;
+    assert_eq!(back["items"], live["items"]);
+    let history = client.ok("get", &at("/history"), json!({})).await;
+    let change = history["changes"][0]["change"].clone();
+    client.ok("post", &at("/undo"), json!({ "change": change })).await;
+    assert_eq!(client.ok("get", &at(""), json!({})).await["items"], json!([]));
+    let menus = client.ok("get", "/menus", json!({})).await;
+    assert_eq!(menus["menus"][0]["state"], "changed");
+
+    client.refused("delete", &at(""), json!({}), (422, "invalid")).await;
+    client.ok("post", &at("/trash"), json!({})).await;
+    let trash = client.ok("get", "/menus?trash=true", json!({})).await;
+    assert_eq!(trash["menus"].as_array().unwrap().len(), 1);
+    client.ok("post", &at("/restore"), json!({})).await;
+    for (method, path, body) in [
+        ("get", "/menus?trash=yes".to_owned(), json!({})),
+        ("post", "/menus".to_owned(), json!({ "titel": "x" })),
+        (
+            "post",
+            "/menus".to_owned(),
+            json!({ "items": [{ "address": "javascript:alert(1)", "names": { "en": "x" } }] }),
+        ),
+        (
+            "post",
+            "/menus/places".to_owned(),
+            json!({ "location": "sidebar", "shows": "nothing" }),
+        ),
+        (
+            "post",
+            "/menus/places".to_owned(),
+            json!({ "location": "header", "shows": "all" }),
+        ),
+        ("post", "/menus/places".to_owned(), json!({ "location": "header" })),
+        ("post", at("/change"), json!({ "name": "x" })),
+        ("post", at("/publish"), json!({})),
+        ("post", at("/undo"), json!({ "change": "x" })),
+    ] {
+        client.refused(method, &path, body, (422, "invalid")).await;
+    }
+    let late = json!({ "version": menu["version"], "items": [{ "id": front, "names": { "en": "Other" } }] });
+    client.refused("post", &at("/change"), late, (409, "read_again")).await;
+    client.sign_in(&office.person("author").await);
+    client.refused("get", "/menus", json!({}), (403, "refused")).await;
+    client.sign_in(&ada);
+    client.ok("post", &at("/trash"), json!({})).await;
+    client.ok("delete", &at(""), json!({})).await;
+    client.refused("get", &at(""), json!({}), (404, "not_found")).await;
+
+    let all = ENDPOINTS
+        .iter()
+        .filter(|one| matches!(one.operation, Operation::Menus(_)));
+    let all: BTreeSet<_> = all.map(|endpoint| endpoint.name).collect();
+    assert_eq!(*client.called.lock().unwrap(), all, "every endpoint is tried");
 }
 
 /// Each thing that can be wrong has an answer of its own, and changes nothing.

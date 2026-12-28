@@ -31,6 +31,7 @@ pub mod fields;
 pub mod languages;
 pub mod library;
 pub mod marks;
+pub mod menus;
 pub mod operations;
 pub mod picture_tools;
 pub mod pictures;
@@ -70,11 +71,13 @@ macro_rules! for_each_case {
         $callback!(filters_on_columns_and_fields);
         $callback!(some_columns_are_read_without_the_rest);
         $callback!(what_is_large_is_read_in_order);
+        $callback!(what_is_deep_is_kept_and_found);
         $callback!(text_compares_exactly);
         $callback!(large_changesets_are_written_whole);
         $callback!(history_is_read_without_snapshots_and_by_number);
         $callback!(revisions_are_read_several_at_once);
         $callback!(a_superseded_revision_is_gone);
+        $callback!(the_log_knows_what_was_superseded);
         $callback!(the_log_is_read_by_actor_and_by_action);
         $callback!(the_log_is_read_by_who_what_and_when);
         $callback!(filters_on_drafts_and_parts_of_texts);
@@ -167,7 +170,9 @@ macro_rules! for_each_operation_case {
         $callback!(lists_show_each_entry_once_and_only_what_may_be_read);
         $callback!(new_entries_are_checked);
         $callback!(lists_are_read_both_ways);
+        $callback!(lists_miss_nothing_that_changes_while_they_are_read);
         $callback!(what_someone_writes_over_is_told_and_kept);
+        $callback!(what_was_put_back_is_written_over_like_anything_else);
         $callback!(an_edit_is_only_so_far_behind);
         $callback!(visitors_only_see_what_is_published);
         $callback!(an_address_belongs_to_one_thing);
@@ -251,6 +256,28 @@ macro_rules! for_each_mark_case {
         $callback!(a_long_history_takes_few_queries);
         $callback!(a_save_while_the_marks_are_read_is_in_them);
         $callback!(comparing_many_long_texts_takes_only_so_much_work);
+    };
+}
+
+/// Calls `$callback!(name)` for every case in [`menus`].
+#[macro_export]
+macro_rules! for_each_menu_case {
+    ($callback:ident) => {
+        $callback!(a_menu_is_seen_when_it_is_published_and_placed);
+        $callback!(a_menu_follows_its_pages);
+        $callback!(a_menu_speaks_the_language_of_the_page);
+        $callback!(several_people_change_a_menu);
+        $callback!(two_people_choose_for_a_place_at_once);
+        $callback!(a_menu_goes_to_the_trash_and_comes_back);
+        $callback!(what_was_done_to_a_menu_can_be_undone);
+        $callback!(menus_are_for_editors_and_their_tools);
+        $callback!(a_long_menu_takes_few_queries);
+        $callback!(a_long_menu_of_subpages_takes_few_queries);
+        $callback!(the_last_change_is_read_without_the_rest);
+        $callback!(only_who_may_publish_changes_what_visitors_see);
+        $callback!(a_menu_is_placed_while_a_tool_throws_it_away);
+        $callback!(a_stored_address_is_checked_too);
+        $callback!(an_address_has_an_end);
     };
 }
 

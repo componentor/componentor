@@ -23,11 +23,12 @@ const HEADER: &str = "-- The site tables, for client builds on SQLite. Generated
 const ROWS: &str = "INSERT INTO change_log_head (id, seq) VALUES (1, 0);\n";
 
 /// The tables that no client has: how people and AI tools get in to this server and how
-/// much they do there, what this server sends to componentor.com, and those that keep track of
+/// much they do there, what this server sends to componentor.com, what waits for a newer version, and those that keep track of
 /// migrations and tests.
-const ONLY_HERE: [&str; 19] = [
+const ONLY_HERE: [&str; 22] = [
     "amounts",
     "audit_log",
+    "changes_for_later",
     "connected_clients",
     "connection_tokens",
     "connections",
@@ -36,12 +37,14 @@ const ONLY_HERE: [&str; 19] = [
     "migration_steps",
     "migrations",
     "passkeys",
+    "passwords",
     "people",
     "rate_limits",
     "recovery_codes",
     "refreshed_database",
     "refusals",
     "second_steps",
+    "revisions_for_later",
     "sessions",
     "setup",
     "updates",

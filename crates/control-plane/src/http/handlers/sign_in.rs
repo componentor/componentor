@@ -8,6 +8,7 @@ use laravel::prelude::*;
 use laravel::{resolve, task};
 
 use super::account::CONFIRMED;
+use super::security::SECURITY;
 use super::visitor::{
     TooLate, asker, by, confirm_first, current, go, go_too_late, is_fresh, page, say, say_what_the_address_asks,
     slow_down, warn,
@@ -90,7 +91,7 @@ pub async fn start(key: &'static str, session: Session, request: Request) -> lar
         Purpose::Connect | Purpose::Confirm => {
             let person = person.as_ref().expect("checked just above");
             if form.purpose == Purpose::Connect && !is_fresh(&session, person).await? {
-                return confirm_first(ACCOUNT);
+                return confirm_first(SECURITY);
             }
             // A login proves too little for someone with a passkey or a second step.
             if form.purpose == Purpose::Confirm && second_step::has_strong_proof(person.id).await? {
@@ -233,6 +234,11 @@ fn home(session: &Session) -> &'static str {
     invitations::waiting(session).unwrap_or(ACCOUNT)
 }
 
+/// The same after a change in how they sign in, which is on a page of its own.
+fn after_connecting(session: &Session) -> &'static str {
+    invitations::waiting(session).unwrap_or(SECURITY)
+}
+
 /// Connect a login that has just been proved, or let [`new_login`] explain why not.
 pub async fn connect(session: &Session, asker: Asker, identity: Identity, name: &str) -> laravel::Result<Response> {
     match people::connect(asker, &identity).await? {
@@ -240,7 +246,7 @@ pub async fn connect(session: &Session, asker: Asker, identity: Identity, name: 
         Connected::Already => {
             NewLogin::forget(session);
             say(session, format!("That {name} login was already connected."));
-            go(home(session))
+            go(after_connecting(session))
         }
         // The page says until when.
         Connected::Elsewhere { .. } | Connected::Blocked => {
@@ -258,7 +264,7 @@ pub fn no_room(session: &Session) -> laravel::Result<Response> {
         session,
         format!("An account can have at most {MOST_LOGINS} logins. Disconnect one that you no longer use first."),
     );
-    go(ACCOUNT)
+    go(SECURITY)
 }
 
 pub async fn connected(session: &Session, name: &str) -> laravel::Result<Response> {
@@ -268,12 +274,14 @@ pub async fn connected(session: &Session, name: &str) -> laravel::Result<Respons
         session,
         format!("{name} is connected. You can sign in with it from now on."),
     );
-    go(home(session))
+    go(after_connecting(session))
 }
 
 async fn refused(session: &Session, purpose: Option<Purpose>, name: &str, why: &Refused) -> laravel::Result<Response> {
     let next = if purpose == Some(Purpose::Join) && NewLogin::waiting(session).is_some() {
         NEW_LOGIN
+    } else if purpose == Some(Purpose::Connect) {
+        SECURITY
     } else {
         // The account page sends anyone who isn't signed in to the sign-in page, and the notice stays.
         ACCOUNT

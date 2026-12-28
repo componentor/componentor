@@ -1,4 +1,4 @@
-//! Signing in with a passkey, a recovery code, or a link from the server, and signing out.
+//! Signing in with a passkey, a password, a recovery code, or a link from the server, and signing out.
 
 use componentor_accounts::audit::Action;
 use componentor_accounts::http::return_path;
@@ -12,9 +12,11 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 
 use super::passkey::{self, Used, answer, problem, too_many_questions};
+use super::profile::{PAGE as PROFILE, PASSWORD};
 use super::visit::{HOME, SIGN_IN, Visit, go};
 use crate::people::links::{self, Link};
-use crate::people::{self, from_there, setup, with_email};
+use crate::people::passwords::{self, Typed};
+use crate::people::{self, from_there, passkeys_work, setup, with_email};
 
 const CODE: &str = "/dashboard/sign-in/code";
 pub const LINK: &str = "/dashboard/sign-in/link";
@@ -57,8 +59,55 @@ pub async fn show(session: Session, request: Request) -> laravel::Result<Respons
     if !setup::is_done().await? {
         return go("/dashboard/setup");
     }
+    page(&visit, form.path(), None, None).await
+}
+
+/// The page with what was typed, and what is wrong with it.
+async fn page(
+    visit: &Visit,
+    next: Option<&str>,
+    email: Option<&str>,
+    error: Option<&str>,
+) -> laravel::Result<Response> {
+    let error = error.map(|name| visit.text(name)).transpose()?;
+    let failed = error.is_some();
     let from_there = from_there::there().is_some();
-    visit.page("sign-in", data! { next => form.path(), from_there }).await
+    let page = visit
+        .page(
+            "sign-in",
+            data! { next, email, error, from_there, passkeys_work => passkeys_work() },
+        )
+        .await?;
+    Ok(if failed {
+        page.with_status(StatusCode::UNPROCESSABLE_ENTITY)
+    } else {
+        page
+    })
+}
+
+#[derive(Debug)]
+#[laravel::input]
+pub struct WithPassword {
+    email: Option<String>,
+    password: Option<Typed>,
+    next: Option<String>,
+}
+
+/// The answer never says whether the address is known, and neither does the time it takes.
+pub async fn with_password(session: Session, request: Request) -> laravel::Result<Response> {
+    let visit = Visit::begin(session, request).await?;
+    let form: WithPassword = visit.request.parse()?;
+    let next = Next { next: form.next };
+    let email = form.email.unwrap_or_default();
+    let password = form.password.unwrap_or_else(|| Typed::new(""));
+    match passwords::sign_in(&email, &password, visit.request.ip()).await? {
+        passwords::Tried::Right(entry) => {
+            visit.signed_in(entry.person, entry.round, passwords::KEY).await?;
+            go(next.path().unwrap_or(HOME))
+        }
+        passwords::Tried::Wrong => page(&visit, next.path(), Some(&email), Some("password-wrong")).await,
+        passwords::Tried::TooMany(too_many) => visit.slow_down(too_many).await,
+    }
 }
 
 pub async fn ask(session: Session, request: Request) -> laravel::Result<Response> {
@@ -96,7 +145,7 @@ pub struct WithCode {
     code: Option<String>,
 }
 
-/// A recovery code for someone who has lost their passkey. The answer never says whether the address is known.
+/// A recovery code for someone who has lost their passkey, or forgotten their password. The answer never says whether the address is known.
 pub async fn with_code(session: Session, request: Request) -> laravel::Result<Response> {
     let visit = Visit::begin(session, request).await?;
     let form: WithCode = visit.request.parse()?;
@@ -112,8 +161,14 @@ pub async fn with_code(session: Session, request: Request) -> laravel::Result<Re
     match (second_step::try_recovery_code(visit.by(person), code).await?, round) {
         (Tried::Right(used), Some(round)) => {
             visit.signed_in(person, round, used.key()).await?;
-            visit.say("signed-in-with-code")?;
-            go("/dashboard/profile")
+            // Straight to what they must have forgotten, or to where they can replace what they lost.
+            let (say, path) = match (passkeys::has_any(person).await?, passwords::has(person).await?) {
+                (false, true) => ("signed-in-with-code-password", PASSWORD),
+                (true, true) => ("signed-in-with-code-both", PROFILE),
+                _ => ("signed-in-with-code", PROFILE),
+            };
+            visit.say(say)?;
+            go(path)
         }
         (Tried::TooMany(too_many), _) => visit.slow_down(too_many).await,
         _ => visit.go_warning(CODE, "code-wrong").await,
@@ -157,14 +212,20 @@ pub async fn with_link(session: Session, request: Request) -> laravel::Result<Re
         return visit.go_warning(SIGN_IN, "sign-in-link-over").await;
     };
     visit.signed_in(person.id, person.round, "server_link").await?;
-    if passkeys::has_any(person.id).await? {
-        return go(HOME);
+    // Whoever needed a link has no other way in at this moment, so they get one before anything else.
+    if passwords::has(person.id).await? {
+        visit.say("signed-in-new-password")?;
+        return go(PASSWORD);
     }
-    if people::passkeys_work() {
+    if passkeys_work() {
+        if passkeys::has_any(person.id).await? {
+            return go(HOME);
+        }
         visit.say("add-a-passkey")?;
         return go("/dashboard/profile/passkeys/new");
     }
-    go(HOME)
+    visit.say("add-a-password")?;
+    go(PASSWORD)
 }
 
 pub async fn sign_out(session: Session) -> laravel::Result<Response> {

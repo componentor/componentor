@@ -8,6 +8,7 @@ use super::body::{Body, Part};
 use super::states::{Live, States};
 use crate::access::Access;
 use crate::content::{Draft, Post};
+use crate::page::turn;
 use crate::ports::Storage;
 use crate::record::Kind;
 use crate::{Actor, Error, Id, Operation, Result, RevisionInfo, Timestamp};
@@ -182,6 +183,8 @@ impl<'a, S: Storage> Past<'a, S> {
         let mut states = self.states([version].into_iter().chain(after));
         let mut state = states.at(version).await?;
         for (info, version) in changes {
+            // A history can be long, and others don't wait for all of it.
+            turn().await;
             let next = states.at(version).await?;
             let live = (state.post != next.post).then_some(Part::Live);
             for part in state.body.changes(&next.body).into_iter().chain(live) {

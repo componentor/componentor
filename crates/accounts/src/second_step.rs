@@ -8,6 +8,8 @@
 //! one. With two-factor sign-in on they are a second step. With it off they only pass a fresh check
 //! (Decision 44), and a login alone still opens the account.
 
+use std::pin::Pin;
+
 use laravel::config::config;
 use laravel::crypt::Encrypter;
 use laravel::db::{self, Builder, col, values};
@@ -77,8 +79,19 @@ pub async fn is_on(person: Uuid) -> laravel::Result<bool> {
 /// Whether someone can prove who they are with more than a login. Then a login alone is no fresh check
 /// (Decision 44).
 pub async fn has_strong_proof(person: Uuid) -> laravel::Result<bool> {
-    Ok(is_on(person).await? || passkeys::has_any(person).await?)
+    if is_on(person).await? || passkeys::has_any(person).await? {
+        return Ok(true);
+    }
+    match laravel::resolve::<Other>().await?.0 {
+        Some(has) => has(person).await,
+        None => Ok(false),
+    }
 }
+
+/// Whether someone has a proof that only the app knows of. See [`Accounts`](crate::Accounts).
+pub type OtherProof = fn(Uuid) -> Pin<Box<dyn Future<Output = laravel::Result<bool>> + Send>>;
+
+pub(crate) struct Other(pub Option<OtherProof>);
 
 /// An authenticator app that shows codes for this secret. `email` and `site` are only shown
 /// in the app.
@@ -284,7 +297,7 @@ async fn write_app(by: By, app: &ProvedApp) -> laravel::Result<()> {
     audit::record(by, Action::AppAdded, None, None).await
 }
 
-/// Give someone with a passkey or two-factor sign-in on their recovery codes, which they must have saved.
+/// Give someone with a passkey, two-factor sign-in on or a proof that the app knows of their recovery codes, which they must have saved.
 /// Any old ones stop working. Two-factor sign-in stays as it is.
 pub async fn save_codes(asker: Asker, new_codes: &[String]) -> laravel::Result<bool> {
     let by = asker.by;

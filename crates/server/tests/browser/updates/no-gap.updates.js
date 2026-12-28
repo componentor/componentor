@@ -1,0 +1,506 @@
+// Review of record 0012, Decisions 29-34: what an independent review found on 2026-12-26.
+//
+//   REAL=<folder with the folders 0.2.0, 0.2.1 and 0.2.2 of what was released> npx playwright test --config updates/updates.config.js --project no-gap
+import { execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { once } from 'node:events';
+import { chmodSync, copyFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { Agent, createServer, request } from 'node:http';
+import { connect as open } from 'node:net';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { device, expect, heading, press, saveCodes, signOut, test as base } from '../support.js';
+import { connect } from '../tool.js';
+import { empty, PORTS, serve, sign, system, work } from './places.js';
+import { answers, download, startedBy, up } from './site.js';
+import { Visitors } from './visitors.js';
+
+const test = base.extend({
+  world: async ({}, use, { parallelIndex }) => {
+    const port = PORTS + 900 + parallelIndex * 10;
+    const folder = empty(join(work, `no-gap-${parallelIndex}`));
+    const github = await serve(folder, port + 5);
+    const site = download('0.3.0', { from: github.address, port });
+    const release = (version, more) => {
+      cpSync(join(work, 'files', `v${version}`), join(folder, `v${version}`), { recursive: true });
+      sign(folder, version, { database: version === '0.4.0' ? '0.4.0' : '0.3.0', ...more });
+    };
+    await use({ github, site, port, folder, release });
+    await site.clean();
+    await github.close();
+  },
+});
+test.describe.configure({ mode: 'parallel' });
+test.setTimeout(420_000);
+
+const LINK = /http\S+\/dashboard\/link#[0-9a-f]{64}/;
+const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
+const programs = (running) => startedBy(running.child.pid);
+const children = (running) => programs(running).map((line) => Number(line.split(' ')[0]));
+
+async function begin({ site, port }, options) {
+  const running = site.start(options);
+  await answers(port, running);
+  const said = site.command('setup', '--title', 'Harbour', '--name', 'Ann', '--email', 'ann@example.com');
+  expect(said.ok, said.text).toBe(true);
+  return running;
+}
+
+async function updated(site) {
+  const said = await site.commandMeanwhile('update');
+  expect(said.ok, said.text).toBe(true);
+}
+
+/** Hold the lock of whoever changes the version, as another starter does whose migration takes its time. */
+async function lead(site) {
+  const child = spawn('python3', ['-Ic', 'import fcntl, sys; f = open(sys.argv[1], "a"); fcntl.flock(f, fcntl.LOCK_EX); print("held", flush=True); sys.stdin.read()', join(site.programs, '.leading')], { stdio: ['pipe', 'pipe', 'inherit'] });
+  await once(child.stdout, 'data');
+  return () => child.stdin.end();
+}
+
+/** One who asks for a page many times on one connection and never reads an answer. */
+async function deaf(port) {
+  const socket = open(port, '127.0.0.1');
+  await once(socket, 'connect');
+  socket.on('error', () => {});
+  socket.pause();
+  socket.write(`GET / HTTP/1.1\r\nHost: localhost:${port}\r\n\r\n`.repeat(5000));
+  await pause(5000);
+  return socket;
+}
+
+test('a site stops while another starter changes the version', async ({ world }) => {
+  const { site, release } = world;
+  release('0.3.1');
+  const running = await begin(world);
+  const letGo = await lead(site);
+  site.commandMeanwhile('update');
+  try {
+    await expect.poll(() => site.state()?.switch?.to, { timeout: 60_000 }).toBe('0.3.1');
+    // It has asked for its turn by now.
+    await pause(10_000);
+    running.child.kill('SIGTERM');
+    const since = performance.now();
+    const ended = await Promise.race([running.ended, pause(60_000).then(() => 'still there after a minute')]);
+    console.log('stopping took', Math.round(performance.now() - since), 'ms');
+    expect(ended).toBe(0);
+  } finally {
+    letGo();
+  }
+});
+
+test('a site that ends while another starter changes the version is started again', async ({ world }) => {
+  const { site, port, release } = world;
+  release('0.3.1');
+  const running = await begin(world);
+  const letGo = await lead(site);
+  site.commandMeanwhile('update');
+  try {
+    await expect.poll(() => site.state()?.switch?.to, { timeout: 60_000 }).toBe('0.3.1');
+    await pause(10_000);
+    process.kill(children(running)[0], 'SIGKILL');
+    // Either its starter starts it again, or it ends so that systemd does.
+    const what = await Promise.race([
+      running.ended.then(() => 'ended'),
+      expect.poll(() => Promise.race([up(port), pause(1000).then(() => 0)]), { timeout: 60_000 }).toBe(200).then(() => 'answers', () => 'nobody answers after a minute, and the starter hasn’t noticed'),
+    ]);
+    expect(['ended', 'answers']).toContain(what);
+  } finally {
+    letGo();
+  }
+});
+
+test('a site that ends while its own starter tries a slow version is started again', async ({ world }) => {
+  const { site, port } = world;
+  const running = await begin(world);
+  const version = '0.9.0';
+  const program = join(site.programs, version, 'componentor-server');
+  mkdirSync(join(site.programs, version), { recursive: true });
+  writeFileSync(program, '#!/bin/sh\nexec sleep 300\n');
+  chmodSync(program, 0o755);
+  const state = site.state() ?? { launched: '0.3.0', current: '0.3.0', versions: [] };
+  state.versions.push({ version, sha256: createHash('sha256').update(readFileSync(program)).digest('hex') });
+  state.switch = { id: crypto.randomUUID(), from: '0.3.0', to: version, step: 'planned', by_hand: true, migrates: false, undo: false, beside: true };
+  const [old] = children(running);
+  writeFileSync(join(site.programs, 'state.json'), JSON.stringify(state));
+  await expect.poll(() => programs(running).some((line) => line.includes('sleep')), { timeout: 60_000 }).toBe(true);
+  process.kill(old, 'SIGKILL');
+  const since = performance.now();
+  // Its starter starts it again, or ends so that systemd does.
+  await expect.poll(async () => running.child.exitCode !== null || await Promise.race([up(port), pause(1000).then(() => 0)]) === 200, { timeout: 200_000 }).toBe(true);
+  const gone = Math.round((performance.now() - since) / 1000);
+  console.log('nobody answered for', gone, 's, and the starter ended with', running.child.exitCode);
+  expect(gone).toBeLessThan(30);
+});
+
+test('a site that ends during a long change of its database is started again before the change is done', async ({ world }) => {
+  const { site, port, release } = world;
+  release('0.4.0');
+  const running = await begin(world);
+  const letGo = await lead(site);
+  site.commandMeanwhile('update');
+  await expect.poll(() => site.state()?.switch?.to, { timeout: 60_000 }).toBe('0.4.0');
+  // The change can't end before this does.
+  const database = new DatabaseSync(join(site.home, 'Componentor/storage/app/database.sqlite'), { timeout: 10_000 });
+  database.exec('begin immediate');
+  try {
+    letGo();
+    const changing = () => programs(running).filter((line) => line.includes('migrate'));
+    await expect.poll(() => changing().length, { timeout: 60_000 }).toBe(1);
+    const [old] = children(running).filter((id) => !changing().some((line) => line.startsWith(`${id} `)));
+    process.kill(old, 'SIGKILL');
+    const since = performance.now();
+    await expect.poll(() => Promise.race([up(port), pause(1000).then(() => 0)]), { timeout: 60_000 }).toBe(200);
+    console.log('nobody answered for', Math.round(performance.now() - since), 'ms');
+    expect(changing(), 'the change goes on').toHaveLength(1);
+    expect(site.state().current).toBe('0.3.0');
+  } finally {
+    database.exec('commit');
+    database.close();
+  }
+  await expect.poll(() => site.state().current, { timeout: 120_000 }).toBe('0.4.0');
+  expect(await up(port)).toBe(200);
+});
+
+test('one visitor who never reads an answer doesn’t keep an old version, nor the next update away', async ({ world }) => {
+  const { site, port, release } = world;
+  release('0.3.1');
+  const running = await begin(world, { more: { SERVER_BODY_TIMEOUT: '12' } });
+  const visitor = await deaf(port);
+  try {
+    await updated(site);
+    expect(site.state().current).toBe('0.3.1');
+    release('0.4.0');
+    let is = null;
+    site.commandMeanwhile('update').then((said) => { is = said; });
+    await expect.poll(() => site.state().current, { timeout: 180_000, message: `the old version is still there: ${programs(running).join(' | ')}` }).toBe('0.4.0');
+    await expect.poll(() => is?.ok).toBe(true);
+  } finally {
+    console.log('at the end:', programs(running), JSON.stringify(site.state().switch), running.text.slice(-600));
+    visitor.destroy();
+  }
+});
+
+test('a site with a visitor who never reads an answer stops when it’s asked to', async ({ world }) => {
+  const { site, port, release } = world;
+  release('0.3.1');
+  const running = await begin(world);
+  const visitor = await deaf(port);
+  try {
+    await updated(site);
+    const since = performance.now();
+    running.child.kill('SIGTERM');
+    const ended = await Promise.race([running.ended, pause(85_000).then(() => 'later than systemd waits')]);
+    console.log('stopping took', Math.round(performance.now() - since), 'ms');
+    expect(ended).toBe(0);
+  } finally {
+    visitor.destroy();
+  }
+});
+
+test('a server that couldn’t follow once follows later', async ({ world }) => {
+  const { site, port } = world;
+  const one = await begin(world);
+  const two = site.start({ at: port + 1 });
+  await answers(port + 1);
+  // It works, but the second time that it starts, its database can't be reached just then.
+  const version = '0.9.0';
+  const program = join(site.programs, version, 'componentor-server');
+  mkdirSync(join(site.programs, version), { recursive: true });
+  writeFileSync(program, `#!/bin/sh
+if ! mkdir "$HOME/first" 2>/dev/null && mkdir "$HOME/second" 2>/dev/null; then exit 75; fi
+exec python3 -c '
+import http.server, os, signal, threading
+class Yes(http.server.BaseHTTPRequestHandler):
+  protocol_version = "HTTP/1.1"
+  def do_GET(self): self.send_response(200); self.send_header("content-length", "0"); self.end_headers()
+server = http.server.HTTPServer(("127.0.0.1", 0), Yes)
+os.write(0, ("listening 127.0.0.1:%d localhost\\n" % server.server_port).encode())
+def hear():
+  while True:
+    said = os.read(0, 100)
+    if not said or b"stop" in said or b"leave" in said: os._exit(0)
+threading.Thread(target=hear, daemon=True).start()
+server.serve_forever()'
+`);
+  chmodSync(program, 0o755);
+  const state = site.state() ?? { launched: '0.3.0', current: '0.3.0', versions: [] };
+  state.versions.push({ version, sha256: createHash('sha256').update(readFileSync(program)).digest('hex') });
+  state.switch = { id: crypto.randomUUID(), from: '0.3.0', to: version, step: 'planned', by_hand: true, migrates: false, undo: false, beside: true };
+  writeFileSync(join(site.programs, 'state.json'), JSON.stringify(state));
+  await expect.poll(() => site.state().current, { timeout: 90_000 }).toBe(version);
+  const both = () => [one, two].map((server) => programs(server).some((line) => line.includes('http.server')));
+  try {
+    await expect.poll(both, { timeout: 150_000 }).toEqual([true, true]);
+  } finally {
+    console.log(both(), one.text.slice(-500), two.text.slice(-500));
+  }
+});
+
+/** Somebody signed in, as a program that has their cookie. */
+async function signedIn({ site, port }, browser, browserName) {
+  const baseURL = `http://localhost:${port}`;
+  const context = await browser.newContext({ baseURL });
+  const page = await context.newPage();
+  await device(page, browserName);
+  await page.goto(site.command('setup').text.match(LINK)[0]);
+  await page.getByRole('button', { name: 'English' }).click();
+  await heading(page, 'Your site');
+  await page.getByLabel('Name of the site').fill('Harbour');
+  await page.getByLabel('Your name').fill('Ann');
+  await page.getByLabel('Your email address').fill('ann@example.com');
+  await press(page, 'Create the site with a passkey');
+  await saveCodes(page);
+  await page.goto('/dashboard');
+  const made = await page.evaluate(async () => (await fetch('/api/v1/content/post', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: 'Hours', content: { root: [{ type: 'core/paragraph', props: { text: 'Written' } }] } }),
+  })).json());
+  const cookie = (await context.cookies()).map(({ name, value }) => `${name}=${value}`).join('; ');
+  return { context, cookie, made };
+}
+
+function ask(port, method, path, { cookie, body, agent, token } = {}) {
+  const since = performance.now();
+  return new Promise((done) => {
+    const asked = request({ host: '127.0.0.1', port, method, path, agent, headers: { host: `localhost:${port}`, ...(token && { authorization: `Bearer ${token}`, 'mcp-protocol-version': '2025-11-25', accept: 'application/json, text/event-stream' }), ...(cookie && { cookie, origin: `http://localhost:${port}`, 'sec-fetch-site': 'same-origin' }), ...(body && { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) }) } }, (answer) => {
+      let text = '';
+      answer.setEncoding('utf8').on('data', (piece) => { text += piece; }).on('end', () => done({ status: answer.statusCode, text, headers: answer.headers, ms: Math.round(performance.now() - since) }));
+    });
+    asked.on('error', (error) => done({ status: 0, text: String(error), ms: Math.round(performance.now() - since) })).end(body);
+  });
+}
+
+for (const [seconds, many] of [[10, 25], [45, 3]]) {
+  test(`while the database changes for ${seconds} seconds, ${many} who save wait, and visitors don’t`, async ({ world, browser, browserName }) => {
+    const { site, port } = world;
+    site.start();
+    await answers(port);
+    const { context, cookie } = await signedIn(world, browser, browserName);
+    await context.close();
+    // As the migration of a large site does.
+    const database = new DatabaseSync(join(site.home, 'Componentor/storage/app/database.sqlite'), { timeout: 10_000 });
+    database.exec('begin immediate');
+    const ended = pause(seconds * 1000).then(() => { database.exec('commit'); database.close(); });
+    const saves = Array.from({ length: many }, (_, index) => ask(port, 'POST', '/api/v1/content/post', { cookie, body: JSON.stringify({ title: `Kept ${index}` }) }));
+    await pause(1000);
+    const pages = [];
+    for (const until = performance.now() + (seconds - 3) * 1000; performance.now() < until;) {
+      // Whoever reads never waits for those who save, also when signed in.
+      for (const path of ['/', '/dashboard', '/dashboard/content/post', '/api/v1/content/post']) pages.push({ path, ...await ask(port, 'GET', path, path === '/' ? {} : { cookie }) });
+      await pause(100);
+    }
+    await ended;
+    const saved = await Promise.all(saves);
+    await pause(5000);
+    const kept = site.query("select count(*) as many from posts where title like 'Kept %'")[0].many;
+    const answered = saved.filter(({ status }) => status > 0 && status < 400).length;
+    console.log(seconds, 'saves', JSON.stringify(saved.map(({ status, ms }) => [status, ms])), 'kept', kept, 'pages', pages.length, 'slow', JSON.stringify(pages.filter(({ ms }) => ms > 500).map(({ path, ms }) => [path, ms])), 'not 200:', pages.filter(({ status }) => status !== 200).length, saved.find(({ status }) => status >= 400)?.text.slice(0, 200));
+    expect(kept, 'what was said to be saved is there once, and nothing else').toBe(answered);
+    expect(pages.filter(({ status }) => status !== 200).length).toBe(0);
+    expect(Math.max(...pages.map(({ ms }) => ms))).toBeLessThan(3000);
+    expect(answered).toBe(many);
+  });
+}
+
+/** Something in front that has a few lines to the site and uses them for everybody, each answer a little late. */
+async function front(port, to) {
+  const agent = new Agent({ keepAlive: true, maxSockets: 8 });
+  const server = createServer((from, answer) => {
+    setTimeout(() => {
+      const asked = request({ host: '127.0.0.1', port: to, method: from.method, path: from.url, headers: from.headers, agent }, (said) => {
+        const { connection, 'keep-alive': _, ...headers } = said.headers;
+        answer.writeHead(said.statusCode, headers);
+        said.pipe(answer);
+      });
+      asked.on('error', () => { if (!answer.headersSent) answer.writeHead(502); answer.end('front'); });
+      from.pipe(asked);
+    }, 60);
+  });
+  await new Promise((done) => { server.listen(port, '127.0.0.1', done); });
+  return () => { server.close(); server.closeAllConnections(); agent.destroy(); };
+}
+
+test('steady visitors, directly and through something slow in front, notice nothing', async ({ world, browser, browserName }) => {
+  const { site, port, release } = world;
+  release('0.3.1');
+  const running = site.start();
+  await answers(port, running);
+  const { context, cookie, made } = await signedIn(world, browser, browserName);
+  await context.close();
+  const close = await front(port + 3, port);
+  const direct = new Visitors({ port });
+  const slow = new Visitors({ port: port + 3 });
+  direct.look();
+  slow.look();
+  slow.look();
+  let saves = 0;
+  let isOver = false;
+  const said = [];
+  const saver = (async () => {
+    while (!isOver) {
+      const answer = await ask(port, 'POST', '/api/v1/content/post', { cookie, body: JSON.stringify({ title: `Steady ${saves}` }) });
+      if (answer.status >= 400 || !answer.status) said.push(answer);
+      saves += 1;
+      await pause(150);
+    }
+  })();
+  // What a worker or another program of the site has open.
+  const held = new Set();
+  const look = setInterval(() => {
+    for (const version of children(running)) {
+      let grand = [];
+      try { grand = execFileSync('pgrep', ['-P', String(version)], { encoding: 'utf8' }).trim().split('\n'); } catch { /* None. */ }
+      for (const pid of grand) {
+        try {
+          for (const line of execFileSync('lsof', ['-nP', '-a', '-p', pid, '-iTCP'], { encoding: 'utf8' }).trim().split('\n').slice(1)) held.add(line);
+        } catch { /* It has none. */ }
+      }
+    }
+  }, 300);
+  try {
+    await pause(3000);
+    await updated(site);
+    await pause(10_000);
+    release('0.4.0');
+    await updated(site);
+    await pause(10_000);
+    expect((await site.commandMeanwhile('rollback')).ok).toBe(true);
+    await pause(10_000);
+  } finally {
+    clearInterval(look);
+    isOver = true;
+    await Promise.all([direct.end(), slow.end(), saver]);
+    close();
+  }
+  console.log('direct', JSON.stringify([direct.counts, direct.longest]), 'in front', JSON.stringify([slow.counts, slow.longest]), 'saves', saves, 'held', [...held], made.id);
+  expect([direct.failed, slow.failed, said]).toEqual([[], [], []]);
+  expect(site.query("select count(*) as many from posts where title like 'Steady %'")[0].many).toBe(saves);
+  expect([...held]).toEqual([]);
+});
+
+for (const old of ['0.2.0', '0.2.1', '0.2.2']) test(`the released ${old} starts 0.3.1 and 0.4.0, and goes back to itself`, async ({ world }) => {
+  test.skip(!process.env.REAL, 'REAL names no folder');
+  const { site, port, folder } = world;
+  const own = join(site.folder, 'real');
+  mkdirSync(own);
+  execFileSync('tar', ['-xzf', join(process.env.REAL, old, `componentor-${old}-${system}.tar.gz`), '-C', own]);
+  const real = join(own, `componentor-${old}`, 'componentor-server');
+  const command = (...words) => execFileSync(real, words, { cwd: site.home, env: { HOME: site.home, PATH: process.env.PATH, COMPONENTOR_CONTACT: 'off', UPDATES_FROM: `http://127.0.0.1:${port + 5}` }, encoding: 'utf8' });
+  expect(folder).toBeTruthy();
+  /** Keep a version as an update does, and ask for it. Our keys aren't in the released one, so no list can. */
+  const to = async (from, version, more) => {
+    const state = site.state() ?? { launched: old, current: old, versions: [] };
+    // An update keeps the one before too.
+    for (const kept of [old, version].filter((one) => !state.versions.some((has) => has.version === one))) {
+      const program = join(site.programs, kept, 'componentor-server');
+      mkdirSync(join(site.programs, kept), { recursive: true });
+      copyFileSync(kept === old ? real : site.unpack(kept), program);
+      chmodSync(program, 0o755);
+      state.versions.push({ version: kept, sha256: createHash('sha256').update(readFileSync(program)).digest('hex') });
+    }
+    state.switch = { id: crypto.randomUUID(), from, to: version, step: 'planned', by_hand: true, migrates: true, undo: true, copies: true, ...more };
+    writeFileSync(join(site.programs, 'state.json'), JSON.stringify(state));
+    await expect.poll(() => { const { current, last, switch: now } = site.state(); return now ? now.step : [current, last?.why ?? null]; }, { timeout: 150_000 }).toEqual([version, null]);
+    await answers(port);
+  };
+  const tables = () => site.query("select name from sqlite_master where name in ('menus', 'only_in_two') order by name").map(({ name }) => name);
+  const first = site.start({ with: real });
+  try {
+    await answers(port);
+    command('setup', '--title', 'Harbour', '--name', 'Ann', '--email', 'ann@example.com');
+    const before = tables();
+    await to(old, '0.3.1');
+    const with3 = tables();
+    await to('0.3.1', '0.4.0');
+    expect(tables()).toContain('only_in_two');
+    await to('0.4.0', '0.3.1');
+    expect(tables()).toEqual(with3);
+    await to('0.3.1', old);
+    expect(tables()).toEqual(before);
+    expect(first.child.exitCode).toBeNull();
+    expect(command('--version')).toContain(old);
+    first.child.kill('SIGTERM');
+    await first.ended;
+    // And a new starter, with the site at 0.4.0 in a database that 0.3.1 leaves as it is, then the old starter again.
+    const now = site.start({ with: site.unpack('0.4.0') });
+    await answers(port);
+    await expect.poll(() => tables()).toContain('only_in_two');
+    const { current } = site.state();
+    expect(current).toBe('0.4.0');
+    const back = await site.commandMeanwhile('rollback', '0.3.1');
+    console.log('rollback', back.text.slice(-500));
+    expect(site.state().current).toBe('0.3.1');
+    now.child.kill('SIGTERM');
+    await now.ended;
+    const again = site.start({ with: real });
+    await answers(port);
+    expect(site.state().current).toBe('0.3.1');
+    // The way that 0.3.1 writes down, for a starter that doesn't know all of it.
+    const last = await new Promise((done) => {
+      const child = spawn(real, ['rollback', old], { cwd: site.home, env: { HOME: site.home, PATH: process.env.PATH, COMPONENTOR_CONTACT: 'off', UPDATES_FROM: `http://127.0.0.1:${port + 5}` } });
+      let text = '';
+      for (const from of [child.stdout, child.stderr]) from.on('data', (piece) => { text += piece; });
+      child.on('close', (code) => done([code, text]));
+    });
+    console.log('rollback to', old, last, again.text.slice(-800), JSON.stringify(site.state()));
+    await answers(port);
+    expect(site.state().current).toBe(old);
+    expect(tables()).toEqual(before);
+  } catch (error) {
+    console.log(first.text.slice(-1500), JSON.stringify(site.state()));
+    throw error;
+  }
+});
+
+/** Somebody who has asked for a page and keeps the connection. The version before answers once more there, and says that it is the last time. */
+async function line(port) {
+  const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+  expect((await ask(port, 'GET', '/', { agent })).headers.connection).not.toBe('close');
+  return async (method, path, options) => {
+    const answer = await ask(port, method, path, { ...options, agent });
+    agent.destroy();
+    expect(answer.headers?.connection, 'the version before answers').toBe('close');
+    return answer.status;
+  };
+}
+
+test('what is taken away in the new version is gone at once in the one before, and they count together', async ({ world, browser, browserName }) => {
+  const { site, port, release } = world;
+  release('0.3.1');
+  site.start();
+  await answers(port);
+  const { context, cookie } = await signedIn(world, browser, browserName);
+  const page = await context.newPage();
+  const { token } = await connect(page, context.request, `http://localhost:${port}`, 'Garden Helper');
+  const tool = ['POST', '/mcp', { token, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_site', arguments: {} } }) }];
+  const save = ['POST', '/api/v1/content/post', { cookie, body: JSON.stringify({ title: 'Opening hours' }) }];
+  const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+  let calls = 0;
+  for (; calls < 200; calls += 1) expect((await ask(port, ...tool.slice(0, 2), { ...tool[2], agent })).status).toBe(200);
+  agent.destroy();
+  const before = [];
+  for (let one = 0; one < 5; one += 1) before.push(await line(port));
+
+  await updated(site);
+  expect(await before[0](...save), 'nothing is taken away yet').toBe(201);
+  let status = 200;
+  while (status === 200) {
+    ({ status } = await ask(port, ...tool));
+    if (status === 200) calls += 1;
+  }
+  expect(status).toBe(429);
+  expect(calls, 'the limit is for both together').toBeLessThanOrEqual(300);
+  expect(await before[1](...tool)).toBe(429);
+
+  await page.goto('/dashboard/settings');
+  await page.locator('form[action$="/end"] button').first().click();
+  await expect(page.getByText('Garden Helper is disconnected')).toBeVisible();
+  expect(await before[2](...tool), 'the tool is disconnected').toBe(401);
+
+  site.query('delete from user_roles');
+  expect(await before[3](...save), 'nothing may be done any more').toBe(403);
+
+  await signOut(page, 'Ann');
+  expect(await before[4]('GET', '/api/v1/content/post?status=draft', { cookie }), 'signed out').toBe(401);
+  await context.close();
+});

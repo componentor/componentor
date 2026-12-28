@@ -5,7 +5,7 @@ members = ["crates/*", "plugins/*"]
 exclude = ["vendor/laravel-rust"]
 
 [workspace.package]
-version = "0.2.2"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -16,6 +16,7 @@ publish = false
 [workspace.dependencies]
 componentor-accounts = { path = "crates/accounts" }
 componentor-core = { path = "crates/core" }
+componentor-design = { path = "crates/design" }
 componentor-hosting-wire = { path = "crates/hosting-wire" }
 componentor-migrations = { path = "crates/migrations" }
 componentor-pictures = { path = "crates/pictures" }
@@ -35,6 +36,11 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
+# Hashing a password is meant to take long, and takes 20 times as long without this.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
 # Work on pictures is about 30 times slower without this, and so would its tests be.
 [profile.dev.package.componentor-pictures]
 opt-level = 2

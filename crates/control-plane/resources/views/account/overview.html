@@ -1,0 +1,52 @@
+{% extends "site::layouts.account" %}
+{% from "design::frame" import empty, icon %}
+{% from "site::account.parts" import day, moment, note, organization_rows, will_be_deleted, words %}
+{% block title %}Overview{% endblock %}
+{% set here = "/account" %}{% set is_overview = true %}
+{% set is_new = not page.names and not page.organizations %}
+{# What changed lately. Someone who has nothing yet sees it too: a new login may not be theirs. #}
+{% macro lately(changes) %}{% if changes %}<section class="card is-whole" aria-labelledby="changes"><div class="card-top"><h2 id="changes">Changed in the last 7 days</h2><a class="button button-quiet button-small" href="/account/security#lately">Wasn’t it you?</a></div>
+<ul class="card-list">{% for change in changes %}<li><div><span>{{ change.text }}{% if change.times > 1 %}, {{ change.times }} times{% endif %}</span><small>{{ moment(change.at) }}</small></div></li>
+{% endfor %}</ul></section>{% endif %}{% endmacro %}
+{% block action %}{% if not is_new %}<a class="button button-solid" href="/account/names/new">{{ icon("plus") }}Reserve a site name</a>{% endif %}{% endblock %}
+{% block content %}
+{% if page.lifted %}{% call note() %}<h2>Your account was blocked</h2>
+<p>From {{ moment(page.lifted.since) }} until {{ moment(page.lifted.until) }}. The block is lifted, and your account works as before. Why it was lifted:</p>
+{{ words(page.lifted.lift_reason) }}
+<details class="more"><summary>Why it was blocked</summary>
+{{ words(page.lifted.why) }}
+</details>{% endcall %}{% endif %}
+{% if page.invitation %}{% call note(sign="users") %}<p><b>You’ve opened an invitation.</b> See what it is, and decide whether you want to join.</p>
+<div class="buttons"><a class="button button-line button-small" href="{{ page.invitation }}">See the invitation</a></div>{% endcall %}{% endif %}
+{% for one in page.needing %}{% call note(problem=one.end) %}{% if one.end %}<p><b>The organization {{ one.name }} {{ will_be_deleted(one.end) }}.</b> Nobody can act as its owner.{% if one.can_say_yes %} If you become the owner, it stays.{% endif %}</p>
+<p><a class="link" href="/account/organizations/{{ one.id }}">{% if one.can_say_yes %}See how to keep {{ one.name }}{% else %}Read more about {{ one.name }}{% endif %}</a></p>
+{% elif one.asks_you %}<p><b>Do you want to be the owner of {{ one.name }}?</b> Nobody can act as its owner right now.</p>
+<p><a class="link" href="/account/organizations/{{ one.id }}">Read what that means, and answer<span class="hide"> for {{ one.name }}</span></a></p>
+{% else %}<p><b>{{ one.name }} needs two-factor sign-in.</b> You can’t open it until you’ve turned that on for your account.</p>
+<p><a class="link" href="/account/organizations/{{ one.id }}">See how to open {{ one.name }}</a></p>{% endif %}{% endcall %}
+{% endfor %}
+{% for one in page.decisions %}{% call note() %}<p><b>We decided about {{ "the site names of " ~ one.organization if one.organization else "your site names" }} on {{ moment(one.at) }}.</b> {% if one.waits_for_us %}You appealed, and we haven’t answered yet.{% elif one.stands %}Some names were released or frozen.{% else %}Nothing was taken from you, or we gave it back.{% endif %}</p>
+<p><a class="link" href="/account/cases/{{ one.id }}">See what we decided, and why<span class="hide">, on {{ one.at|date("%B %-d, %Y at %H:%M") }}</span></a></p>{% endcall %}
+{% endfor %}
+{% for one in page.failures %}{% call note(problem=true) %}<p><b>{% if one.login %}Someone got past your {{ one.login }} login, but not past the second step.{% else %}Someone at a browser where you’re signed in couldn’t show that they are you.{% endif %}</b> The last time was {{ moment(one.at) }}. If it wasn’t you, <a class="link" href="/account/security#lately">see what to do</a>.</p>{% endcall %}
+{% endfor %}
+{% if page.undo_until %}{% call note(sign="key") %}<p><b>Your account has new protection.</b> It got its first passkey or second step in the last 7 days. If it wasn’t you, a login that you connected earlier is enough to <a class="link" href="/sign-in/undo">undo it</a> until {{ moment(page.undo_until) }}.</p>{% endcall %}{% endif %}
+{% if page.few_codes %}{% call note() %}<p><b>{% if page.codes_left == 0 %}You have no recovery codes.{% else %}Only {{ page.codes_left }} {{ "recovery code is" if page.codes_left == 1 else "recovery codes are" }} left.{% endif %}</b> You need them if you lose your passkey or authenticator app.</p>
+<div class="buttons"><a class="button button-line button-small" href="/account/recovery-codes">{{ "Get new codes" if page.codes_left else "Get recovery codes" }}</a></div>{% endcall %}{% endif %}
+{% if is_new %}{% call empty("Hello, " ~ page.name, "Begin with a name for a site that you plan to build. It costs nothing.") %}<div class="buttons">
+<a class="button button-solid" href="/account/names/new">Reserve a site name</a>{% if page.has_downloads %}
+<a class="button button-line" href="/download">Download Componentor</a>{% endif %}
+</div>{% endcall %}
+{% if page.changes %}<div class="home">{{ lately(page.changes) }}</div>{% endif %}
+{% else %}<div class="home"><p class="home-hello">Hello, {{ page.name }}</p>
+<section class="card" aria-labelledby="names"><div class="card-top"><h2 id="names">Site names</h2>{% if page.names %}<a class="button button-quiet button-small" href="/account/names">{% if page.names_count > page.names|length %}See all {{ page.names_count }}{% else %}See all{% endif %}<span class="hide"> site names</span></a>{% endif %}</div>
+{% if page.names %}<ul class="card-list">{% for name in page.names %}<li><a href="/account/names/{{ name.id }}"><span>{{ name.name }}{% if name.is_shared %}<small>{{ name.account }}</small>{% endif %}</span><small>{% if name.frozen_in %}Frozen by us{% elif name.released_in %}Released by us{% elif name.free_from %}Released{% else %}Reserved {{ day(name.reserved_at) }}{% endif %}</small></a></li>
+{% endfor %}</ul>{% else %}<p class="card-none">You have none yet. A name costs nothing.</p>{% endif %}</section>
+<section class="card" aria-labelledby="organizations"><div class="card-top"><h2 id="organizations">Organizations</h2>{% if page.organizations %}<a class="button button-quiet button-small" href="/account/organizations">{% if page.organizations_count > page.organizations|length %}See all {{ page.organizations_count }}{% else %}See all{% endif %}<span class="hide"> organizations</span></a>{% endif %}</div>
+{% if page.organizations %}{{ organization_rows(page.organizations) }}
+{% else %}<p class="card-none">With an organization, several people can take care of the same site names. <a class="link" href="/account/organizations/new">Create an organization</a></p>{% endif %}</section>
+{{ lately(page.changes) }}
+</div>{% endif %}
+{% if page.only_way_in %}{% call note(sign="key") %}<p><b>You have one way in.</b> If you lose your only login, nobody can open your account again, not even us. A passkey is quick to add, and gets you in without it.</p>
+<div class="buttons"><a class="button button-line button-small" href="/account/passkeys/new">Add a passkey</a><a class="button button-quiet button-small" href="/account/security">See how you sign in</a></div>{% endcall %}{% endif %}
+{% endblock %}

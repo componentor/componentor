@@ -1,6 +1,7 @@
 //! The dashboard's styles, scripts and icon, built into the program.
 
 use componentor_accounts::http::PASSKEY_SCRIPT;
+use componentor_design::{FRAME, PARTS, TOKENS};
 use laravel::prelude::*;
 
 const CSS: &str = "text/css; charset=utf-8";
@@ -103,17 +104,17 @@ const MEDIA: [(&str, &[u8]); 9] = [
 ];
 
 pub fn routes(route: &mut Router) {
-    route.get("/dashboard/tokens.css", || async {
-        file(include_bytes!("../../../../resources/dashboard/tokens.css"), CSS)
-    });
-    route.get("/dashboard/parts.css", || async {
-        file(include_bytes!("../../../../resources/dashboard/parts.css"), CSS)
-    });
+    route.get("/dashboard/tokens.css", || async { file(TOKENS.as_bytes(), CSS) });
+    route.get("/dashboard/parts.css", || async { file(PARTS.as_bytes(), CSS) });
+    route.get("/dashboard/frame.js", || async { file(FRAME.as_bytes(), JAVASCRIPT) });
     route.get("/dashboard/parts.js", || async {
         file(include_bytes!("../../../../resources/dashboard/parts.js"), JAVASCRIPT)
     });
     route.get("/dashboard/live.js", || async {
         file(include_bytes!("../../../../resources/dashboard/live.js"), JAVASCRIPT)
+    });
+    route.get("/dashboard/ghost.js", || async {
+        file(include_bytes!("../../../../resources/dashboard/ghost.js"), JAVASCRIPT)
     });
     route.get("/dashboard/meanwhile.js", || async {
         file(
@@ -129,6 +130,12 @@ pub fn routes(route: &mut Router) {
     });
     route.get("/dashboard/times.js", || async {
         file(include_bytes!("../../../../resources/dashboard/times.js"), JAVASCRIPT)
+    });
+    route.get("/dashboard/menus.js", || async {
+        file(include_bytes!("../../../../resources/dashboard/menus.js"), JAVASCRIPT)
+    });
+    route.get("/dashboard/menus.css", || async {
+        file(include_bytes!("../../../../resources/dashboard/menus.css"), CSS)
     });
     route.get("/dashboard/content.css", || async {
         file(include_bytes!("../../../../resources/dashboard/content.css"), CSS)
@@ -153,6 +160,9 @@ pub fn routes(route: &mut Router) {
             include_bytes!("../../../../resources/dashboard/icon.svg"),
             "image/svg+xml",
         )
+    });
+    route.get("/dashboard/ways-in.js", || async {
+        file(include_bytes!("../../../../resources/dashboard/ways-in.js"), JAVASCRIPT)
     });
     route.get("/dashboard/passkeys.js", || async { file(PASSKEY_SCRIPT, JAVASCRIPT) });
 }

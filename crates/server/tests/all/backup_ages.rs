@@ -16,7 +16,11 @@ use crate::backup_keeps::{side, succeeds, with_backup};
 use crate::support::*;
 
 /// Look at what is there after so much time, as the server does it.
+///
+/// A program that another test starts at that moment has the locks on this site's files too, until it runs. Then the
+/// server would leave everything for the next day, and some tests count the days.
 async fn after(time: Duration) -> laravel::Result<()> {
+    let _shared = STARTING_PROGRAMS.read().await;
     let database = place::sqlite_file(&db::default_connection().unwrap()).unwrap();
     aging::clean_up_after(&database, time).await
 }

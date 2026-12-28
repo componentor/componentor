@@ -275,7 +275,8 @@ async fn what_was_typed_is_kept_when_something_is_wrong(app: Application) {
     ann.post(SITE, &site(ANN))
         .await
         .assert_status(422)
-        .assert_see("You need a passkey");
+        .assert_see("Choose a password first.")
+        .assert_see("data-way=\"password\"");
     for reply in ["x", "{}", "null"] {
         ann.ask(ASK, &site(ANN)).await;
         ann.post(SITE, &[&site(ANN)[..], &[("reply", reply)]].concat())
@@ -326,15 +327,32 @@ fn on_plain_http() -> Application {
         .create()
 }
 
-/// Browsers refuse passkeys there. The administrator gets in with links from the server.
+/// Browsers refuse passkeys there. A password works, and so do links from the server.
 #[laravel::test(app = on_plain_http)]
 async fn where_passkeys_can_not_work_a_site_is_set_up_without_one(app: Application) {
     let mut ann = Browser::new(&app).await;
     ann.open_setup().await;
-    ann.get(SITE).await.assert_see("Passkeys don’t work at this address");
-    ann.post(SITE, &site(ANN)).await.assert_redirect_to("/dashboard");
+    ann.get(SITE)
+        .await
+        .assert_see("Passkeys don’t work at this address")
+        .assert_see("isn’t encrypted")
+        .assert_see("Go on without a password")
+        .assert_dont_see("data-passkey");
+    // Nobody goes on without one by mistake.
+    ann.post(SITE, &site(ANN))
+        .await
+        .assert_status(422)
+        .assert_see("Choose a password first.");
+    ann.post(SITE, &[&site(ANN)[..], &[("way", "none")]].concat())
+        .await
+        .assert_redirect_to("/dashboard");
     assert_eq!(ann.who().await.as_deref(), Some("Ann Berg"));
-    assert_eq!(count("passkeys").await, 0);
+    assert_eq!((count("passkeys").await, count("passwords").await), (0, 0));
+    ann.get("/dashboard")
+        .await
+        .assert_see("You can’t sign in by yourself yet")
+        .assert_see("/dashboard/profile/password")
+        .assert_dont_see("/dashboard/profile/passkeys/new");
 }
 
 #[laravel::test]

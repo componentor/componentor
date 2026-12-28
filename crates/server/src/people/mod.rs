@@ -10,6 +10,7 @@ pub mod from_there;
 pub mod invitations;
 pub mod limits;
 pub mod links;
+pub mod passwords;
 pub mod setup;
 
 use std::collections::HashMap;
@@ -17,6 +18,7 @@ use std::net::IpAddr;
 use std::time::Duration;
 
 use componentor_accounts::audit::{self, Action, By};
+use componentor_accounts::notes::{self, NOTED_WITHIN};
 use componentor_accounts::passkeys::{self, Added, Question};
 use componentor_accounts::people::{Asker, TRIES};
 use componentor_accounts::session::{self, now};
@@ -117,14 +119,11 @@ pub async fn find(person: Uuid) -> laravel::Result<Option<Person>> {
 /// How long someone must have been gone before they come back. The same pause ends a sitting in the history.
 const GONE_AFTER: Duration = Duration::from_mins(QUIET_MINUTES.unsigned_abs());
 
-/// How exactly we know when someone was here, so that not every page writes it down.
-const THERE_WITHIN: Duration = Duration::from_mins(1);
-
 /// Someone opens a page. After a pause this is a new visit, and what happened since the last one is news to them.
-pub async fn note_visit(person: &mut Person) -> laravel::Result<()> {
+pub fn note_visit(person: &mut Person) {
     let (last, now) = (person.last_there_at, now());
-    if last.is_some_and(|last| now < last + THERE_WITHIN) {
-        return Ok(());
+    if last.is_some_and(|last| now < last + NOTED_WITHIN) {
+        return;
     }
     if last.is_none_or(|last| now >= last + GONE_AFTER) {
         person.away_since = last;
@@ -135,11 +134,14 @@ pub async fn note_visit(person: &mut Person) -> laravel::Result<()> {
         Some(last) => col("last_there_at").eq(last),
         None => col("last_there_at").is_null(),
     };
-    one(person.id)
-        .filter(unchanged)
-        .update(values! { last_there_at: now, away_since: person.away_since })
-        .await?;
-    Ok(())
+    let there = one(person.id).filter(unchanged);
+    let away_since = person.away_since;
+    notes::note(format!("visit {}", person.id), async move {
+        there
+            .update(values! { last_there_at: now, away_since: away_since })
+            .await
+            .map(drop)
+    });
 }
 
 /// What this person is called, also when they can't sign in any more. Nothing when they never were here.
@@ -193,18 +195,29 @@ pub async fn list() -> laravel::Result<Vec<Listed>> {
         .collect())
 }
 
-/// Someone to be, with the answer of the device that has their first passkey.
+/// How someone who is new gets in the next time.
+#[derive(Debug, Clone, Copy)]
+pub enum WayIn<'a> {
+    Passkey {
+        /// What it's called in their list.
+        name: &'a str,
+        answer: &'a passkeys::NewPasskey,
+        question: &'a Question,
+    },
+    Password(&'a passwords::Hash),
+    /// Their account at componentor.com, by its ID.
+    There(Uuid),
+    /// Only with links that the server prints, until they add something else.
+    ServerLinks,
+}
+
+/// Someone to be.
 #[derive(Debug, Clone, Copy)]
 pub struct Newcomer<'a> {
     pub id: Uuid,
     pub name: &'a str,
     pub email: &'a str,
-    /// What the passkey is called in their list.
-    pub passkey: &'a str,
-    /// Nothing only where passkeys can't work, or when they have an account at componentor.com instead.
-    pub answer: Option<(&'a passkeys::NewPasskey, &'a Question)>,
-    /// The ID of that account.
-    pub there: Option<Uuid>,
+    pub way_in: WayIn<'a>,
 }
 
 /// The device's answer wasn't good, or came too late. Whatever was being written is undone.
@@ -228,19 +241,25 @@ async fn arrive(mut changes: Changes, new: Newcomer<'_>, role: Id, ip: IpAddr) -
         email: new.email,
     };
     users::add(&storage, &mut changes, user, role).await?;
-    if let Some(there) = new.there {
+    if let WayIn::There(there) = new.way_in {
         identities::add(&mut changes, user.id, from_there::KEY, &there.to_string())?;
     }
     storage.apply(&changes.build()).await?;
     db::table("people").insert(values! { id: new.id }).await?;
-    if let Some((answer, question)) = new.answer {
-        let asker = Asker {
-            by: By { person: new.id, ip },
-            round: 0,
-        };
-        if passkeys::add(asker, new.passkey, answer, question).await? != Added::Done {
-            return Err(BadPasskey.into());
+    let asker = Asker {
+        by: By { person: new.id, ip },
+        round: 0,
+    };
+    match new.way_in {
+        WayIn::Passkey { name, answer, question } => {
+            if passkeys::add(asker, name, answer, question).await? != Added::Done {
+                return Err(BadPasskey.into());
+            }
         }
+        WayIn::Password(hash) => {
+            passwords::set(asker, hash).await?;
+        }
+        WayIn::There(_) | WayIn::ServerLinks => {}
     }
     Ok(())
 }
@@ -308,6 +327,7 @@ pub async fn remove(by: By, user: Uuid) -> laravel::Result<()> {
             // Waits for a passkey that is being added at the same moment, and it finds nobody after this.
             people::lock(user).await?;
             passkeys::delete(user).await?;
+            passwords::delete(user).await?;
             second_step::delete(user).await?;
             links::forget_of(user).await?;
             connections::end_all_of(user).await?;
@@ -329,6 +349,17 @@ pub fn passkeys_work() -> bool {
     let host = host.rsplit_once(':').map_or(host, |(host, _)| host);
     let is_address = host.starts_with('[') || host.parse::<IpAddr>().is_ok();
     host == "localhost" || (scheme == "https" && !host.is_empty() && !is_address)
+}
+
+/// Whether what someone sends to the site can't be read on its way, as far as `APP_URL` says. On the same computer nothing
+/// is on its way.
+#[must_use]
+pub fn is_encrypted() -> bool {
+    let url = &config().app.url;
+    let host = url
+        .strip_prefix("http://")
+        .map(|rest| rest.split(['/', ':', '?', '#']).next().unwrap_or_default());
+    host.is_none_or(|host| host == "localhost" || host == "127.0.0.1")
 }
 
 /// A name without what can't be seen, or nothing if it's empty or too long.

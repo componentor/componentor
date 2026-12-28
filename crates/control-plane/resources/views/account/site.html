@@ -2,14 +2,14 @@
 {% set name = page.name %}
 {% set at = "/account/names/" ~ name.id ~ "/site" %}
 {% if page.hosting.can_make %}
-<section>
+<section class="group">
   <h2>Make a site with this name</h2>
-  <form class="fields" method="post" action="{{ at }}">
-    <label>What is the site called? <input name="title" value="{{ page.hosting.title }}" required maxlength="{{ page.hosting.longest_title }}" autocomplete="off"></label>
+  <form class="form" method="post" action="{{ at }}">
+    <label class="field"><span>What is the site called?</span><input class="input" name="title" value="{{ page.hosting.title }}" required maxlength="{{ page.hosting.longest_title }}" autocomplete="off"></label>
     <fieldset>
-      <legend>The language of the site</legend>
-      <label class="choice"><input type="radio" name="language" value="en" checked> <span>English</span></label>
-      <label class="choice"><input type="radio" name="language" value="nb"> <span lang="nb">Norsk bokmål</span></label>
+      <legend class="field-label">The language of the site</legend>
+      <label class="choice"><input class="radio" type="radio" name="language" value="en" checked> <span>English</span></label>
+      <label class="choice"><input class="radio" type="radio" name="language" value="nb"> <span lang="nb">Norsk bokmål</span></label>
     </fieldset>
     <button class="button button-solid" type="submit">Make the site</button>
   </form>
@@ -17,7 +17,7 @@
 </section>
 {% else %}
 {% set site = page.hosting.site %}
-<section{% if site.is_on_its_way %} data-follow="{{ at }}/wait?knows={{ site.mark }}"{% endif %}>
+<section class="group"{% if site.is_on_its_way %} data-follow="{{ at }}/wait?knows={{ site.mark }}"{% endif %}>
   <h2>Your site</h2>
   <p role="status">
     {%- if site.phase == "starting" %}<b>We’re getting it ready.</b> It takes less than a minute, and this page shows when it’s done.
@@ -33,7 +33,7 @@
     {%- endif %}</p>
   {% if site.is_slow and site.phase in ["starting", "stopping", "deleting"] %}<p>It takes longer than usual. You don’t have to wait here: it goes on by itself.</p>{% endif %}
   {% if site.is_on_its_way %}<p><a class="link" href="/account/names/{{ name.id }}">Look again</a></p>{% endif %}
-  <div class="choices">
+  <div class="buttons">
     {% if site.phase == "runs" and site.is_maker %}<a class="button button-solid" href="{{ site.begins }}">Open the site</a>{% endif %}
     {% if site.may_change %}
     {% if site.phase == "runs" %}{{ act(at ~ "/stop", "Stop it") }}{% endif %}

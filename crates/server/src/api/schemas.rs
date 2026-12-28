@@ -1,6 +1,8 @@
 //! What the documents that go in and out look like, as JSON Schema. The tests check every request they send and
 //! every answer they get against these.
 
+mod menus;
+
 use componentor_core::access::Action;
 use componentor_core::content::PostStatus;
 use componentor_core::content::media::PictureFormat;
@@ -354,7 +356,7 @@ pub fn schemas() -> Json {
         "Links that go somewhere else, are new or are gone.",
     );
     let (was, now) = (("was", anything("What it was.")), ("now", anything("What it is.")));
-    json!({
+    let mut all = json!({
         "Entry": entry(("content", refer("Page"))),
         "EntryOutline": entry(("outline", list(&object(&[
             ("id", text()),
@@ -577,5 +579,9 @@ pub fn schemas() -> Json {
         ]),
         "Error": object(&[("error", error)]),
         "Unreadable": about(object(&[("message", text())]), "What is answered before anyone looks at who is calling."),
-    })
+    });
+    for (name, schema) in menus::schemas() {
+        all[name] = schema;
+    }
+    all
 }

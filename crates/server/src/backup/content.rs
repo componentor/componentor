@@ -19,7 +19,7 @@
 //! published. It comes and goes with ordinary editing, so it's only missing when the site's history doesn't have both
 //! the change that made it and the one that deleted it. And each change that only the earlier one has is missing too.
 //!
-//! Passkeys and authentication apps are compared too ([`PROOFS`]): whoever lost one could no longer sign in with it.
+//! Passkeys, passwords and authentication apps are compared too ([`PROOFS`]): whoever lost one could no longer sign in with it.
 //!
 //! *What it can't see:* a row that somebody changed in the database without a new version, once people have edited it again.
 
@@ -38,7 +38,7 @@ use super::stored::has;
 use crate::migrations::SITE;
 
 /// The tables that aren't compared, and why nobody would miss what only an earlier one has in them.
-pub const LEFT_OUT: [(&str, &str); 20] = [
+pub const LEFT_OUT: [(&str, &str); 22] = [
     ("sessions", LOGIN),
     ("links", LOGIN),
     ("connections", LOGIN),
@@ -74,21 +74,29 @@ pub const LEFT_OUT: [(&str, &str); 20] = [
     ("migration_steps", PROGRAM),
     ("changes", HISTORY),
     ("revisions", HISTORY),
+    ("changes_for_later", LATER),
+    ("revisions_for_later", LATER),
 ];
 const LOGIN: &str = "what lets somebody or something in. A restore ends all of it anyway";
 const COUNTER: &str = "a counter that is only needed for a while";
 const PROGRAM: &str = "written by the program, about its own tables";
 const HISTORY: &str = "compared as the history, with its texts";
+const LATER: &str = "history that a version waits with that doesn't know what it's about";
 
 /// What people have set up to prove who they are, by the column that never changes with use. They have no versions and no
 /// history, so each that isn't in both is missing. That a passkey was used, or got another name, is no loss.
-pub const PROOFS: [(&str, &str); 2] = [("passkeys", "credential_hash"), ("second_steps", "app_secret")];
+pub const PROOFS: [(&str, &str); 3] = [
+    ("passkeys", "credential_hash"),
+    ("second_steps", "app_secret"),
+    ("passwords", "id"),
+];
 
 /// What people would miss even when it was deleted on purpose. Everything else belongs to one of these.
-const OF_ITS_OWN: [Kind; 9] = [
+const OF_ITS_OWN: [Kind; 10] = [
     Kind::User,
     Kind::Post,
     Kind::Media,
+    Kind::Menu,
     Kind::Term,
     Kind::Language,
     Kind::Role,
@@ -120,6 +128,8 @@ const fn names(kind: Kind) -> (&'static str, &'static str) {
         Kind::Relation => ("connection between entries", "connections between entries"),
         Kind::Media => ("picture", "pictures"),
         Kind::MediaFile => ("earlier file of a picture", "earlier files of pictures"),
+        Kind::Menu => ("menu", "menus"),
+        Kind::MenuLocation => ("choice of a menu for a place", "choices of menus for places"),
         _ => ("other thing", "other things"),
     }
 }

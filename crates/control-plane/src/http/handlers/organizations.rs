@@ -27,8 +27,8 @@ use crate::sign_in::LONGEST_NAME;
 use crate::words::{LONGEST_APPEAL, words};
 use crate::{second_step, site_names};
 
-const ACCOUNT: &str = "/account";
 const SIGN_IN_PAGE: &str = "/sign-in";
+pub const ORGANIZATIONS: &str = "/account/organizations";
 pub const NEW: &str = "/account/organizations/new";
 
 /// How many site names the page shows. The rest are among all names.
@@ -39,7 +39,7 @@ const LAST_OWNER: &str =
     "An organization always has an owner who can act for it. Make someone else an owner first. Nothing has changed.";
 
 pub fn address_of(id: Uuid) -> String {
-    format!("/account/organizations/{id}")
+    format!("{ORGANIZATIONS}/{id}")
 }
 
 fn member_page(id: Uuid, person: Uuid) -> String {
@@ -47,7 +47,7 @@ fn member_page(id: Uuid, person: Uuid) -> String {
 }
 
 /// An organization in a list.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Mine {
     id: Uuid,
     name: String,
@@ -58,6 +58,13 @@ pub struct Mine {
     /// It will be deleted, because nobody wants to be its owner.
     end: Option<End>,
     can_say_yes: bool,
+}
+
+impl Mine {
+    /// It asks them something, will be gone, or can't be opened before they do something.
+    pub const fn needs_them(&self) -> bool {
+        self.asks_you || self.end.is_some() || !self.is_open
+    }
 }
 
 pub async fn of(person: Uuid) -> laravel::Result<Vec<Mine>> {
@@ -134,6 +141,19 @@ async fn refused(session: &Session, id: Uuid, why: Refused) -> laravel::Result<R
             go(&address_of(id))
         }
     }
+}
+
+/// All that someone belongs to.
+pub async fn list(session: Session) -> laravel::Result<Response> {
+    let Some(person) = current(&session).await? else {
+        return go(SIGN_IN_PAGE);
+    };
+    page(
+        &session,
+        "organizations",
+        data! { organizations => of(person.id).await? },
+    )
+    .await
 }
 
 // The organization itself.
@@ -383,7 +403,7 @@ pub async fn delete(Params(id): Params<Uuid>, session: Session, request: Request
     match organizations::delete(asker(&person, &request), id).await? {
         Ok(()) => {
             say(&session, "The organization is deleted.");
-            go(ACCOUNT)
+            go(ORGANIZATIONS)
         }
         Err(why) => refused(&session, id, why).await,
     }
@@ -517,7 +537,7 @@ pub async fn leave(Params(id): Params<Uuid>, session: Session, request: Request)
         Changed::NeedsFreshCheck => confirm_first(&page),
         Changed::Done => {
             say(&session, "You’ve left the organization.");
-            go(ACCOUNT)
+            go(ORGANIZATIONS)
         }
         // That page says so.
         Changed::LastOwner => go(&page),

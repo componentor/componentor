@@ -1,0 +1,28 @@
+{# Where menus show, and every menu. #}
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.parts" import icon, status, empty, when, toasts %}
+{% set here = page.base %}{% set trail = [(t("menu-menus"), page.base)] %}
+{% block title %}{{ t("menu-menus") }}{% endblock %}
+{% block scripts %}<link rel="stylesheet" href="/dashboard/menus.css"><script type="module" src="/dashboard/menus.js"></script>{% endblock %}
+{# A choice that somebody else has changed is another one, whatever was chosen here before. #}
+{% macro choose(choice, id, label) %}<form class="menu-choice" method="post" action="/dashboard/menus/place" data-stay data-key="{{ id }}-{% for value, name, is_chosen in choice.options %}{% if is_chosen %}{{ value }}{% endif %}{% endfor %}">
+  <input type="hidden" name="location" value="{{ choice.location }}"><input type="hidden" name="language" value="{{ choice.language }}">
+  <label for="{{ id }}">{{ choice.label }}{% if label != choice.label %}<span class="hide"> ({{ label }})</span>{% endif %}</label>
+  <span class="input-icon"><select class="input" id="{{ id }}" name="shows" autocomplete="off"{% if choice.waits %} aria-describedby="{{ id }}-waits"{% endif %}>{% for value, name, is_chosen in choice.options %}<option value="{{ value }}"{% if is_chosen %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>{{ icon("down") }}</span>
+  <button class="button button-line without-script">{{ t("save") }}</button>
+  {% if choice.waits %}<p class="help" id="{{ id }}-waits"><a class="link" href="{{ choice.waits[0] }}">{{ t("menus-waits", name=choice.waits[1]) }}</a></p>{% endif %}
+</form>{% endmacro %}
+{% block content %}<div class="page"><h1>{{ t("menu-menus") }}</h1><p>{{ t("menus-text") }}</p>
+{% if page.may_place %}<section class="group" aria-labelledby="where"><h2 id="where">{{ t("menus-where") }}</h2><p>{{ t("menus-where-text") }}</p>
+  {% for place in page.places %}<div class="card menu-place" data-key="{{ place.name }}">{% if place.choices|length > 1 %}<h3>{{ place.name }}</h3>{% endif %}{% for choice in place.choices %}{{ choose(choice, "place-" ~ choice.location ~ ("-" ~ choice.language if choice.language else ""), place.name) }}{% endfor %}</div>{% endfor %}</section>{% endif %}
+<section class="group" aria-labelledby="all"><h2 id="all">{{ t("menus-all") }}</h2>
+  {% if page.menus %}<ul class="card things">{% for row in page.menus %}<li data-key="{{ row.id }}"><div><b><a class="link" href="{{ page.base }}/{{ row.id }}">{{ row.name }}</a></b><small>{% if row.places %}{{ t("menu-shown-in", places=row.places|join(", ")) }}{% else %}{{ t("menu-shown-nowhere") }}{% endif %}</small></div>{{ status(row.state) }}</li>{% endfor %}</ul>
+  {% else %}{% call empty(t("menus-none"), t("menus-none-text")) %}{% endcall %}{% endif %}</section>
+<section class="group" aria-labelledby="new"><h2 id="new">{{ t("menu-new") }}</h2>
+  <form class="form" method="post" action="{{ page.base }}"><div class="field"><label for="name">{{ t("menu-name") }}</label><input class="input" id="name" name="name" maxlength="100" autocomplete="off" aria-describedby="name-help" required><p class="help" id="name-help">{{ t("menu-name-help") }}</p></div>
+  <label class="choice"><input class="check" type="checkbox" name="from_pages" value="yes" checked><span>{{ t("menu-from-pages") }}</span></label>
+  <div class="form-end"><button class="button button-solid">{{ t("menu-make") }}</button></div></form></section>
+{% if page.trash %}<section class="group" aria-labelledby="trash"><h2 id="trash">{{ t("filter-trash") }}</h2>
+  <ul class="card things">{% for row in page.trash %}<li data-key="{{ row.id }}"><div><b>{{ row.name }}</b><small>{{ when(row.when) }}</small></div><div class="buttons"><form method="post" action="{{ page.base }}/{{ row.id }}/restore"><button class="button button-line button-small">{{ t("restore") }}<span class="hide">: {{ row.name }}</span></button></form>{% if page.may_delete %}<button class="button button-line button-small" type="button" commandfor="delete-{{ row.id }}" command="show-modal">{{ t("delete") }}<span class="hide">: {{ row.name }}</span></button>
+  <dialog class="dialog" id="delete-{{ row.id }}" data-stays aria-labelledby="delete-{{ row.id }}-title" closedby="any"><form method="post" action="{{ page.base }}/{{ row.id }}/delete"><h2 id="delete-{{ row.id }}-title">{{ t("delete") }}: {{ row.name }}</h2><p>{{ t("delete-lasts") }}</p><div class="dialog-end"><button class="button button-line" type="button" commandfor="delete-{{ row.id }}" command="close">{{ t("cancel") }}</button><button class="button button-danger">{{ t("delete") }}</button></div></form></dialog>{% endif %}</div></li>{% endfor %}</ul></section>{% endif %}
+</div>{{ toasts() }}{% endblock %}

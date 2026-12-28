@@ -376,7 +376,8 @@ pub struct ChangeSet {
     pub events: Vec<ChangeEvent>,
     /// What else must be true when it is written.
     pub guards: Vec<Guard>,
-    /// Revisions that these ones take the place of, by row and number. They are deleted.
+    /// Revisions that these ones take the place of, by row and number. They are deleted. Their changes stay in the log,
+    /// marked, and the new change of the row carries on their sitting.
     pub superseded: Vec<(Kind, Id, u64)>,
     /// The files that it starts to use. Each must be [set aside](crate::ports::Storage::set_aside) until then, or
     /// nothing is written.

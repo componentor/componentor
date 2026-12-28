@@ -116,12 +116,12 @@ pub(crate) async fn has_rows(db: &Connection, table: &str) -> laravel::Result<bo
     db.table(table).exists().await
 }
 
-async fn execute(db: &Connection, sql: String) -> laravel::Result<()> {
+pub(crate) async fn execute(db: &Connection, sql: String) -> laravel::Result<()> {
     db.query(AssertSqlSafe(sql)).statement().await?;
     Ok(())
 }
 
-fn quote(driver: Driver, name: &str) -> String {
+pub(crate) fn quote(driver: Driver, name: &str) -> String {
     match driver {
         Driver::Postgres | Driver::Sqlite => format!("\"{}\"", name.replace('"', "\"\"")),
         Driver::MySql | Driver::MariaDb => format!("`{}`", name.replace('`', "``")),

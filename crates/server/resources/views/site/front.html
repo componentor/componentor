@@ -1,5 +1,5 @@
 {% extends "server::site.layout" %}
-{% block head %}<link rel="canonical" href="{{ page.canonical }}">{% endblock %}
+{% block head %}{% if page.preview %}<meta name="robots" content="noindex">{% else %}<link rel="canonical" href="{{ page.canonical }}">{% endif %}{% endblock %}
 {% block content %}{% if not page.is_first %}<h1>{{ t("site-older") }}</h1>{% endif %}
 {% if page.posts %}<ul class="posts">{% for post in page.posts %}<li>
   {% if post.picture %}<a class="main-picture" href="{{ post.href }}" tabindex="-1" aria-hidden="true">{{ post.picture|safe }}</a>{% endif %}

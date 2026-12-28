@@ -252,16 +252,20 @@ impl<'a> Browser<'a> {
         self.go(provider, "connect", someone).await
     }
 
-    /// The contact address on the account page, if someone is signed in.
+    /// The contact address on the page with their details, if someone is signed in.
     pub async fn who(&mut self) -> Option<String> {
-        let page = self.get("/account").await;
+        let page = self.get("/account/details").await;
         if page.status() == 303 {
             page.assert_redirect_to("/sign-in");
             return None;
         }
         page.assert_ok();
         let text = page.text();
-        let after = text.split("<dt>Email address</dt><dd>").nth(1).unwrap();
-        Some(after.split('<').next().unwrap().to_owned())
+        // One of several to choose from, or the only one.
+        let address = match text.split_once("\" required checked> <span>") {
+            Some((_, after)) => after,
+            None => text.split_once("Now it’s <b>").unwrap().1,
+        };
+        Some(address.split('<').next().unwrap().to_owned())
     }
 }

@@ -11,6 +11,7 @@ use laravel::testing::prelude::*;
 use laravel::time::ToSpan;
 
 const ACCOUNT: &str = "/account";
+const SECURITY: &str = "/account/security";
 const UNDO: &str = "/sign-in/undo";
 const NOT_YET: &str = "can’t be disconnected yet";
 const GONE: &str = "is disconnected. It no longer opens your account";
@@ -52,8 +53,8 @@ async fn disconnect(browser: &mut Browser<'_>, someone: Someone) -> TestResponse
         .await
         .unwrap();
     let path = format!("/account/logins/{}/remove", id.unwrap());
-    browser.post(&path, &[]).await.assert_redirect_to(ACCOUNT);
-    browser.get(ACCOUNT).await
+    browser.post(&path, &[]).await.assert_redirect_to(SECURITY);
+    browser.get(SECURITY).await
 }
 
 /// Sign in again, at an address that has no tries behind it.
@@ -69,7 +70,7 @@ async fn thief(app: &Application) -> Browser<'_> {
     app.travel(30.days());
     let mut thief = Browser::new(app);
     thief.sign_in("google", ANN).await;
-    thief.connect("github", THIEF).await.assert_redirect_to(ACCOUNT);
+    thief.connect("github", THIEF).await.assert_redirect_to(SECURITY);
     thief
 }
 
@@ -102,7 +103,7 @@ async fn a_thief_cant_swap_the_logins_before_adding_a_passkey(app: Application) 
 
     let mut owner = Browser::new(&app);
     owner.sign_in("google", ANN).await;
-    owner.post(UNDO, &[]).await.assert_redirect_to(ACCOUNT);
+    owner.post(UNDO, &[]).await.assert_redirect_to(SECURITY);
     assert_says(&disconnect(&mut owner, THIEF).await, GONE);
     assert_eq!(logins().await, ["1"]);
 }
@@ -163,7 +164,7 @@ async fn a_login_from_an_empty_account_starts_from_nothing(app: Application) {
     thief
         .post("/account/logins", &[("delete_empty", "true")])
         .await
-        .assert_redirect_to(ACCOUNT);
+        .assert_redirect_to(SECURITY);
     assert_eq!(logins().await, ["1", "66"]);
     assert_says(&disconnect(&mut thief, ANN).await, NOT_YET);
 }
@@ -194,7 +195,7 @@ async fn a_passkey_that_is_there_for_good_is_enough(app: Application) {
     ann.add_passkey(&mut phone, "Phone").await;
     app.travel((7 * 24 * 60 * 60 - 60).seconds());
     ann.use_passkey(&phone, "sign-in").await;
-    ann.connect("github", BO).await.assert_redirect_to(ACCOUNT);
+    ann.connect("github", BO).await.assert_redirect_to(SECURITY);
     // The safety period ends in a minute, long before GitHub has been there for 7 days.
     let page = disconnect(&mut ann, ANN).await;
     let day = (laravel::now().timestamp() + 1.minute()).strftime("%B %-d, %Y at %H:%M");
@@ -215,7 +216,7 @@ async fn a_passkey_that_is_gone_is_not_enough(app: Application) {
     ann.add_passkey(&mut phone, "Phone").await;
     app.travel(30.days());
     ann.use_passkey(&phone, "sign-in").await;
-    ann.connect("github", BO).await.assert_redirect_to(ACCOUNT);
+    ann.connect("github", BO).await.assert_redirect_to(SECURITY);
     let passkey: Uuid = db::table("passkeys").value("id").await.unwrap().unwrap();
     ann.post(&format!("/account/passkeys/{passkey}/remove"), &[]).await;
     assert_says(&disconnect(&mut ann, ANN).await, NOT_YET);
@@ -240,7 +241,7 @@ async fn a_second_step_that_is_there_for_good_is_enough(app: Application) {
         .await
         .assert_redirect_to("/sign-in");
     ann.second_step(&code(&secret, 0)).await.assert_redirect_to(ACCOUNT);
-    ann.connect("github", BO).await.assert_redirect_to(ACCOUNT);
+    ann.connect("github", BO).await.assert_redirect_to(SECURITY);
     assert_says(&disconnect(&mut ann, ANN).await, GONE);
 }
 

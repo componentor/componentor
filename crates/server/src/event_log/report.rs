@@ -119,8 +119,12 @@ impl Lines {
                 };
                 let mut said = format!("{who}  refused: {}", plain(&refused.action));
                 if let Some(entry) = refused.entry_id {
-                    let is_picture = Action::PICTURES.iter().any(|action| action.as_str() == refused.action);
-                    let kind = if is_picture { "picture" } else { "entry" };
+                    let is_one = |actions: &[Action]| actions.iter().any(|action| action.as_str() == refused.action);
+                    let kind = match () {
+                        () if is_one(&Action::PICTURES) => "picture",
+                        () if is_one(&Action::MENUS) => "menu",
+                        () => "entry",
+                    };
                     said += &format!("  {}", self.thing(kind, id(entry)));
                 }
                 if refused.times > 1 {

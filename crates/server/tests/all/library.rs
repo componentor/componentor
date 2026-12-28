@@ -81,7 +81,7 @@ impl Browser<'_> {
         self.send(request).await
     }
 
-    async fn speak_norwegian(&mut self) {
+    pub async fn speak_norwegian(&mut self) {
         self.post("/dashboard/profile/look", &[("language", "nb"), ("theme", "dark")])
             .await;
     }

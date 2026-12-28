@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use serde_json::{Value as Json, json};
 
 use super::callers::Callers;
-use super::endpoints::{Endpoint, Method, Operation};
+use super::endpoints::{Endpoint, Method, OnMenus, Operation};
 use super::host::ServerHost;
 use super::perform::{Asked, perform};
 use super::pictures;
@@ -33,7 +33,12 @@ pub(super) async fn to(
             Some(&json!({ "error": error })),
         ));
     }
-    let _turns = match limits::enter(&caller).await? {
+    let turns = if endpoint.method == Method::Get {
+        limits::enter_to_read(&caller).await?
+    } else {
+        limits::enter(&caller).await?
+    };
+    let _turns = match turns {
         Ok(turns) => turns,
         Err(too_many) => {
             let wait = too_many.wait.as_secs();
@@ -61,7 +66,14 @@ pub(super) async fn to(
         Err(error) => Err(error),
     };
     Ok(match result {
-        Ok(Some(json)) if endpoint.operation == Operation::Create => respond(StatusCode::CREATED, Some(&json)),
+        Ok(Some(json))
+            if matches!(
+                endpoint.operation,
+                Operation::Create | Operation::Menus(OnMenus::Create)
+            ) =>
+        {
+            respond(StatusCode::CREATED, Some(&json))
+        }
         Ok(Some(json)) => respond(StatusCode::OK, Some(&json)),
         Ok(None) => respond(StatusCode::NO_CONTENT, None),
         Err(error) => {

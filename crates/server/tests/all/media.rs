@@ -1,10 +1,10 @@
 //! The library of pictures over HTTP (record 0009, build step 2): uploads that end well, that are refused and that stop
 //! anywhere, what visitors get, and that nothing is left behind.
 
-use std::pin::pin;
+use std::convert::Infallible;
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::task::Poll;
 use std::time::Duration;
 
 use app::api::ServerHost;
@@ -17,8 +17,10 @@ use componentor_core::content::media::ORIGINAL;
 use componentor_core::files::FileKey;
 use componentor_core::operations::library::Incoming;
 use componentor_core::ports::Files as _;
-use futures_util::{StreamExt as _, TryStreamExt as _, poll, stream};
-use laravel::axum::body::Bytes;
+use futures_util::{StreamExt as _, TryStreamExt as _, stream};
+use laravel::axum::body::{Body, Bytes, to_bytes};
+use laravel::axum::extract::ConnectInfo;
+use laravel::axum::http::{self, HeaderMap};
 use laravel::db::{self, col, values};
 use laravel::storage;
 use laravel::testing::TestResponse;
@@ -27,7 +29,8 @@ use laravel::time::ToSpan;
 use serde_json::{Value as Json, json};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpStream;
-use tokio::sync::watch;
+use tokio::sync::{oneshot, watch};
+use tower::ServiceExt as _;
 
 use crate::photos::{drawing, film, photo};
 use crate::support::*;
@@ -171,31 +174,71 @@ async fn a_photo_goes_from_the_uploader_to_the_visitors(app: Application) {
     assert_eq!(left(&app).await, (4, 0));
 }
 
-/// Do this as if half a minute went by each of the first times that it has to wait for something. A file has ten
-/// minutes to arrive, so it's less than that.
-pub async fn slowly<T>(work: impl Future<Output = T>) -> T {
-    let mut work = pin!(work);
-    for _ in 0..15 {
-        if let Poll::Ready(done) = poll!(&mut work) {
-            return done;
-        }
-        tokio::time::pause();
-        tokio::time::advance(Duration::from_secs(31)).await;
-        tokio::time::resume();
-    }
-    work.await
+/// What came back for a file that was sent over a slow line.
+pub struct Sent {
+    pub status: u16,
+    pub headers: HeaderMap,
+    pub text: String,
 }
 
-/// A large file on a slow line, or one behind many others, takes more than the half a minute that a page may.
+/// Send `file` over a line that brings nothing for 40 seconds in the middle of it, which is more than the half a minute
+/// that a page may take. Time goes by only while the server waits for the line. In a test it would otherwise also go by
+/// for whoever waits for the only connection to the database.
+///
+/// That one is free meanwhile: a file that takes long to arrive makes nobody else wait.
+pub async fn send_slowly(app: &Application, request: http::request::Builder, file: Vec<u8>) -> Sent {
+    let (reached, waits) = oneshot::channel();
+    let (go_on, goes_on) = oneshot::channel();
+    let (first, rest) = file.split_at(file.len() / 2);
+    let [first, rest] = [first, rest].map(|half| Ok::<_, Infallible>(Bytes::copy_from_slice(half)));
+    let pause = stream::once(async move {
+        reached.send(()).unwrap();
+        goes_on.await.unwrap();
+        rest
+    });
+    let visitor = ConnectInfo(SocketAddr::from(([192, 0, 2, 1], 0)));
+    let request = request.header("host", "localhost").extension(visitor);
+    let body = Body::from_stream(stream::iter([first]).chain(pause));
+    let answer = app.clone().into_router().oneshot(request.body(body).unwrap());
+    let line = async {
+        waits.await.unwrap();
+        // The test's own connection, and there is only one.
+        app.scope(async || count("users").await).await;
+        tokio::time::pause();
+        tokio::time::advance(Duration::from_secs(40)).await;
+        tokio::time::resume();
+        go_on.send(()).unwrap();
+    };
+    let (Ok(answer), ()) = tokio::join!(answer, line);
+    let (parts, body) = answer.into_parts();
+    let text = to_bytes(body, usize::MAX).await.unwrap();
+    Sent {
+        status: parts.status.as_u16(),
+        headers: parts.headers,
+        text: String::from_utf8(text.to_vec()).unwrap(),
+    }
+}
+
+/// A large file on a slow line takes more than the half a minute that a page may.
 #[laravel::test]
 async fn an_upload_may_take_long(app: Application) {
     keep_files_apart();
     let mut ann = ann(&app).await;
-    let answer = slowly(ann.send_file("?name=a.png", photo(60, 40, 1), &[])).await;
-    assert_eq!(answer.status(), 201, "{}", answer.text());
-    let files = vec![("b.png", photo(60, 40, 2))];
-    let answer = slowly(ann.send_files("/dashboard/media/upload", "files[]", files)).await;
-    assert_eq!(answer.status(), 303, "{}", answer.text());
+    let from_ann = |path: &str, kind: &str| {
+        let request = http::Request::post(path).header("content-type", kind);
+        let request = request.header("sec-fetch-site", "same-origin");
+        request.header("cookie", ann.cookie.as_ref().unwrap())
+    };
+    let request = from_ann(&format!("{LIBRARY}?name=a.png"), "application/octet-stream");
+    let answer = send_slowly(&app, request, photo(60, 40, 1)).await;
+    assert_eq!(answer.status, 201, "{}", answer.text);
+
+    let mut form = b"--x\r\ncontent-disposition: form-data; name=\"files[]\"; filename=\"b.png\"\r\n\r\n".to_vec();
+    form.extend(photo(60, 40, 2));
+    form.extend(b"\r\n--x--\r\n");
+    let request = from_ann("/dashboard/media/upload", "multipart/form-data; boundary=x");
+    let answer = send_slowly(&app, request, form).await;
+    assert_eq!(answer.status, 303, "{}", answer.text);
     assert_eq!(ann.library().await.len(), 2);
 }
 

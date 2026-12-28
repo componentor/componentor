@@ -1,8 +1,7 @@
 //! Content: typed views of records, and the operations that read and write them.
 //!
 //! Each entity type here converts to and from a [`Record`](crate::Record), so storage stays
-//! generic while the rest of the core works with real types. Piece 2 adds the rest of the
-//! entities (menus) on the same pattern.
+//! generic while the rest of the core works with real types.
 //!
 //! The operations keep the rules that span several rows (record 0004). Each adds its writes to a
 //! [`ChangeSetBuilder`](crate::ChangeSetBuilder), together with [guards](crate::Guard) for what it
@@ -15,6 +14,7 @@ pub mod fields;
 pub mod kept;
 pub mod language;
 pub mod media;
+pub mod menu;
 pub mod post;
 pub mod post_type;
 pub mod relation;
@@ -29,6 +29,7 @@ pub use field_group::FieldGroup;
 pub use kept::Kept;
 pub use language::{Language, MayEdit};
 pub use media::{Picture, PictureFile};
+pub use menu::{Menu, MenuItem};
 pub use post::{Post, PostStatus};
 pub use post_type::PostType;
 pub use relation::Relation;

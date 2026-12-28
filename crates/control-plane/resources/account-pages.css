@@ -1,0 +1,101 @@
+/* What only the sign-in and account pages have, on top of the parts that every Componentor app shares:
+   crates/design/resources/parts.css. */
+
+.skip { position: fixed; z-index: 40; top: .5rem; left: .5rem; padding: .625rem 1rem; border-radius: var(--round); background: var(--solid); color: var(--solid-text); }
+.skip:not(:focus) { clip-path: inset(50%); }
+main:focus { outline: none; }
+
+/* One thing after another. It gives way to what the shared parts say, such as the distance between groups. */
+:where(.page, .group) > * + * { margin-top: var(--space-4); }
+/* These have a margin of their own from the shared parts: none. */
+:where(.page, .group) > * + :is(ul, ol, dl, h2, h3) { margin-top: var(--space-4); }
+.page > p + p, .group > p + p { margin-top: var(--space-3); }
+.page > :not(h1, p) + p, .group > :not(h2, h3, p) + p { margin-top: var(--space-4); }
+.page > .notice:has(+ h1) { margin-bottom: var(--space-6); }
+.page > h1 + .group, .page > .notice + .group { margin-top: var(--space-8); }
+.page h3 { font-size: var(--size-base); font-weight: 550; }
+.group > * + h3 { margin-top: var(--space-6); }
+:is(.page, .group, .alone-main) > p b { color: var(--text); }
+.form > p:not(.help, .error) { color: var(--soft); text-wrap: pretty; }
+.form { justify-items: start; } .form > :is(.field, fieldset, details) { width: 100%; }
+label.field > span { font-weight: 500; }
+
+/* The end of every page: who we are, and what applies. */
+.page-end { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; margin-top: auto; padding: var(--space-6); color: var(--faint); font-size: var(--size-small); overflow-wrap: anywhere; }
+.page-end a { text-decoration: underline; text-underline-offset: .25em; }
+.app-content { flex: none; } .alone .page-end { justify-content: center; padding-bottom: 0; text-align: center; }
+@container app (max-width: 40rem) { .page-end { padding-inline: var(--space-4); } }
+
+/* The title of a notice is in bold, first in its first line. Other bold words in it are only that. */
+.notice p b { display: inline; }
+.notice > div > p:first-child > b:first-child { display: block; }
+.notice h2 { color: var(--text); font-size: var(--size-base); font-weight: 550; line-height: 1.5; letter-spacing: 0; }
+.notice > div { display: grid; gap: var(--space-2); overflow-wrap: anywhere; } .notice > div > * { min-width: 0; }
+.notice a:not(.button) { color: var(--text); }
+.notice .words { background: var(--panel); } .notice .form { margin-top: var(--space-2); }
+
+/* The first page. */
+.empty p { text-wrap: balance; }
+.empty .buttons { justify-content: center; margin-top: var(--space-5); } .empty .buttons > .button { margin-top: 0; }
+.overview { display: grid; gap: var(--space-4); }
+.overview .home-hello { overflow-wrap: anywhere; }
+/* A name is shown whole: it may differ from the next one only at its end. */
+.overview .card-list span { overflow-wrap: anywhere; white-space: normal; }
+.card-none { padding: 0 1rem 1rem; color: var(--soft); text-wrap: pretty; }
+.home .card-list > li > :is(a, div) > small { margin-left: auto; }
+@container app (max-width: 40rem) { .home .card-list > li > :is(a, div) > small { margin-left: 0; } .overview .card-list > li > div { align-content: center; gap: .125rem var(--space-3); padding-block: .5rem; } }
+@container app (min-width: 70rem) { .home > .is-whole { grid-column: 1 / -1; } }
+
+/* One thing to do, without the menu. Some have more to read. */
+.alone { grid-template-rows: auto 1fr auto; min-height: 100vh; min-height: 100dvh; }
+.alone-main.is-wide { width: min(40rem, 100%); align-self: start; }
+.alone-site a { border-radius: 4px; }
+.alone-main { overflow-wrap: anywhere; }
+.alone-main > p { color: var(--soft); text-wrap: pretty; }
+.alone-main > .group { margin-top: 0; padding-top: var(--space-5); border-top: 1px solid var(--rule); }
+.alone-main h2 { font-size: var(--size-heading); letter-spacing: -.015em; line-height: 1.3; }
+.alone-main .buttons > *, .alone-main form > .button, .alone-main .buttons .button { flex: 1 1 auto; width: 100%; }
+.alone-main.is-wide .buttons > * { flex: none; width: auto; } .alone-main.is-wide form > .button, .alone-main.is-wide .buttons .button { width: auto; }
+.alone-main .form { justify-items: stretch; } .alone-main.is-wide .form { justify-items: start; }
+
+/* What someone wrote, with its lines. */
+.words { padding: .75rem 1rem; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--rule); overflow-wrap: anywhere; white-space: pre-line; }
+:is(.page, .group, .alone-main) > .words, .more > .words, .notice .words { color: var(--text); }
+.more > * + * { margin-top: var(--space-3); } .more { color: var(--soft); }
+.lines { display: block; overflow-wrap: anywhere; white-space: pre-line; } .line { display: block; }
+.mono { font-family: var(--mono); font-size: var(--size-small); overflow-wrap: anywhere; } .input.mono { font-size: var(--size-input); }
+.points { display: grid; gap: .375rem; padding-left: 1.125rem; color: var(--soft); list-style: disc; overflow-wrap: anywhere; }
+.points b { color: var(--text); }
+.things span { overflow-wrap: anywhere; } .things :is(span, .line) { color: var(--soft); } .things a:not(.button) { text-decoration: none; } .things a:not(.button):hover { text-decoration: underline; text-underline-offset: .25em; }
+.things .button { white-space: nowrap; }
+.whose { padding: .75rem 1rem; border-radius: 10px; background: var(--raised); overflow-wrap: anywhere; }
+
+/* Names: whether one is free, and what to do about it. */
+.answer { display: grid; gap: var(--space-3); min-height: 1.5rem; color: var(--soft); overflow-wrap: anywhere; }
+.answer .problem { color: var(--danger-text); } .answer .button { max-width: 100%; white-space: normal; }
+
+/* A code from an app or on paper. */
+.code { width: 100%; max-width: 24rem; } .alone-main .code { max-width: none; }
+.steps { display: grid; gap: var(--space-6); } .steps > li { display: grid; gap: var(--space-4); min-width: 0; } .steps p { color: var(--soft); }
+.qr { display: block; width: min(100%, 13rem); height: auto; border-radius: 12px; background: #fff; fill: #000; }
+.key { padding: .75rem 1rem; border-radius: 10px; background: var(--raised); color: var(--text); font-family: var(--mono); overflow-wrap: anywhere; }
+
+/* For each of several: one of two. */
+.either { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1rem; } .either legend { overflow-wrap: anywhere; }
+.choice { overflow-wrap: anywhere; } .choice > span { min-width: 0; } .choice small { display: block; color: var(--faint); }
+
+/* A table that scrolls by itself where it has no room. */
+.sheet { max-width: 100%; overflow-x: auto; }
+.sheet table { border-collapse: collapse; color: var(--soft); overflow-wrap: normal; } .text .sheet table { min-width: 34rem; font-size: var(--size-small); }
+.sheet :is(th, td) { padding: .5rem 1.5rem .5rem 0; border-bottom: 1px solid var(--rule); text-align: start; vertical-align: top; }
+
+/* The terms and the policy. */
+.text { display: grid; gap: var(--space-4); color: var(--soft); font-size: 1rem; line-height: 1.6; overflow-wrap: anywhere; }
+.text > * { min-width: 0; } .text :is(h2, h3, strong, code) { color: var(--text); }
+.text h2 { margin-top: var(--space-4); } .text h3 { margin-top: var(--space-2); font-size: 1rem; }
+.text ul { display: grid; gap: .375rem; padding-left: 1.125rem; list-style: disc; }
+.text a { color: var(--text); text-decoration: underline; text-underline-offset: .2em; }
+.text blockquote { padding: .75rem 1rem; border-radius: 10px; background: var(--raised); } .text blockquote :is(p, b, strong) { color: var(--text); }
+.text strong { font-weight: 550; } .text code { font: .9em/1.5 var(--mono); }
+
+@media print { .side, .topbar, .page-end, .skip, .notice, form { display: none !important; } .app-body { display: block; } }

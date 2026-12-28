@@ -3,13 +3,15 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use laravel::crypt::Encrypter;
-use laravel::db::{self, Builder, Condition, col, values};
+use laravel::db::{self, Builder, col, values};
 use laravel::session::{Identity, SessionStore, Write};
 use laravel::str::{Uuid, uuid7};
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
+
+use crate::notes::{self, NOTED_WITHIN};
 
 use super::{AT_MOST, NOTICE, UNUSED_FOR, browser, now, sessions};
 
@@ -78,11 +80,18 @@ pub enum Outcome {
     Ended,
 }
 
+#[derive(laravel::db::FromRow)]
+struct Sealed {
+    content: String,
+    last_used_at: Timestamp,
+}
+
 /// The session a request came with.
 #[derive(Clone)]
 struct Found {
     token_hash: String,
     started_at: i64,
+    last_used_at: Timestamp,
     values: Map<String, Value>,
 }
 
@@ -148,18 +157,52 @@ fn limits() -> (Timestamp, Timestamp) {
     (now - UNUSED_FOR, now - AT_MOST)
 }
 
-pub(super) fn has_ended() -> Condition {
-    let (last_used, started) = limits();
-    col("last_used_at").le(last_used) | col("started_at").le(started)
-}
-
 /// The sessions that haven't ended. Always from the primary database: a replica may not know yet
 /// that a session was ended.
 pub(super) fn live() -> Builder {
+    // In this order, as in `ended`.
     let (last_used, started) = limits();
+    let in_use = col("last_used_at").gt(last_used) | col("token_hash").is_in(used_after(last_used));
     sessions()
         .use_write_connection()
-        .filter(col("last_used_at").gt(last_used) & col("started_at").gt(started))
+        .filter(in_use & col("started_at").gt(started))
+}
+
+/// The sessions that were used after `then` and whose note about that isn't written yet.
+fn used_after(then: Timestamp) -> Vec<String> {
+    let notes = notes::waiting_from_after(then);
+    let sessions = notes.iter().filter_map(|about| about.strip_prefix(USE_OF));
+    sessions.map(str::to_owned).collect()
+}
+
+/// What the note is about that says when this session was last used.
+fn use_of(token_hash: &str) -> String {
+    format!("{USE_OF}{token_hash}")
+}
+
+const USE_OF: &str = "session ";
+
+/// The session in this row, if it hasn't ended. When it was last used is written down after the answer, which can take a
+/// while. Until then the note itself says it, or whoever clicks twice around the end of the 24 hours would be signed out.
+pub(super) fn live_in(token_hash: &str) -> Builder {
+    let (last_used, started) = limits();
+    let is_in_use = notes::waits_since(&use_of(token_hash)).is_some_and(|at| at > last_used);
+    let row = sessions()
+        .use_write_connection()
+        .filter(col("token_hash").eq(token_hash) & col("started_at").gt(started));
+    if is_in_use {
+        row
+    } else {
+        row.filter(col("last_used_at").gt(last_used))
+    }
+}
+
+/// The sessions that have ended, for deleting them.
+pub(super) fn ended() -> Builder {
+    // In this order: what is used after the limits were chosen hasn't ended by them.
+    let (last_used, started) = limits();
+    let unused = col("last_used_at").le(last_used) & col("token_hash").is_not_in(used_after(last_used));
+    sessions().filter(unused | col("started_at").le(started))
 }
 
 /// Run one statement on sessions, and again if it fails.
@@ -198,19 +241,19 @@ impl Store {
 impl SessionStore for Store {
     async fn read(&self, token: &str, _lifetime: Duration) -> laravel::Result<Option<String>> {
         let token_hash = hash(token);
-        let sealed: Option<String> = live()
-            .filter(col("token_hash").eq(&token_hash))
-            .value("content")
-            .await?;
-        let Some(sealed) = sealed else { return Ok(None) };
+        let row: Option<Sealed> = live_in(&token_hash).select(["content", "last_used_at"]).first().await?;
+        let Some(Sealed { content, last_used_at }) = row else {
+            return Ok(None);
+        };
         // Laravel would treat unreadable content as an empty session and keep its token.
-        let Some(content) = self.open(&sealed, &token_hash) else {
+        let Some(content) = self.open(&content, &token_hash) else {
             return Ok(None);
         };
 
         let found = Found {
             token_hash,
             started_at: content.started_at,
+            last_used_at,
             values: {
                 // From before it was left out.
                 let mut values = content.values;
@@ -254,27 +297,21 @@ impl SessionStore for Store {
             // Another request may have changed the session meanwhile, such as with a fresh proof. A request that has
             // nothing to add doesn't put back what it read.
             Some(old) if !replaced && !start_again && old.values == values => {
-                if by_itself {
+                if by_itself || !live_in(&old.token_hash).exists().await? {
                     Outcome::NotSaved
                 } else {
-                    let used = || {
-                        sessions()
-                            .filter(col("token_hash").eq(&old.token_hash))
-                            .update(values! { last_used_at: now() })
-                    };
-                    // MySQL and MariaDB don't count a row that was used in this same second, because nothing in it
-                    // changes.
-                    let is_there = || {
-                        sessions()
-                            .use_write_connection()
-                            .filter(col("token_hash").eq(&old.token_hash))
-                            .exists()
-                    };
-                    if insist(used).await? > 0 || is_there().await? {
-                        Outcome::Saved
-                    } else {
-                        Outcome::NotSaved
+                    if old.last_used_at + NOTED_WITHIN <= now() {
+                        let token_hash = old.token_hash.clone();
+                        notes::note_time(use_of(&token_hash), move |at| {
+                            // Another server may have written a later use meanwhile.
+                            let row = sessions().filter(col("token_hash").eq(&token_hash) & col("last_used_at").lt(at));
+                            async move {
+                                let used = || row.clone().update(values! { last_used_at: at });
+                                insist(used).await.map(drop)
+                            }
+                        });
                     }
+                    Outcome::Saved
                 }
             }
             _ => {

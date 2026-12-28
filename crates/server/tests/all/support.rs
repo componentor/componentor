@@ -38,6 +38,8 @@ pub async fn run_program_with(command: &mut Command, sent: Stdio) -> Output {
 
 pub const ANN: (&str, &str) = ("Ann Berg", "ann@example.com");
 pub const BO: (&str, &str) = ("Bo", "bo@example.com");
+/// A password that nothing is wrong with.
+pub const PASSWORD: &str = "quiet Æbler under a bridge";
 
 pub struct Browser<'a> {
     pub app: &'a Application,
@@ -153,6 +155,20 @@ impl<'a> Browser<'a> {
             .assert_redirect_to("/dashboard");
     }
 
+    pub async fn try_password(&mut self, email: &str, password: &str) -> TestResponse {
+        self.post(
+            "/dashboard/sign-in/password",
+            &[("email", email), ("password", password)],
+        )
+        .await
+    }
+
+    pub async fn sign_in_with(&mut self, email: &str, password: &str) {
+        self.try_password(email, password)
+            .await
+            .assert_redirect_to("/dashboard");
+    }
+
     /// The name of whoever is signed in.
     pub async fn who(&mut self) -> Option<String> {
         let page = self.get("/dashboard").await;
@@ -217,6 +233,19 @@ pub async fn ann(app: &Application) -> Browser<'_> {
     ann.make_passkey("/dashboard/setup/passkey", "/dashboard/setup/site", &site(ANN))
         .await
         .assert_redirect_to("/dashboard/profile/codes");
+    ann
+}
+
+/// The same, where Ann has a password and no passkey.
+pub async fn ann_with_a_password(app: &Application) -> Browser<'_> {
+    let mut ann = Browser::new(app).await;
+    ann.open_setup().await;
+    ann.post(
+        "/dashboard/setup/site",
+        &[&site(ANN)[..], &[("password", PASSWORD)]].concat(),
+    )
+    .await
+    .assert_redirect_to("/dashboard/profile/codes");
     ann
 }
 

@@ -5,8 +5,10 @@ import {
   check,
   code,
   comeIn,
+  goTo,
   heading,
   newAccount,
+  OVERVIEW,
   press,
   send,
   signOut,
@@ -31,9 +33,8 @@ async function comeInAsStaff(page, { email }, proof) {
   } else {
     await type(page, 'The 6 digits', proof);
   }
-  await heading(page, 'Your account');
-  await follow(page, 'Go to the staff page');
-  await heading(page, 'Componentor staff');
+  await heading(page, OVERVIEW);
+  await goTo(page, 'Cases and people', 'Componentor staff');
 }
 
 async function find(page, who) {
@@ -50,10 +51,9 @@ test('staff see how many installations there are', async ({ page }) => {
   const call = async (body) => page.request.post('/installations', { data: body, headers: { 'content-type': 'application/json' } });
   const answer = await call({ number, version: '0.1.0' });
   expect(answer.status()).toBe(200);
-  expect(await answer.json()).toEqual({ newest: '0.2.0' });
+  expect(await answer.json()).toEqual({ newest: '0.3.0' });
   expect((await call({ number, version: '0.1.0', site: 'https://a.example' })).status()).toBe(400);
-  await follow(page, 'Installations of Componentor');
-  await heading(page, 'Installations');
+  await goTo(page, 'Installations');
   await expect(page.getByRole('row').filter({ hasText: 'Called in the last 7 days' }).getByRole('cell')).toHaveText(/^[1-9]\d*$/);
   await expect(page.getByRole('rowheader', { name: '0.1.0' })).toBeVisible();
   await expect(page.getByText(number)).toHaveCount(0);
@@ -76,8 +76,9 @@ for (const javaScriptEnabled of [true, false]) {
       await press(page, 'Block the account');
       await heading(page, 'A blocked account');
       await status(page).toContainText('The account is blocked');
-      await follow(page, 'Back to the staff page');
-      await follow(page, 'Your account');
+      await page.getByRole('navigation', { name: 'Where you are' }).getByRole('link', { name: 'Cases and people' }).click();
+      await heading(page, 'Componentor staff');
+      await goTo(page, OVERVIEW);
       await signOut(page);
 
       await comeIn(page, 'Google', person);
@@ -106,7 +107,7 @@ for (const javaScriptEnabled of [true, false]) {
       await signOut(page);
 
       await comeIn(page, 'Google', person);
-      await heading(page, 'Your account');
+      await heading(page, OVERVIEW);
       await expect(page.getByText('We believe you.')).toBeVisible();
       expect(outside).toEqual([]);
     });
@@ -124,7 +125,8 @@ test('everyone else gets the page for an address that doesn’t exist', async ({
   await newAccount(page);
   expect(await opens('/staff')).toEqual(missing);
   await page.goto('/account');
-  await expect(page.getByRole('link', { name: 'staff' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Cases and people' })).toHaveCount(0);
+  await expect(page.getByText('Staff', { exact: true })).toHaveCount(0);
 });
 
 test('the staff pages and the page of a blocked person are easy to use everywhere', async ({ page }) => {

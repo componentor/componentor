@@ -8,6 +8,9 @@ const port = Number(process.env.BROWSER_TEST_PORT ?? 18400);
 /** The database of the server with the stand-ins. */
 export const DATABASE = fileURLToPath(new URL(`../../storage/app/browser-${port}.sqlite`, import.meta.url));
 export const PHONE = { width: 390, height: 844 };
+/** The first page of an account, and the one about how its owner gets in. */
+export const OVERVIEW = 'Overview';
+export const SECURITY = 'Sign-in and security';
 
 /** For `test.use`: the server with the stand-ins, where each test is a visitor with an address of its own. */
 export const ACCOUNTS = {
@@ -21,9 +24,35 @@ export const ACCOUNTS = {
 export const heading = (page, name) => expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
 export const status = (page) => expect(page.getByRole('status'));
 export const press = (page, name) => page.getByRole('button', { name, exact: true }).click();
+/** The menu: beside the page, or behind a button where there's no room for it. */
+export async function menu(page) {
+  // Not by looking for the button: a page that is still loading its styles shows it everywhere.
+  if (page.viewportSize().width > 640) return page.getByRole('navigation', { name: 'Menu', exact: true });
+  await page.getByRole('button', { name: 'Open the menu' }).click();
+  return page.getByRole('dialog', { name: 'Menu' });
+}
+/** Go to a place in the menu. */
+export async function goTo(page, place, title = place) {
+  await (await menu(page)).getByRole('link', { name: place, exact: true }).click();
+  await heading(page, title);
+}
+/** The person at the bottom of the menu, with what is behind their name. */
+export async function me(page) {
+  await (await menu(page)).getByRole('button', { name: /Anna? Example/ }).click();
+}
+/** Something behind their name. It's in a menu once the script has started, and otherwise a plain button or link. */
+export const mine = (page, name) =>
+  page.locator('.menu:popover-open').locator('a, button').filter({ hasText: new RegExp(`^${name}$`) });
 /** Wait until it's done: opening another page at once can cancel it, and then they're still signed in. */
 export async function signOut(page) {
-  await press(page, 'Sign out');
+  // The page itself has the button too when it's about signing in, or when the account is blocked.
+  const here = page.getByRole('main').getByRole('button', { name: 'Sign out', exact: true });
+  if (await here.count()) {
+    await here.click();
+  } else {
+    await me(page);
+    await mine(page, 'Sign out').click();
+  }
   await heading(page, 'Sign in');
 }
 export const somebody = () => `${randomBytes(8).toString('hex')}@example.com`;
@@ -76,7 +105,7 @@ export async function newAccount(page, email = somebody()) {
   const [, terms] = isNew.match(/name="terms" value="([^"]+)"/);
   await send(page, '/sign-in/new-login/create', { terms }, { maxRedirects: 0 });
   await page.goto('/account');
-  await heading(page, 'Your account');
+  await heading(page, OVERVIEW);
   return email;
 }
 
@@ -128,12 +157,13 @@ export async function saveCodes(page) {
   const codes = await page.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem').allTextContents();
   expect(codes).toHaveLength(10);
   await type(page, 'Type one of them', codes[9]);
-  await heading(page, 'Your account');
+  await heading(page, SECURITY);
   return codes;
 }
 
 /** Turn it on with an app. Its code for now is used up. */
 export async function turnOn(page) {
+  await page.goto('/account/security');
   await page.getByRole('link', { name: 'Turn on with an app' }).click();
   await heading(page, 'Set up an authenticator app');
   await page.getByText('Type a key instead').click();
@@ -167,27 +197,35 @@ export async function check(page, title, looks) {
   await inEveryLook(page, (look) => checkOnce(page, `${title} ${look}`), looks);
 }
 
+/** What holds the page: a column in the dashboard, the whole width on the first page, or a card without the menu. */
+const PAGE = '.page, .overview, .alone-main';
+
 async function checkOnce(page, name) {
   expect(await accessibilityProblems(page), name).toEqual([]);
-  const { left, right, wide } = await page.locator('h1').locator('..').evaluate((card) => {
+  const holder = page.locator(PAGE);
+  // In the middle of the window, or of what the menu leaves of it.
+  const { left, right, wide, isOverview } = await holder.evaluate((card) => {
     const box = card.getBoundingClientRect();
-    return { left: box.left, right: document.documentElement.clientWidth - box.right, wide: box.width };
+    const around = (card.closest('.app-main') ?? document.documentElement).getBoundingClientRect();
+    return { left: box.left - around.left, right: around.right - box.right, wide: box.width, isOverview: card.matches('.overview') };
   });
   expect(Math.abs(left - right), `${name}: it isn't in the middle`).toBeLessThan(2);
-  expect(wide, `${name}: too wide to read`).toBeLessThan(600);
+  if (!isOverview) expect(wide, `${name}: too wide to read`).toBeLessThanOrEqual(640);
   const room = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   expect(room, `${name}: something sticks out`).toBeLessThanOrEqual(0);
   // The site cuts off what sticks out, so the window doesn't get wider. Only a table may be wider, and then it scrolls.
-  const out = await page.locator('h1').locator('..').evaluate((card) => {
+  const out = await holder.evaluate((card) => {
     const edge = card.getBoundingClientRect().right;
-    const all = [...card.querySelectorAll('*')].filter((one) => !one.closest('.table'));
+    const all = [...card.querySelectorAll('*')].filter((one) => !one.closest('.sheet'));
     return all.filter((one) => one.getBoundingClientRect().right > edge + 1).map((one) => one.outerHTML.slice(0, 120));
   });
   expect(out, `${name}: something sticks out of the card`).toEqual([]);
+  // As in the CMS: room for a finger on a phone, and less with a mouse.
+  const least = (await page.evaluate(() => innerWidth)) <= 640 ? 44 : 30;
   for (const button of await page.getByRole('button').all()) {
     // To a hundredth of a pixel: Firefox counts 44 as 43.99994 where a page has parts of pixels.
     const height = Math.round((await button.boundingBox()).height * 100) / 100;
-    expect(height, `${name}: too small for a finger`).toBeGreaterThanOrEqual(44);
+    expect(height, `${name}: too small to press: ${await button.textContent()}`).toBeGreaterThanOrEqual(least);
   }
 }
 

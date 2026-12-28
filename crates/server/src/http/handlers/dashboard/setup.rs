@@ -5,12 +5,14 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 
 use super::passkey::{self, ask_newcomer, elsewhere, problem, too_many_questions};
+use super::password::{Chosen, Way, choose};
 use super::visit::{HOME, SIGN_IN, Visit, go};
 use crate::languages::Language;
 use crate::people::from_there;
 use crate::people::links::{self, Purpose};
+use crate::people::passwords::Typed;
 use crate::people::setup::{self, Finished, Site};
-use crate::people::{self, Newcomer, passkeys_work};
+use crate::people::{self, Newcomer, WayIn, is_encrypted, passkeys_work};
 use crate::{changes, contact};
 
 pub const FIRST: &str = "/dashboard/setup";
@@ -50,7 +52,7 @@ pub async fn languages(session: Session, request: Request) -> laravel::Result<Re
 
 #[derive(Debug)]
 #[laravel::input]
-pub struct Chosen {
+pub struct FirstLanguage {
     language: Option<String>,
 }
 
@@ -59,7 +61,7 @@ pub async fn choose_language(session: Session, request: Request) -> laravel::Res
     if opened(&visit).await?.is_none() {
         return closed(&visit).await;
     }
-    let form: Chosen = visit.request.parse()?;
+    let form: FirstLanguage = visit.request.parse()?;
     match form.language.as_deref().and_then(Language::from_tag) {
         Some(language) => {
             visit.choose_language(language);
@@ -76,11 +78,14 @@ pub struct Form {
     name: Option<String>,
     email: Option<String>,
     contact: Option<String>,
+    password: Option<Typed>,
+    /// `none` goes on without a way in, where passkeys can't work.
+    way: Option<String>,
     reply: Option<String>,
 }
 
 /// What was typed, when all of it can be used.
-struct Typed {
+struct Checked {
     title: String,
     name: String,
     email: String,
@@ -88,9 +93,9 @@ struct Typed {
 
 impl Form {
     /// Or the name of the text that says what is wrong.
-    fn check(&self) -> Result<Typed, &'static str> {
+    fn check(&self) -> Result<Checked, &'static str> {
         let typed = |field: &Option<String>| people::name(field.as_deref().unwrap_or_default());
-        Ok(Typed {
+        Ok(Checked {
             title: typed(&self.title).ok_or("setup-title-error")?,
             name: typed(&self.name).ok_or("name-error")?,
             email: address(self.email.as_deref().unwrap_or_default()).ok_or("email-error")?,
@@ -99,7 +104,7 @@ impl Form {
 }
 
 /// The page with what was typed, and what is wrong with it.
-async fn form(visit: &Visit, form: &Form, error: Option<&str>) -> laravel::Result<Response> {
+async fn form(visit: &Visit, form: &Form, way: Way, error: Option<&str>) -> laravel::Result<Response> {
     let error = error.map(|name| visit.text(name)).transpose()?;
     let failed = error.is_some();
     let page = visit
@@ -107,7 +112,8 @@ async fn form(visit: &Visit, form: &Form, error: Option<&str>) -> laravel::Resul
             "setup-site",
             data! {
                 title => form.title, name => form.name, email => form.email,
-                error, passkeys_work => passkeys_work(), lost => super::home::lost().await?,
+                error, way => way.as_str(), passkeys_work => passkeys_work(), is_encrypted => is_encrypted(),
+                may_go_without => true, lost => super::home::lost().await?,
                 offers_contact => contact::is_offered(), contact => form.contact.is_some(), version => contact::VERSION,
             },
         )
@@ -128,7 +134,7 @@ pub async fn show(session: Session, request: Request) -> laravel::Result<Respons
         contact: Some("on".into()),
         ..Form::default()
     };
-    form(&visit, &new, None).await
+    form(&visit, &new, Way::Passkey, None).await
 }
 
 pub async fn ask(session: Session, request: Request) -> laravel::Result<Response> {
@@ -152,18 +158,31 @@ pub async fn finish(session: Session, request: Request) -> laravel::Result<Respo
         return closed(&visit).await;
     };
     let typed: Form = visit.request.parse()?;
-    let Typed { title, name, email } = match typed.check() {
+    let way = Way::of(typed.reply.as_deref());
+    let Checked { title, name, email } = match typed.check() {
         Ok(typed) => typed,
-        Err(wrong) => return form(&visit, &typed, Some(wrong)).await,
+        Err(wrong) => return form(&visit, &typed, way, Some(wrong)).await,
     };
     let made = passkey::newcomer(&visit, typed.reply.as_deref().unwrap_or_default());
-    if made.is_none() && passkeys_work() {
-        let wrong = match typed.reply.as_deref() {
-            None | Some("") => "passkey-needed",
-            Some(_) => "passkey-not-made",
-        };
-        return form(&visit, &typed, Some(wrong)).await;
-    }
+    let passkey = visit.text("passkey")?;
+    let hash;
+    let way_in = match &made {
+        Some((_, answer, question)) => WayIn::Passkey {
+            name: &passkey,
+            answer,
+            question,
+        },
+        None if way == Way::Passkey => return form(&visit, &typed, way, Some("passkey-not-made")).await,
+        None if typed.way.as_deref() == Some("none") && !passkeys_work() => WayIn::ServerLinks,
+        None => match choose(&visit, typed.password.as_ref(), &name, &email, Some(&title)).await? {
+            Chosen::Good(made) => {
+                hash = made;
+                WayIn::Password(&hash)
+            }
+            Chosen::No(wrong) => return form(&visit, &typed, way, Some(wrong)).await,
+            Chosen::Refused(page) => return Ok(page),
+        },
+    };
     let id = match &made {
         Some((id, ..)) => *id,
         None => changes::uuid(changes::new_id()?),
@@ -172,9 +191,7 @@ pub async fn finish(session: Session, request: Request) -> laravel::Result<Respo
         id,
         name: &name,
         email: &email,
-        passkey: &visit.text("passkey")?,
-        answer: made.as_ref().map(|(_, answer, question)| (answer, question)),
-        there: None,
+        way_in,
     };
     let site = Site {
         language: visit.language,
@@ -189,11 +206,11 @@ pub async fn finish(session: Session, request: Request) -> laravel::Result<Respo
             visit.warn("setup-too-late")?;
             return closed(&visit).await;
         }
-        Finished::BadPasskey => return form(&visit, &typed, Some("passkey-not-made")).await,
+        Finished::BadPasskey => return form(&visit, &typed, way, Some("passkey-not-made")).await,
     }
     visit.session.forget(OPENED);
     visit.signed_in(id, 0, "setup").await?;
-    if made.is_some() {
+    if !matches!(way_in, WayIn::ServerLinks) {
         visit.say("setup-done-codes")?;
         return go("/dashboard/profile/codes");
     }

@@ -40,6 +40,8 @@ struct Piece {
     look: Look,
     /// How it would look without the traced changes, when that is different.
     was: Option<Look>,
+    /// Whether others chose the link on words that the traced ones added.
+    is_link_theirs: bool,
 }
 
 impl Piece {
@@ -49,12 +51,19 @@ impl Piece {
             text,
             look,
             was: None,
+            is_link_theirs: false,
         }
     }
 
     /// How it looked before the traced ones changed it.
     fn original(&self) -> &Look {
         self.was.as_ref().unwrap_or(&self.look)
+    }
+
+    /// Whether `other` can be one piece with it.
+    fn is_like(&self, other: &Self) -> bool {
+        (self.from, self.is_link_theirs) == (other.from, other.is_link_theirs)
+            && (&self.look, &self.was) == (&other.look, &other.was)
     }
 
     /// It looks like `now` from here on, because of the traced ones or of someone else.
@@ -64,6 +73,9 @@ impl Piece {
         }
         let before = std::mem::replace(&mut self.look, Arc::clone(now));
         if self.from != From::Others {
+            if link_in(&before) != link_in(now) {
+                self.is_link_theirs = !traced && link_in(now).is_some();
+            }
             return;
         }
         let was = self.was.take();
@@ -261,6 +273,15 @@ fn link_in(look: &Look) -> Option<&str> {
     })
 }
 
+/// `look` with the link that `other` has.
+fn with_link_of(look: &Look, other: &Look) -> Look {
+    let is_link = |kind: &&MarkKind| matches!(kind, MarkKind::Link(_));
+    let rest = look.iter().filter(|kind| !is_link(kind));
+    let mut kinds: Vec<_> = rest.chain(other.iter().filter(is_link)).cloned().collect();
+    kinds.sort();
+    kinds.into()
+}
+
 impl Trace {
     /// A text that nothing traced has touched.
     pub fn new(text: &Text) -> Self {
@@ -276,13 +297,12 @@ impl Trace {
         }
     }
 
-    /// What became of `was` in one step, for comparing two versions. Where that isn't followed word by word, it's one
-    /// replacement: nobody asks who wrote it.
-    pub fn between(was: &Text, now: &Text, effort: &Effort) -> Self {
+    /// The links that are other ones in `now` than in `was`, for comparing two versions. Where the words aren't followed one
+    /// by one, all of them are one replacement: nobody asks who wrote them.
+    pub fn links_between(was: &Text, now: &Text, effort: &Effort) -> Vec<LinkChange> {
         let mut trace = Self::new(was);
         trace.follow(now, true, false, effort);
-        trace.now = now.clone();
-        trace
+        trace.changed_links()
     }
 
     /// What it would say without the traced changes.
@@ -291,8 +311,15 @@ impl Trace {
         there.map(|piece| (piece.text.as_str(), piece.original()))
     }
 
-    /// The text without the traced changes: what everybody else made of it. `None` when nobody knows.
-    pub fn original(&self) -> Option<Text> {
+    /// Whether others have changed the text since the first traced change that is still in it.
+    pub const fn is_shared(&self) -> bool {
+        self.is_shared
+    }
+
+    /// The text without the traced changes: what everybody else made of it. `None` when nobody knows. Perhaps it never was
+    /// so, and then nobody is told that it was.
+    #[cfg(test)]
+    fn original(&self) -> Option<Text> {
         if !self.is_known {
             return None;
         }
@@ -383,7 +410,7 @@ impl Trace {
         // else, such as the beginning of `p-2` for that of `p-3`.
         let mut goes_on = false;
         let mut drop_too = |piece: Piece, goes_on: bool| match dropped.last_mut() {
-            Some(last) if goes_on && (last.from, &last.look, &last.was) == (piece.from, &piece.look, &piece.was) => {
+            Some(last) if goes_on && last.is_like(&piece) => {
                 last.text.push_str(&piece.text);
             }
             _ => dropped.push(piece),
@@ -641,13 +668,19 @@ impl Trace {
                         Word::Added(_) => take(&mut new, left),
                         Word::Same(_) => {
                             let length = next(&gone).min(next(&new));
-                            take(&mut gone, length)
-                                .zip(take(&mut new, length))
-                                .map(|(was, now)| Piece {
+                            take(&mut gone, length).zip(take(&mut new, length)).map(|(was, now)| {
+                                let was = if now.is_link_theirs {
+                                    with_link_of(&was.look, &now.look)
+                                } else {
+                                    was.look
+                                };
+                                Piece {
                                     from: From::Others,
-                                    was: Some(was.look).filter(|was| *was != now.look),
+                                    was: Some(was).filter(|was| *was != now.look),
+                                    is_link_theirs: false,
                                     ..now
-                                })
+                                }
+                            })
                         }
                     };
                     let Some(piece) = piece else { break };
@@ -662,7 +695,7 @@ impl Trace {
     fn push(&mut self, piece: Piece) {
         match self.pieces.last_mut() {
             _ if piece.text.is_empty() => {}
-            Some(last) if (last.from, &last.look, &last.was) == (piece.from, &piece.look, &piece.was) => {
+            Some(last) if last.is_like(&piece) => {
                 last.text.push_str(&piece.text);
             }
             _ => self.pieces.push(piece),
@@ -739,12 +772,28 @@ impl Trace {
         kept
     }
 
-    /// The links that the traced changes put there, took away or sent somewhere else. Other words in a link that
-    /// goes where it went are no change of it.
+    /// The links that the traced changes put there, took away or sent somewhere else. One that is in the text is always
+    /// named when nobody but the traced ones can have made it, whoever wrote its words, and never when others did.
     pub fn links(&self) -> Vec<LinkChange> {
+        let theirs = self.linked.of_the_traced(&self.now);
         if !self.is_known {
-            return self.linked.of_the_traced(&self.now);
+            return theirs;
         }
+        let addresses =
+            |links: &[LinkChange]| -> BTreeSet<String> { links.iter().filter_map(|link| link.now.clone()).collect() };
+        let mut found = self.changed_links();
+        let known = addresses(&theirs);
+        found.retain(|link| link.now.as_ref().is_none_or(|to| known.contains(to)));
+        let named = addresses(&found);
+        let is_unseen = |link: &LinkChange| link.now.as_ref().is_some_and(|to| !named.contains(to));
+        let unseen: Vec<_> = theirs.into_iter().filter(is_unseen).collect();
+        found.extend(unseen);
+        found
+    }
+
+    /// The links that are different on the words that are known. Other words in a link that goes where it went are no change
+    /// of it.
+    fn changed_links(&self) -> Vec<LinkChange> {
         let mut found: Vec<LinkChange> = Vec::new();
         let mut add = |text: &str, was: Option<&str>, now: Option<&str>| match found.last_mut() {
             Some(last) if (last.was.as_deref(), last.now.as_deref()) == (was, now) => last.text.push_str(text),
@@ -780,6 +829,7 @@ impl Trace {
             let of = |from: From| all.iter().filter(move |piece| piece.from == from);
             let links_of = |from: From| {
                 of(from)
+                    .filter(|piece| !piece.is_link_theirs)
                     .filter_map(|piece| link_in(&piece.look))
                     .collect::<BTreeSet<&str>>()
             };
@@ -789,6 +839,7 @@ impl Trace {
                 .filter(|piece| link_in(&piece.look).is_some_and(|link| !added.contains(link) && !is_known(link)))
                 .collect();
             let new: Vec<&Piece> = of(From::Added)
+                .filter(|piece| !piece.is_link_theirs)
                 .filter(|piece| link_in(&piece.look).is_some_and(|link| !removed.contains(link) && !is_known(link)))
                 .collect();
             if let ([gone], [new]) = (gone.as_slice(), new.as_slice()) {
@@ -1046,10 +1097,14 @@ mod tests {
         trace.change(&linked("ONE our shop two THREE", &both, ""), false, &nothing);
         assert!(!trace.is_known && trace.words() == [Same("ONE our shop two THREE".into())]);
         assert_eq!(links(&trace), [("our shop".into(), None, Some(to.into()))]);
-        // Somebody writes in the link, so it's no longer only the tool's.
+        // Somebody writes in the link, and it still goes where the tool sent it.
         let both = [("our own shop", to), ("two", theirs)];
         trace.change(&linked("ONE our own shop two THREE", &both, ""), false, &nothing);
-        assert_eq!(links(&trace), []);
+        assert_eq!(links(&trace), [("our own shop".into(), None, Some(to.into()))]);
+        // They put one more to there, and that one is theirs.
+        let both = [("ONE", to), ("our own shop", to), ("two", theirs)];
+        trace.change(&linked("ONE our own shop two THREE", &both, ""), false, &nothing);
+        assert_eq!(links(&trace), [("our own shop".into(), None, Some(to.into()))]);
         // As it was before, nothing of the tool is left.
         trace.change(&start, false, &nothing);
         assert!(trace.is_clean() && trace.is_known);

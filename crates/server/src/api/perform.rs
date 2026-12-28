@@ -11,7 +11,7 @@ use serde_json::{Map, Value as Json, json};
 
 use super::endpoints::{Endpoint, Operation};
 use super::host::ServerHost;
-use super::pictures;
+use super::{menus, pictures};
 use crate::address;
 
 /// What a request says, before anything is made of it.
@@ -96,7 +96,7 @@ impl Asked {
         Self::version(version)
     }
 
-    fn change(&self) -> Result<Id> {
+    pub(super) fn change(&self) -> Result<Id> {
         let [change] = self.members(["change"])?;
         let id = change.as_str().and_then(|text| text.parse().ok());
         id.ok_or_else(|| Error::Invalid("`change` must be the id of a change from the history".into()))
@@ -206,6 +206,7 @@ pub(super) async fn perform<S: Storage>(
             let marks = content.keep(caller, asked.id()?, seen, places.as_deref()).await?;
             address::in_marks(marks.to_json())
         }
+        Operation::Menus(wanted) => return menus::perform(storage, host, caller, wanted, asked).await,
         Operation::Pictures(wanted) => return pictures::perform(storage, host, caller, wanted, asked).await,
         Operation::UndoMarks => {
             let (seen, places) = asked.places()?;

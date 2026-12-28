@@ -54,7 +54,7 @@ async fn login_ids(person: Uuid) -> Vec<Uuid> {
 
 // Which providers exist.
 
-const ADDRESSES: [&str; 36] = [
+const ADDRESSES: [&str; 41] = [
     "/sign-in",
     "/sign-in/new-login",
     "/sign-in/new-login/create",
@@ -64,7 +64,12 @@ const ADDRESSES: [&str; 36] = [
     "/sign-in/passkey",
     "/sign-in/passkey/answer",
     "/account",
-    "/account.css",
+    "/account/security",
+    "/account/organizations",
+    "/tokens.css",
+    "/parts.css",
+    "/frame.js",
+    "/account-pages.css",
     "/account.js",
     "/account/confirm",
     "/account/data",
@@ -105,7 +110,7 @@ async fn without_a_provider_there_is_nothing_to_find(app: Application) {
     for page in ["/", "/download"] {
         let text = app.get(page).await.text();
         assert!(
-            ["/sign-in", "account.css", "/terms", "/privacy"]
+            ["/sign-in", "account-pages.css", "/terms", "/privacy"]
                 .iter()
                 .all(|never| !text.contains(never)),
             "{page}"
@@ -228,8 +233,14 @@ async fn a_new_provider_needs_no_change_to_the_flow() {
         browser.get("/sign-in").await.assert_see("Continue with Pigeon Post");
         browser.sign_up("google", ANN).await;
         assert_eq!(browser.leave("pigeon", "connect").await.get("nonce").len(), 43);
-        browser.arrive("pigeon", "").await.assert_redirect_to("/account");
-        browser.get("/account").await.assert_see("Pigeon Post is connected.");
+        browser
+            .arrive("pigeon", "")
+            .await
+            .assert_redirect_to("/account/security");
+        browser
+            .get("/account/security")
+            .await
+            .assert_see("Pigeon Post is connected.");
 
         // This provider checks nothing itself. Still, only a trip to it that this browser started counts,
         // and only once.
@@ -878,8 +889,8 @@ async fn i_already_have_one_signs_in_first_and_then_asks(app: Application) {
     browser
         .post("/account/logins", &[])
         .await
-        .assert_redirect_to("/account");
-    assert_says(&browser.get("/account").await, "GitHub is connected.");
+        .assert_redirect_to("/account/security");
+    assert_says(&browser.get("/account/security").await, "GitHub is connected.");
 
     let mut later = Browser::new(&app);
     later.sign_in("github", hidden).await;
@@ -900,7 +911,10 @@ async fn a_login_left_waiting_is_not_offered_to_the_next_person(app: Application
         .assert_redirect_to("/sign-in/new-login");
     shared.sign_in("google", ANN).await;
     shared.get("/sign-in/new-login").await.assert_redirect_to("/account");
-    shared.post("/account/logins", &[]).await.assert_redirect_to("/account");
+    shared
+        .post("/account/logins", &[])
+        .await
+        .assert_redirect_to("/account/security");
     assert_eq!(count("identities").await, 1);
 
     // "Not now" really means no.
@@ -911,7 +925,10 @@ async fn a_login_left_waiting_is_not_offered_to_the_next_person(app: Application
         .post("/sign-in/new-login/forget", &[])
         .await
         .assert_redirect_to("/account");
-    shared.post("/account/logins", &[]).await.assert_redirect_to("/account");
+    shared
+        .post("/account/logins", &[])
+        .await
+        .assert_redirect_to("/account/security");
     assert_eq!(count("identities").await, 1);
 }
 
@@ -962,7 +979,7 @@ async fn an_empty_account_can_be_replaced_after_a_question(app: Application) {
 
     ann.post("/account/logins", &[("delete_empty", "true")])
         .await
-        .assert_redirect_to("/account");
+        .assert_redirect_to("/account/security");
     for (table, left) in [("people", 1), ("accounts", 1), ("memberships", 1), ("identities", 2)] {
         assert_eq!(count(table).await, left, "{table}");
     }
@@ -1071,16 +1088,20 @@ async fn the_last_way_in_stays(app: Application) {
     let id = person(ANN.email).await;
     let google = login_ids(id).await[0];
     let remove = |login: Uuid| format!("/account/logins/{login}/remove");
-    ann.get("/account").await.assert_dont_see("Disconnect<");
-    ann.post(&remove(google), &[]).await.assert_redirect_to("/account");
-    assert_says(&ann.get("/account").await, "That’s your only login");
+    ann.get("/account/security").await.assert_dont_see("Disconnect<");
+    ann.post(&remove(google), &[])
+        .await
+        .assert_redirect_to("/account/security");
+    assert_says(&ann.get("/account/security").await, "That’s your only login");
 
     ann.connect("github", ANN).await;
     assert_eq!(login_ids(id).await.len(), 2);
     app.travel(7.days());
     ann.sign_in("google", ANN).await;
-    ann.post(&remove(google), &[]).await.assert_redirect_to("/account");
-    assert_says(&ann.get("/account").await, "Google is disconnected.");
+    ann.post(&remove(google), &[])
+        .await
+        .assert_redirect_to("/account/security");
+    assert_says(&ann.get("/account/security").await, "Google is disconnected.");
     let left = login_ids(id).await;
     assert_eq!(left.len(), 1);
     ann.post(&remove(left[0]), &[]).await;
@@ -1136,8 +1157,8 @@ async fn nobody_can_remove_a_login_of_someone_else(app: Application) {
     for login in &theirs {
         ann.post(&format!("/account/logins/{login}/remove"), &[])
             .await
-            .assert_redirect_to("/account");
-        assert_says(&ann.get("/account").await, "isn’t connected to your account");
+            .assert_redirect_to("/account/security");
+        assert_says(&ann.get("/account/security").await, "isn’t connected to your account");
     }
     assert_eq!(login_ids(person(BO.email).await).await, theirs);
     let mut nobody = Browser::new(&app);
@@ -1193,10 +1214,10 @@ async fn changing_logins_needs_proof_from_the_last_ten_minutes(app: Application)
     app.travel(10.minutes());
     ann.post(&remove, &[])
         .await
-        .assert_redirect_to("/account/confirm?next=/account");
+        .assert_redirect_to("/account/confirm?next=/account/security");
     ann.post("/auth/google", &[("for", "connect")])
         .await
-        .assert_redirect_to("/account/confirm?next=/account");
+        .assert_redirect_to("/account/confirm?next=/account/security");
     assert_eq!(login_ids(id).await.len(), 2);
     let page = ann.get("/account/confirm?next=/account").await;
     assert_says(&page, "Sign in again");
@@ -1209,7 +1230,7 @@ async fn changing_logins_needs_proof_from_the_last_ten_minutes(app: Application)
         .assert_redirect_to("/account");
     ann.post(&remove, &[])
         .await
-        .assert_redirect_to("/account/confirm?next=/account");
+        .assert_redirect_to("/account/confirm?next=/account/security");
     assert_eq!(ann.who().await.as_deref(), Some(ANN.email));
 
     let trip = ann
@@ -1219,7 +1240,7 @@ async fn changing_logins_needs_proof_from_the_last_ten_minutes(app: Application)
         .await
         .assert_redirect_to("/download");
     app.travel(599.seconds());
-    ann.post(&remove, &[]).await.assert_redirect_to("/account");
+    ann.post(&remove, &[]).await.assert_redirect_to("/account/security");
     assert_eq!(login_ids(id).await.len(), 1);
 }
 
@@ -1249,7 +1270,9 @@ async fn a_waiting_login_is_connected_only_after_a_fresh_check(app: Application)
     ann.arrive("google", &trip.answer(ANN))
         .await
         .assert_redirect_to("/sign-in/new-login");
-    ann.post("/account/logins", &[]).await.assert_redirect_to("/account");
+    ann.post("/account/logins", &[])
+        .await
+        .assert_redirect_to("/account/security");
     assert_eq!(count("identities").await, 2);
 }
 
@@ -1276,7 +1299,9 @@ async fn a_fresh_check_that_ends_on_the_way_is_asked_for_again(app: Application)
         .await
         .assert_redirect_to("/sign-in/new-login");
     assert_eq!(count("identities").await, 1);
-    ann.post("/account/logins", &[]).await.assert_redirect_to("/account");
+    ann.post("/account/logins", &[])
+        .await
+        .assert_redirect_to("/account/security");
     assert_eq!(count("identities").await, 2);
 }
 
@@ -1308,7 +1333,7 @@ async fn only_the_browser_that_changes_a_login_gets_a_new_token(app: Application
 
     // And both see what changed.
     for browser in [&mut one, &mut two] {
-        assert_says(&browser.get("/account").await, "GitHub was connected");
+        assert_says(&browser.get("/account/security").await, "GitHub was connected");
     }
 }
 
@@ -1438,6 +1463,7 @@ async fn the_pages_load_nothing_from_outside_and_are_never_kept(app: Application
     pages.push(ann.get("/sign-in/new-login").await);
     ann.create().await;
     pages.push(ann.get("/account").await);
+    pages.push(ann.get("/account/security").await);
     pages.push(ann.get("/account/confirm").await);
     for page in &pages {
         page.assert_ok()
@@ -1453,11 +1479,22 @@ async fn the_pages_load_nothing_from_outside_and_are_never_kept(app: Application
         for never in ["ga.js", "googletagmanager", "style=", "src=\"http", "href=\"http"] {
             assert!(!html.contains(never), "{never} in {html}");
         }
-        // One script, and it's ours: for passkeys.
-        assert_eq!(html.matches("<script").count(), 1, "{html}");
+        // One script for passkeys, and one for the menu where there is one. Both are ours.
+        let has_menu = usize::from(html.contains("<nav class=\"side\""));
+        assert_eq!(html.matches("<script").count(), 1 + has_menu, "{html}");
+        assert_eq!(
+            html.matches("<script type=\"module\" src=\"/frame.js?v=").count(),
+            has_menu
+        );
         assert!(html.contains("<script src=\"/account.js?v="));
     }
-    for (file, kind) in [("/account.css", "text/css"), ("/account.js", "text/javascript")] {
+    for (file, kind) in [
+        ("/tokens.css", "text/css"),
+        ("/parts.css", "text/css"),
+        ("/frame.js", "text/javascript"),
+        ("/account-pages.css", "text/css"),
+        ("/account.js", "text/javascript"),
+    ] {
         app.get(file)
             .await
             .assert_ok()
@@ -1478,7 +1515,8 @@ async fn a_name_cannot_become_part_of_the_page(app: Application) {
     let question = browser.get("/sign-in/new-login").await;
     browser.create().await;
     let account = browser.get("/account").await;
-    for page in [question, account] {
+    let details = browser.get("/account/details").await;
+    for page in [question, account, details] {
         assert!(!page.text().contains("<script>"));
         assert_says(&page, "&lt;script&gt;alert(1)");
     }

@@ -76,8 +76,8 @@ async fn disconnecting_a_login_signs_out_every_other_browser(app: Application) {
     let (mut one, mut two, mut bo) = three(&app).await;
     let mut before = one.clone();
     let path = disconnect("github").await;
-    one.post(&path, &[]).await.assert_redirect_to("/account");
-    let page = one.get("/account").await;
+    one.post(&path, &[]).await.assert_redirect_to("/account/security");
+    let page = one.get("/account/security").await;
     assert!(page.text().contains("every other browser is signed out"));
     assert_only_this_one(&mut one, &mut before, &mut two, &mut bo).await;
 
@@ -158,7 +158,7 @@ async fn a_sign_in_that_waits_for_its_second_step_is_over_too(app: Application) 
     let options = waiting[3].ask("second-step").await;
     // It's another login that goes.
     let path = disconnect("github").await;
-    one.post(&path, &[]).await.assert_redirect_to("/account");
+    one.post(&path, &[]).await.assert_redirect_to("/account/security");
 
     waiting[0]
         .get("/sign-in/second-step")

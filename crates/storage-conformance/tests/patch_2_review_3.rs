@@ -168,6 +168,10 @@ struct Writer {
     dice: Dice,
     next: Cell<usize>,
     is_ordinary: bool,
+    /// Whether texts are full of links, of which several go to the same place.
+    has_links: bool,
+    /// How many edits there are at once.
+    edits: usize,
 }
 
 impl Writer {
@@ -222,6 +226,19 @@ impl Writer {
 
     fn marks(&self, who: char, text: &str) -> Json {
         let length = text.chars().count();
+        if self.has_links {
+            let ends = text.chars().chain([' ']).enumerate();
+            let ends = ends.filter(|(_, character)| *character == ' ').map(|(index, _)| index);
+            let (mut from, mut marks) = (0, Vec::new());
+            for to in ends {
+                if to > from && self.dice.pick(3) > 0 {
+                    let href = format!("https://{}.example", self.dice.pick(4));
+                    marks.push(json!({ "type": "link", "from": from, "to": to, "href": href }));
+                }
+                from = to + 1;
+            }
+            return marks.into();
+        }
         let mut marks = Vec::new();
         for kind in ["bold", "link"] {
             if length > 3 && self.dice.pick(5) == 0 {
@@ -243,7 +260,7 @@ impl Writer {
         let is = |id: &str, ty: &str| there[id].0[0] == ty;
         let paragraph = |text: String| json!({ "type": "core/paragraph", "props": { "text": text } });
         let mut edits = Vec::new();
-        for _ in 0..=dice.pick(2) {
+        for _ in 0..=dice.pick(self.edits) {
             let Some(id) = (!ids.is_empty()).then(|| *dice.one(&ids)) else {
                 edits.push(json!({ "do": "insert", "block": paragraph(self.text(who, 5)), "at": { "end_of": null } }));
                 break;
@@ -389,6 +406,8 @@ async fn history(seed: u64, seen: &mut Seen, wrong: &mut Vec<String>, out: &mut 
         dice: Dice(Cell::new(seed.wrapping_mul(0xA076_1D64_78BD_642F))),
         next: Cell::new(0),
         is_ordinary,
+        has_links: seed % 5 == 4,
+        edits: if seed % 5 == 3 { 12 } else { 2 },
     };
     let dice = &writer.dice;
     let long = if seed % 8 == 1 { 520 } else { 8 };
@@ -407,7 +426,7 @@ async fn history(seed: u64, seen: &mut Seen, wrong: &mut Vec<String>, out: &mut 
         ..NewEntry::default()
     };
     let mut now = office.content().create(&ada, &new).await.unwrap();
-    let id = now.id;
+    let (id, first_version) = (now.id, now.version);
     let mut known = Known {
         been: BTreeMap::new(),
         by_tool: BTreeMap::new(),
@@ -423,6 +442,18 @@ async fn history(seed: u64, seen: &mut Seen, wrong: &mut Vec<String>, out: &mut 
         office.world().pass(*dice.one(&[1_000, 60_000, 3_600_000]));
         let person = [&ada, &ben][dice.pick(2)];
         let steps = *dice.one(&[0, 100, 10_000, Effort::most(), Effort::most(), Effort::most()]);
+        if std::env::var("COMPONENTOR_DUMP").is_ok() {
+            for steps in [0, 300, 5_000, 100_000, Effort::most()] {
+                let marks = content(&office, &storage, steps)
+                    .marks(&ada, id)
+                    .await
+                    .unwrap()
+                    .to_json();
+                let _ = writeln!(out, "{seed} {step} marks {steps} {marks}");
+            }
+            let compared = office.content().compare(&ada, id, first_version, now.version).await;
+            let _ = writeln!(out, "{seed} {step} compared {}", compared.unwrap_or_default());
+        }
         match dice.pick(20) {
             0..=6 => {
                 let edits = writer.edits('t', &now, &known.been);
@@ -675,8 +706,20 @@ async fn history(seed: u64, seen: &mut Seen, wrong: &mut Vec<String>, out: &mut 
                 has_kept = true;
             }
             _ => {
-                if dice.pick(3) == 0 {
-                    office.content().keep(person, id, now.version, None).await.unwrap();
+                let marks = office.content().marks(person, id).await.unwrap().marks;
+                if !marks.is_empty() && dice.pick(2) == 0 {
+                    let one = [dice.one(&marks).place.clone()];
+                    let kept = office
+                        .content()
+                        .keep(person, id, now.version, Some(&one))
+                        .await
+                        .unwrap();
+                    let _ = writeln!(out, "{seed} {step} kept {one:?} {}", kept.to_json());
+                    has_kept = true;
+                    untouched = None;
+                } else if dice.pick(3) == 0 {
+                    let kept = office.content().keep(person, id, now.version, None).await.unwrap();
+                    let _ = writeln!(out, "{seed} {step} kept {}", kept.to_json());
                     has_kept = true;
                     untouched = None;
                 }
@@ -718,7 +761,6 @@ fn links_to(text: &Json) -> BTreeSet<String> {
 /// A link that a person made is never said to be a tool's, and one that only a tool can have made is always named, however
 /// much work may be done.
 #[test]
-#[ignore = "a person's link on a tool's words is said to be the tool's, as in 0.2.1"]
 fn links_are_named_as_whose_they_are() {
     let histories = std::env::var("HISTORIES").map_or(100, |text| text.parse().unwrap());
     let (mut named, mut hidden, mut wrong) = ([0; 2], [0; 2], Vec::new());
@@ -732,6 +774,8 @@ fn links_are_named_as_whose_they_are() {
                 dice: Dice(Cell::new(seed)),
                 next: Cell::new(0),
                 is_ordinary: false,
+                has_links: false,
+                edits: 2,
             };
             let start = writer.text('p', if seed % 4 == 0 { 520 } else { 8 });
             let mut now = office.post(&ada, "Links", &[&start]).await;
@@ -858,7 +902,6 @@ fn what_a_person_puts_back_with_a_word_more_is_not_marked() {
 
 /// Somebody links words that a tool wrote. The words are the tool's, and the link isn't.
 #[test]
-#[ignore = "it's said to be the tool's, as in 0.2.1"]
 fn a_persons_link_on_a_tools_words_is_the_persons() {
     let storage = Memory::default();
     run(async {

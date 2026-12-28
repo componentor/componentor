@@ -54,7 +54,15 @@ pub async fn stream(
     };
     let stream = EventStream::channel(async move |sender| {
         loop {
-            let event = match listener.next().await? {
+            #[cfg(unix)]
+            let next = tokio::select! {
+                next = listener.next() => next?,
+                // Another version answers from now on. The browser comes back with the last id, so it misses nothing.
+                () = crate::updates::link::leaving() => return Ok(()),
+            };
+            #[cfg(not(unix))]
+            let next = listener.next().await?;
+            let event = match next {
                 Next::Here(at) => event("here", at, json!({})),
                 Next::News(at, news) => event("news", at, news),
                 Next::Again(at) => event("again", at, json!({})),

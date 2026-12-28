@@ -16,6 +16,7 @@ name = "componentor_control_plane"
 
 [dependencies]
 componentor-accounts.workspace = true
+componentor-design.workspace = true
 componentor-email = { path = "../../plugins/email" }
 componentor-hosting-wire.workspace = true
 componentor-migrations.workspace = true

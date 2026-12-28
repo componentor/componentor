@@ -1,4 +1,5 @@
 // Dragging files over the window. Our own ghost says how many there are, because the browser's is different everywhere.
+import { follow } from '../ghost.js';
 import { counted, words } from './common.js';
 
 const isFiles = ({ dataTransfer }) => dataTransfer?.types.includes('Files');
@@ -22,7 +23,7 @@ export function dropping(over, drop) {
       ghost.textContent = counted(words('file'), words('files'), event.dataTransfer.items.length || 1);
       document.body.append(ghost);
     }
-    ghost.style.transform = `translate(${event.clientX + 14}px, ${event.clientY + 14}px)`;
+    follow(ghost, event);
     over(event);
   });
   addEventListener('dragleave', (event) => ghost && isOutside(event) && end());

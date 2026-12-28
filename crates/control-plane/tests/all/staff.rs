@@ -599,7 +599,8 @@ async fn no_script_runs_on_the_staff_pages(app: Application) -> laravel::Result<
     for page in &pages {
         page.assert_ok();
         let html = page.text();
-        assert_eq!(html.matches("<script").count(), 1, "{html}");
+        let has_menu = usize::from(html.contains("<nav class=\"side\""));
+        assert_eq!(html.matches("<script").count(), 1 + has_menu, "{html}");
         assert!(!html.contains("<img") && !html.contains('\u{202e}'), "{html}");
         let policy = page.header("content-security-policy").unwrap();
         assert!(policy.starts_with("default-src 'self';"), "{policy}");
@@ -610,7 +611,7 @@ async fn no_script_runs_on_the_staff_pages(app: Application) -> laravel::Result<
     cy.post(&format!("/staff/blocks/{id_of_the_block}/lift"), &[("reason", SCRIPT)])
         .await;
     let html = ann.get("/account").await.text();
-    assert_eq!(html.matches("<script").count(), 1, "{html}");
+    assert_eq!(html.matches("<script").count(), 2, "{html}");
     Ok(())
 }
 

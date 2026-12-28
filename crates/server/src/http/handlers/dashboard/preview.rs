@@ -4,10 +4,12 @@
 //! It shows no more than the connection and its person may see right now.
 
 use componentor_core::Error;
+use componentor_core::operations::Menus;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 
 use super::content::in_the_sites_look;
+use super::menus::in_the_sites_look as menu_in_the_sites_look;
 use super::visit::Visit;
 use crate::api::ServerHost;
 use crate::changes;
@@ -59,12 +61,14 @@ async fn show(
         Ok(draft) => content.get(&caller, entry).await.map(|entry| (entry, draft)),
         Err(error) => Err(error),
     };
+    let texts = ("preview-shared-note", "preview-shared-open");
     match found {
-        Ok((entry, draft)) => {
-            let texts = ("preview-shared-note", "preview-shared-open");
-            in_the_sites_look(&visit, &entry, &draft, texts).await
-        }
+        Ok((entry, draft)) => in_the_sites_look(&visit, &entry, &draft, texts).await,
         Err(Error::NotFound | Error::Refused(_)) => {
+            let menu = Menus::new(&storage, &*host).preview(&caller, entry).await;
+            if let Ok(menu) = menu {
+                return menu_in_the_sites_look(&visit, &menu, None, texts).await;
+            }
             let page = visit.page("preview-over", data! {}).await?;
             Ok(page.with_status(StatusCode::NOT_FOUND))
         }

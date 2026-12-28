@@ -8,7 +8,7 @@ use componentor_accounts::rate_limits::{self, Who};
 use componentor_accounts::testing::copies::with_two_copies;
 use laravel::db::{self, col, values};
 use laravel::testing::prelude::*;
-use laravel::time::ToSpan;
+use laravel::time::{Timestamp, ToSpan};
 use serde_json::json;
 
 use crate::support::*;
@@ -365,6 +365,50 @@ async fn a_connection_ends_by_itself(app: Application) {
     assert_eq!(refresh(&app, &tool.refresh, CLAUDE).await.0, 400);
     app.tick("connections:clean-up").await.unwrap();
     assert_eq!((count("connections").await, count("connection_tokens").await), (0, 0));
+}
+
+/// That a tool used its connection is written down after the answer, and that can wait while somebody else writes.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_connection_that_was_just_used_goes_on_before_that_is_written() {
+    with_two_copies(app::configure, env!("CARGO_MANIFEST_DIR"), async |one, two| {
+        one.freeze_second();
+        shelf(one);
+        let mut ann = ann(one).await;
+        let mut tool = Tool::connect(&mut ann, &USUAL).await;
+        one.travel((7 * 24 * 60 - 5).minutes());
+        tool.refresh().await;
+        let last_used = async || {
+            let at = one.scope(async || db::table("connections").value::<Timestamp>("last_used_at").await);
+            at.await.unwrap().unwrap()
+        };
+        let began = last_used().await;
+        let find = async || {
+            one.scope(async || connections::with_token(&tool.access).await.unwrap())
+                .await
+        };
+        let written = two.scope(async || {
+            db::transaction(async |_| {
+                db::table("connections").update(values! { tool: "other" }).await?;
+                let connection = find().await.expect("it still works");
+                one.scope(async || connections::note_use(&connection)).await;
+                one.travel(10.minutes());
+                assert_eq!(last_used().await, began, "it isn't written yet");
+                assert!(find().await.is_some());
+                let listed = one.scope(async || connections::list(None).await).await?;
+                assert_eq!(listed.len(), 1);
+                Ok(())
+            })
+            .await
+        });
+        written.await.unwrap();
+        while last_used().await == began {
+            tokio::task::yield_now().await;
+        }
+        one.tick("connections:clean-up").await.unwrap();
+        assert!(find().await.is_some());
+    })
+    .await
+    .unwrap();
 }
 
 #[laravel::test]

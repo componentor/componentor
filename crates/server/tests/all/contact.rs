@@ -73,8 +73,8 @@ async fn nothing_is_sent_before_someone_has_set_up_the_site_and_seen_the_choice(
     let mut ann = Browser::new(&app).await;
     ann.open_setup().await;
     let page = ann.get(SETUP).await;
-    page.assert_see("Let us count this site")
-        .assert_see(&format!("the version, {VERSION}"));
+    page.assert_see("Share basic usage data")
+        .assert_see("https://componentor.com/guide/install#what-your-site-tells-us");
     let html = page.text();
     let switch = html.split("name=\"contact\"").nth(1).unwrap();
     assert!(switch.split('>').next().unwrap().ends_with(" checked"));
@@ -120,7 +120,7 @@ async fn setting_up_with_a_command_says_so_and_can_leave_it_off() {
             .await;
         done.assert_successful();
         let said = done.error_output();
-        assert_eq!(said.contains("it sends two things"), is_on, "{said}");
+        assert_eq!(said.contains("It shares basic usage data"), is_on, "{said}");
         let app = site.start();
         assert_eq!(app.scope(async || self::is_on().await).await, is_on);
     }
@@ -160,7 +160,7 @@ async fn an_administrator_can_change_it_and_nobody_else(app: Application) {
     assert!(is_on().await);
 
     let page = ann.get(PAGE).await;
-    page.assert_see(VERSION).assert_dont_see("This is all that is sent");
+    page.assert_see(VERSION).assert_dont_see("This is all that’s shared");
     let counter = Counter::default();
     app.travel(1.hour());
     contact::call(&counter).await.unwrap();
@@ -168,7 +168,7 @@ async fn an_administrator_can_change_it_and_nobody_else(app: Application) {
     ann.sign_in().await;
     ann.get(PAGE)
         .await
-        .assert_see("This is all that is sent")
+        .assert_see("This is all that’s shared")
         .assert_see(&number);
 
     ann.post(PAGE, &[]).await.assert_redirect_to(PAGE);

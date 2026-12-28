@@ -3,11 +3,11 @@
 {% block title %}Sign in{% endblock %}
 {% block content %}
 <p>Use an account you already have. We only ask for your name and email address, and you don’t need a new password.</p>
-<div class="choices">
+<div class="buttons">
   {% for provider in providers %}{{ go_to(provider, "Continue with " ~ provider.name, "sign-in", page.next) }}
   {% endfor %}
 </div>
-<section>
+<section class="group">
   <h2>Have you added a passkey?</h2>
   <p>Then your face, fingerprint or device PIN is enough.</p>
   {{ passkey("sign-in", next=page.next) }}

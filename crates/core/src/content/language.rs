@@ -327,7 +327,7 @@ pub async fn delete<S: Storage, C: Clock, R: Rng>(
 }
 
 /// The changeset may only be written while the site has the language `tag`.
-pub(super) async fn require<S: Storage, C: Clock, R: Rng>(
+pub(crate) async fn require<S: Storage, C: Clock, R: Rng>(
     storage: &S,
     builder: &mut ChangeSetBuilder<'_, C, R>,
     tag: &LanguageTag,

@@ -1,6 +1,7 @@
 //! A copy of the database before it's migrated. How one is made differs, so the app that has the content does it.
 
 use std::fmt;
+use std::path::PathBuf;
 use std::pin::Pin;
 
 use laravel::Result;
@@ -13,7 +14,7 @@ pub type Working<'a, T> = Pin<Box<dyn Future<Output = Result<T>> + Send + 'a>>;
 
 /// Makes sure that there's a copy of the database before a migration changes it.
 ///
-/// Both are asked while nobody else can migrate, and only when there is something to run.
+/// The first two are asked while nobody else can migrate, and only when there is something to run.
 pub trait KeepCopy: fmt::Debug + Send + Sync {
     /// Why a person must say that they have a copy, in words for them. `None` when [`make`](Self::make) makes one,
     /// or when nothing in the database could be lost.
@@ -33,6 +34,13 @@ pub trait KeepCopy: fmt::Debug + Send + Sync {
     fn finished<'a>(&'a self, db: &'a Connection) -> Working<'a, ()> {
         let _ = db;
         Box::pin(async { Ok(()) })
+    }
+
+    /// Another program here that knows the changes of this release, which the database has and this program doesn't know.
+    /// Only that one can undo them, so `migrate:back` is left to it.
+    fn newer(&self, database: Release) -> Option<PathBuf> {
+        let _ = database;
+        None
     }
 }
 

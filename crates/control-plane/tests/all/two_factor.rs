@@ -127,7 +127,13 @@ async fn no_address_opens_between_the_two_steps(app: Application) {
             browser.post(&path, &form).await
         };
         let text = response.text();
-        for secret in ["Your account</h1>", "otpauth", "class=\"codes\"", "publicKey"] {
+        for secret in [
+            "Overview</h1>",
+            "class=\"app\"",
+            "otpauth",
+            "class=\"codes\"",
+            "publicKey",
+        ] {
             assert!(
                 !text.contains(secret) || path == "/sign-in/passkey",
                 "{method} {path}:\n{text}"
@@ -138,7 +144,7 @@ async fn no_address_opens_between_the_two_steps(app: Application) {
             assert_eq!(leads_to, "/sign-in", "{method} {path}");
         }
         assert!(
-            !text.contains("<dt>Email address</dt>") && browser.who().await.is_none(),
+            !text.contains("Sign out</button>") && browser.who().await.is_none(),
             "{method} {path} signs in"
         );
         // A wrong code is logged, and nothing else changes.
@@ -272,7 +278,9 @@ async fn a_waiting_login_is_connected_after_both_steps(app: Application) {
     ann.second_step(&code(&secret, 1))
         .await
         .assert_redirect_to("/sign-in/new-login");
-    ann.post("/account/logins", &[]).await.assert_redirect_to("/account");
+    ann.post("/account/logins", &[])
+        .await
+        .assert_redirect_to("/account/security");
     assert_eq!(count("identities").await, 2);
 }
 
@@ -300,7 +308,7 @@ async fn it_turns_on_only_when_the_codes_are_saved(app: Application) {
     // No app and no passkey yet.
     ann.get("/account/two-factor/codes")
         .await
-        .assert_redirect_to("/account");
+        .assert_redirect_to("/account/security");
     ann.post("/account/two-factor/codes", &[("code", "aaaa-aaaa-aaaa")])
         .await
         .assert_redirect_to("/account/two-factor/codes");
@@ -314,7 +322,7 @@ async fn it_turns_on_only_when_the_codes_are_saved(app: Application) {
     }
     ann.get("/account/two-factor/codes")
         .await
-        .assert_redirect_to("/account");
+        .assert_redirect_to("/account/security");
     assert_eq!(ann.scan().await, secret, "the QR code changed under their hands");
     ann.post("/account/two-factor/app", &[("code", &code(&secret, 0))])
         .await
@@ -333,7 +341,7 @@ async fn it_turns_on_only_when_the_codes_are_saved(app: Application) {
 
     assert_eq!(ann.save_codes(TURN_ON).await, codes);
     assert_eq!((count("second_steps").await, count("recovery_codes").await), (1, 10));
-    assert_says(&ann.get("/account").await, "Two-factor sign-in was turned on");
+    assert_says(&ann.get("/account/security").await, "Two-factor sign-in was turned on");
     // The code that they typed to show that they have them isn't used up.
     let mut other = half(&app, ANN).await;
     other.second_step(&codes[3]).await.assert_redirect_to("/account");
@@ -380,7 +388,7 @@ async fn a_passkey_alone_can_be_the_second_step(app: Application) {
     let secret = ann.scan().await;
     ann.post("/account/two-factor/app", &[("code", &code(&secret, 0))])
         .await
-        .assert_redirect_to("/account");
+        .assert_redirect_to("/account/security");
     assert_eq!(count("recovery_codes").await, 10);
     half(&app, ANN)
         .await
@@ -445,7 +453,7 @@ async fn another_app_ends_the_first_one(app: Application) {
     assert_ne!(new, old);
     ann.post("/account/two-factor/app", &[("code", &code(&new, 0))])
         .await
-        .assert_redirect_to("/account");
+        .assert_redirect_to("/account/security");
     app.travel(1.minutes());
     let mut browser = half(&app, ANN).await;
     browser.second_step(&code(&old, 0)).await;
@@ -475,12 +483,12 @@ async fn a_recovery_code_works_once_however_it_is_typed(app: Application) {
     second.second_step(&codes[0]).await;
     assert_eq!(second.who().await, None);
     assert_eq!(logged("recovery_code_used").await, 1);
-    assert_says(&ann.get("/account").await, "A recovery code was used");
+    assert_says(&ann.get("/account/security").await, "A recovery code was used");
     // It's good for a fresh check too.
     ann.post("/account/confirm", &[("code", &codes[1])])
         .await
         .assert_redirect_to("/account");
-    assert_says(&ann.get("/account").await, "8 of 10 left");
+    assert_says(&ann.get("/account/security").await, "8 of 10 left");
 }
 
 #[laravel::test(app = create)]
@@ -804,7 +812,9 @@ async fn the_owner_sees_that_someone_got_past_a_login(app: Application) -> larav
     let (mut ann, secret, _) = with_app(&app, ANN).await;
     ann.add_passkey(&mut phone, "Phone").await;
     ann.connect("github", ANN).await;
-    ann.get("/account").await.assert_dont_see("Someone got past");
+    for path in ["/account", "/account/security"] {
+        ann.get(path).await.assert_dont_see("Someone got past");
+    }
     guess_for_an_hour(&app, &secret).await;
     app.travel(24.hours());
     guess_for_an_hour(&app, &secret).await;
@@ -815,7 +825,11 @@ async fn the_owner_sees_that_someone_got_past_a_login(app: Application) -> larav
     // Too long ago for the browser that Ann had.
     let mut ann = Browser::new(&app);
     ann.use_passkey(&phone, "sign-in").await;
-    let page = ann.get("/account").await;
+    // The first page has it for a week, and the other for a month.
+    ann.get("/account")
+        .await
+        .assert_see("Someone got past your Google login");
+    let page = ann.get("/account/security").await;
     let text = page.text();
     assert_eq!(text.matches("Someone got past your").count(), 1, "{text}");
     assert_says(
@@ -831,6 +845,10 @@ async fn the_owner_sees_that_someone_got_past_a_login(app: Application) -> larav
     thief.go("github", "sign-in", ANN).await;
     thief.second_step("").await;
     assert_says(&ann.get("/account").await, "Someone got past your GitHub login");
+    assert_says(
+        &ann.get("/account/security").await,
+        "Someone got past your GitHub login",
+    );
 
     // Nothing that was typed is in the log.
     let all = componentor_migrations::testing::rows(&db::default_connection()?).await;
@@ -840,7 +858,9 @@ async fn the_owner_sees_that_someone_got_past_a_login(app: Application) -> larav
     app.travel((30 * 24).hours());
     let mut ann = half(&app, ANN).await;
     ann.second_step(&code(&secret, 0)).await.assert_redirect_to("/account");
-    ann.get("/account").await.assert_dont_see("Someone got past");
+    for path in ["/account", "/account/security"] {
+        ann.get(path).await.assert_dont_see("Someone got past");
+    }
     Ok(())
 }
 
@@ -860,7 +880,7 @@ async fn the_owner_sees_a_failed_passkey_and_a_failed_fresh_check(app: Applicati
     ann.use_passkey(&stranger, "confirm").await;
     ann.post("/account/confirm", &[("code", &wrong(&secret))]).await;
     assert_eq!(logged("confirm_failed").await, 2);
-    let page = ann.get("/account").await;
+    let page = ann.get("/account/security").await;
     assert_says(&page, "Someone got past your Google login");
     assert_says(&page, "Someone at a browser where you’re signed in couldn’t show");
     assert_eq!(page.text().matches("Someone at a browser").count(), 1);
@@ -960,6 +980,8 @@ async fn every_change_needs_a_fresh_second_step(app: Application) {
     let before = everything().await;
     let harmless = [
         "/account",
+        "/account/security",
+        "/account/organizations",
         // Only for someone who is blocked. `bans.rs` walks through every address as one.
         "/account/blocked",
         "/account/blocked/appeal",
@@ -1004,7 +1026,7 @@ async fn every_change_needs_a_fresh_second_step(app: Application) {
     }
     ann.post("/auth/github", &[("for", "connect")])
         .await
-        .assert_redirect_to(CONFIRM);
+        .assert_redirect_to("/account/confirm?next=/account/security");
 
     ann.post("/account/confirm", &[("code", &code(&secret, 0))])
         .await
@@ -1012,14 +1034,14 @@ async fn every_change_needs_a_fresh_second_step(app: Application) {
     let (mut old, mut other) = (ann.clone(), half(&app, ANN).await);
     ann.post("/account/two-factor/off", &[])
         .await
-        .assert_redirect_to("/account");
+        .assert_redirect_to("/account/security");
     assert_eq!((count("second_steps").await, count("recovery_codes").await), (0, 0));
     assert_eq!(old.who().await, None, "the token from before still works");
     // Codes are worth nothing now, also to whoever was halfway.
     other.second_step(&code(&secret, 1)).await;
     assert_eq!(other.who().await, None);
     Browser::new(&app).sign_in("google", ANN).await;
-    assert_says(&ann.get("/account").await, "Two-factor sign-in was turned off");
+    assert_says(&ann.get("/account/security").await, "Two-factor sign-in was turned off");
 }
 
 #[laravel::test(app = create)]
@@ -1028,7 +1050,7 @@ async fn while_it_is_on_a_second_step_is_always_left(app: Application) {
     let (mut ann, _, _) = with_app(&app, ANN).await;
     ann.post("/account/two-factor/app/remove", &[]).await;
     assert_eq!(logged("app_removed").await, 0);
-    assert_says(&ann.get("/account").await, "you’d have no second step");
+    assert_says(&ann.get("/account/security").await, "you’d have no second step");
 
     ann.add_passkey(&mut Device::new(), "Phone").await;
     ann.post("/account/two-factor/app/remove", &[]).await;
@@ -1040,7 +1062,7 @@ async fn while_it_is_on_a_second_step_is_always_left(app: Application) {
     let remove = format!("/account/passkeys/{id}/remove");
     ann.post(&remove, &[]).await;
     assert_eq!(count("passkeys").await, 1);
-    assert_says(&ann.get("/account").await, "you’d have no second step");
+    assert_says(&ann.get("/account/security").await, "you’d have no second step");
     ann.post("/account/two-factor/off", &[]).await;
     assert_eq!(count("passkeys").await, 1);
     ann.post(&remove, &[]).await;
@@ -1212,6 +1234,7 @@ async fn the_new_pages_are_never_kept_and_load_only_our_own_script(app: Applicat
     let (mut ann, _, _) = with_app(&app, ANN).await;
     let mut pages = vec![
         ann.get("/account").await,
+        ann.get("/account/security").await,
         ann.get("/account/confirm").await,
         ann.get("/account/passkeys/new").await,
         ann.get("/account/two-factor/app").await,
@@ -1221,7 +1244,12 @@ async fn the_new_pages_are_never_kept_and_load_only_our_own_script(app: Applicat
     for page in &pages {
         page.assert_ok().assert_header("cache-control", "no-store");
         let html = page.text();
-        assert_eq!(html.matches("<script").count(), 1, "{html}");
+        let has_menu = usize::from(html.contains("<nav class=\"side\""));
+        assert_eq!(html.matches("<script").count(), 1 + has_menu, "{html}");
+        assert_eq!(
+            html.matches("<script type=\"module\" src=\"/frame.js?v=").count(),
+            has_menu
+        );
         assert!(html.contains("<script src=\"/account.js?v="));
         for never in ["style=", "src=\"http", "href=\"http", "onclick", "data:"] {
             assert!(!html.contains(never), "{never} in {html}");

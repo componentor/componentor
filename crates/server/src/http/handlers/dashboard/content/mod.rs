@@ -13,11 +13,12 @@ use std::sync::Arc;
 
 use componentor_core::access::{Caller, Through, roles};
 use componentor_core::content::{PostStatus, PostType, post_type};
-use componentor_core::operations::{Content, Library};
+use componentor_core::operations::{Content, Library, Menus};
 use componentor_core::page::Effort;
 use componentor_core::schema::{Field, MAIN_PICTURE};
 use componentor_core::{Error, Id};
 use componentor_store_laravel::LaravelStore;
+use laravel::http::Method;
 use laravel::prelude::*;
 
 use super::visit::Visit;
@@ -179,7 +180,13 @@ impl Desk {
         person: &Person,
         host: Inject<ServerHost>,
     ) -> laravel::Result<std::result::Result<Self, Response>> {
-        Ok(match limits::enter(&caller(person)).await? {
+        let caller = caller(person);
+        let turns = if matches!(*visit.request.method(), Method::GET | Method::HEAD) {
+            limits::enter_to_read(&caller).await?
+        } else {
+            limits::enter(&caller).await?
+        };
+        Ok(match turns {
             Ok(turns) => Ok(Self {
                 storage: Counted::new(),
                 host,
@@ -196,6 +203,14 @@ impl Desk {
 
     pub fn content(&self) -> Content<'_, Counted, ServerHost> {
         Content::within(&self.storage, &self.host, Arc::clone(&self.effort))
+    }
+
+    pub fn menus(&self) -> Menus<'_, Counted, ServerHost> {
+        Menus::new(&self.storage, &self.host)
+    }
+
+    pub const fn storage(&self) -> &Counted {
+        &self.storage
     }
 
     pub fn library(&self) -> Library<'_, Counted, ServerHost> {

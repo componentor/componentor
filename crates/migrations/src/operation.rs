@@ -8,6 +8,7 @@ use laravel::db::Connection;
 use laravel::db::schema::{Blueprint, IntoColumns};
 
 use crate::aside::{Aside, exists, has_rows};
+use crate::deep_json;
 
 type Define = Box<dyn Fn(&mut Blueprint) + Send + Sync>;
 type Work =
@@ -124,6 +125,24 @@ impl Step {
         }
     }
 
+    /// Let a JSON column hold values with any number of levels inside each other. Every value stays as it is.
+    ///
+    /// MariaDB keeps JSON as text, and checks each value with a function that gives up at 32 levels. This takes away that
+    /// check. The other databases have a type of their own for JSON, or no such limit, so nothing changes there. On
+    /// MariaDB, no query can use a JSON function on such a value: it gives NULL.
+    ///
+    /// Going back leaves the column without the check. The older version works with it too, and the check can't come back
+    /// while there is a value that it refuses.
+    pub fn allow_deep_json(&mut self, table: &str, column: &str) {
+        self.push(
+            true,
+            What::DeepJson {
+                table: table.to_owned(),
+                column: column.to_owned(),
+            },
+        );
+    }
+
     /// Add an index. Going back removes it.
     pub fn add_index(&mut self, table: &str, columns: impl IntoColumns) {
         self.push(true, index(table, columns, false));
@@ -170,12 +189,34 @@ impl Step {
     ///     step.write(shout);
     /// }
     /// ```
+    ///
+    /// The version before must have stopped for it, because it could write rows in the old way after this has
+    /// changed them. Then the site is gone for a moment. If that can't do any harm, use
+    /// [`write_beside`](Self::write_beside).
     pub fn write(&mut self, forward: impl for<'a> Job<'a> + 'static, back: impl for<'a> Job<'a> + 'static) {
+        self.push_write(forward, back, false);
+    }
+
+    /// As [`write`](Self::write), while the version before goes on answering and writing.
+    ///
+    /// That is right only if both are true: the version before can read the rows as `forward` leaves them, and
+    /// this version can read rows that the one before writes after that.
+    pub fn write_beside(&mut self, forward: impl for<'a> Job<'a> + 'static, back: impl for<'a> Job<'a> + 'static) {
+        self.push_write(forward, back, true);
+    }
+
+    fn push_write(
+        &mut self,
+        forward: impl for<'a> Job<'a> + 'static,
+        back: impl for<'a> Job<'a> + 'static,
+        beside: bool,
+    ) {
         self.push(
             true,
             What::Write {
                 forward: work(forward),
                 back: work(back),
+                beside,
             },
         );
     }
@@ -209,6 +250,7 @@ impl Step {
                 table: table.to_owned(),
                 name: column.to_owned(),
                 fill: None,
+                beside: true,
                 aside: aside.clone(),
             },
             What::Tidy { aside },
@@ -235,12 +277,30 @@ impl Added<'_> {
     ///
     /// What was set aside always wins: the rows aren't written to a table that already has some, and
     /// a column's old values are put back over these.
+    ///
+    /// For a column, the version before must have stopped, as for [`Step::write`]: rows that it adds after this get
+    /// the column's default. If this version can live with that, use [`filled_beside`](Self::filled_beside).
     pub fn filled_by(self, job: impl for<'a> Job<'a> + 'static) {
+        self.fill(job, false);
+    }
+
+    /// As [`filled_by`](Self::filled_by), while the version before goes on adding rows.
+    pub fn filled_beside(self, job: impl for<'a> Job<'a> + 'static) {
+        self.fill(job, true);
+    }
+
+    fn fill(self, job: impl for<'a> Job<'a> + 'static, is_beside: bool) {
         for operation in self.operations.iter_mut().rev() {
-            if let What::FirstRows { fill, .. } | What::Values { fill, .. } = &mut operation.what {
-                *fill = Some(work(job));
-                return;
+            match &mut operation.what {
+                // The version before doesn't know the table.
+                What::FirstRows { fill, .. } => *fill = Some(work(job)),
+                What::Values { fill, beside, .. } => {
+                    *fill = Some(work(job));
+                    *beside = is_beside;
+                }
+                _ => continue,
             }
+            return;
         }
     }
 }
@@ -272,6 +332,8 @@ enum What {
         table: String,
         name: String,
         fill: Option<Work>,
+        /// Whether the version before may go on adding rows meanwhile.
+        beside: bool,
         aside: Aside,
     },
     Tidy {
@@ -282,9 +344,15 @@ enum What {
         columns: Vec<String>,
         unique: bool,
     },
+    DeepJson {
+        table: String,
+        column: String,
+    },
     Write {
         forward: Work,
         back: Work,
+        /// Whether the version before may go on writing meanwhile.
+        beside: bool,
     },
 }
 
@@ -298,6 +366,7 @@ impl fmt::Debug for Operation {
             What::Values { table, name, .. } => write!(f, "values of {table}.{name}"),
             What::Tidy { aside } => write!(f, "leftover {aside}"),
             What::Index { table, columns, .. } => write!(f, "index on {table} ({})", columns.join(", ")),
+            What::DeepJson { table, column } => write!(f, "deep JSON in {table}.{column}"),
             What::Write { .. } => f.write_str("rows"),
         }
     }
@@ -310,8 +379,21 @@ impl Operation {
             What::FirstRows { .. } | What::Write { .. } => true,
             // Taking values away makes a table for them.
             What::Values { .. } => self.adds == forward,
-            What::Table { .. } | What::Column { .. } | What::Tidy { .. } | What::Index { .. } => false,
+            What::Table { .. }
+            | What::Column { .. }
+            | What::Tidy { .. }
+            | What::Index { .. }
+            | What::DeepJson { .. } => false,
         }
+    }
+
+    /// Whether the version before must have stopped when this is changed forward. Whether it can use what the change
+    /// leaves is another question, which the release answers.
+    pub const fn needs_a_stop(&self) -> bool {
+        matches!(
+            self.what,
+            What::Values { beside: false, .. } | What::Write { beside: false, .. }
+        )
     }
 
     /// What this change sets aside in this direction, and what it is.
@@ -372,6 +454,10 @@ impl Operation {
                 (false, false) => Some(format!("`{table}` has no index on {}", columns.join(", "))),
                 _ => None,
             },
+            What::DeepJson { table, column } => {
+                let is_there = db.schema().has_column(table, column).await?;
+                (!is_there).then(|| format!("`{table}` has no column `{column}`"))
+            }
             What::FirstRows { .. } | What::Values { .. } | What::Tidy { .. } | What::Write { .. } => None,
         };
         problem.map_or(Ok(()), |problem| Err(laravel::Error::msg(problem)))
@@ -426,6 +512,7 @@ impl Operation {
                 name,
                 fill,
                 aside,
+                ..
             } => {
                 if interrupted && !exists(db, &aside.name).await? {
                     // Taking them away was interrupted before the copy was complete, so they're here.
@@ -455,6 +542,7 @@ impl Operation {
                     })
                     .await
             }
+            What::DeepJson { table, column } => deep_json::allow(db, table, column).await,
             What::Write { forward, .. } => forward(db).await,
         }
     }
@@ -505,7 +593,8 @@ impl Operation {
             }
             What::Write { back, .. } => back(db).await,
             // The rows leave with their table, and a leftover is made by setting values aside.
-            What::FirstRows { .. } | What::Tidy { .. } => Ok(()),
+            // And an older version can use a column without the check.
+            What::FirstRows { .. } | What::Tidy { .. } | What::DeepJson { .. } => Ok(()),
         }
     }
 }

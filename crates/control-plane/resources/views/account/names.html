@@ -1,15 +1,17 @@
 {% extends "site::layouts.account" %}
-{% from "site::account.parts" import site_names %}
+{% from "design::frame" import empty, icon %}
+{% from "site::account.parts" import decisions, site_names %}
+{% set here = "/account/names" %}
 {% block title %}Your site names{% endblock %}
+{% block action %}{% if page.names %}<a class="button button-solid" href="/account/names/new">{{ icon("plus") }}Reserve a site name</a>{% endif %}{% endblock %}
 {% block content %}
 {% if page.names %}<p>{{ page.count }} {{ "name" if page.count == 1 else "names" }}, in alphabetical order.</p>
 {{ site_names(page.names) }}
-{% elif page.is_first %}<p>You have no names yet.</p>
+{% elif page.is_first %}{% call empty("You have no names yet", "A name is for a site that you plan to build. It costs nothing to reserve one.") %}<a class="button button-solid" href="/account/names/new">Reserve a site name</a>{% endcall %}
 {% else %}<p>There are no more names.</p>{% endif %}
-<div class="choices">
+{% if page.next or not page.is_first %}<div class="buttons">
   {% if page.next %}<a class="button button-line" href="/account/names?after={{ page.next }}">More names</a>{% endif %}
   {% if not page.is_first %}<a class="button button-line" href="/account/names">Back to the first names</a>{% endif %}
-  <a class="button button-line" href="/account/names/new">Reserve a site name</a>
-</div>
-<p><a class="link" href="/account">Back to your account</a></p>
+</div>{% endif %}
+{% if page.decisions %}{{ decisions(page.decisions) }}{% endif %}
 {% endblock %}

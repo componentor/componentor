@@ -1,4 +1,4 @@
-//! Which links in a text were put there by others than the traced ones, when nobody knows who wrote each word.
+//! Which links in a text were put there by others than the traced ones, whether or not it's known who wrote each word.
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
@@ -70,6 +70,15 @@ fn counted(links: Vec<Link>) -> BTreeMap<Link, usize> {
     counts
 }
 
+/// How many links go to each address.
+fn by_address(links: &BTreeMap<Link, usize>) -> BTreeMap<&Address, usize> {
+    let mut counts = BTreeMap::new();
+    links
+        .iter()
+        .for_each(|((_, to), count)| *counts.entry(to).or_default() += count);
+    counts
+}
+
 impl Linked {
     pub fn new(text: &Text) -> Self {
         Self {
@@ -83,14 +92,22 @@ impl Linked {
             return;
         }
         let was = counted(links_of(was));
-        let new = counted(links_of(now)).into_iter();
-        let new = new.filter(|(link, count)| was.get(link).is_none_or(|was| was < count));
-        let new: Vec<Link> = new.map(|(link, _)| link).collect();
+        let now = counted(links_of(now));
+        let new = now
+            .iter()
+            .filter(|(link, count)| was.get(link).is_none_or(|was| was < count));
+        let new: Vec<Link> = new.map(|(link, _)| link.clone()).collect();
         // Other words in a link that goes where one of somebody else goes are no change of it.
         let theirs = was.keys().filter(|link| self.others.contains(link));
         let known: BTreeSet<&Address> = theirs.map(|(_, to)| to).collect();
-        let is_theirs = |(_, to): &Link| !traced || known.contains(to);
-        let new: Vec<Link> = new.into_iter().filter(is_theirs).collect();
+        let new: Vec<Link> = if traced {
+            new.into_iter().filter(|(_, to)| known.contains(to)).collect()
+        } else {
+            // And neither are they of one of the traced ones, when there are no more links to there than before.
+            let (before, after) = (by_address(&was), by_address(&now));
+            let is_same = |to: &Address| !known.contains(to) && after.get(to) <= before.get(to);
+            new.into_iter().filter(|(_, to)| !is_same(to)).collect()
+        };
         self.others.extend(new);
     }
 
@@ -130,6 +147,7 @@ mod tests {
             let mut linked = Linked::new(&was);
             let (links, compared) = counted::count(|| {
                 linked.change(&was, &now, true);
+                linked.change(&now, &full(count, "two"), false);
                 linked.of_the_traced(&now).len()
             });
             assert_eq!(links, count);

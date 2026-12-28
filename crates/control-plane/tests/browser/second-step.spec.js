@@ -10,10 +10,13 @@ import {
   DATABASE,
   heading,
   longProtected,
+  goTo,
   newAccount,
+  OVERVIEW,
   PHONE,
   press,
   saveCodes,
+  SECURITY,
   send,
   signIn,
   signOut,
@@ -80,19 +83,20 @@ for (const javaScriptEnabled of [true, false]) {
       await type(page, 'The 6 digits', '000000');
       await status(page).toContainText('That code isn’t right');
       await type(page, 'The 6 digits', code(key, 1));
-      await heading(page, 'Your account');
+      await heading(page, OVERVIEW);
       await signOut(page);
 
       await comeIn(page, 'Google', email);
       await page.getByText('Use a recovery code').click();
       await type(page, /^Recovery code/, codes[0].toUpperCase());
-      await heading(page, 'Your account');
+      await heading(page, OVERVIEW);
       await status(page).toContainText('You have 9 left');
+      await goTo(page, SECURITY);
       await press(page, 'Turn it off');
       await status(page).toContainText('Two-factor sign-in is off');
       await signOut(page);
       await comeIn(page, 'Google', email);
-      await heading(page, 'Your account');
+      await heading(page, OVERVIEW);
       expect(outside).toEqual([]);
     });
   });
@@ -141,7 +145,8 @@ test.describe('with a passkey', () => {
     await addFirstPasskey(page, 'Laptop');
     await signOut(page);
     await press(page, 'Use a passkey');
-    await heading(page, 'Your account');
+    await heading(page, OVERVIEW);
+    await goTo(page, SECURITY);
     await expect(page.getByText(email).first()).toBeVisible();
 
     await page.goto('/account/confirm?next=/account/two-factor/codes');
@@ -153,7 +158,8 @@ test.describe('with a passkey', () => {
     await comeIn(page, 'Google', email);
     await heading(page, 'One more step');
     await press(page, 'Use a passkey');
-    await heading(page, 'Your account');
+    await heading(page, OVERVIEW);
+    await goTo(page, SECURITY);
     await expect(page.getByText('10 of 10 left')).toBeVisible();
     expect(codes).toHaveLength(10);
 
@@ -193,7 +199,8 @@ test.describe('with a passkey', () => {
 
     // Two-factor sign-in is off, so the login is enough to get in, but not to change anything.
     await comeIn(page, 'Google', email);
-    await heading(page, 'Your account');
+    await heading(page, OVERVIEW);
+    await goTo(page, SECURITY);
     await press(page, 'Remove Lost phone');
     await heading(page, 'Is it still you?');
     await page.getByText('Use a recovery code').click();
@@ -222,7 +229,7 @@ test.describe('with a passkey', () => {
     await page.goto('/account/passkeys/new');
     await press(page, 'Add a passkey');
     await expect(page.getByRole('alert')).toHaveText('Nothing was chosen, or it took too long. Please try again.');
-    await page.goto('/account');
+    await page.goto('/account/security');
     await expect(page.getByText('Sign in with your face')).toBeVisible();
   });
 
@@ -234,9 +241,9 @@ test.describe('with a passkey', () => {
     await check(page, 'Save your recovery codes', ON_A_PHONE);
     await page.getByRole('link', { name: 'Not now' }).click();
     await expect(page.getByText('You have no recovery codes.')).toBeVisible();
-    await check(page, 'Your account', ON_A_PHONE);
+    await check(page, SECURITY, ON_A_PHONE);
     await turnOn(page);
-    await check(page, 'Your account', ON_A_PHONE);
+    await check(page, SECURITY, ON_A_PHONE);
     await page.goto('/account/confirm');
     await check(page, 'Is it still you?', ON_A_PHONE);
     await press(page, 'Use a passkey');
@@ -267,7 +274,7 @@ test('the pages fit and are easy to use, in light and dark, on a phone and a des
   await type(page, 'The 6 digits', code(key));
   await check(page, 'Save your recovery codes');
   await saveCodes(page);
-  await check(page, 'Your account');
+  await check(page, SECURITY);
   await page.goto('/account/confirm');
   await page.getByText('Use a recovery code').click();
   await check(page, 'Is it still you?');
@@ -311,10 +318,13 @@ test('too many wrong codes pause only the app, and the owner sees it, in light a
   await expect(page.getByLabel('The 6 digits')).toHaveCount(0);
   await check(page, 'One more step', ON_A_PHONE);
   await type(page, /^Recovery code/, codes[0]);
-  await check(page, 'Your account', ON_A_PHONE);
   const failure = page.getByText('Someone got past your Google login, but not past the second step');
-  await expect(failure).toHaveCount(1);
-  await expect(failure).toBeVisible();
+  for (const title of [OVERVIEW, SECURITY]) {
+    if (title === SECURITY) await page.getByRole('link', { name: 'see what to do' }).click();
+    await check(page, title, ON_A_PHONE);
+    await expect(failure).toHaveCount(1);
+    await expect(failure).toBeVisible();
+  }
 });
 
 for (const javaScriptEnabled of [true, false]) {
@@ -333,6 +343,7 @@ for (const javaScriptEnabled of [true, false]) {
       const elsewhere = await browser.newContext({ extraHTTPHeaders, baseURL });
       const thief = await elsewhere.newPage();
       await comeIn(thief, 'Google', email);
+      await goTo(thief, SECURITY);
       await press(thief, 'Connect GitHub');
       await approve(thief, 'GitHub', somebody());
       await status(thief).toContainText('GitHub is connected');
@@ -340,11 +351,10 @@ for (const javaScriptEnabled of [true, false]) {
       await status(thief).toContainText('Google can’t be disconnected yet');
       await thief.goto('/account/two-factor/app');
       await expect(thief.getByText('For the first 7 days')).toBeVisible();
-      await thief.goto('/account');
       await turnOn(thief);
       await thief.goto('/account/delete');
       await press(thief, 'Delete my account in 7 days');
-      await heading(thief, 'Your account');
+      await heading(thief, OVERVIEW);
 
       // The owner is stuck at the second step, where the page shows the way out.
       await comeIn(page, 'Google', email);
@@ -362,7 +372,7 @@ for (const javaScriptEnabled of [true, false]) {
       await press(page, 'Undo it all');
       await status(page).toContainText('It’s undone');
       await status(page).toContainText('Your account won’t be deleted');
-      await look(page, 'Your account');
+      await look(page, SECURITY);
       await expect(page.getByRole('link', { name: 'Turn on with an app' })).toBeVisible();
 
       await thief.reload();
@@ -370,8 +380,12 @@ for (const javaScriptEnabled of [true, false]) {
       await page.getByRole('button', { name: /^Disconnect GitHub/ }).click();
       await status(page).toContainText('GitHub is disconnected');
       await turnOn(page);
-      await expect(page.getByRole('heading', { name: 'Your account has new protection' })).toBeVisible();
-      await look(page, 'Your account');
+      for (const title of [SECURITY, OVERVIEW]) {
+        if (title === OVERVIEW) await goTo(page, OVERVIEW);
+        await expect(page.getByText('Your account has new protection.')).toBeVisible();
+        await expect(page.getByRole('link', { name: 'undo it' })).toBeVisible();
+        await look(page, title);
+      }
       await page.goto('/account/confirm');
       await expect(page.getByRole('link', { name: 'undo it' })).toBeVisible();
       await look(page, 'Is it still you?');
@@ -420,13 +434,13 @@ test('turning it on signs out the other browser', async ({ page, browser, extraH
   const elsewhere = await browser.newContext({ extraHTTPHeaders, baseURL });
   const other = await elsewhere.newPage();
   await comeIn(other, 'Google', email);
-  await heading(other, 'Your account');
+  await heading(other, OVERVIEW);
   await turnOn(page);
   await status(page).toContainText('Every other browser is signed out');
   await other.reload();
   await heading(other, 'Sign in');
   await page.reload();
-  await heading(page, 'Your account');
+  await heading(page, SECURITY);
   await elsewhere.close();
 });
 
@@ -434,13 +448,13 @@ test('few recovery codes come with a warning, in light and dark', async ({ page 
   await page.setViewportSize(PHONE);
   await newAccount(page);
   const { codes } = await turnOn(page);
-  const link = page.getByRole('link', { name: 'Get new recovery codes' });
+  const link = page.getByRole('link', { name: 'Get new codes' });
   // Up to the last ones they are only sent, because nothing changes on the page but the number.
   for (let used = 1; used <= 5; used += 1) {
     if (used === 5) waitForMoreTries();
     const account = await (await send(page, '/account/confirm', { code: codes[used] })).text();
     expect(account).toContain(`You have ${10 - used} left`);
-    expect(account).not.toContain('Get new recovery codes');
+    expect(account).not.toContain('Get new codes');
   }
   await page.goto('/account');
   for (let used = 6; used <= 7; used += 1) {
@@ -450,8 +464,11 @@ test('few recovery codes come with a warning, in light and dark', async ({ page 
     await type(page, /^Recovery code/, codes[used]);
     await status(page).toContainText(`You have ${10 - used} left`);
   }
+  await expect(page.getByText('Only 3 recovery codes are left.')).toBeVisible();
+  await check(page, OVERVIEW, ON_A_PHONE);
+  await goTo(page, SECURITY);
   await expect(page.getByText('Only 3 recovery codes are left. Get new ones before you run out.')).toBeVisible();
-  await check(page, 'Your account', ON_A_PHONE);
+  await check(page, SECURITY, ON_A_PHONE);
   await link.click();
   await saveCodes(page);
   await expect(page.getByText('10 of 10 left')).toBeVisible();
@@ -478,5 +495,5 @@ test('the second step works with only a keyboard', async ({ page, browserName })
   await reach(page.getByLabel(/^Recovery code/));
   await page.keyboard.type(codes[1]);
   await page.keyboard.press('Enter');
-  await heading(page, 'Your account');
+  await heading(page, OVERVIEW);
 });

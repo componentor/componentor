@@ -78,18 +78,20 @@ async fn the_first_passkey_leads_to_codes_that_count_once_saved(app: Application
     ann.post("/account/confirm", &[("code", &codes[0])])
         .await
         .assert_redirect_to(CONFIRM);
-    assert_says(&ann.get("/account").await, "You have no recovery codes.");
+    assert_says(&ann.get("/account/security").await, "You have no recovery codes.");
 
     assert_eq!(ann.save_codes(RECOVERY).await, codes);
     assert_eq!(count("recovery_codes").await, 10);
-    let page = ann.get("/account").await;
+    let page = ann.get("/account/security").await;
     assert_says(&page, "10 of 10 left");
     assert_says(&page, "Recovery codes were saved");
     page.assert_dont_see("You have no recovery codes.");
     // The next passkey doesn't ask again.
     let options = ann.ask_for_new().await;
     let reply = Device::new().make(&options);
-    ann.keep_passkey(&reply, "Tablet").await.assert_redirect_to("/account");
+    ann.keep_passkey(&reply, "Tablet")
+        .await
+        .assert_redirect_to("/account/security");
 
     // Two-factor sign-in is still off, and a login is enough to sign in.
     assert_eq!((count("second_steps").await, logged("two_factor_on").await), (0, 0));
@@ -117,7 +119,9 @@ async fn whoever_loses_their_only_passkey_can_still_change_how_they_sign_in(app:
     let (_, _, codes) = with_codes(&app).await;
     let mut ann = Browser::new(&app);
     ann.sign_in("google", ANN).await;
-    ann.post(&removal().await, &[]).await.assert_redirect_to(CONFIRM);
+    ann.post(&removal().await, &[])
+        .await
+        .assert_redirect_to("/account/confirm?next=/account/security");
     let page = ann.get(CONFIRM).await;
     assert_says(&page, "Use a recovery code");
     page.assert_dont_see("Authenticator app")
@@ -125,14 +129,16 @@ async fn whoever_loses_their_only_passkey_can_still_change_how_they_sign_in(app:
     ann.post("/account/confirm", &[("code", &codes[0])])
         .await
         .assert_redirect_to("/account");
-    let page = ann.get("/account").await;
+    let page = ann.get("/account/security").await;
     assert_says(
         &page,
         "We won’t ask again for the next 10 minutes. You used a recovery code",
     );
     assert_says(&page, "You have 9 left.");
-    ann.post(&removal().await, &[]).await.assert_redirect_to("/account");
-    assert_says(&ann.get("/account").await, "Your recovery codes went with it");
+    ann.post(&removal().await, &[])
+        .await
+        .assert_redirect_to("/account/security");
+    assert_says(&ann.get("/account/security").await, "Your recovery codes went with it");
 
     // The rest of the codes stood in for that passkey, and mean nothing to the next one.
     assert_eq!((count("passkeys").await, count("recovery_codes").await), (0, 0));
@@ -201,7 +207,7 @@ async fn turning_two_factor_on_ends_the_codes_from_before(app: Application) {
         .await
         .assert_redirect_to("/sign-in/second-step");
     browser.second_step(&new[0]).await.assert_redirect_to("/account");
-    let page = ann.get("/account").await;
+    let page = ann.get("/account/security").await;
     assert_says(&page, "The recovery codes were replaced");
     // New codes later turn nothing on, so that page doesn’t say it.
     let page = ann.get(RECOVERY).await;
@@ -211,7 +217,7 @@ async fn turning_two_factor_on_ends_the_codes_from_before(app: Application) {
     // Turning it off leaves the codes to whoever has a passkey, and takes them back to what they were.
     ann.post("/account/two-factor/off", &[]).await;
     assert_says(
-        &ann.get("/account").await,
+        &ann.get("/account/security").await,
         "Recovery codes now only help you change how you sign in.",
     );
     assert_eq!((count("second_steps").await, count("recovery_codes").await), (0, 10));
@@ -238,7 +244,7 @@ async fn people_with_a_passkey_but_no_codes_are_asked_to_get_them(app: Applicati
 
     let mut ann = Browser::new(&app);
     ann.sign_in("google", ANN).await;
-    let page = ann.get("/account").await;
+    let page = ann.get("/account/security").await;
     assert_says(
         &page,
         "You have no recovery codes. If you lose your passkey, you can’t change how you sign in",
@@ -265,8 +271,8 @@ async fn nobody_else_gets_codes(app: Application) {
     let _http = honest();
     let mut ann = Browser::new(&app);
     ann.sign_up("google", ANN).await;
-    ann.get(RECOVERY).await.assert_redirect_to("/account");
-    ann.get("/account").await.assert_dont_see("ecovery codes</h2>");
+    ann.get(RECOVERY).await.assert_redirect_to("/account/security");
+    ann.get("/account/security").await.assert_dont_see("ecovery codes</h2>");
 
     // Not even if they were shown while there was a passkey.
     ann.add_passkey(&mut Device::new(), "Phone").await;
@@ -274,7 +280,7 @@ async fn nobody_else_gets_codes(app: Application) {
     ann.post(&removal().await, &[]).await;
     ann.post(RECOVERY, &[("code", &codes[0])])
         .await
-        .assert_redirect_to("/account");
+        .assert_redirect_to("/account/security");
     assert_eq!(count("recovery_codes").await, 0);
 }
 
@@ -298,7 +304,7 @@ async fn few_codes_left_is_said_after_each_use_and_on_the_account_page(app: Appl
                 .await
                 .assert_redirect_to("/account");
         }
-        let page = browser.get("/account").await;
+        let page = browser.get("/account/security").await;
         let left = 10 - used;
         let says = if left == 0 { "none".to_owned() } else { left.to_string() };
         assert_says(
@@ -307,8 +313,15 @@ async fn few_codes_left_is_said_after_each_use_and_on_the_account_page(app: Appl
         );
         assert_eq!(page.text().contains(GET_NEW_ONES), left <= 3, "{left} left");
 
-        // It stays on the account page after that.
+        // It stays on the first page and on the one about signing in after that.
         let page = browser.get("/account").await;
+        assert!(!page.text().contains(GET_NEW_ONES));
+        assert_eq!(
+            page.text().contains("You need them if you lose your passkey"),
+            left <= 3,
+            "{left} left"
+        );
+        let page = browser.get("/account/security").await;
         assert!(!page.text().contains(GET_NEW_ONES));
         assert_says(&page, &format!("{left} of 10 left"));
         let warning = match left {
@@ -326,7 +339,7 @@ async fn few_codes_left_is_said_after_each_use_and_on_the_account_page(app: Appl
         }
     }
     ann.save_codes(RECOVERY).await;
-    let page = ann.get("/account").await;
+    let page = ann.get("/account/security").await;
     assert_says(&page, "10 of 10 left");
-    page.assert_dont_see("notice-problem");
+    page.assert_dont_see("notice-danger");
 }

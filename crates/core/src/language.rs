@@ -22,6 +22,28 @@ impl LanguageTag {
         &self.0
     }
 
+    /// Whether it's written from right to left. The script decides when the tag has one, and otherwise what the language is
+    /// usually written with.
+    #[must_use]
+    pub fn is_right_to_left(&self) -> bool {
+        const SCRIPTS: [&str; 10] = [
+            "Adlm", "Arab", "Aran", "Hebr", "Mand", "Nkoo", "Rohg", "Samr", "Syrc", "Thaa",
+        ];
+        const LANGUAGES: [&str; 26] = [
+            "ar", "arc", "arz", "azb", "bal", "bgn", "bqi", "ckb", "dv", "fa", "glk", "he", "khw", "ks", "lrc", "mzn",
+            "nqo", "pnb", "prs", "ps", "rhg", "sd", "skr", "syr", "ug", "ur",
+        ];
+        let mut parts = self.0.split('-');
+        let language = parts.next().unwrap_or_default();
+        match parts
+            .next()
+            .filter(|part| part.len() == 4 && part.is_ascii() && part.as_bytes()[0].is_ascii_alphabetic())
+        {
+            Some(script) => SCRIPTS.contains(&script),
+            None => LANGUAGES.contains(&language) || matches!(language, "iw" | "yi" | "ji"),
+        }
+    }
+
     /// Whether `text` is a tag in its one spelling, as every stored tag is.
     #[must_use]
     pub fn is_canonical(text: &str) -> bool {
@@ -91,6 +113,16 @@ mod tests {
         ] {
             assert_eq!(written.parse::<LanguageTag>().unwrap().as_str(), expected);
             assert_eq!(LanguageTag::is_canonical(written), written == expected, "{written}");
+        }
+    }
+
+    #[test]
+    fn a_tag_knows_which_way_it_is_written() {
+        for tag in ["ar", "he-IL", "fa", "ur-PK", "ckb", "yi", "pa-Arab", "az-Arab-IR", "ug"] {
+            assert!(tag.parse::<LanguageTag>().unwrap().is_right_to_left(), "{tag}");
+        }
+        for tag in ["en", "nb", "ja", "ar-Latn", "ku", "pa", "de-1901", "ks-Deva"] {
+            assert!(!tag.parse::<LanguageTag>().unwrap().is_right_to_left(), "{tag}");
         }
     }
 

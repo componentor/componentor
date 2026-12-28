@@ -132,7 +132,7 @@ async fn an_organization_has_an_owner_and_a_name(app: Application) -> laravel::R
         (1, 1)
     );
     // Her own account has her name still.
-    assert_says(&ann.get("/account").await, "<dt>Name</dt><dd>Ann</dd>");
+    assert_says(&ann.get("/account/details").await, "name=\"name\" value=\"Ann\"");
     Ok(())
 }
 
@@ -248,7 +248,9 @@ async fn an_organization_of_others_is_like_one_that_does_not_exist(app: Applicat
             .await;
     }
     assert_eq!(everything().await, before);
-    assert_never_says(&cy.get("/account").await, "Bakers");
+    for path in ["/account", "/account/organizations"] {
+        assert_never_says(&cy.get(path).await, "Bakers");
+    }
 
     // Her names aren't there for him either.
     cy.reserve_for(team.id, "mallory")
@@ -473,7 +475,7 @@ async fn there_is_always_an_owner_who_can_act(app: Application) -> laravel::Resu
     // And now Bo is the only one.
     team.bo.leave_it(id).await;
     assert_eq!(role_of(bo, id).await.as_deref(), Some("owner"));
-    team.ann.leave_it(id).await.assert_redirect_to("/account");
+    team.ann.leave_it(id).await.assert_redirect_to("/account/organizations");
     team.ann.get(&page_of(id)).await.assert_status(404);
     assert_eq!((still().await, logged("organization_left").await), (None, 1));
     Ok(())
@@ -555,7 +557,9 @@ async fn whoever_is_removed_is_out_at_once_and_the_names_stay(app: Application) 
         .await
         .assert_status(404);
     team.bo.reserve_for(id, "cakes").await;
-    assert_never_says(&team.bo.get("/account").await, "bakery");
+    for path in ["/account", "/account/names"] {
+        assert_never_says(&team.bo.get(path).await, "bakery");
+    }
     assert_says(&team.ann.get(&page_of(id)).await, "bakery");
     assert_eq!((count("site_names").await, count("invitations").await), (1, 1));
     // The way back that he left behind is gone.
@@ -609,7 +613,8 @@ async fn a_member_without_two_factor_cannot_open_an_organization_that_needs_it(
     for hidden in ["bakery", ANN.email, "Make a link"] {
         assert_never_says(&page, hidden);
     }
-    assert_says(&team.bo.get("/account").await, "Needs two-factor sign-in");
+    assert_says(&team.bo.get("/account").await, "Bakers needs two-factor sign-in.");
+    assert_says(&team.bo.get("/account/organizations").await, "Needs two-factor sign-in");
     for path in ["/account", "/account/names"] {
         assert_never_says(&team.bo.get(path).await, "bakery");
     }
@@ -646,11 +651,11 @@ async fn a_member_without_two_factor_cannot_open_an_organization_that_needs_it(
     assert_says(&team.bo.get(&page_of(id)).await, "bakery");
     // And off again.
     team.bo.post("/account/two-factor/off", &[]).await;
-    assert_says(&team.bo.get("/account").await, "can’t open those until");
+    assert_says(&team.bo.get("/account").await, "You can’t open it until");
     assert_says(&team.bo.get(&page_of(id)).await, "needs two-factor sign-in");
     // He may always leave.
     team.bo.get(&format!("{}/leave", page_of(id))).await.assert_ok();
-    team.bo.leave_it(id).await.assert_redirect_to("/account");
+    team.bo.leave_it(id).await.assert_redirect_to("/account/organizations");
 
     // An owner without it is shut out too. So nobody ends the rule with only a login.
     app.travel(1.minutes());
@@ -690,10 +695,15 @@ async fn a_name_is_for_the_account_that_was_chosen(app: Application) -> laravel:
     assert_eq!(of("bakery").await, id);
     assert_ne!(of("my-own").await, id);
     // Everyone in it sees it, with whose it is. His own is only his.
-    let page = team.ann.get("/account").await;
-    assert_says(&page, "bakery");
-    assert_says(&page, "<span>Bakers</span>");
-    assert_never_says(&page, "my-own");
+    for (path, whose) in [
+        ("/account", "<small>Bakers</small>"),
+        ("/account/names", "<span>Bakers</span>"),
+    ] {
+        let page = team.ann.get(path).await;
+        assert_says(&page, "bakery");
+        assert_says(&page, whose);
+        assert_never_says(&page, "my-own");
+    }
     // An idea is for the same account, before and after a try.
     let account = id.to_string();
     for path in ["/account/names/check", "/account/names"] {
@@ -786,7 +796,7 @@ async fn nothing_of_a_deleted_organization_stays(app: Application) -> laravel::R
     team.ann
         .post(&format!("{}/delete", page_of(id)), &[])
         .await
-        .assert_redirect_to("/account");
+        .assert_redirect_to("/account/organizations");
     for (table, before) in theirs.iter().zip(before) {
         assert_eq!((of(table, id).await, of(table, other).await), (0, before), "{table}");
     }
@@ -958,7 +968,13 @@ async fn no_script_runs_on_the_pages_of_an_organization(app: Application) {
     let mut cy = sign_up(&app, CY).await;
     cy.post("/invitation", &[("code", &code_in(&link))]).await;
     let mut pages = vec![link, cy.get("/invitation/opened").await];
-    for path in ["/account", "/account/names/new", "/account/delete"] {
+    for path in [
+        "/account",
+        "/account/organizations",
+        "/account/names",
+        "/account/names/new",
+        "/account/delete",
+    ] {
         pages.push(team.ann.get(path).await);
     }
     let member = format!("/members/{}", team.bo_id);

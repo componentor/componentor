@@ -20,6 +20,7 @@ mod callers;
 mod document;
 mod endpoints;
 mod host;
+pub(crate) mod menus;
 mod perform;
 pub(crate) mod pictures;
 mod schemas;
@@ -38,7 +39,7 @@ use crate::media::{Uploads, patience};
 pub(crate) use answer::{describe, log};
 pub use callers::{Callers, SignedIn};
 pub use document::document;
-pub use endpoints::{ENDPOINTS, Endpoint, Method, OnPictures, Operation, Parameter};
+pub use endpoints::{ENDPOINTS, Endpoint, Method, OnMenus, OnPictures, Operation, Parameter};
 pub use host::ServerHost;
 pub(crate) use schemas::{object, schemas};
 

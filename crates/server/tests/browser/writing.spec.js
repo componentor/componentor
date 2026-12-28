@@ -1,10 +1,11 @@
 // Writing: the text, saving it, and what happens when something is in the way.
+import { randomInt } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { photo, put } from './pictures.js';
 import { check, expect, forgetLostRequests, heading, join, notice, PHONE, press, test, wroteEnough } from './support.js';
 import { finished, fromStoredPage, samePage, tidy, toStoredPage } from '../../resources/dashboard/editor/page.js';
 import { isAddress } from '../../resources/dashboard/editor/text.js';
-import { apply, merge, plan } from '../../resources/dashboard/editor/changes.js';
+import { apply, merge, plan, writtenOver } from '../../resources/dashboard/editor/changes.js';
 import { blank, dice, step } from './writing.js';
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
@@ -1015,6 +1016,29 @@ test.describe('on a phone', () => {
   });
 });
 
+test('the fields that grow with their words never have anything to scroll', async ({ page, browserName }) => {
+  await join(page, browserName, 'editor', 'Kari Writer');
+  const { id: picture } = await put(page, photo('bread.png', { width: 40, height: 30 }));
+  await open(page, { title: '', root: [
+    { type: 'core/picture', props: { picture } },
+    { type: 'core/heading', props: { text: 'Bread', level: 2 } },
+    paragraph('We bake.'),
+  ] });
+  const title = page.getByRole('textbox', { name: 'Title' });
+  const words = 'Rye, spelt and barley, jug by jug, þeyttur rjómi, Ågot og Øystein, '.repeat(6).trim();
+  // A field with more in it than it shows gets a scrollbar, in a system that always shows them.
+  const over = () => page.locator('.write-page textarea').evaluateAll((all) => all.map((field) => field.scrollHeight - field.clientHeight));
+  for (const width of [1280, 768, PHONE.width]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const said of ['', 'Bread', words]) {
+      await title.fill(said);
+      const found = await over();
+      expect(found.length).toBeGreaterThan(1);
+      expect(Math.max(...found), `${width} px, ${said.length} letters: ${found}`).toBeLessThanOrEqual(0);
+    }
+  }
+});
+
 test('without scripts the page can be read, and an unknown address looks like the site', async ({ page, browser, browserName }) => {
   await join(page, browserName, 'editor', 'Kari Writer');
   const entry = await open(page, { root: [paragraph('We bake every morning.')] });
@@ -1035,4 +1059,432 @@ test('without scripts the page can be read, and an unknown address looks like th
   await page.route('**/post/nothing-here', async (route) => route.fulfill({ response: await route.fetch(), status: 200 }));
   await page.goto('/post/nothing-here');
   await check(page, 'site-not-found');
+});
+
+// Found by a review of the website builder's saving, on 2026-12-27.
+test('a title that is put back after somebody else changed it is stored', async ({ page, browserName }) => {
+  await join(page, browserName, 'administrator', 'Kari Baker');
+  const entry = await open(page, { root: [paragraph('First one')] });
+  const other = await page.context().newPage();
+  await other.goto('/dashboard');
+  // Another window renames it right before the first save arrives, which is about the text only.
+  let isFirst = true;
+  await page.route('**/edits', async (route) => {
+    if (isFirst) {
+      isFirst = false;
+      const { version } = await stored(other, entry);
+      await api(other, 'POST', `/entries/${entry.id}/edits`, { version, edits: [{ do: 'set_title', title: 'Their bread' }] });
+    }
+    await route.continue();
+  });
+  await caret(page, 'First one');
+  await page.keyboard.type('!');
+  const title = page.locator('textarea[data-title]');
+  await expect(title).toHaveValue('Their bread');
+  await saved(page);
+  await title.fill('Bread');
+  await expect.poll(async () => (await stored(page, entry)).title).toBe('Bread');
+  await saved(page);
+});
+
+/** The site can't be reached for this entry from this window. The answer makes it work again. */
+async function unreachable(page, { id }) {
+  const isIt = (url) => url.pathname.startsWith(`/api/v1/entries/${id}`);
+  await page.route(isIt, (route) => route.abort());
+  return async () => {
+    await page.unroute(isIt);
+    await page.evaluate(() => dispatchEvent(new Event('online')));
+  };
+}
+/** A window with the entry that loses its connection. The answer writes `more` after the line `words`, and closes it. */
+async function openToClose(page, entry) {
+  const window = await page.context().newPage();
+  await window.goto(`/dashboard/entries/${entry.id}`);
+  await ready(window);
+  await unreachable(window, entry);
+  return async (words, more) => {
+    await window.bringToFront();
+    await caret(window, words);
+    await window.keyboard.type(more);
+    await expect(problem(window)).toContainText('kept in this browser');
+    await window.close({ runBeforeUnload: false });
+  };
+}
+const keptHere = (page) => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('componentor unsaved')).length);
+const storedTexts = async (page, entry) => outline((await stored(page, entry)).content.root).map((line) => line.replace('paragraph ', ''));
+const three = () => [paragraph('First one'), paragraph('Second one'), paragraph('Third one')];
+
+for (const [count, words] of [['two', ['First one', 'Third one']], ['three', ['First one', 'Third one', 'Second one']]]) {
+  test(`what ${count} closed windows kept in different texts all comes back`, async ({ page, browserName, problems }) => {
+    await join(page, browserName, 'editor', 'Kari Writer');
+    const entry = await api(page, 'POST', '/content/post', { title: 'Bread', content: { root: three() } });
+    const closes = [];
+    for (const line of words) closes.push([line, await openToClose(page, entry)]);
+    for (const [line, close] of closes) await close(line, ' more');
+    expect(await keptHere(page)).toBe(words.length);
+    await page.goto(`/dashboard/entries/${entry.id}`);
+    await ready(page);
+    await expect(page.locator('[data-notice="restored"]')).toHaveCount(1);
+    const wanted = three().map(({ props }) => (words.includes(props.text) ? `${props.text} more` : props.text));
+    await expect.poll(() => storedTexts(page, entry)).toEqual(wanted);
+    await expect.poll(() => keptHere(page)).toBe(0);
+    await expect(overwritten(page)).toHaveCount(0);
+    forgetLostRequests(problems);
+  });
+}
+
+test('of what two closed windows kept in the same text, one is there and the other is told', async ({ page, browserName, problems }) => {
+  await join(page, browserName, 'editor', 'Kari Writer');
+  const entry = await api(page, 'POST', '/content/post', { title: 'Bread', content: { root: three() } });
+  const [one, other] = [await openToClose(page, entry), await openToClose(page, entry)];
+  await one('First one', ' with rye');
+  await other('First one', ' with wheat');
+  await page.goto(`/dashboard/entries/${entry.id}`);
+  await ready(page);
+  await expect(overwritten(page)).toHaveCount(1);
+  await expect(overwritten(page)).toContainText('in another window');
+  // It was never saved, so it isn't in the history.
+  await expect(overwritten(page).getByRole('link')).toHaveCount(0);
+  await expect.poll(async () => (await storedTexts(page, entry))[0]).toMatch(/with (rye|wheat)$/);
+  const [first] = await storedTexts(page, entry);
+  await expect(overwritten(page).locator('blockquote')).toHaveText(first.endsWith('rye') ? 'First one with wheat' : 'First one with rye');
+  await expect.poll(() => keptHere(page)).toBe(0);
+  forgetLostRequests(problems);
+});
+
+for (const isReached of [true, false]) {
+  test(`what two closed windows wrote on different versions comes back, and what it writes over is told${isReached ? '' : ', though the site can’t be reached at first'}`, async ({ page, browser, browserName, problems }) => {
+    await join(page, browserName, 'editor', 'Kari Writer');
+    const entry = await api(page, 'POST', '/content/post', { title: 'Bread', content: { root: three() } });
+    const jonas = await another(page, false, browser, browserName);
+    const theirs = async (index, text) => {
+      const { version, content } = await stored(jonas, entry);
+      await api(jonas, 'POST', `/entries/${entry.id}/edits`, { version, edits: [{ do: 'replace_text', block: content.root[index].id, text, marks: [] }] });
+    };
+    const one = await openToClose(page, entry);
+    await theirs(0, 'First by Jonas');
+    const other = await openToClose(page, entry);
+    await theirs(2, 'Third by Jonas');
+    await one('First one', ' more');
+    await other('Third one', ' more');
+    const reach = isReached ? null : await unreachable(page, entry);
+    await page.goto(`/dashboard/entries/${entry.id}`);
+    await ready(page);
+    const restored = page.locator('[data-notice="restored"]');
+    if (reach) {
+      await expect(problem(page)).toContainText('kept in this browser');
+      await expect(restored).toContainText('More that you wrote is still kept');
+      // One is on the screen and kept by this window, and the other is where it was. That is so after loading it again, too.
+      expect(await keptHere(page)).toBe(2);
+      page.on('dialog', (dialog) => dialog.accept());
+      await page.goto('/dashboard');
+      await page.goto(`/dashboard/entries/${entry.id}`);
+      await ready(page);
+      await expect(restored).toContainText('More that you wrote is still kept');
+      expect(await keptHere(page)).toBe(2);
+      await reach();
+    }
+    await expect.poll(() => storedTexts(page, entry)).toEqual(['First one more', 'Second one', 'Third one more']);
+    await expect(restored).toContainText('It’s back');
+    await expect(restored).not.toContainText('More that you wrote');
+    await expect(overwritten(page)).toHaveCount(2);
+    for (const words of ['First by Jonas', 'Third by Jonas']) await expect(overwritten(page).filter({ hasText: words })).toContainText('Jonas Lie changed the same text');
+    await expect.poll(() => keptHere(page)).toBe(0);
+    await jonas.context().close();
+    forgetLostRequests(problems);
+  });
+}
+
+test('what a closed window saved without hearing it doesn’t come back over what another one wrote later', async ({ page, browserName, problems }) => {
+  await join(page, browserName, 'editor', 'Kari Writer');
+  const entry = await api(page, 'POST', '/content/post', { title: 'Bread', content: { root: three() } });
+  const one = await page.context().newPage();
+  await one.goto(`/dashboard/entries/${entry.id}`);
+  await ready(one);
+  await caret(one, 'First one');
+  // The save arrives, but its answer is lost, and nothing else gets through.
+  await one.evaluate((id) => {
+    const { fetch } = window;
+    let isLost = false;
+    window.fetch = async (address, more) => {
+      if (!String(address).startsWith(`/api/v1/entries/${id}`)) return fetch(address, more);
+      if (!isLost) {
+        isLost = true;
+        await fetch(address, more);
+      }
+      throw new TypeError('lost');
+    };
+  }, entry.id);
+  await one.keyboard.insertText(' with rye');
+  await expect(problem(one)).toContainText('kept in this browser');
+  await expect.poll(async () => (await storedTexts(page, entry))[0]).toBe('First one with rye');
+  const other = await openToClose(page, entry);
+  await one.close({ runBeforeUnload: false });
+  await other('First one with rye', ' and seeds');
+  expect(await keptHere(page)).toBe(2);
+  await page.goto(`/dashboard/entries/${entry.id}`);
+  await ready(page);
+  await expect.poll(() => keptHere(page)).toBe(0);
+  await saved(page);
+  expect((await storedTexts(page, entry))[0]).toBe('First one with rye and seeds');
+  await expect(overwritten(page)).toHaveCount(0);
+  forgetLostRequests(problems);
+});
+
+test('when the browser is full, what closed windows kept stays there until it’s saved', async ({ page, browserName, problems }) => {
+  await join(page, browserName, 'editor', 'Kari Writer');
+  const entry = await api(page, 'POST', '/content/post', { title: 'Bread', content: { root: three() } });
+  const [one, other] = [await openToClose(page, entry), await openToClose(page, entry)];
+  await one('First one', ' more');
+  await other('Third one', ' more');
+  const before = await page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
+  await page.addInitScript(() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
+  const reach = await unreachable(page, entry);
+  await page.goto(`/dashboard/entries/${entry.id}`);
+  await ready(page);
+  await expect(text(page)).toContainText('First one more');
+  await expect(text(page)).toContainText('Third one more');
+  await expect(problem(page)).toContainText('can’t keep what you write');
+  expect(await page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()))).toBe(before);
+  await reach();
+  await expect.poll(() => storedTexts(page, entry)).toEqual(['First one more', 'Second one', 'Third one more']);
+  await expect.poll(() => keptHere(page)).toBe(0);
+  await saved(page);
+  await page.reload();
+  await ready(page);
+  await expect(page.locator('[data-notice]')).toHaveCount(0);
+  forgetLostRequests(problems);
+});
+
+/** Somebody else who writes, or the same person in another window. */
+const another = async (page, isSame, browser, browserName) => {
+  if (isSame) return page.context().newPage();
+  const context = await browser.newContext({ extraHTTPHeaders: { 'x-forwarded-for': `10.9.${randomInt(256)}.${randomInt(1, 255)}` }, baseURL: new URL(page.url()).origin });
+  const other = await context.newPage();
+  await join(other, browserName, 'editor', 'Jonas Lie');
+  return other;
+};
+const overwritten = (page) => page.locator('[data-notice="overwritten"]');
+
+for (const [who, isSame] of [['somebody else', false], ['the same person in another window', true]]) {
+  const says = isSame ? 'in another window' : 'Jonas Lie changed the same text';
+
+  test(`a text that was taken away is put back by two, and what ${who} wrote in it is told`, async ({ page, browser, browserName, problems }) => {
+    await join(page, browserName, 'editor', 'Kari Writer');
+    const entry = await open(page, { root: [paragraph('Rye'), paragraph('Wheat')] });
+    const third = await page.context().newPage();
+    await third.goto('/dashboard');
+    const other = await another(page, isSame, browser, browserName);
+    await other.goto(`/dashboard/entries/${entry.id}`);
+    await ready(other);
+    // The saves of both wait until they're let go, as with a slow connection.
+    const hold = async (window) => {
+      const waiting = [];
+      let isOpen = false;
+      await window.route('**/edits', async (route) => {
+        if (!isOpen) await new Promise((go) => { waiting.push(go); });
+        await route.continue();
+      });
+      return { count: () => waiting.length, one: () => waiting.shift()(), open: () => { isOpen = true; waiting.splice(0).forEach((go) => go()); } };
+    };
+    const [mine, theirs] = [await hold(page), await hold(other)];
+    await other.bringToFront();
+    await caret(other, 'Rye');
+    await other.keyboard.type(' of the other');
+    await page.bringToFront();
+    await caret(page, 'Rye');
+    await page.keyboard.type(' of this one');
+    await expect.poll(() => [mine.count(), theirs.count()]).toEqual([1, 1]);
+    await api(third, 'POST', `/entries/${entry.id}/edits`, { version: entry.version, edits: [{ do: 'remove', block: ids(entry.content.root)[0] }] });
+    // Both hear that it's gone and put it back. This page is about to when the other one has.
+    mine.one();
+    await expect.poll(() => mine.count()).toBe(1);
+    theirs.open();
+    await expect.poll(async () => outline((await stored(third, entry)).content.root)).toContain('paragraph Rye of the other');
+    mine.open();
+    await expect.poll(async () => outline((await stored(third, entry)).content.root)).toContain('paragraph Rye of this one');
+    await saved(page);
+    await expect(overwritten(page)).toHaveCount(1);
+    await expect(overwritten(page)).toContainText(says);
+    await expect(overwritten(page).locator('blockquote')).toHaveText('Rye of the other');
+    if (!isSame) await other.context().close();
+    // The site says no to an element that's gone, and to one that's there already.
+    problems.splice(0, Infinity, ...problems.filter((problem) => !problem.includes('422')));
+  });
+
+  test(`a text that was taken away and put back before this page saves: what ${who} wrote in it is told`, async ({ page, browser, browserName }) => {
+    await join(page, browserName, 'editor', 'Kari Writer');
+    // One takes it away, and the other puts it back. The page knows the names of those who were there when it was opened.
+    const jonas = await another(page, false, browser, browserName);
+    const entry = await open(page, { root: [paragraph('Rye'), paragraph('Wheat')] });
+    const kari = await another(page, true);
+    for (const window of [jonas, kari]) await window.goto('/dashboard');
+    const [remover, other] = isSame ? [jonas, kari] : [kari, jonas];
+    const together = await apart(page, entry);
+    let go;
+    const until = new Promise((done) => { go = done; });
+    await page.route('**/edits', async (route) => { await until; await route.continue(); });
+    await page.bringToFront();
+    await caret(page, 'Rye');
+    await page.keyboard.type(' of this one');
+    const [block] = ids(entry.content.root);
+    const { entry: { version } } = await api(remover, 'POST', `/entries/${entry.id}/edits`, { version: entry.version, edits: [{ do: 'remove', block }] });
+    await api(other, 'POST', `/entries/${entry.id}/edits`, { version, edits: [{ do: 'insert', block: { id: block, ...paragraph('Rye of the other') }, at: { start_of: null } }] });
+    go();
+    together();
+    await saved(page);
+    expect(outline((await stored(page, entry)).content.root)).toEqual(['paragraph Rye of this one', 'paragraph Wheat']);
+    await expect(overwritten(page)).toHaveCount(1);
+    await expect(overwritten(page)).toContainText(says);
+    await expect(overwritten(page).locator('blockquote')).toHaveText('Rye of the other');
+    await jonas.context().close();
+  });
+}
+
+test('what is written over is told, also when the site can no longer say it', async ({ page, browser, browserName, problems }) => {
+  await join(page, browserName, 'editor', 'Kari Writer');
+  const entry = await open(page, { title: 'Bread', root: [paragraph('Rye'), paragraph('Wheat'), paragraph('Oats')] });
+  const other = await another(page, false, browser, browserName);
+  await other.goto('/dashboard');
+  let isFirst = true;
+  let go;
+  const until = new Promise((done) => { go = done; });
+  await page.route('**/edits', async (route) => {
+    await until;
+    if (!isFirst) return route.continue();
+    isFirst = false;
+    return route.fulfill({ status: 409, json: { error: { code: 'read_again', message: 'read it again' } } });
+  });
+  const together = await apart(page, entry);
+  const [rye, wheat, oats] = ids(entry.content.root);
+  await api(other, 'POST', `/entries/${entry.id}/edits`, { version: entry.version, edits: [
+    { do: 'set_title', title: 'Their bread' }, { do: 'replace_text', block: rye, text: 'Rye of theirs' }, { do: 'replace_text', block: wheat, text: 'Wheat of theirs' }, { do: 'replace_text', block: oats, text: 'Oats of theirs' },
+  ] });
+  await caret(page, 'Rye');
+  await page.keyboard.type(' of mine');
+  await caret(page, 'Oats');
+  for (let letter = 0; letter < 5; letter += 1) await page.keyboard.press('Backspace');
+  await page.locator('textarea[data-title]').fill('My bread');
+  go();
+  together();
+  await expect.poll(async () => outline((await stored(page, entry)).content.root)).toEqual(['paragraph Rye of mine', 'paragraph Wheat of theirs']);
+  await saved(page);
+  expect((await stored(page, entry)).title).toBe('My bread');
+  // Each of the three that this page has written over, and nothing of the one that it hasn't.
+  await expect(overwritten(page).locator('blockquote')).toHaveText(['Their bread', 'Rye of theirs', 'Oats of theirs']);
+  await other.context().close();
+  problems.splice(0, Infinity, ...problems.filter((problem) => !problem.includes('409')));
+});
+
+for (const isLost of [false, true]) {
+  test(`what somebody else wrote while a save was on its way is told when it’s written over${isLost ? ', also when the answer is lost' : ''}`, async ({ page, browser, browserName }) => {
+    await join(page, browserName, 'editor', 'Kari Writer');
+    const entry = await open(page, { root: [paragraph('Rye'), paragraph('Wheat')] });
+    const other = await another(page, false, browser, browserName);
+    await other.goto('/dashboard');
+    const [rye, wheat] = ids(entry.content.root);
+    const theirs = async (block, text) => {
+      const { version } = await stored(other, entry);
+      await api(other, 'POST', `/entries/${entry.id}/edits`, { version, edits: [{ do: 'replace_text', block, text }] });
+    };
+    // The first save waits until it's sent, and so does its answer.
+    await page.evaluate((isLost) => {
+      const send = window.fetch;
+      window.fetch = async (...request) => {
+        if (window.answer || !String(request[0]).endsWith('/edits')) return send(...request);
+        const wait = (name) => new Promise((done) => { window.answer[name] = done; });
+        window.answer = {};
+        const until = wait('go');
+        await wait('send');
+        const response = await send(...request);
+        window.answer.status = response.status;
+        await until;
+        if (isLost) throw new TypeError('lost');
+        return response;
+      };
+    }, isLost);
+    const together = await apart(page, entry);
+    const title = page.locator('textarea[data-title]');
+    // It has a space at its end when it's sent, and none on the site. Of a lost save, it shows that it was stored.
+    await title.fill(isLost ? 'My bread' : 'My bread ');
+    await expect.poll(() => page.evaluate(() => Boolean(window.answer?.send))).toBe(true);
+    if (!isLost) await theirs(wheat, 'Wheat of theirs');
+    await page.evaluate(() => window.answer.send());
+    await expect.poll(() => page.evaluate(() => window.answer.status)).toBe(200);
+    if (isLost) await theirs(rye, 'Rye of theirs');
+    await caret(page, isLost ? 'Rye' : 'Wheat');
+    await page.keyboard.type(' of mine');
+    await title.fill('My bread and rolls');
+    await page.evaluate(() => window.answer.go());
+    together();
+    await expect.poll(async () => outline((await stored(page, entry)).content.root)).toContain(`paragraph ${isLost ? 'Rye' : 'Wheat'} of mine`);
+    await expect.poll(async () => (await stored(page, entry)).title).toBe('My bread and rolls');
+    await saved(page);
+    // Only what is theirs: the title was mine all the time, though the site stores it without the space at its end.
+    await expect(overwritten(page).locator('blockquote')).toHaveText([isLost ? 'Rye of theirs' : 'Wheat of theirs']);
+    await other.context().close();
+  });
+}
+
+test('what one page writes over in another is found, and nothing else', () => {
+  const page = (...lines) => fromStoredPage({ root: lines });
+  const heading = (text, level) => ({ id: 'headingaaa', type: 'core/heading', version: 1, props: { text, level } });
+  const picture = (description, width) => ({ id: 'pictureaaa', type: 'core/picture', version: 1, props: { picture: 'one', description, width } });
+  const seen = page(heading('One', 2), picture('Bread', 'text'));
+  const theirs = page(heading('One of theirs', 3), picture('Rolls', 'wide'), { id: 'newaaaaaaa', version: 1, ...paragraph('New') });
+  const found = (mine) => writtenOver(seen, mine, theirs).map(({ what, theirs }) => [what, theirs.text ?? theirs]);
+  expect(found(seen)).toEqual([]);
+  expect(found(theirs)).toEqual([]);
+  expect(found(page(heading('One of mine', 2), picture('Bread', 'wide')))).toEqual([['text', 'One of theirs']]);
+  expect(found(page(heading('One', 4), picture('Cakes', 'text')))).toEqual([['setting:level', 3], ['setting:description', 'Rolls']]);
+  // Taken away here, after they changed it.
+  expect(found(page())).toEqual([['text', 'One of theirs'], ['setting:level', 3], ['setting:description', 'Rolls'], ['setting:width', 'wide']]);
+});
+
+test('what is written in the very moment that a save ends is saved too', async ({ page, browserName }) => {
+  await join(page, browserName, 'editor', 'Kari Writer');
+  const entry = await open(page, { root: [paragraph('Rye')] });
+  await page.evaluate(() => {
+    const { saver } = document.querySelector('c-editor');
+    const { told } = saver;
+    let isLate = false;
+    saver.told = (state, more) => {
+      told(state, more);
+      if (state !== 'saved' || isLate) return;
+      isLate = true;
+      // The save has nothing more to do, and nobody knows yet that it's over.
+      Promise.resolve().then(() => {
+        const title = document.querySelector('textarea[data-title]');
+        title.value = 'Bread at last';
+        title.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    };
+  });
+  await caret(page, 'Rye');
+  await page.keyboard.type(' bread');
+  await expect.poll(async () => (await stored(page, entry)).title).toBe('Bread at last');
+  await saved(page);
+});
+
+for (const [script, letter] of [['Japanese', 'あ'], ['Cyrillic', 'я'], ['Latin', 'a']]) {
+  test(`a long text in ${script} is saved`, async ({ page, browserName }) => {
+    await join(page, browserName, 'administrator', 'Kari Baker');
+    const entry = await open(page, { root: [paragraph('First one'), paragraph(letter.repeat(40_000))] });
+    await caret(page, letter.repeat(40_000), 0);
+    await page.keyboard.type('begins ');
+    await expect.poll(async () => JSON.stringify((await stored(page, entry)).content.root), { timeout: 20_000 }).toContain('begins ');
+    await saved(page);
+  });
+}
+
+test('in a browser that keeps nothing, a post is saved and published', async ({ page, browserName, problems }) => {
+  await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('no', 'SecurityError'); } }));
+  await join(page, browserName, 'administrator', 'Kari Baker');
+  const entry = await open(page, { root: [paragraph('First one')] });
+  await caret(page, 'First one');
+  await page.keyboard.type(' more');
+  await expect.poll(async () => JSON.stringify((await stored(page, entry)).content.root)).toContain('First one more');
+  await page.locator('[data-publish]').first().click();
+  await expect.poll(async () => (await stored(page, entry)).status).toBe('publish');
+  problems.splice(0);
 });

@@ -238,7 +238,8 @@ async fn an_admin_becomes_an_owner_only_if_every_owner_is_blocked_and_they_agree
 
     // Nothing has changed until he says so, and he may say no.
     assert_eq!(role_of(bo_id, id).await.as_deref(), Some("admin"));
-    assert_says(&bo.get("/account").await, "Asks you to be the owner");
+    assert_says(&bo.get("/account").await, "Do you want to be the owner of");
+    assert_says(&bo.get("/account/organizations").await, "Asks you to be the owner");
     let answer = format!("{}/ownership", page_of(id));
     let page = bo.get(&answer).await;
     assert_says(&page, "Be the owner?");

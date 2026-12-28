@@ -14,6 +14,7 @@ use serde::Serialize;
 use super::account::confirmed;
 use super::blocked;
 use super::second_step::{complete, halfway, too_late};
+use super::security::SECURITY;
 use super::sign_in::onward;
 use super::visitor::{
     RECOVERY_CODES, TooLate, asker, confirm_first, current, go, go_too_late, is_fresh, page, say, slow_down, warn,
@@ -254,7 +255,7 @@ pub async fn add(session: Session, request: Request) -> laravel::Result<Response
                 &session,
                 format!("An account can have at most {MOST} passkeys. Remove one that you no longer use first."),
             );
-            return go(ACCOUNT);
+            return go(SECURITY);
         }
         Added::No => {
             warn(&session, "The passkey couldn’t be added. Please try again.");
@@ -272,7 +273,7 @@ pub async fn add(session: Session, request: Request) -> laravel::Result<Response
         return go(RECOVERY_CODES);
     }
     say(&session, "Your passkey is ready. You can sign in with it from now on.");
-    go(ACCOUNT)
+    go(SECURITY)
 }
 
 pub async fn remove(Params(id): Params<Uuid>, session: Session, request: Request) -> laravel::Result<Response> {
@@ -280,7 +281,7 @@ pub async fn remove(Params(id): Params<Uuid>, session: Session, request: Request
         return go(SIGN_IN_PAGE);
     };
     if !is_fresh(&session, &person).await? {
-        return confirm_first(ACCOUNT);
+        return confirm_first(SECURITY);
     }
     let providers = resolve::<Providers>().await?;
     let had_codes = second_step::codes_left(person.id).await? > 0;
@@ -309,5 +310,5 @@ pub async fn remove(Params(id): Params<Uuid>, session: Session, request: Request
         ),
         Removed::NotTheirs | Removed::NotYet { .. } => warn(&session, "That passkey isn’t on your account."),
     }
-    go(ACCOUNT)
+    go(SECURITY)
 }

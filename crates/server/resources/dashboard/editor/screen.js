@@ -72,6 +72,7 @@ class Editor extends HTMLElement {
       overwrote: (clashes) => this.overwrote(clashes),
       refused: (part, error) => this.refused(part, error),
       isWithoutLost: () => this.pictures.isWithoutLost(),
+      restored: (what) => this.restored(what),
     });
     this.pictures.learn(entry.pictures);
     this.show(this.entry);
@@ -84,10 +85,7 @@ class Editor extends HTMLElement {
   }
 
   async begin() {
-    if (await this.saver.bringBack()) {
-      this.notice({ text: this.say('restored-text'), kind: 'restored' });
-      this.changed();
-    }
+    if (await this.saver.bringBack()) this.changed();
     // Whoever begins something new begins with its title.
     if (!this.entry.title && !this.entry.page.lines.length && page.activeElement === page.body) this.headline.focus();
     this.toggleAttribute('data-ready', true);
@@ -312,7 +310,7 @@ class Editor extends HTMLElement {
 
   /** Someone else had changed the same thing. What they wrote is shown, and it's in the history. */
   overwrote(clashes) {
-    for (const { theirs, by, what } of clashes) {
+    for (const { theirs, by, what, isUnsaved } of clashes) {
       const isMine = by?.kind === 'user' && by.user === this.me;
       const isAi = by && by.kind !== 'user';
       const name = (isAi ? by.tool : this.names[by?.user]) || this.say('overwritten-someone');
@@ -321,9 +319,17 @@ class Editor extends HTMLElement {
         title: this.say('overwritten-title'),
         text: isMine ? this.say('overwritten-own') : this.say(isAi ? 'overwritten-ai' : 'overwritten-text', { name }),
         quote: theirs === null ? this.say('overwritten-removed') : what === 'setting:width' ? this.say(`width-${theirs}`) : this.words(theirs) || this.say('value-empty'),
-        link: true,
+        // What was never saved isn't in the history.
+        link: !isUnsaved,
       });
     }
+  }
+
+  /** What closed windows had kept is back, or some of it has to wait. */
+  restored({ isBack, isMore }) {
+    this.querySelector('[data-notice="restored"]')?.remove();
+    const texts = [isBack && 'restored-text', isMore && 'restored-more'].filter(Boolean);
+    if (texts.length) this.notice({ text: texts.map((name) => this.say(name)).join(' '), kind: 'restored' });
   }
 
   refused(part, error) {

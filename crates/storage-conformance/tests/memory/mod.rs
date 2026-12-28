@@ -2,7 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use componentor_core::files::FileKey;
@@ -34,6 +34,11 @@ impl Memory {
         *self.2.borrow_mut() = Some(self.0.replace(was.0));
     }
 
+    /// All is as it was then.
+    pub fn go_back(&self, was: Moment) {
+        *self.0.borrow_mut() = was.0;
+    }
+
     /// What was to come between is there, also when nothing was written.
     pub fn all_is_said(&self) {
         if let Some(next) = self.2.take() {
@@ -58,6 +63,7 @@ struct State {
     rows: BTreeMap<(&'static str, Id), Rc<Record>>,
     revisions: Vec<Rc<Revision>>,
     changes: Vec<StoredChange>,
+    superseded: BTreeSet<Seq>,
 }
 
 fn column(record: &Record, name: &str) -> Scalar {
@@ -169,11 +175,22 @@ impl State {
                 |(kind, id, number): &(Kind, Id, u64)| (*kind, *id, *number) == (one.kind, one.entity_id, one.number);
             !changes.superseded.iter().any(gone)
         });
+        let mut sittings = BTreeMap::new();
+        for change in &self.changes {
+            let row = (change.event.kind, change.event.entity_id, change.event.revision);
+            if changes.superseded.contains(&row) {
+                self.superseded.insert(change.seq);
+                sittings.insert((row.0.as_str(), row.1), change.sitting);
+            }
+        }
         let mut seqs = Vec::new();
         for event in &changes.events {
             let seq = Seq(i64::try_from(self.changes.len()).unwrap() + 1);
             self.changes.push(StoredChange {
                 seq,
+                sitting: *sittings
+                    .get(&(event.kind.as_str(), event.entity_id))
+                    .unwrap_or(&event.operation_id),
                 event: event.clone(),
             });
             seqs.push(seq);
@@ -288,6 +305,7 @@ impl Storage for Memory {
             .iter()
             .filter(|one| query.operation_id.is_none_or(|id| one.event.operation_id == id))
             .filter(|one| query.actor.as_ref().is_none_or(|actor| one.event.actor == *actor))
+            .filter(|one| !query.standing || !state.superseded.contains(&one.seq))
             .filter(|one| query.after.is_none_or(|after| one.seq > after))
             .filter(|one| query.before.is_none_or(|before| one.seq < before))
             .cloned()

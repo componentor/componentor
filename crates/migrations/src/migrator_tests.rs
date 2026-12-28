@@ -23,6 +23,7 @@ fn start(step: &mut Step) {
         table.id();
         table.string("title").length(50);
         table.integer("position").default(0);
+        table.jsonb("words");
         table.index("title");
     });
     step.add_table("old", old_table);
@@ -44,6 +45,7 @@ fn everything(step: &mut Step) {
         table.string("subtitle").length(50).nullable();
     })
     .filled_by(subtitles);
+    step.allow_deep_json("posts", "words");
     step.add_index("posts", "subtitle");
     step.remove_index("posts", "title");
     step.write(one_down, one_up);
@@ -506,6 +508,49 @@ async fn an_older_program_never_finishes_an_upgrade_that_it_doesnt_know() {
             .unwrap();
         program(&FIXED).forward(None, silent).await.unwrap();
         assert_eq!(finished(), 2);
+    })
+    .await;
+}
+
+/// MariaDB makes a check of its own for each JSON column, and that refuses what is deep.
+#[tokio::test]
+async fn a_column_takes_deep_json_afterwards_and_loses_nothing() {
+    with_database(async |url| {
+        let db = connect(url);
+        let migrator = Migrator::new(db.clone(), &SEQUENCE);
+        let silent = &mut |_: &str| {};
+        let first = release("0.1.0");
+        migrator.forward(Some(first), silent).await.unwrap();
+        fill(&db, 10).await;
+        let words = async || {
+            let rows = db
+                .query("SELECT CAST(words AS CHAR(300)) AS words FROM posts ORDER BY id")
+                .select()
+                .await;
+            let rows = rows.unwrap();
+            rows.iter()
+                .map(|row| row.try_get::<String>("words").unwrap())
+                .collect::<Vec<_>>()
+        };
+        let before = words().await;
+        assert_eq!(before.len(), 2);
+        let deep = |id: u8| {
+            let words = format!("{}{}", "[".repeat(100), "]".repeat(100));
+            format!("INSERT INTO posts (id, title, position, words) VALUES ({id}, 'deep', 0, '{words}')")
+        };
+        let refused = db.query(laravel::db::AssertSqlSafe(deep(20))).insert().await.is_err();
+        assert_eq!(refused, crate::deep_json::is_mariadb(&db).await.unwrap());
+
+        migrator.forward(None, silent).await.unwrap();
+        assert_eq!(words().await[..2], before);
+        let insert = deep(21).replace("title, ", "").replace("'deep', ", "");
+        crate::testing::execute(&db, insert).await;
+        let after = words().await;
+        // The older version has it too, and the next upgrade finds nothing left to do.
+        migrator.back(first, silent).await.unwrap();
+        assert_eq!(words().await, after);
+        migrator.forward(None, silent).await.unwrap();
+        assert_eq!(words().await, after);
     })
     .await;
 }

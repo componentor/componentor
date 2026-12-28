@@ -9,7 +9,6 @@ use app::backup::upgrade::{BeforeMigrating, KEPT};
 use app::files::FilesOn;
 use componentor_core::files::FileKey;
 use componentor_core::ports::Files as _;
-use componentor_core::{Kind, Scalar};
 use componentor_migrations::testing::{connect, execute, rows};
 use laravel::db;
 use laravel::testing::prelude::*;
@@ -340,10 +339,11 @@ async fn an_upgrade_that_fails_again_and_again_keeps_the_first_copy() {
         assert!(made.len() <= KEPT, "{made:?}");
         let first = first.get_or_insert_with(|| made[0].clone());
         assert!(made.contains(first), "after {number}: {made:?}");
-        // Something else is in it each time, so another copy is made.
-        let name = Scalar::Text(format!("Ann {number}"));
-        site.edit(Kind::User, "display_name", &name).await;
+        // Something else is in it each time, so another copy is made. Not written by this version, which needs what the
+        // migrations add.
+        execute(&db, "UPDATE change_log_head SET seq = seq + 1".into()).await;
     }
+    assert_eq!(copies(&site.folder).len(), KEPT);
     let first = first.unwrap();
     execute(&db, "DROP TABLE unused_files".into()).await;
     site.run("migrate").await.assert_successful();

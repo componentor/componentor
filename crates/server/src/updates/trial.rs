@@ -58,18 +58,21 @@ impl<'a> Counting<'a> {
         std::future::pending().await
     }
 
-    /// The version has ended. With an error, it says so. Whether that was the end of its trial, and the way back is written
-    /// down.
+    /// The version has ended. With an error, it says so. True when the site goes on: it's started again, or the third time,
+    /// going back is written down. Not when that can't be written, because then nobody would count.
     pub fn end(mut self, error: Option<String>) -> bool {
-        let mut is_over = false;
-        self.count(|state| {
-            is_over = error.is_some_and(|error| state.ended_with_an_error(error));
+        let mut goes_on = false;
+        let is_written = self.count(|state| {
+            if let Some(error) = error {
+                goes_on = state.ended_with_an_error(error) || state.trial.is_some();
+            }
         });
-        is_over
+        goes_on && is_written
     }
 
-    fn count(&mut self, then: impl FnOnce(&mut State)) {
-        let Some(id) = self.trial else { return };
+    /// False when it can't be written, or there's no trial.
+    fn count(&mut self, then: impl FnOnce(&mut State)) -> bool {
+        let Some(id) = self.trial else { return false };
         let now = Instant::now();
         let ran = self.since.map_or(Duration::ZERO, |since| now - since);
         let counted = self.programs.change(|state| {
@@ -85,9 +88,13 @@ impl<'a> Counting<'a> {
                 if !goes_on {
                     self.trial = None;
                 }
+                true
             }
             // Such as on a full disk. It's written the next time.
-            Err(error) => eprintln!("`{}` can't be written: {error}", self.programs.folder().display()),
+            Err(error) => {
+                eprintln!("`{}` can't be written: {error}", self.programs.folder().display());
+                false
+            }
         }
     }
 }
@@ -106,8 +113,8 @@ impl State {
         }
     }
 
-    /// The last time, going back is written down, and this is true.
-    fn ended_with_an_error(&mut self, error: String) -> bool {
+    /// Counts for its trial. The last time, going back is written down, and this is true.
+    pub fn ended_with_an_error(&mut self, error: String) -> bool {
         let Some(trial) = self.trial.as_mut() else {
             return false;
         };
@@ -127,6 +134,7 @@ impl State {
             by_hand,
             undo,
             copies,
+            beside,
             ..
         }) = self.trial.take()
         else {
@@ -148,6 +156,8 @@ impl State {
             after_trial: true,
             failing: Vec::new(),
             why: Some(why),
+            beside,
+            undone_by: None,
         });
         true
     }
@@ -178,6 +188,8 @@ mod tests {
                     after_trial: false,
                     failing: Vec::new(),
                     why: None,
+                    beside: false,
+                    undone_by: None,
                 });
                 state.finish(true, 0);
             })

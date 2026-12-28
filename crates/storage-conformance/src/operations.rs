@@ -432,6 +432,27 @@ pub async fn autosaves_become_one_version<S: Storage>(storage: &S) {
         }
     }
     assert_eq!(count().await, 9);
+    // The log has the same sittings, and still everything that was saved.
+    let log = async |standing| {
+        let query = ChangeQuery {
+            entities: Some(vec![id]),
+            named: true,
+            standing,
+            newest_first: true,
+            limit: 500,
+            ..ChangeQuery::default()
+        };
+        storage.changes(&query).await.unwrap()
+    };
+    let lines: Vec<_> = log(true).await.iter().map(|one| one.event.operation_id).collect();
+    let items = content.history(&ada, id).await.unwrap();
+    assert_eq!(lines, items.iter().map(|item| item.change).collect::<Vec<_>>());
+    let all = log(false).await;
+    assert_eq!(all.len(), 1 + 60 + 1 + 2 + 1 + 4);
+    let began: BTreeSet<_> = all.iter().map(|one| one.sitting).collect();
+    assert_eq!(began.len(), 9, "each save knows its sitting");
+    assert_eq!(all[67].sitting, all[67].event.operation_id, "the first save");
+    assert!(all[8..68].iter().all(|one| one.sitting == all[67].event.operation_id));
     // Someone who still has a version that was saved over can go on from it.
     let old: Version = "1.7".parse().unwrap();
     let edits = EntryEdit::list_from_json(&json!([{ "do": "set_title", "title": "Loaf" }])).unwrap();
@@ -1116,6 +1137,8 @@ enum Moment {
     Write,
     /// What the history said is kept may be gone by then.
     ReadRevisions,
+    /// Records are asked for, and something was asked at least this many times before.
+    Query(usize),
 }
 
 /// Storage in which something else happens at a [`Moment`], as when someone is a moment earlier. It counts what is
@@ -1127,6 +1150,8 @@ pub(crate) struct Meanwhile<'a, S> {
     queries: Cell<usize>,
     /// How many of them were for posts with all they hold.
     whole_posts: Cell<usize>,
+    /// How many whole versions of anything were read.
+    versions: Cell<usize>,
 }
 
 impl<'a, S> Meanwhile<'a, S> {
@@ -1140,6 +1165,16 @@ impl<'a, S> Meanwhile<'a, S> {
         Self::at(storage, Moment::ReadRevisions, first)
     }
 
+    /// `first` happens before records are asked for, once something was asked `times` times.
+    fn after_queries(storage: &'a S, times: usize, first: impl Future<Output = ()> + 'a) -> Self {
+        Self::at(storage, Moment::Query(times), first)
+    }
+
+    /// Whether what happens in between has happened.
+    fn has_happened(&self) -> bool {
+        self.first.borrow().is_none()
+    }
+
     fn at(storage: &'a S, moment: Moment, first: impl Future<Output = ()> + 'a) -> Self {
         Self {
             storage,
@@ -1147,6 +1182,7 @@ impl<'a, S> Meanwhile<'a, S> {
             first: RefCell::new(Some(Box::pin(first))),
             queries: Cell::new(0),
             whole_posts: Cell::new(0),
+            versions: Cell::new(0),
         }
     }
 
@@ -1163,8 +1199,13 @@ impl<'a, S> Meanwhile<'a, S> {
     }
 
     /// How many times posts were read with all they hold since the last time this was asked.
-    fn whole_posts(&self) -> usize {
+    pub(crate) fn whole_posts(&self) -> usize {
         self.whole_posts.take()
+    }
+
+    /// How many whole versions were read since the last time this was asked.
+    pub(crate) fn versions(&self) -> usize {
+        self.versions.take()
     }
 
     /// The storage itself, for one query.
@@ -1183,6 +1224,9 @@ impl<S: Storage> Storage for Meanwhile<'_, S> {
     }
 
     async fn query(&self, query: &Query) -> Result<componentor_core::Page> {
+        if matches!(self.moment, Moment::Query(times) if self.queries.get() >= times) {
+            self.reach(self.moment).await;
+        }
         if query.kind == Kind::Post {
             self.whole_posts.set(self.whole_posts.get() + 1);
         }
@@ -1216,6 +1260,7 @@ impl<S: Storage> Storage for Meanwhile<'_, S> {
 
     async fn revisions_numbered(&self, kind: Kind, id: Id, numbers: &[u64]) -> Result<Vec<Revision>> {
         self.reach(Moment::ReadRevisions).await;
+        self.versions.set(self.versions.get() + numbers.len());
         self.ask().revisions_numbered(kind, id, numbers).await
     }
 
@@ -1589,6 +1634,66 @@ pub async fn new_entries_are_checked<S: Storage>(storage: &S) {
     assert_eq!(count, 2);
 }
 
+/// Someone changes an entry at any moment while a list is read. It's in the list once all the same.
+pub async fn lists_miss_nothing_that_changes_while_they_are_read<S: Storage>(storage: &S) {
+    let office = Office::open(storage).await;
+    let content = office.content();
+    let ada = office.person("editor").await;
+    let mut ids = Vec::new();
+    for title in ["Oldest", "Middle", "Newest"] {
+        office.world().pass(1);
+        ids.push(office.post(&ada, title, &["text"]).await.id);
+    }
+    ids.sort();
+    let first = Find {
+        post_type: "post".into(),
+        ..Find::default()
+    };
+    // From the end back to the beginning.
+    let back = Find {
+        before: Some(format!("0.{}", ids[0])),
+        ..first.clone()
+    };
+    for find in [&first, &back] {
+        for what in ["the first change", "another change", "publish"] {
+            for times in 0.. {
+                // The oldest is the one that moves the furthest.
+                let id = ids[times % ids.len()];
+                let title = |title: &str| [EntryEdit::Title(format!("{title} {times}"))];
+                let now = office.get(&ada, id).await;
+                if what == "the first change" && now.unpublished_changes {
+                    content.publish(&ada, id, now.version).await.unwrap();
+                } else if what != "the first change" && !now.unpublished_changes {
+                    content.edit(&ada, id, now.version, &title("Draft")).await.unwrap();
+                }
+                let between = Meanwhile::after_queries(storage, times, async {
+                    office.world().pass(1);
+                    let now = office.get(&ada, id).await;
+                    if what == "publish" {
+                        content.publish(&ada, id, now.version).await.unwrap();
+                    } else {
+                        content.edit(&ada, id, now.version, &title("Changed")).await.unwrap();
+                    }
+                });
+                let found = Content::new(&between, office.world()).list(&ada, find).await.unwrap();
+                let places: Vec<_> = found.entries.iter().map(|entry| (entry.changed_at, entry.id)).collect();
+                assert!(
+                    places.is_sorted_by(|one, next| one > next),
+                    "{what} after {times} questions"
+                );
+                let mut listed: Vec<Id> = found.entries.iter().map(|entry| entry.id).collect();
+                listed.sort();
+                assert_eq!(listed, ids, "{what} after {times} questions, {find:?}");
+                if !between.has_happened() {
+                    assert!(times > ids.len(), "each changed at some moment");
+                    break;
+                }
+                office.world().pass(1);
+            }
+        }
+    }
+}
+
 /// Back and forth give the same pages, and the filters leave out the same entries both ways.
 pub async fn lists_are_read_both_ways<S: Storage>(storage: &S) {
     let office = Office::open(storage).await;
@@ -1707,6 +1812,35 @@ pub async fn what_someone_writes_over_is_told_and_kept<S: Storage>(storage: &S) 
         .await
         .unwrap();
     assert!(kept.to_string().contains("first window"), "{kept}");
+}
+
+/// An element that was taken away and put back with other words isn't what someone saw before that, though nobody
+/// changed its text.
+pub async fn what_was_put_back_is_written_over_like_anything_else<S: Storage>(storage: &S) {
+    let office = Office::open(storage).await;
+    let (ada, ben) = (office.person("editor").await, office.person("editor").await);
+    let start = office.post(&ada, "Bread", &["one", "two"]).await;
+    let remove = json!([{ "do": "remove", "block": block(&start, 1) }]);
+    let removed = office.edit(&ada, &start, remove).await.unwrap().entry;
+    let words = json!({ "id": block(&start, 1), "type": "core/paragraph", "props": { "text": "deux" } });
+    let back = json!([{ "do": "insert", "block": words, "at": { "end_of": null } }]);
+    office.edit(&ben, &removed, back).await.unwrap();
+
+    // An AI tool doesn't write over it.
+    let tool = ai(&ada, "connection-1", Permissions::default());
+    let refused = overtaken(office.edit(&tool, &start, say(&start, 1, "zwei")).await);
+    assert_eq!(refused.clashes[0].theirs["text"], "deux");
+    // A person does, and hears what it said and who wrote it.
+    let over = office.edit(&ada, &start, say(&start, 1, "zwei")).await.unwrap();
+    assert_eq!(texts(&over.entry.page), ["one", "zwei"]);
+    let [clash] = over.overwritten.as_slice() else {
+        panic!("{:?}", over.overwritten)
+    };
+    assert_eq!(clash.theirs["text"], "deux");
+    assert_eq!(
+        clash.by.as_ref().and_then(|by| by.id.clone()),
+        Some(ben.user.to_string())
+    );
 }
 
 /// Every version since is read to see what an edit writes over. So an AI tool that read the entry long ago has to
@@ -1874,7 +2008,7 @@ pub async fn an_address_belongs_to_one_thing<S: Storage>(storage: &S) {
     let refused = office.edit(&ada, &live, edits).await.map(drop);
     assert!(matches!(refused, Err(Error::SlugTaken { .. })), "{refused:?}");
     let menu = Visitors::new(storage).await.unwrap().unwrap();
-    let menu = menu.menu(&tag("en"), 8).await.unwrap();
+    let menu = header(&menu, "en").await;
     let menu: Vec<_> = menu.iter().map(|(_, address)| address.as_str()).collect();
     assert_eq!(menu, ["/dashboard-2", "/about", "/history"]);
 }
@@ -1906,7 +2040,7 @@ pub async fn a_menu_reads_no_content<S: Storage>(storage: &S) {
     let counting = Meanwhile::new(storage, async {});
     let visitors = Visitors::new(&counting).await.unwrap().unwrap();
     counting.whole_posts();
-    let menu = async |language: &str| visitors.menu(&tag(language), 8).await.unwrap();
+    let menu = async |language: &str| header(&visitors, language).await;
     assert_eq!(menu("en").await, [("About us".to_owned(), "/about-us".to_owned())]);
     assert_eq!(menu("nb").await, [("Om oss".to_owned(), "/nb/om-oss".to_owned())]);
     assert_eq!(
@@ -2082,4 +2216,13 @@ pub async fn a_content_type_takes_no_name_that_means_something<S: Storage>(stora
     // And the other way around.
     content.create_type(&boss, &named("others_thing")).await.unwrap();
     assert!(content.create_type(&boss, &named("thing")).await.is_err());
+}
+
+/// Name and address of what is in the header.
+async fn header<S: Storage>(visitors: &Visitors<'_, S>, language: &str) -> Vec<(String, String)> {
+    let links = visitors.menus(&tag(language), None).await.unwrap().remove("header");
+    let links = links.unwrap_or_default().into_iter();
+    links
+        .map(|link| (link.name.unwrap_or_default(), link.address))
+        .collect()
 }

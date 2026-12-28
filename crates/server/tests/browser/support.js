@@ -15,6 +15,10 @@ export const PHONE = { width: 390, height: 844 };
 // "cancelled": a font that is missing or refused has another one, and still fails the test.
 const EXPECTED = /status of 4\d\d|View ?Transition|downloadable font: download failed .*status=2152398850 /;
 
+/** What Firefox and Chromium say when an answer ends before all of it is there. */
+const CUT = /PARTIAL_TRANSFER|CONTENT_LENGTH_MISMATCH|INCOMPLETE_CHUNKED/;
+const CORRUPT = /^\[JavaScript Error: "Image corrupt or truncated\." \{file: "([^"]+)"/;
+
 /** Each test is a visitor with an address of its own. It also fails when a page logs an error. */
 export const test = base.extend({
   extraHTTPHeaders: async ({}, use) => {
@@ -22,8 +26,22 @@ export const test = base.extend({
   },
   problems: [async ({ context }, use) => {
     const problems = [];
-    context.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
+    // How many pages were asked for so far, and how many when each picture was asked for last.
+    let pages = 0;
+    const asked = new Map();
+    context.on('request', (request) => {
+      if (request.isNavigationRequest()) pages += 1;
+      if (request.resourceType() === 'image') asked.set(request.url(), pages);
+    });
+    // Firefox calls a picture corrupt when its page is left before it's drawn, also when all of it has arrived.
+    const wasLeft = (text) => pages > asked.get(text.match(CORRUPT)?.[1]);
+    context.on('console', (message) => message.type() === 'error' && !wasLeft(message.text()) && problems.push(message.text()));
     context.on('weberror', (error) => problems.push(String(error.error())));
+    // A picture that the server didn't send whole. Firefox says nothing about it in the console.
+    context.on('requestfailed', (request) => {
+      const { errorText } = request.failure();
+      if (request.resourceType() === 'image' && CUT.test(errorText)) problems.push(`${errorText}: ${request.url()}`);
+    });
     await use(problems);
     expect(problems.filter((text) => !EXPECTED.test(text)), 'errors in the console').toEqual([]);
   }, { auto: true }],
@@ -98,7 +116,7 @@ async function pretendDevice(page) {
       return { id: text(id), rawId: buffer(id), type: 'public-key', response };
     };
     const refused = () => new DOMException('No passkey', 'NotAllowedError');
-    window.PublicKeyCredential ??= class {};
+    window.PublicKeyCredential = class { static isUserVerifyingPlatformAuthenticatorAvailable = async () => true; };
     const credentials = {
       async create({ publicKey: asked }) {
         return passkey(await window.pretendCreate({
@@ -117,6 +135,11 @@ async function pretendDevice(page) {
     Object.defineProperty(navigator, 'credentials', { value: credentials, configurable: true });
   });
 }
+
+/** A browser that knows nothing of passkeys. */
+export const withoutPasskeys = (page) => page.addInitScript(() => {
+  Object.defineProperty(window, 'PublicKeyCredential', { value: undefined });
+});
 
 export const somebody = () => `${randomBytes(8).toString('hex')}@example.com`;
 
@@ -207,6 +230,8 @@ async function inEveryLook(page, look, widths) {
     await page.setViewportSize({ width, height: 844 });
     for (const colorScheme of ['light', 'dark']) {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      // In its new colours, and with nothing on its way to another.
+      await page.waitForFunction((isDark) => matchMedia('(prefers-color-scheme: dark)').matches === isDark && document.getAnimations().every(({ playState }) => playState !== 'running'), colorScheme === 'dark');
       await look(`${width}-${colorScheme}`);
     }
   }
@@ -219,7 +244,9 @@ export async function check(page, name, { widths = [1440, PHONE.width] } = {}) {
   base.setTimeout(base.info().timeout + widths.length * 2 * 10_000);
   await inEveryLook(page, async (look) => {
     const { violations } = await new AxeBuilder({ page }).setLegacyMode().options({ resultTypes: ['violations'] }).analyze();
-    expect(violations.map(({ id, nodes }) => `${id}: ${nodes.map(({ target }) => target).join(', ')}`), `${name} ${look}`).toEqual([]);
+    // With what was measured, such as both colours: what is only so for a moment can't be looked up afterwards.
+    const measured = ({ target, any }) => `${target} ${any.map(({ message, relatedNodes }) => `${message} ${relatedNodes.map(({ html }) => html).join(' ')}`).join(' ')}`.slice(0, 1000);
+    expect(violations.map(({ id, nodes }) => `${id}: ${nodes.map(measured).join(', ')}`), `${name} ${look}`).toEqual([]);
     const { room, small } = await page.evaluate(() => ({
       room: document.documentElement.scrollWidth - innerWidth,
       // A link in a line of text is as tall as the line.
@@ -233,6 +260,7 @@ export async function check(page, name, { widths = [1440, PHONE.width] } = {}) {
     }));
     expect(room, `${name} ${look}: something sticks out`).toBeLessThanOrEqual(0);
     expect(small, `${name} ${look}: too small for a finger`).toEqual([]);
+    if (process.env.SHOTS) await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${look}.png`, fullPage: true });
   }, widths);
 }

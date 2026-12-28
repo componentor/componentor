@@ -592,7 +592,9 @@ async fn the_logins_of_someone_blocked_open_no_new_account_for_a_year(app: Appli
     app.freeze_second();
     let mut ann = Browser::new(&app);
     ann.sign_up("google", ANN).await;
-    ann.connect("github", WORK).await.assert_redirect_to("/account");
+    ann.connect("github", WORK)
+        .await
+        .assert_redirect_to("/account/security");
     let id = id_of(ANN.email).await;
     let mut cy = staff(&app, CY).await;
     cy.block(id).await;

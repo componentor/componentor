@@ -129,11 +129,6 @@ impl Text {
         }
     }
 
-    /// It as in the differences between two versions.
-    pub(crate) fn to_json(&self) -> Json {
-        json!({ "text": self.text, "marks": self.marks.iter().map(mark_to_json).collect::<Json>() })
-    }
-
     /// The text without marks.
     #[must_use]
     pub fn as_str(&self) -> &str {
@@ -222,9 +217,15 @@ pub(super) fn marks_from_json(json: Option<&Json>) -> Result<Vec<Mark>> {
         .collect()
 }
 
+/// Whether a link can go to this address.
+#[must_use]
+pub fn is_link(href: &str) -> bool {
+    !href.is_empty() && check_href(href).is_ok()
+}
+
 /// Check that a link goes somewhere harmless. The list says what is allowed, so a kind of address that
 /// nobody thought of is refused.
-fn check_href(href: &str) -> Result<()> {
+pub(crate) fn check_href(href: &str) -> Result<()> {
     let refuse = |why: &str| {
         // Only the start, and escaped: it can be long, and it can be an attack.
         let start: String = href.chars().take(60).collect();

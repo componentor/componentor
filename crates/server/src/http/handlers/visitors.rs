@@ -3,10 +3,12 @@
 //! These pages are the same for everyone. They have no session and no cookies, run no scripts, and ask nobody
 //! else for anything. What isn't published answers exactly like an address that never was.
 
+mod menu;
+
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::sync::LazyLock;
 
-use componentor_core::content::{Post, language};
+use componentor_core::content::{MenuItem, Post, language};
 use componentor_core::page::{Look, Page, Pictures, Placed, picture_html};
 use componentor_core::visitors::{At, Shown, Visitors};
 use componentor_core::{Error, LanguageTag, Timestamp};
@@ -27,8 +29,6 @@ const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; style-src 'self'; fon
 
 /// How many posts the front page shows at once.
 const POSTS: u32 = 10;
-/// How many pages the menu has room for.
-const PAGES: u32 = 8;
 
 const STYLE: &str = include_str!("../../../resources/site/style.css");
 /// Its address changes with it, so that browsers can keep it for good.
@@ -36,7 +36,7 @@ static STYLE_PATH: LazyLock<String> = LazyLock::new(|| format!("/site/{:016x}.cs
 
 pub fn routes(route: &mut Router) {
     route.get("/", front);
-    route.get(&STYLE_PATH, style);
+    route.get("/site/{name}", style);
     route.get("/media/{key}/{name}", picture);
     route.fallback(other);
 }
@@ -50,13 +50,22 @@ async fn picture(Params((key, name)): Params<(String, String)>, request: Request
     }
 }
 
-async fn style() -> Response {
-    STYLE
-        .with_headers([
-            ("content-type", "text/css; charset=utf-8"),
-            ("cache-control", "public, max-age=31536000, immutable"),
-        ])
-        .into_response()
+/// Also under the address that another version has for its own. A page from before a change of version, or from the server
+/// beside this one, gets a style all the same. Only browsers may not keep that one.
+async fn style(Params(name): Params<String>, request: Request) -> laravel::Result<Response> {
+    let digits = name.strip_suffix(".css").unwrap_or_default();
+    if digits.len() != 16 || !digits.bytes().all(|digit| digit.is_ascii_hexdigit()) {
+        return not_found(&request).await;
+    }
+    let is_ours = request.uri().path() == *STYLE_PATH;
+    let keep = if is_ours {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-cache"
+    };
+    Ok(STYLE
+        .with_headers([("content-type", "text/css; charset=utf-8"), ("cache-control", keep)])
+        .into_response())
 }
 
 fn hash(text: &str) -> u64 {
@@ -168,38 +177,39 @@ fn whole(path: &str) -> String {
     format!("{}{path}", config().app.url.trim_end_matches('/'))
 }
 
-#[derive(Debug, Serialize)]
-struct Link {
-    name: String,
-    href: String,
-    is_here: bool,
-}
-
 /// What is around the content of every page.
 #[derive(Debug, Serialize)]
 struct Frame {
     language: String,
+    /// Which way it's written: `ltr` or `rtl`.
+    direction: &'static str,
     site: String,
     home: String,
-    menu: Vec<Link>,
+    header: Option<menu::Shown>,
+    footer: Option<menu::Shown>,
     style: &'static str,
 }
 
-/// `here` is the address of this page, if it has one.
-async fn frame(visitors: &Visitors<'_, LaravelStore>, tag: &LanguageTag, here: Option<&str>) -> laravel::Result<Frame> {
-    let menu = visitors.menu(tag, PAGES).await?;
+/// `here` is the address of this page, if it has one. `instead` is the draft of a menu that somebody previews.
+async fn frame(
+    visitors: &Visitors<'_, LaravelStore>,
+    tag: &LanguageTag,
+    here: Option<&str>,
+    instead: Option<(&str, &[MenuItem])>,
+) -> laravel::Result<Frame> {
+    let mut menus = visitors.menus(tag, instead).await?;
+    let here = here.map(encoded);
+    let mut shown = |location| {
+        let links = menus.remove(location)?;
+        Some(menu::Shown::new(links, here.as_deref(), words(tag)))
+    };
     Ok(Frame {
         language: tag.as_str().to_owned(),
+        direction: if tag.is_right_to_left() { "rtl" } else { "ltr" },
         site: site::title().await?,
         home: encoded(&visitors.front(tag).unwrap_or_else(|| "/".into())),
-        menu: menu
-            .into_iter()
-            .map(|(name, address)| Link {
-                name,
-                is_here: here == Some(&address),
-                href: encoded(&address),
-            })
-            .collect(),
+        header: shown("header"),
+        footer: shown("footer"),
         style: &STYLE_PATH,
     })
 }
@@ -273,7 +283,7 @@ async fn entry(visitors: &Visitors<'_, LaravelStore>, shown: &Shown) -> laravel:
         "entry",
         language,
         data! {
-            frame => frame(visitors, tag, Some(&shown.address)).await?, title => shown.post.title, date,
+            frame => frame(visitors, tag, Some(&shown.address), None).await?, title => shown.post.title, date,
             description => shown.description(), canonical => whole(&path),
             html, picture, shared, versions => names,
         },
@@ -308,7 +318,7 @@ pub async fn preview(previewed: Previewed<'_>) -> laravel::Result<String> {
         "entry",
         language,
         data! {
-            frame => frame(&visitors, tag, None).await?, title => previewed.title, date, html, picture,
+            frame => frame(&visitors, tag, None, None).await?, title => previewed.title, date, html, picture,
             preview => data! {
                 note => previewed.note, language => previewed.language, text => previewed.back.0,
                 href => previewed.back.1,
@@ -330,43 +340,92 @@ async fn newest(
         Err(Error::NotFound) => return not_found(request).await,
         Err(error) => return Err(error.into()),
     };
-    let frame = frame(visitors, tag, None).await?;
-    if found.posts.is_empty() && frame.menu.is_empty() && older.is_none() {
+    if found.posts.is_empty() && older.is_none() && !visitors.has_pages(tag).await? {
         return start::show();
     }
-    let language = words(tag);
-    let posts: Vec<_> = found
-        .posts
-        .iter()
-        .enumerate()
-        .map(|(index, shown)| {
-            // Nothing moves in a list, and the title says where the picture goes.
-            let look = Look {
-                sizes: SIZES,
-                stop: None,
-                ..Look::plain(&shown.pictures)
-            };
-            let main = shown.main_picture().map(|main| Placed { description: "", ..main });
-            data! {
-                picture => main.map(|main| picture_html(&main, &look, "", index == 0)),
-                title => shown.post.title, href => encoded(&shown.address), date => day(language, shown.post.published_at),
-                start => shown.description(),
-            }
-        })
-        .collect();
+    let front = visitors.front(tag).filter(|_| older.is_none());
+    let frame = frame(visitors, tag, front.as_deref(), None).await?;
     let path = match &older {
         Some(older) => format!("{}?older={older}", frame.home),
         None => frame.home.clone(),
     };
     let page = render(
         "front",
-        language,
+        words(tag),
         data! {
-            canonical => whole(&path), is_first => older.is_none(), posts,
+            canonical => whole(&path), is_first => older.is_none(), posts => listed(&found.posts, tag),
             older => found.older.map(|older| format!("{}?older={older}", frame.home)), frame,
         },
     )?;
     Ok(cached(request, page, StatusCode::OK))
+}
+
+/// A post on the front page.
+#[derive(Debug, Serialize)]
+struct Listed<'a> {
+    picture: Option<String>,
+    title: &'a str,
+    href: String,
+    date: Option<(String, String)>,
+    start: String,
+}
+
+fn listed<'a>(posts: &'a [Shown], tag: &LanguageTag) -> Vec<Listed<'a>> {
+    let one = |(index, shown): (usize, &'a Shown)| {
+        // Nothing moves in a list, and the title says where the picture goes.
+        let look = Look {
+            sizes: SIZES,
+            stop: None,
+            ..Look::plain(&shown.pictures)
+        };
+        let main = shown.main_picture().map(|main| Placed {
+            description: "",
+            ..main
+        });
+        Listed {
+            picture: main.map(|main| picture_html(&main, &look, "", index == 0)),
+            title: &shown.post.title,
+            href: encoded(&shown.address),
+            date: day(words(tag), shown.post.published_at),
+            start: shown.description(),
+        }
+    };
+    posts.iter().enumerate().map(one).collect()
+}
+
+/// The draft of a menu, for someone who may see it.
+#[derive(Debug, Clone, Copy)]
+pub struct PreviewedMenu<'a> {
+    pub items: &'a [MenuItem],
+    /// The place it's shown in.
+    pub location: &'a str,
+    /// The language of the page around it.
+    pub tag: &'a LanguageTag,
+    /// The same as of [`Previewed`].
+    pub note: &'a str,
+    pub back: (&'a str, &'a str),
+    pub language: &'a str,
+}
+
+/// The front page with the draft of a menu. The dashboard has asked whether this person may see it.
+pub async fn preview_menu(previewed: PreviewedMenu<'_>) -> laravel::Result<String> {
+    let storage = LaravelStore::new();
+    let visitors = Visitors::new(&storage).await?.ok_or(Error::NotFound)?;
+    let tag = previewed.tag;
+    let found = visitors.newest(tag, None, POSTS).await?;
+    let instead = Some((previewed.location, previewed.items));
+    render(
+        "front",
+        words(tag),
+        data! {
+            is_first => true, posts => listed(&found.posts, tag),
+            frame => frame(&visitors, tag, visitors.front(tag).as_deref(), instead).await?,
+            preview => data! {
+                note => previewed.note, language => previewed.language, text => previewed.back.0,
+                href => previewed.back.1,
+            },
+        },
+    )
 }
 
 /// Nothing visitors can see is here, whatever the reason.
@@ -379,7 +438,7 @@ async fn not_found(request: &Request) -> laravel::Result<Response> {
     let page = render(
         "not-found",
         words(&tag),
-        data! { frame => frame(&visitors, &tag, None).await? },
+        data! { frame => frame(&visitors, &tag, None, None).await? },
     )?;
     Ok(cached(request, page, StatusCode::NOT_FOUND))
 }

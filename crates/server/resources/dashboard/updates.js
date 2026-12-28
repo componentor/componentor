@@ -1,4 +1,4 @@
-// While the version changes: shows how far it has come, waits while the site is gone, and then opens the page again,
+// While the version changes: shows how far it has come, also when the site is gone meanwhile, and then opens the page again,
 // because the new version has files of its own.
 import { refresh } from './refresh.js';
 

@@ -19,7 +19,7 @@ use sha2::{Digest as _, Sha256};
 /// The tables whose rows have files.
 const WITH_FILES: [&str; 2] = ["media", "media_files"];
 const UNUSED: &str = "unused_files";
-/// What lets somebody or something in. The codes that prove who somebody is, such as passkeys, aren't among them.
+/// What lets somebody or something in. The codes that prove who somebody is, such as passkeys and passwords, aren't among them.
 const LOGINS: [&str; 4] = ["sessions", "links", "connection_tokens", "connections"];
 
 pub(super) async fn has(db: &Connection, table: &str) -> laravel::Result<bool> {

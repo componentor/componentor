@@ -14,6 +14,7 @@ mod boot;
 mod commands;
 mod connections;
 mod console;
+mod handover;
 mod inspiring;
 mod kernel;
 pub(crate) mod logging;
@@ -33,6 +34,7 @@ pub(crate) use crate::console::signals::shutdown_signal;
 pub(crate) use laravel_core::foundation::{cloud, shutdown, telemetry};
 
 pub(crate) use self::boot::Boot;
+pub use self::handover::Handover;
 pub use self::inspiring::Inspiring;
 use self::kernel::Kernel;
 pub(crate) use self::kernel::RecordRoot;

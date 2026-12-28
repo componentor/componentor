@@ -96,24 +96,36 @@ function bring(now, before, next) {
   });
   const stays = new Set(nodes);
   for (const node of here) if (!stays.has(node) && !lose(node)) node.remove();
-  nodes.forEach((node, index) => {
-    if (now.childNodes[index] !== node) now.insertBefore(node, now.childNodes[index] ?? null);
-  });
+  // A window or a menu that is open closes when it's moved. So the others go around the one that it's in.
+  const still = Math.max(0, nodes.findIndex(hasOpen));
+  if (nodes.length && nodes[still].parentNode !== now) now.append(nodes[still]);
+  for (let index = still - 1; index >= 0; index -= 1) if (nodes[index].nextSibling !== nodes[index + 1]) nodes[index + 1].before(nodes[index]);
+  for (let index = still + 1; index < nodes.length; index += 1) if (nodes[index].previousSibling !== nodes[index - 1]) nodes[index - 1].after(nodes[index]);
 }
+
+const OPEN = ':is(dialog[open], :popover-open)';
+const hasOpen = (node) => node.nodeType === Node.ELEMENT_NODE && (node.matches(OPEN) || Boolean(node.querySelector(OPEN)));
 
 /** Do something to the page, and keep what the person looks at where it is on the screen. `find` gives the element to
  * hold on to, and gives it again after. */
-export function steady(change, find = lookedAt()) {
+export function steady(change, find) {
   // Some browsers do this by themselves, and then it would be done twice.
   document.documentElement.style.overflowAnchor = 'none';
-  const top = scrollY > 0 ? find()?.getBoundingClientRect().top : undefined;
+  const held = scrollY === 0 ? [] : (find ? [find()].filter(Boolean) : inSight())
+    .map((one) => ({ one, top: one.getBoundingClientRect().top, above: one.previousElementSibling }));
   change();
-  const now = top === undefined ? undefined : find();
-  if (now?.isConnected) scrollBy({ top: now.getBoundingClientRect().top - top, behavior: 'instant' });
+  if (!held.length) return;
+  // What still comes after the same thing has stayed. Something else can have moved, such as a line of the Event log that
+  // goes to the front, and the person doesn't go with it.
+  const here = held.filter(({ one }) => one.isConnected);
+  const { one, top } = here.find(({ one: { previousElementSibling }, above }) => previousElementSibling === above) ?? here[0] ?? {};
+  const now = find ? find() : one;
+  if (now?.isConnected) scrollBy({ top: now.getBoundingClientRect().top - (find ? held[0].top : top), behavior: 'instant' });
 }
 
-/** The first thing on the screen that has a name of its own. */
-function lookedAt() {
-  const found = [...document.querySelectorAll('[data-live] [data-key]')].find((one) => one.getBoundingClientRect().bottom > 60);
-  return () => found;
+/** What has a name of its own, from the first thing on the screen on. */
+function inSight() {
+  const all = [...document.querySelectorAll('[data-live] [data-key]')];
+  const first = all.findIndex((one) => one.getBoundingClientRect().bottom > 60);
+  return first < 0 ? [] : all.slice(first);
 }

@@ -9,6 +9,7 @@
     c-code.txt            code in other languages inside those packages, with licenses of its own
     libwebp.txt           Google's library that writes pictures
     instrument-sans.txt   the font of the dashboard
+    common-passwords.txt  the list of passwords that everyone tries first
 
 It fails when a package has no license, or no text that we know of. It works with Python 3.6, which old systems have.
 """
@@ -28,6 +29,7 @@ COPIES = {
     "componentor.txt": "LICENSE",
     "libwebp.txt": "crates/pictures/LICENSE-libwebp.txt",
     "instrument-sans.txt": "crates/server/public/fonts/OFL.txt",
+    "common-passwords.txt": "crates/server/src/people/passwords/LICENSE-common.txt",
     "missing.txt": "release/missing-licenses.txt",
 }
 

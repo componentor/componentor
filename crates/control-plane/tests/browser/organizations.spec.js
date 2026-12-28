@@ -6,8 +6,10 @@ import {
   check,
   code,
   comeIn,
+  goTo,
   heading,
   newAccount,
+  OVERVIEW,
   PHONE,
   press,
   send,
@@ -61,6 +63,7 @@ for (const javaScriptEnabled of [true, false]) {
     test('someone makes an organization, and someone new joins with a link', async ({ page, outside }) => {
       const [first, second] = [await newAccount(page), somebody()];
       const name = unique();
+      await goTo(page, 'Organizations');
       await follow(page, 'Create an organization');
       const there = await organize(page, 'The Bakers');
       await status(page).toContainText('Your organization is ready');
@@ -95,8 +98,9 @@ for (const javaScriptEnabled of [true, false]) {
       await signOut(page);
 
       await comeIn(page, 'Google', first);
-      await heading(page, 'Your account');
+      await heading(page, OVERVIEW);
       await expect(page.getByText(name).first()).toBeVisible();
+      await goTo(page, 'Organizations');
       await follow(page, 'Open The Bakers');
       // It doesn't work twice.
       await expect(page.getByText('Used by Ann Example')).toBeVisible();
@@ -112,7 +116,7 @@ for (const javaScriptEnabled of [true, false]) {
       await heading(page, 'The Bakers');
       await follow(page, 'Leave the organization');
       await press(page, 'Leave');
-      await heading(page, 'Your account');
+      await heading(page, 'Organizations');
       await expect(page.getByRole('link', { name: 'Open The Bakers' })).toHaveCount(0);
       expect(outside).toEqual([]);
     });
@@ -143,7 +147,6 @@ test('an organization that needs two-factor sign-in opens only with it', async (
   const [owner, member] = [await newAccount(page), somebody()];
   const there = await organize(page, 'The Bakers');
   const link = await invite(page, 'Member');
-  await page.goto('/account');
   await turnOn(page);
   await page.goto(there);
   await follow(page, 'Ask it of every member');
@@ -160,7 +163,6 @@ test('an organization that needs two-factor sign-in opens only with it', async (
   await expect(page.getByText('This organization needs two-factor sign-in')).toBeVisible();
   await check(page, 'The Bakers');
   await expect(page.getByText(owner)).toHaveCount(0);
-  await page.goto('/account');
   await turnOn(page);
   await page.goto(there);
   await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible();
@@ -188,7 +190,7 @@ test('staff stop an organization from reserving names, and ask an admin to be it
   const comeInAsStaff = async (proof) => {
     await comeIn(page, 'Google', staff.email);
     await type(page, 'The 6 digits', proof);
-    await heading(page, 'Your account');
+    await heading(page, OVERVIEW);
     await page.goto('/staff');
   };
   const find = async (who) => {
@@ -220,7 +222,7 @@ test('staff stop an organization from reserving names, and ask an admin to be it
   await signOut(page);
 
   await comeIn(page, 'Google', admin);
-  await check(page, 'Your account');
+  await check(page, OVERVIEW);
   await page.goto(there);
   await check(page, long);
   await follow(page, 'See why, and how to appeal');
@@ -272,7 +274,7 @@ for (const javaScriptEnabled of [true, false]) {
       const staff = await appoint(ours);
       await comeIn(ours, 'Google', staff.email);
       await type(ours, 'The 6 digits', code(staff.key, 1));
-      await heading(ours, 'Your account');
+      await heading(ours, OVERVIEW);
       const find = async (who) => {
         await ours.goto('/staff');
         await ours.getByLabel(/^Account ID/).fill(who);
@@ -316,7 +318,10 @@ for (const javaScriptEnabled of [true, false]) {
 
       // A member sees the day, and keeps the organization.
       await theirs.goto('/account');
-      await look(theirs, 'Your account');
+      await look(theirs, OVERVIEW);
+      await expect(theirs.getByText(`The organization ${name} will be deleted on`)).toBeVisible();
+      await goTo(theirs, 'Organizations');
+      await look(theirs, 'Organizations');
       await follow(theirs, `Open ${name}`);
       await look(theirs, name);
       await expect(theirs.getByText('This organization will be deleted on')).toBeVisible();
@@ -381,7 +386,7 @@ test('the pages of an organization are easy to use everywhere', async ({ page })
   }
   await page.goto(`${there}/delete`);
   await press(page, 'Delete it now');
-  await heading(page, 'Your account');
+  await heading(page, 'Organizations');
   await page.goto(there);
   await expect(page.getByText(name)).toHaveCount(0);
 });

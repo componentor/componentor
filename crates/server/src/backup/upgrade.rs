@@ -26,6 +26,15 @@ pub const KEPT: usize = 3;
 pub struct BeforeMigrating;
 
 impl KeepCopy for BeforeMigrating {
+    /// The site has been back from that version, which left the database as it was. A starter from before 0.3.0 doesn't
+    /// know that, and asks the version that runs.
+    fn newer(&self, database: Release) -> Option<PathBuf> {
+        #[cfg(unix)]
+        return crate::updates::starter::newer_for(database);
+        #[cfg(not(unix))]
+        return None;
+    }
+
     fn needs_word<'a>(&'a self, db: &'a Connection) -> Working<'a, Option<String>> {
         Box::pin(async move {
             // Only a real site has something to lose, and a new one doesn't yet.

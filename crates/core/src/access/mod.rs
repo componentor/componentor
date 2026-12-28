@@ -11,6 +11,7 @@
 //! connection, so only sign-in may make one.
 
 pub mod identities;
+pub mod menus;
 mod pictures;
 pub mod roles;
 #[cfg(test)]
@@ -83,6 +84,21 @@ pub enum Action {
     RestorePicture,
     /// Delete a picture for good.
     DeletePicture,
+    /// See the menus, their drafts and their history. This and the rest are about menus, so they are in
+    /// [`Action::MENUS`].
+    UseMenu,
+    /// Make a menu, and change its draft.
+    ChangeMenu,
+    /// Throw the draft of a menu away.
+    DiscardMenu,
+    /// Put the draft of a menu live, and choose where it shows.
+    PublishMenu,
+    /// Move a menu to the trash.
+    TrashMenu,
+    /// Take a menu out of the trash.
+    RestoreMenu,
+    /// Delete a menu for good.
+    DeleteMenu,
 }
 
 impl Action {
@@ -113,6 +129,17 @@ impl Action {
         Self::DeletePicture,
     ];
 
+    /// Every action on menus.
+    pub const MENUS: [Self; 7] = [
+        Self::UseMenu,
+        Self::ChangeMenu,
+        Self::DiscardMenu,
+        Self::PublishMenu,
+        Self::TrashMenu,
+        Self::RestoreMenu,
+        Self::DeleteMenu,
+    ];
+
     /// The name in history, errors and the API.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
@@ -137,6 +164,13 @@ impl Action {
             Self::TrashPicture => "trash_picture",
             Self::RestorePicture => "restore_picture",
             Self::DeletePicture => "delete_picture",
+            Self::UseMenu => "use_menu",
+            Self::ChangeMenu => "change_menu",
+            Self::DiscardMenu => "discard_menu",
+            Self::PublishMenu => "publish_menu",
+            Self::TrashMenu => "trash_menu",
+            Self::RestoreMenu => "restore_menu",
+            Self::DeleteMenu => "delete_menu",
         }
     }
 
@@ -148,7 +182,12 @@ impl Action {
     pub const fn is_for_people(self) -> bool {
         matches!(
             self,
-            Self::Delete | Self::Discard | Self::ReplacePicture | Self::DeletePicture
+            Self::Delete
+                | Self::Discard
+                | Self::ReplacePicture
+                | Self::DeletePicture
+                | Self::DiscardMenu
+                | Self::DeleteMenu
         )
     }
 }
@@ -197,18 +236,30 @@ impl Permissions {
     /// Everything that is done to an entry gives the entry back, so it takes the permission to read too.
     const fn missing(self, action: Action) -> Option<&'static str> {
         let (given, name) = match action {
-            Action::Find | Action::Read | Action::History | Action::Preview | Action::UsePicture => (true, ""),
+            Action::Find | Action::Read | Action::History | Action::Preview | Action::UsePicture | Action::UseMenu => {
+                (true, "")
+            }
             // The only two that give nothing back which the tool didn't send.
             Action::Create if self.write => return None,
             Action::CreateType if self.types => return None,
-            Action::Create | Action::Edit | Action::ChangePicture => (self.write, "write in drafts"),
-            Action::CreateType => (false, "make content types"),
-            Action::Trash | Action::Restore | Action::TrashPicture | Action::RestorePicture => {
-                (self.trash, "move things to the trash and back")
+            Action::Create | Action::Edit | Action::ChangePicture | Action::ChangeMenu => {
+                (self.write, "write in drafts")
             }
-            Action::Publish | Action::Unpublish => (self.publish, "publish"),
+            Action::CreateType => (false, "make content types"),
+            Action::Trash
+            | Action::Restore
+            | Action::TrashPicture
+            | Action::RestorePicture
+            | Action::TrashMenu
+            | Action::RestoreMenu => (self.trash, "move things to the trash and back"),
+            Action::Publish | Action::Unpublish | Action::PublishMenu => (self.publish, "publish"),
             Action::UploadPicture => (self.upload, "upload pictures"),
-            Action::Discard | Action::Delete | Action::ReplacePicture | Action::DeletePicture => (false, "do that"),
+            Action::Discard
+            | Action::Delete
+            | Action::ReplacePicture
+            | Action::DeletePicture
+            | Action::DiscardMenu
+            | Action::DeleteMenu => (false, "do that"),
         };
         match (given, self.read) {
             (false, _) => Some(name),
@@ -296,8 +347,8 @@ impl fmt::Display for Refusal {
             return write!(f, "you can't make a content type: {}", self.reason);
         }
         let what = self.action.as_str();
-        match what.strip_suffix("_picture") {
-            Some(verb) => write!(f, "you can't {verb} this picture: {}. ", self.reason)?,
+        match what.split_once('_') {
+            Some((verb, thing)) => write!(f, "you can't {verb} this {thing}: {}. ", self.reason)?,
             None => write!(f, "you can't {what} this: {}. ", self.reason)?,
         }
         if self.allowed.is_empty() {
@@ -557,14 +608,21 @@ impl Access {
             }
             Action::Trash | Action::Restore | Action::Delete => with("delete"),
             Action::CreateType => vec![roles::MANAGE_OPTIONS.into()],
-            // Pictures have subjects and rules of their own, in `pictures`. As an entry's, nobody may do them.
+            // Pictures and menus have rules of their own, in `pictures` and `menus`. As an entry's, nobody may do them.
             Action::UsePicture
             | Action::UploadPicture
             | Action::ChangePicture
             | Action::ReplacePicture
             | Action::TrashPicture
             | Action::RestorePicture
-            | Action::DeletePicture => vec![action.as_str().into()],
+            | Action::DeletePicture
+            | Action::UseMenu
+            | Action::ChangeMenu
+            | Action::DiscardMenu
+            | Action::PublishMenu
+            | Action::TrashMenu
+            | Action::RestoreMenu
+            | Action::DeleteMenu => vec![action.as_str().into()],
         }
     }
 }

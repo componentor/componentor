@@ -7,13 +7,21 @@ import { fileURLToPath } from 'node:url';
 
 export const repository = fileURLToPath(new URL('../../../../../', import.meta.url));
 export const work = join(repository, 'target/updates-test');
-export const VERSIONS = ['0.2.2', '0.2.3', '0.3.0'];
+/** What the containers, volumes and images of this copy of the repository are called. */
+export const NAME = process.env.UPDATES_NAME ?? 'componentor-updates';
+/** Where the ports of these tests begin. They use the 1000 from there on. */
+export const PORTS = Number(process.env.UPDATES_PORTS ?? 19_000);
+/** The version of the commit in `OLD`. */
+export const OLD = process.env.OLD
+  ? execFileSync('git', ['show', `${process.env.OLD}:Cargo.toml`], { cwd: repository, encoding: 'utf8' }).match(/^version = "(.*)"$/m)[1]
+  : null;
+export const VERSIONS = [...(OLD ? [OLD] : []), '0.3.0', '0.3.1', '0.4.0'];
 export const system = process.platform === 'darwin' ? 'mac' : `linux-${process.arch === 'arm64' ? 'arm64' : 'x86_64'}`;
 export const archiveOf = (version, platform) => join(work, 'files', `v${version}`, `componentor-${version}-${platform}.tar.gz`);
 export const signer = join(work, 'componentor-sign');
 
 /** Put a release in the list in `folder`, as release/sign-release.sh does. */
-export function sign(folder, version, { database = '0.2.0', notes = `What is new in ${version}.`, security = false } = {}) {
+export function sign(folder, version, { database = '0.3.0', notes = `What is new in ${version}.`, security = false, from = '0.3.0' } = {}) {
   mkdirSync(join(folder, 'updates'), { recursive: true });
   // A release has a file for each kind of computer. Nobody here gets those of the others.
   for (const platform of ['mac', 'linux-arm64', 'linux-x86_64']) {
@@ -25,7 +33,7 @@ export function sign(folder, version, { database = '0.2.0', notes = `What is new
   writeFileSync(nb, `Dette er nytt i ${version}.`);
   execFileSync(signer, [
     'release', '--key', '1', '--keys', join(work, 'keys'), '--list', join(folder, 'updates/releases.json'), '--version', version,
-    '--files', join(folder, `v${version}`), '--date', '2027-01-15', '--notes', en, '--notes-nb', nb, '--from', '0.2.0',
+    '--files', join(folder, `v${version}`), '--date', '2027-01-15', '--notes', en, '--notes-nb', nb, '--from', from,
     '--database', database, ...(security ? ['--security'] : []),
   ], { input: readFileSync(join(work, 'secret')), stdio: ['pipe', 'pipe', 'inherit'] });
 }

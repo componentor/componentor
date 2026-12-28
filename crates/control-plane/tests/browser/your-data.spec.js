@@ -1,6 +1,21 @@
 // The terms, and what people can do with their data: correct it, download it and delete it.
 import { readFile } from 'node:fs/promises';
-import { ACCOUNTS, approve, check, comeIn, heading, newAccount, press, signIn, signOut, somebody, status } from './accounts.js';
+import {
+  ACCOUNTS,
+  approve,
+  check,
+  comeIn,
+  goTo,
+  heading,
+  newAccount,
+  OVERVIEW,
+  press,
+  SECURITY,
+  signIn,
+  signOut,
+  somebody,
+  status,
+} from './accounts.js';
 import { expect, test } from './support.js';
 
 const port = Number(process.env.BROWSER_TEST_PORT ?? 18400);
@@ -10,10 +25,10 @@ test.use(ACCOUNTS);
 const follow = (page, name) => page.getByRole('link', { name, exact: true }).click();
 
 async function connectGitHub(page, email) {
-  await page.goto('/account');
+  await page.goto('/account/security');
   await press(page, 'Connect GitHub');
   await approve(page, 'GitHub', email);
-  await heading(page, 'Your account');
+  await heading(page, SECURITY);
 }
 
 for (const javaScriptEnabled of [true, false]) {
@@ -24,7 +39,7 @@ for (const javaScriptEnabled of [true, false]) {
       const [email, work] = [await newAccount(page), somebody()];
       await connectGitHub(page, work);
 
-      await follow(page, 'Change your name or email address');
+      await goTo(page, 'Your details');
       await page.getByLabel('Your name').fill('Anna Example');
       await press(page, 'Save the name');
       await status(page).toHaveText('Your name is changed.');
@@ -33,7 +48,6 @@ for (const javaScriptEnabled of [true, false]) {
       await page.getByLabel(work).check();
       await press(page, 'Save the address');
       await status(page).toContainText(work);
-      await follow(page, 'Back to your account');
 
       await follow(page, 'Download my data');
       await heading(page, 'Download your data');
@@ -43,20 +57,20 @@ for (const javaScriptEnabled of [true, false]) {
       expect(person).toMatchObject({ name: 'Anna Example', contact_email: work });
       expect(logins).toHaveLength(2);
 
-      await page.goto('/account');
+      await goTo(page, 'Your details');
       await follow(page, 'Delete my account');
       await heading(page, 'Delete your account');
       await press(page, 'Delete my account in 7 days');
-      await heading(page, 'Your account');
+      await heading(page, OVERVIEW);
       await expect(page.getByText('This account will be deleted on')).toBeVisible();
 
       // They think again, days later and in another browser.
       await signOut(page);
       await comeIn(page, 'GitHub', work);
-      await heading(page, 'Your account');
+      await heading(page, OVERVIEW);
       await page.goto('/account/details');
       await press(page, 'Keep my account');
-      await heading(page, 'Your account');
+      await heading(page, SECURITY);
       await status(page).toContainText('Your account stays');
       await expect(page.getByText('This account will be deleted on')).toHaveCount(0);
       expect(outside).toEqual([]);
@@ -75,7 +89,7 @@ test('the terms can be read before an account is made, and the way back still wo
   await page.goBack();
   await heading(page, 'Are you new here?');
   await press(page, 'Create an account');
-  await heading(page, 'Your account');
+  await heading(page, OVERVIEW);
 });
 
 test('the terms and the policy can be read in both languages', async ({ page }) => {
@@ -118,17 +132,17 @@ test('the pages about data fit and have no accessibility problems, in light and 
   test.slow();
   await newAccount(page, `${'a'.repeat(50)}.${somebody()}`);
   await page.goto('/account/details');
-  await check(page, 'Your name and email address');
+  await check(page, 'Your details');
   await connectGitHub(page, somebody());
   await page.goto('/account/details');
   await expect(page.getByRole('radio')).toHaveCount(2);
-  await check(page, 'Your name and email address');
+  await check(page, 'Your details');
   await page.goto('/account/data');
   await check(page, 'Download your data');
   await page.goto('/account/delete');
   await check(page, 'Delete your account');
   await press(page, 'Delete my account in 7 days');
-  await check(page, 'Your account');
+  await check(page, OVERVIEW);
   await page.goto('/account/delete');
   await check(page, 'Delete your account');
 });

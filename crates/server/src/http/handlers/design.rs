@@ -5,6 +5,7 @@
 
 use std::sync::LazyLock;
 
+use componentor_design::PARTS;
 use laravel::prelude::*;
 
 use crate::languages::Language;
@@ -12,8 +13,6 @@ use crate::languages::Language;
 /// Only files from this server, and nothing inline.
 const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; \
     img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
-
-const PARTS: &str = include_str!("../../../resources/dashboard/parts.css");
 
 /// What the page looks like. In the dashboard, both belong to the person who is signed in.
 #[derive(Debug)]

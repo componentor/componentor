@@ -7,6 +7,11 @@ import { DatabaseSync } from 'node:sqlite';
 import { expect } from '@playwright/test';
 import { archiveOf, system } from './places.js';
 
+/** What a program has started, each as its number and its words. `pgrep` says less on Linux than on a Mac. */
+export const startedBy = (pid) => execFileSync('ps', ['-wwaxo', 'ppid=,pid=,command='], { encoding: 'utf8' }).split('\n')
+  .map((line) => line.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/)).filter((found) => Number(found?.[1]) === pid)
+  .map(([, , child, words]) => `${child} ${words}`);
+
 export const up = (port) => fetch(`http://localhost:${port}/up`).then(({ status }) => status, () => 0);
 
 export function download(version, { from = '', port }) {
@@ -15,7 +20,11 @@ export function download(version, { from = '', port }) {
   mkdirSync(home);
   const unpack = (one) => {
     execFileSync('tar', ['-xzf', archiveOf(one, system), '-C', folder]);
-    return join(folder, `componentor-${one}`, 'componentor-server');
+    const program = join(folder, `componentor-${one}`, 'componentor-server');
+    // A Mac looks through each new program before its first start, one after another. With several tests at once, that takes
+    // minutes, and it says nothing about ours.
+    if (system === 'mac') execFileSync(program, ['--version'], { env: { HOME: home }, stdio: 'ignore' });
+    return program;
   };
   const program = unpack(version);
   const env = { HOME: home, PATH: process.env.PATH, COMPONENTOR_CONTACT: 'off', UPDATES_FROM: from };
@@ -23,6 +32,7 @@ export function download(version, { from = '', port }) {
   const running = new Set();
   return {
     folder, home, program, programs, unpack,
+    settings: (more) => Object.assign(env, more),
     state: () => (existsSync(join(programs, 'state.json')) ? JSON.parse(readFileSync(join(programs, 'state.json'), 'utf8')) : null),
     start({ at = port, with: which = program, more = {}, words = [] } = {}) {
       const child = spawn(which, ['serve', '--port', String(at), ...words], { cwd: home, env: { ...env, ...more }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -68,4 +78,12 @@ export function download(version, { from = '', port }) {
   };
 }
 
-export const answers = (port) => expect.poll(() => up(port), { timeout: 60_000 }).toBe(200);
+/** Once it answers. Otherwise the error has what `running` said. */
+export const answers = async (port, running) => {
+  try {
+    await expect.poll(() => up(port), { timeout: 60_000 }).toBe(200);
+  } catch (error) {
+    if (running) error.message += `\n\nThe site said:\n${running.text}`;
+    throw error;
+  }
+};

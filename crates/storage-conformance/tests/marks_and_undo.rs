@@ -146,6 +146,10 @@ impl History<'_> {
         for _ in 0..=self.dice.pick(2) {
             let (id, was) = self.dice.one(&there);
             let at = json!({ "after": self.dice.one(&there).0 });
+            if there.len() > 2 && self.dice.pick(8) == 0 {
+                edits.push(json!({ "do": "remove", "block": id }));
+                break;
+            }
             edits.push(match self.dice.pick(8) {
                 0 if at["after"] != *id => json!({ "do": "move", "block": id, "at": at }),
                 1 => {
@@ -190,6 +194,32 @@ struct Seen {
     refused: usize,
     marked: usize,
     unknown: usize,
+    was: usize,
+}
+
+/// Each text that a mark says was there before was there.
+fn check_was(marks: &Json, been: &BTreeMap<String, Vec<Json>>, seen: &mut Seen, why: &str) {
+    for mark in marks["marks"].as_array().unwrap() {
+        let place = mark["place"].as_str().unwrap();
+        let Some(id) = place.strip_prefix("block:") else {
+            continue;
+        };
+        for did in mark["did"].as_array().unwrap() {
+            let was = match did["what"].as_str().unwrap() {
+                "text" => &did["was"],
+                "removed" => &did["was"]["props"],
+                _ => continue,
+            };
+            let marks = if was["marks"].is_null() {
+                json!([])
+            } else {
+                was["marks"].clone()
+            };
+            let was = json!({ "text": was["text"], "marks": marks });
+            assert!(been[id].contains(&was), "{why}: {was} was never there: {did}");
+            seen.was += 1;
+        }
+    }
 }
 
 fn check_marks(marks: &Json, now: &EntryView, touched: &BTreeMap<String, Touched>, seen: &mut Seen, why: &str) {
@@ -332,6 +362,7 @@ async fn history(seed: u64, seen: &mut Seen) {
             let marks = history.content(steps).marks(&ada, id).await.unwrap().to_json();
             let again = history.content(steps).marks(&ada, id).await.unwrap().to_json();
             assert_eq!(marks, again, "{why}");
+            check_was(&marks, &history.been.borrow(), seen, &why);
             if history.is_known {
                 check_marks(&marks, &now, &touched, seen, &why);
             }
@@ -369,9 +400,10 @@ fn marks_name_nobody_wrongly_and_undo_stores_only_what_was_there() {
         refused,
         marked,
         unknown,
+        was,
     } = seen;
     assert!(
-        [undone, exactly, refused, marked, unknown]
+        [undone, exactly, refused, marked, unknown, was]
             .iter()
             .all(|count| *count > 10),
         "it has to happen"

@@ -176,6 +176,7 @@ dependencies = [
  "blake2",
  "cpufeatures 0.3.2",
  "password-hash",
+ "zeroize",
 ]
 
 [[package]]
@@ -1259,7 +1260,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-accounts"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "base64 0.23.1",
  "componentor-accounts",
@@ -1281,18 +1282,19 @@ dependencies = [
 
 [[package]]
 name = "componentor-cli"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "notify",
 ]
 
 [[package]]
 name = "componentor-control-plane"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
  "componentor-accounts",
+ "componentor-design",
  "componentor-email",
  "componentor-hosting-wire",
  "componentor-migrations",
@@ -1313,14 +1315,21 @@ dependencies = [
 
 [[package]]
 name = "componentor-core"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
+name = "componentor-design"
+version = "0.3.0"
+dependencies = [
+ "laravel-rust",
+]
+
+[[package]]
 name = "componentor-email"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "aws-lc-rs",
@@ -1343,7 +1352,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-hosting-wire"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "hmac",
  "serde",
@@ -1354,7 +1363,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-hosting-worker"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "componentor-hosting-wire",
  "futures-util",
@@ -1369,7 +1378,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-migrations"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "laravel-rust",
  "tokio",
@@ -1378,7 +1387,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-pictures"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "base64 0.23.1",
  "fast_image_resize",
@@ -1400,31 +1409,31 @@ dependencies = [
 
 [[package]]
 name = "componentor-platform-android"
-version = "0.2.2"
+version = "0.3.0"
 
 [[package]]
 name = "componentor-platform-browser"
-version = "0.2.2"
+version = "0.3.0"
 
 [[package]]
 name = "componentor-platform-desktop"
-version = "0.2.2"
+version = "0.3.0"
 
 [[package]]
 name = "componentor-platform-ios"
-version = "0.2.2"
+version = "0.3.0"
 
 [[package]]
 name = "componentor-plugin-host"
-version = "0.2.2"
+version = "0.3.0"
 
 [[package]]
 name = "componentor-plugin-sdk"
-version = "0.2.2"
+version = "0.3.0"
 
 [[package]]
 name = "componentor-releases"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "aws-lc-rs",
  "base64 0.23.1",
@@ -1439,12 +1448,14 @@ dependencies = [
 
 [[package]]
 name = "componentor-server"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
+ "argon2",
  "async-trait",
  "base64 0.23.1",
  "componentor-accounts",
  "componentor-core",
+ "componentor-design",
  "componentor-migrations",
  "componentor-pictures",
  "componentor-releases",
@@ -1477,13 +1488,14 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "unic-langid",
+ "unicode-normalization",
  "unicode-security",
  "url",
 ]
 
 [[package]]
 name = "componentor-storage-conformance"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "componentor-core",
  "serde_json",
@@ -1491,7 +1503,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-store-laravel"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "componentor-core",
  "laravel-rust",
@@ -3359,6 +3371,7 @@ dependencies = [
  "laravel-rust-validation-macros",
  "laravel-rust-workflow",
  "laravel-vite-rust",
+ "libc",
  "log",
  "minijinja",
  "percent-encoding",

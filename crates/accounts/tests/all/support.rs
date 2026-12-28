@@ -34,6 +34,7 @@ pub fn plain() -> ApplicationBuilder {
             providers.add(Accounts {
                 cookie: COOKIE,
                 listener: None,
+                other_proof: None,
             });
             providers.add(Migrations::of(&TABLES));
         })

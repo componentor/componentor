@@ -268,7 +268,8 @@ impl PgConn {
         in_transaction: bool,
     ) -> Result<DriverResult, DatabaseError> {
         validate_pg_params(params)?;
-        let cached = persistent && self.statements.is_enabled();
+        // Componentor patch: a stale plan can't be made again inside a transaction.
+        let cached = persistent && !in_transaction && self.statements.is_enabled();
         let mut retried = false;
         loop {
             let outcome = if cached {
@@ -362,7 +363,8 @@ impl PgConn {
         in_transaction: bool,
     ) -> Result<BoxStream<'a, Result<DriverRow, DatabaseError>>, DatabaseError> {
         validate_pg_params(params)?;
-        let cached = self.statements.is_enabled();
+        // Componentor patch: a stale plan can't be made again inside a transaction.
+        let cached = !in_transaction && self.statements.is_enabled();
         let mut retried = false;
         loop {
             match self.start_row_stream(sql, params, time_precision, cached).await? {
@@ -398,7 +400,8 @@ impl PgConn {
         Fut: Future<Output = Result<T, tokio_postgres::Error>>,
     {
         validate_pg_params(params)?;
-        let cached = persistent && self.statements.is_enabled();
+        // Componentor patch: a stale plan can't be made again inside a transaction.
+        let cached = persistent && !in_transaction && self.statements.is_enabled();
         let mut retried = false;
         loop {
             let outcome = match self.start_row_stream(sql, params, time_precision, cached).await? {

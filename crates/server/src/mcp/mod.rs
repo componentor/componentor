@@ -14,6 +14,7 @@
 //!
 //! Every request carries its token and stands alone. There are no sessions, and nothing is kept in memory.
 
+mod menus;
 mod pictures;
 mod protocol;
 mod schemas;
@@ -105,7 +106,7 @@ async fn answer(
         Ok(turns) => turns,
         Err(too_many) => return Ok(slow_down(too_many)),
     };
-    connections::note_use(&connection).await?;
+    connections::note_use(&connection);
     let answer = match Asked::read(&request) {
         Ok(asked) => match dispatch(&server, &site, &connection, &asked).await {
             Ok(Some(answer)) => asked.envelope(answer),

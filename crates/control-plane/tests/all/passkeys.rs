@@ -329,7 +329,7 @@ async fn a_passkey_of_someone_else_is_worth_nothing(app: Application) {
     assert_eq!(ann.who().await.as_deref(), Some(ANN.email));
     ann.post("/account/two-factor/off", &[])
         .await
-        .assert_redirect_to("/account/confirm?next=/account");
+        .assert_redirect_to("/account/confirm?next=/account/security");
 
     let mut half = Browser::new(&app);
     half.go("google", "sign-in", ANN).await;
@@ -435,7 +435,7 @@ async fn a_count_that_goes_back_is_refused_and_shown_to_the_owner(app: Applicati
     assert_eq!(count("passkeys").await, 1);
     assert!(uses(10).await);
     assert_says(
-        &ann.get("/account").await,
+        &ann.get("/account/security").await,
         "A passkey was refused, because it may have been copied",
     );
 
@@ -470,13 +470,13 @@ async fn from_the_first_passkey_on_a_login_is_no_fresh_check(app: Application) {
     let remove = format!("/account/passkeys/{id}/remove");
     for path in [remove.as_str(), "/account/logins", "/account/two-factor/off"] {
         ann.post(path, &[]).await.assert_redirect_to(match path {
-            "/account/logins" => "/account",
-            _ => "/account/confirm?next=/account",
+            "/account/logins" => "/account/security",
+            _ => "/account/confirm?next=/account/security",
         });
     }
     ann.post("/auth/github", &[("for", "connect")])
         .await
-        .assert_redirect_to("/account/confirm?next=/account");
+        .assert_redirect_to("/account/confirm?next=/account/security");
     ann.post("/auth/google", &[("for", "confirm"), ("next", "/download")])
         .await
         .assert_redirect_to("/account/confirm?next=/download");
@@ -490,7 +490,7 @@ async fn from_the_first_passkey_on_a_login_is_no_fresh_check(app: Application) {
 
     ann.use_passkey(&phone, "confirm").await.assert_redirect_to("/account");
     app.travel(599.seconds());
-    ann.post(&remove, &[]).await.assert_redirect_to("/account");
+    ann.post(&remove, &[]).await.assert_redirect_to("/account/security");
     assert_eq!(count("passkeys").await, 0);
 }
 
@@ -523,8 +523,8 @@ async fn nobody_can_remove_a_passkey_of_someone_else(app: Application) {
         format!("/account/passkeys/{id}/remove"),
         format!("/account/passkeys/{}/remove", uuid7()),
     ] {
-        bo.post(&path, &[]).await.assert_redirect_to("/account");
-        assert_says(&bo.get("/account").await, "That passkey isn’t on your account");
+        bo.post(&path, &[]).await.assert_redirect_to("/account/security");
+        assert_says(&bo.get("/account/security").await, "That passkey isn’t on your account");
     }
     bo.post("/account/passkeys/x/remove", &[]).await.assert_not_found();
     assert_eq!(count("passkeys").await, 2);
@@ -538,14 +538,14 @@ async fn a_passkey_never_makes_the_last_login_go_and_is_never_the_last_way_in(ap
     let login: Uuid = db::table("identities").value("id").await?.unwrap();
     ann.post(&format!("/account/logins/{login}/remove"), &[]).await;
     assert_eq!(count("identities").await, 1);
-    assert_says(&ann.get("/account").await, "That’s your only login");
+    assert_says(&ann.get("/account/security").await, "That’s your only login");
 
     // Google is turned off on this server, so the passkey is the only way in.
     db::table("identities").update(values! { provider: "apple" }).await?;
     let ids = passkey_ids().await;
     ann.post(&format!("/account/passkeys/{}/remove", ids[0]), &[]).await;
     assert_eq!(count("passkeys").await, 1);
-    assert_says(&ann.get("/account").await, "That’s your only way in");
+    assert_says(&ann.get("/account/security").await, "That’s your only way in");
     ann.add_passkey(&mut phone, "Tablet").await;
     ann.post(&format!("/account/passkeys/{}/remove", ids[0]), &[]).await;
     assert_eq!(count("passkeys").await, 1);
@@ -589,7 +589,9 @@ async fn a_passkey_connects_the_login_that_waits(app: Application) {
     ann.use_passkey(&phone, "join")
         .await
         .assert_redirect_to("/sign-in/new-login");
-    ann.post("/account/logins", &[]).await.assert_redirect_to("/account");
+    ann.post("/account/logins", &[])
+        .await
+        .assert_redirect_to("/account/security");
     assert_eq!(count("identities").await, 2);
 
     // Signing in without that purpose leaves it behind.
@@ -618,7 +620,7 @@ async fn a_name_is_short_readable_and_never_part_of_the_page(app: Application) {
         let names: Vec<String> = db::table("passkeys").pluck("name").await.unwrap();
         assert!(names.contains(&kept), "{names:?}");
     }
-    let page = ann.get("/account").await;
+    let page = ann.get("/account/security").await;
     assert!(!page.text().contains("<b>x</b>"));
     assert_says(&page, "&lt;b&gt;x");
 }

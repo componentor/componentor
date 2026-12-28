@@ -17,7 +17,7 @@ After each pull:
 2. Re-check every patch below.
 3. Run the full CI matrix: native and `wasm32`, on every database.
 
-There are three kinds of patches, with a list for each.
+There are four kinds of patches, with a list for each.
 
 ## Browser patches
 
@@ -75,4 +75,48 @@ They change only what runs in tests that use `refresh_database`. The founder app
 - **Why:** a test gives its database file to the next test before its own connection has closed. The next test reads before it writes, and then SQLite refuses at once with "database is locked" instead of waiting. On a new file, 19 of 30 runs of the server's storage tests failed, and with the patch 0 of 60.
 - **Files:** `crates/database/src/db/pools.rs`.
 - **What stops working:** nothing in an app. Tests that use a second SQLite file through another connection wait for each other there.
+- **Offered upstream:** not yet.
+
+## Update patches
+
+They let a new version of the app take over while the old one still answers. Decision 86 of `docs/decisions/0001-foundation.md` asks for that, and Decision 29 of `docs/decisions/0012-updates.md` says how. The founder hasn't seen this kind yet. Rules:
+
+- **Only what an app can't do from outside,** and nothing changes for an app that doesn't use it.
+- **Tested,** next to the code that changes.
+- **List every patch below** in the same commit that makes the change.
+
+### 1. A server can be given its socket, and leave it to another one
+
+- **Change:** `Application::serve_handover` serves on a socket that is open already. Until it's told to begin, it only answers on a second, private one. When it's told to leave, it takes no new connections, lets every request finish, and says `Connection: close` in each answer. When a stop takes longer than it may, it ends every connection and then closes the database. **For `serve` too:** a connection is ended when nothing of its answer has arrived for five times `body_timeout`. What has arrived is what the system no longer keeps for the connection (`TIOCOUTQ` on Linux, `SO_NWRITE` on a Mac). Where it can't say that, nobody is cut off.
+- **Why:** `serve` opens its own socket, begins at once, and cuts off what isn't finished 30 seconds after it was told to stop. Closing a quiet connection without a word would also lose a request that is on its way. And somebody who asks and never reads could keep a server from ending. Whether the system takes more says nothing about that: it keeps megabytes for a connection, and takes more only when a good part of them has gone.
+- **Files:** `src/foundation/handover.rs` is new. `src/foundation/mod.rs` exports it. `src/foundation/console.rs` and `src/foundation/connections.rs` let it use four things of theirs, and the second one also ends such connections. `Cargo.toml` has `libc` for more than the tests.
+- **Tests:** in the first and the last of these files.
+- **What stops working:** nothing.
+- **Offered upstream:** not yet.
+
+### 2. PostgreSQL makes no plan to keep inside a transaction
+
+- **Change:** a statement in a transaction isn't kept as a prepared one on its connection.
+- **Why:** when another program adds a column, PostgreSQL refuses a kept plan of `select *` with "cached plan must not change result type". Outside a transaction the driver makes the plan again. Inside one it can't, because the whole transaction has failed by then, and somebody's change would be lost.
+- **Files:** `crates/database/src/db/driver/postgres.rs`.
+- **Tests:** `crates/server/tests/browser/updates/visitors.updates.js`, which saves all the time while a column is added.
+- **What stops working:** nothing. A transaction takes one more round to the database for a statement that it would have kept.
+- **Offered upstream:** not yet.
+
+### 3. On SQLite, reading never takes a connection for writing
+
+- **Change:** `sticky` and `use_write_connection` do nothing on SQLite when its connections for reading have the same URL as those for writing.
+- **Why:** both exist for a copy that is behind the main database. These read the same file. While a long change holds the only lock for writing, those who write take all connections for that, and reading would wait with them.
+- **Files:** `crates/database/src/db/connection.rs`.
+- **Tests:** `crates/server/tests/browser/updates/no-gap.updates.js`, which holds the lock while people save and read. The framework's own tests have two different files, and there both still work.
+- **What stops working:** nothing.
+- **Offered upstream:** not yet.
+
+### 4. SQLite's connections close one at a time
+
+- **Change:** closing a connection waits until another one of this program has closed, and one of any other program that does the same, with a lock on the folder of the database.
+- **Why:** the last connection writes the log (`-wal`) into the database and removes it. When several close at the same moment, each still sees another one, and nobody does. Nothing is lost, but whoever copies only the database then misses the last changes.
+- **Files:** `crates/database/src/db/driver/sqlite.rs`.
+- **Tests:** two in `crates/server/tests/all/backup.rs`, which open and close many at once, in one program and in several. `crates/server/tests/browser/updates/again.updates.js` stops a site right after its version changed.
+- **What stops working:** an app that locks a folder itself (`flock`) and meanwhile closes a database in it waits for itself forever. Lock a file in the folder instead, as `crates/server/src/backup/make.rs` does.
 - **Offered upstream:** not yet.

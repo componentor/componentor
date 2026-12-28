@@ -4,12 +4,15 @@ use laravel::prelude::*;
 use laravel::resolve;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
+use laravel::view::minijinja::value::Value;
+use laravel::view::minijinja::{self, ErrorKind};
 use serde::{Deserialize, Serialize};
 
 use super::assets::ASSETS;
 use super::cases;
+use super::places::{Me, places, word};
 use crate::audit::By;
-use crate::http::middleware::{said, saying};
+use crate::http::middleware::{is_staff, said, saying};
 use crate::people::{self, Asker, Person};
 use crate::rate_limits::TooMany;
 use crate::session::{self, NOTICE, Proof};
@@ -238,23 +241,40 @@ pub(super) async fn page_with(
             name: provider.name(),
         })
         .collect();
-    let (news, unreachable) = match current(session).await? {
-        Some(person) => (
-            notices::open_for(person.id).await?,
-            // Someone who is blocked can't change it.
-            match bans::is_blocked(person.id).await? {
-                true => None,
-                false => emails::addresses::unreachable_contact(person.id).await?,
-            },
-        ),
-        None => (Vec::new(), None),
+    let person = current(session).await?;
+    let is_blocked = match &person {
+        Some(person) => bans::is_blocked(person.id).await?,
+        None => false,
+    };
+    // Someone who is blocked can use so little that a menu would only lead back to the page that says so.
+    let me = person.as_ref().filter(|_| !is_blocked);
+    let news = match &person {
+        Some(person) => notices::open_for(person.id).await?,
+        None => Vec::new(),
+    };
+    let unreachable = match me {
+        Some(person) => emails::addresses::unreachable_contact(person.id).await?,
+        None => None,
+    };
+    let places = match me {
+        Some(_) => places(is_staff(session).await?),
+        None => Vec::new(),
     };
     let notice: Option<Notice> = session.pull(NOTICE);
     let view = view(
         format!("site::account.{name}"),
-        data! { assets => &*ASSETS, notice, news, unreachable, deletion => deletion(session).await?, warnings, providers, page => data },
-    );
+        data! {
+            assets => &*ASSETS, notice, news, unreachable, deletion => deletion(session).await?, warnings, providers,
+            me => me.map(Me::from), places, is_blocked, page => data,
+        },
+    )
+    .with_value("t", Value::from_function(t));
     Ok(view.render()?.into_response())
+}
+
+/// `t` in the shared templates.
+fn t(name: &str) -> Result<&'static str, minijinja::Error> {
+    word(name).ok_or_else(|| minijinja::Error::new(ErrorKind::InvalidOperation, format!("no word for {name}")))
 }
 
 pub async fn slow_down(session: &Session, TooMany { wait }: TooMany) -> laravel::Result<Response> {

@@ -17,9 +17,6 @@ pub const RENEW_WITHIN: Duration = DAY.saturating_mul(30);
 /// When a connection that isn't used ends.
 pub const UNUSED_FOR: Duration = DAY.saturating_mul(7);
 
-/// How exactly a connection knows when it was last used. So a busy tool doesn't write at each call.
-pub const NOTE_USE_EVERY: Duration = MINUTE;
-
 /// A registration that nobody connected with.
 pub const FORGET_UNUSED_CLIENT_AFTER: Duration = DAY;
 /// A tool that no one has connected, since it was last used. Then it has to register again.

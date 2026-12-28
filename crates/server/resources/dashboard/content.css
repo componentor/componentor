@@ -23,19 +23,6 @@
 }
 .delete-these { margin-top: var(--space-5); }
 
-/* The first page: what waits, and what happened last. */
-.home { display: grid; gap: var(--space-5); padding-top: var(--space-4); }
-.home-hello { font-size: var(--size-title); font-weight: 500; letter-spacing: -.03em; line-height: 1.2; }
-.home .card { min-width: 0; }
-.home .card-list :is(a, li > div) { min-height: 3rem; }
-.home .card-list li > div { display: flex; align-items: center; gap: var(--space-3); padding: .25rem var(--space-2); }
-.home .card-list :is(a, div) > span:first-child { font-weight: 500; } .home .card-list :is(a, div) > span:first-child small { margin-left: .5rem; font-weight: 400; }
-.home .card-list .status { flex: none; margin: 0; } .home .card-list .who { justify-content: flex-end; min-width: 6.5rem; }
-/* A tool can have a long name. */
-.home [data-key="home-ai"] .who { flex: 0 1 auto; max-width: 100%; } .home .who > :is(.by, time) { flex: none; }
-@container app (min-width: 70rem) { .home { grid-template-columns: repeat(2, minmax(0, 1fr)); } .home-hello, .home [data-key="home-ai"] { grid-column: 1 / -1; } }
-@container app (max-width: 40rem) { .home .card-list :is(a, div) { flex-wrap: wrap; gap: .125rem var(--space-3); padding-block: .5rem; } .home .card-list :is(a, div) > span:first-child { flex: 1 0 100%; } .home .card-list .status { margin-right: auto; font-size: var(--size-small); } }
-
 /* The history of an entry. Color is for who did it, so what was added and removed is neutral here. */
 .changes { margin-top: var(--space-6); }
 .changes > li + li { border-top: 1px solid var(--rule); }
@@ -116,7 +103,8 @@
 .write-notices blockquote { max-height: 9rem; margin-top: .375rem; padding-left: .75rem; border-left: 2px solid var(--field); color: var(--text); overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
 .notice > .buttons:empty { display: none; }
 .write-page > :is(.notice, .without-script) { margin-bottom: var(--space-5); }
-.write-title { display: block; width: 100%; margin-bottom: .75rem; padding: 0; border: 0; background: none; font-size: 2.125rem; font-weight: 500; letter-spacing: -.04em; line-height: 1.15; overflow-wrap: anywhere; resize: none; field-sizing: content; }
+/* The letters reach a little below a line this low. The room below holds them, so the field never has anything to scroll. */
+.write-title { display: block; width: 100%; margin-bottom: calc(.75rem - .125em); padding: 0 0 .125em; border: 0; background: none; font-size: 2.125rem; font-weight: 500; letter-spacing: -.04em; line-height: 1.15; overflow-wrap: anywhere; resize: none; field-sizing: content; }
 .write-title:focus-visible { outline: 0; } .write-title::placeholder { color: var(--faint); opacity: 1; }
 @media (scripting: enabled) { .only-for-readers { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 .text[contenteditable] { min-height: 40vh; padding-bottom: 4rem; caret-color: var(--you); outline: 0; overflow-wrap: anywhere; white-space: pre-wrap; }

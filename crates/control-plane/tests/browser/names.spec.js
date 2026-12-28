@@ -1,5 +1,18 @@
 // Someone reserves a name for a future site, releases it and takes it back.
-import { ACCOUNTS, check, heading, newAccount, PHONE, press, send, signOut, status, unique } from './accounts.js';
+import {
+  ACCOUNTS,
+  check,
+  goTo,
+  heading,
+  newAccount,
+  OVERVIEW,
+  PHONE,
+  press,
+  send,
+  signOut,
+  status,
+  unique,
+} from './accounts.js';
 import { expect, test } from './support.js';
 
 const port = Number(process.env.BROWSER_TEST_PORT ?? 18400);
@@ -38,15 +51,15 @@ for (const javaScriptEnabled of [true, false]) {
       await field(page).fill(name);
       await field(page).press('Enter');
       await heading(page, 'Your name is reserved');
-      await follow(page, 'Back to your account');
-      await expect(page.getByRole('link', { name })).toHaveCount(4);
+      await goTo(page, 'Site names', 'Your site names');
+      await expect(page.getByRole('main').getByRole('link', { name })).toHaveCount(4);
 
       await follow(page, `Release ${name}`);
       await heading(page, 'Release a site name');
       await press(page, 'Release the name');
       await heading(page, 'This name is released');
       await status(page).toHaveText('The name is released.');
-      await follow(page, 'Back to your account');
+      await goTo(page, 'Site names', 'Your site names');
       await press(page, `Take back ${name}`);
       await heading(page, 'Your name is reserved');
       expect(outside).toEqual([]);
@@ -172,7 +185,9 @@ test('the pages about names fit and have no accessibility problems, in light and
   await press(page, 'Reserve');
   await check(page, 'Your name is reserved');
   await page.goto('/account');
-  await check(page, 'Your account');
+  await check(page, OVERVIEW);
+  await goTo(page, 'Site names', 'Your site names');
+  await check(page, 'Your site names');
   await follow(page, `Release ${long}`);
   await check(page, 'Release a site name');
   await press(page, 'Release the name');

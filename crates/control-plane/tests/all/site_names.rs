@@ -145,7 +145,7 @@ async fn someone_reserves_a_name_releases_it_and_takes_it_back(app: Application)
         assert_says(&shown, says);
     }
     assert_says(
-        &ann.get("/account").await,
+        &ann.get("/account/names").await,
         &format!("<a href=\"{page}\"><b>bakery</b></a>"),
     );
     // Pressing the button twice is no mistake to talk about.
@@ -371,10 +371,9 @@ async fn only_an_owner_or_an_admin_changes_the_names_of_an_account(app: Applicat
         let shown = ann.get(&page).await;
         assert_says(&shown, "<dt>Held by</dt><dd>Bakers</dd>");
         shown.assert_dont_see("/release");
-        ann.get("/account")
-            .await
-            .assert_see("bakers")
-            .assert_dont_see("/release");
+        for path in ["/account", "/account/names"] {
+            ann.get(path).await.assert_see("bakers").assert_dont_see("/release");
+        }
         ann.get(&format!("{page}/release")).await.assert_redirect_to(&page);
         ann.post(&format!("{page}/release"), &[])
             .await
@@ -735,7 +734,7 @@ async fn the_download_has_the_names(app: Application) -> laravel::Result<()> {
 async fn someone_with_many_names_finds_all_of_them(app: Application) -> laravel::Result<()> {
     let _http = honest();
     let mut ann = sign_up(&app, ANN).await;
-    ann.get(NAMES).await.assert_see("You have no names yet.");
+    ann.get(NAMES).await.assert_see("You have no names yet");
     let account = account_of(ANN).await;
     for number in 0..250 {
         db::table("site_names")
@@ -745,8 +744,8 @@ async fn someone_with_many_names_finds_all_of_them(app: Application) -> laravel:
             .await?;
     }
     let front = ann.get("/account").await.text();
-    assert_eq!(front.matches("<b>shop-").count(), 10);
-    assert!(front.contains("See all 250 names"));
+    assert_eq!(front.matches("<span>shop-").count(), 5);
+    assert!(front.contains("See all 250<span class=\"hide\"> site names</span>"));
 
     let mut found = Vec::new();
     let mut next = NAMES.to_owned();
@@ -775,7 +774,8 @@ async fn the_page_has_one_more_script_and_it_is_ours(app: Application) {
     let _http = honest();
     let mut ann = sign_up(&app, ANN).await;
     let html = ann.get(NEW).await.text();
-    assert_eq!(html.matches("<script").count(), 2, "{html}");
+    assert_eq!(html.matches("<script").count(), 3, "{html}");
+    assert!(html.contains("src=\"/frame.js?v="));
     assert!(html.contains("<script src=\"/names.js?v="));
     for never in ["style=", "src=\"http", "href=\"http", "onclick"] {
         assert!(!html.contains(never), "{never} in {html}");

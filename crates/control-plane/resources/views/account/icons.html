@@ -1,0 +1,11 @@
+{# The icons that only these pages have, drawn like those in crates/design/resources/views/icons.html. #}
+<svg class="sprite" aria-hidden="true">
+  {% include "design::wordmark" %}
+  {% for name, shape in [
+    ("site", '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M6.5 7h.01M9 7h.01"/>'),
+    ("person", '<circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>'),
+    ("cases", '<path d="M12 3.5 19 6v5.5c0 4.3-2.9 7.3-7 9-4.1-1.7-7-4.7-7-9V6ZM9 12l2.2 2.2 4-4.2"/>'),
+    ("installations", '<rect x="4" y="4.5" width="16" height="6.5" rx="1.5"/><rect x="4" y="13" width="16" height="6.5" rx="1.5"/><path d="M7.5 7.75h.01M7.5 16.25h.01"/>')
+  ] %}<symbol id="i-{{ name }}" viewBox="0 0 24 24">{{ shape|safe }}</symbol>
+  {% endfor %}
+</svg>

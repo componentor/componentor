@@ -10,6 +10,10 @@ You have [installed Componentor](install.md) and have a link. From here on, ever
 
 3. Choose **Create the site with a passkey**. Your device asks for your face, your fingerprint or its PIN. That's how you sign in from now on, so there's no password to remember.
 
+<!-- from 0.3.0 -->
+   If your device can't do that, choose **Use a password instead**, and make up one of at least 12 characters. If the page asks for a password at once, your browser has no passkeys. A password works just as well there.
+<!-- always -->
+
 4. You get ten recovery codes, for the day you lose that device. Print them or keep them in a password manager. Then type one of them, and choose **I’ve saved them**.
 
 Your site is ready when you see **Dashboard** at the top, and a welcome with your name.
@@ -25,6 +29,10 @@ Your site is ready when you see **Dashboard** at the top, and a welcome with you
 4. Choose **Publish**. You see **It’s published.**
 
 Your page now has an address made from its title, such as `http://localhost:8000/opening-hours`. The front page of your site, `http://localhost:8000`, has it in its menu.
+
+<!-- from 0.3.0 -->
+You can also [choose what the menu has](menus.md).
+<!-- always -->
 
 ## Change it afterwards
 
@@ -42,7 +50,17 @@ On your own computer, only you. For others to visit, Componentor must run [on a 
 
 Look at the address at the top of your browser. For a site on your own computer, it must start with `localhost`. With numbers such as `127.0.0.1`, you only get a page that shows the right address. If that isn't it, try another browser.
 
+<!-- from 0.3.0 -->
+You can also use a password. Choose **Use a password instead** when you set up the site or accept an invitation. When you're signed in, you find **Add a password** in your profile.
+<!-- always -->
+
 ### You can't sign in any more
+
+<!-- from 0.3.0 -->
+Do you have one of your recovery codes? Choose **Lost your passkey, or forgotten your password?** on the page where you sign in. The code signs you in once, and then you can choose a new password or add a new passkey.
+
+Otherwise, this helps:
+<!-- always -->
 
 Get a link that signs you in once. Let Componentor run, open one more terminal window, and write:
 

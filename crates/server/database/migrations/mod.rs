@@ -42,5 +42,12 @@ componentor_migrations::sequence! {
             "2026_12_24_120000_add_may_upload_to_connections.rs",
         ],
         "0.2.0" => ["2026_12_25_120000_create_updates_table.rs"],
+        "0.3.0" => [
+            "2026_12_25_200000_create_menus_tables.rs",
+            "2026_12_25_200100_set_history_of_newer_kinds_aside.rs",
+            "2026_12_26_100000_allow_deep_content.rs",
+            "2026_12_27_090000_mark_sittings_in_changes.rs",
+            "2026_12_27_100000_create_passwords_table.rs",
+        ],
     }
 }

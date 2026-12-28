@@ -4,7 +4,11 @@ Small updates come by themselves. Larger ones wait until you choose them, and yo
 
 ## Small updates
 
+<!-- before 0.3.0 -->
 They fix mistakes and security problems, such as from 0.2.0 to 0.2.1. They install themselves when nobody has changed anything for 15 minutes. If that never happens, they wait at most a day, and at most an hour when they fix a security problem. The site is gone for a few seconds, and what somebody is writing is kept.
+<!-- from 0.3.0 -->
+They fix mistakes and security problems, such as from 0.2.0 to 0.2.1. They install themselves when nobody has changed anything for 15 minutes. If that never happens, they wait at most a day, and at most an hour when they fix a security problem. The site stays up meanwhile: the new version starts beside the old one, and takes over when it has shown that it works. What somebody is writing is saved as always.
+<!-- always -->
 
 A small update never changes your database. With Docker, you [do it yourself](#with-docker).
 
@@ -17,6 +21,10 @@ The dashboard tells you when there's one, such as 0.3.0.
 2. Open **Updates** in the dashboard, and read what's new.
 
 3. Choose **Update to** with the new version. The page follows along and comes back by itself.
+
+<!-- from 0.3.0 -->
+The site stays up here too. With SQLite, which most have, saving waits while the database is changed. That is usually less than a second. If it takes more than about two minutes, the editor says that it couldn't save, keeps what you wrote and tries again. Now and then a version needs the site to stop for that. Then visitors wait for some seconds, and the page **Updates** says that they may.
+<!-- always -->
 
 Componentor makes a copy of the database first. If you use PostgreSQL, MySQL or MariaDB, you must make one yourself, and it asks whether you have.
 
@@ -36,13 +44,29 @@ is the newest version
 
 The site goes back to the version before by itself, and the page **Updates** says why. It also does that if the new version runs at first, and then ends with an error three times before it has run for ten minutes in all. If only the new version can’t reach your database, it goes back too, and tries a small update again a day later.
 
+<!-- before 0.3.0 -->
 What was written meanwhile isn't lost. What only the new version has a place for is put aside for 30 days, and comes back when you update again. With SQLite, which most have, there's also a copy of the whole database from right before it went back, in `Componentor/storage/app/backups`.
+<!-- from 0.3.0 -->
+What was written meanwhile isn't lost. What only the new version has a place for stays in the database, and is there again when you update. If the older version can't use the database like that, it's put aside for 30 days instead, and visitors wait for some seconds while that is done.
+<!-- always -->
 
 ## Go back yourself
 
 Open **Updates**, and choose **Go back to** with the version before. The last three versions are kept. In a terminal window, it's `rollback` instead of `update`.
 
 Before version 1.0 we can't promise that this always works, so make a backup first.
+
+<!-- from 0.3.0 -->
+## If you started with version 0.2
+
+Your site is gone for a few seconds at each update, also the newest ones. The program that you start watches over the update, and that one is still the one that you downloaded. It never replaces itself. To have a site that stays up, do this once:
+
+1. Stop your site: press Ctrl and C in the window where it runs.
+
+2. [Download the newest version and start it](install.md). It finds your site by itself.
+
+If your computer starts Componentor by itself, [change the path in your own file](#from-version-010) too.
+<!-- always -->
 
 ## From version 0.1.0
 

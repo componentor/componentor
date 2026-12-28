@@ -1,0 +1,16 @@
+[package]
+name = "componentor-design"
+description = "The design language: colors, sizes, parts, icons and the frame with the menu, for every Componentor app."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[dependencies]
+laravel-rust = { workspace = true, features = ["minijinja"] }
+
+[lints]
+workspace = true

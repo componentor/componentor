@@ -6,14 +6,25 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::flat::{Flat, Places, places, slots};
+use super::gathered::Gathered;
 use super::revert::restore;
-use super::{BlockId, Page, Text, What};
+use super::{BlockId, Page, What};
 
 /// Where every element of a page is, without what they say.
 #[derive(Debug, Clone, Default)]
 pub struct Arrangement(Places);
 
+impl From<Places> for Arrangement {
+    fn from(places: Places) -> Self {
+        Self(places)
+    }
+}
+
 impl Arrangement {
+    pub(super) const fn places(&self) -> &Places {
+        &self.0
+    }
+
     pub(crate) fn has(&self, id: BlockId) -> bool {
         self.0.values().any(|inside| inside.contains(&id))
     }
@@ -37,53 +48,9 @@ impl Page {
     ///
     /// Something that such an element was inside, and that isn't here, comes along. Those are the second part.
     pub(crate) fn with_from(&self, ids: &[(BlockId, &Self)], had: &Arrangement) -> (Self, BTreeSet<BlockId>) {
-        let mut flat = Flat::new(self);
-        let wanted: BTreeSet<BlockId> = ids.iter().map(|(id, _)| *id).collect();
-        let had_slots = slots(&had.0);
-        let mut placed: BTreeSet<BlockId> = BTreeSet::new();
-        // Several often come from one page.
-        let mut sources: Vec<(&Self, Vec<BlockId>)> = Vec::new();
-        flat.detach_all(&wanted);
-        for (id, page) in ids {
-            match had_slots.get(id) {
-                Some(Some((owner, _))) if !flat.elements.contains_key(owner) && !wanted.contains(owner) => {}
-                Some(_) => drop(placed.insert(*id)),
-                None => {}
-            }
-            match sources.iter_mut().find(|(source, _)| std::ptr::eq(*source, *page)) {
-                Some((_, ids)) => ids.push(*id),
-                None => sources.push((page, vec![*id])),
-            }
-        }
-        let mut along = BTreeSet::new();
-        let mut others = Vec::new();
-        for (page, ids) in sources {
-            let here = places(page);
-            let slots = slots(&here);
-            let mut coming: BTreeSet<BlockId> = ids.into_iter().collect();
-            let mut waiting: Vec<BlockId> = coming.difference(&placed).copied().collect();
-            while let Some(id) = waiting.pop() {
-                if let Some(Some((owner, _))) = slots.get(&id)
-                    && !flat.elements.contains_key(owner)
-                    && !wanted.contains(owner)
-                    && coming.insert(*owner)
-                {
-                    along.insert(*owner);
-                    waiting.push(*owner);
-                }
-            }
-            for element in page.elements().filter(|element| coming.contains(&element.id)) {
-                flat.elements.entry(element.id).or_insert_with(|| element.bare());
-            }
-            coming.retain(|id| !placed.contains(id));
-            others.push((here, coming));
-        }
-        put_in_place(&mut flat.places, &had.0, &placed);
-        for (here, coming) in others {
-            put_in_place(&mut flat.places, &here, &coming);
-        }
-        let root = flat.take(&None);
-        (Self { root }, along)
+        let mut page = Gathered::of(self);
+        let along = page.put(ids, had);
+        (page.page(), along)
     }
 
     /// This page with each of `ids` where it is in `had`, next to the ones it was next to there. What isn't in `had`, or
@@ -126,37 +93,51 @@ impl Page {
         Self { root: flat.take(&None) }
     }
 
-    /// This page with other parts of its elements: each as on the page next to it, or with this text.
-    pub(crate) fn with_parts(&self, parts: &[(BlockId, &What, &Self)], texts: Vec<(BlockId, Text)>) -> Self {
+    /// This page with other parts of its elements: each as on the page next to it.
+    pub(crate) fn with_parts(&self, parts: &[(BlockId, &What, &Self)]) -> Self {
         let mut flat = Flat::new(self);
         for (id, what, page) in parts {
             if let (Some(now), Some(before)) = (flat.elements.get_mut(id), page.get(*id)) {
                 restore(now, before, what);
             }
         }
-        for (id, text) in texts {
-            if let Some(element) = flat.elements.get_mut(&id) {
-                text.into_props(&mut element.props);
-            }
-        }
         Self { root: flat.take(&None) }
     }
 }
 
-/// Put each of `ids`, which are nowhere in `now`, next to the ones it is next to in `before`.
+/// Put each of `ids`, which are nowhere in `now`, next to the ones it is next to in `before`: after the nearest one before
+/// it that is there, or else before the nearest one after it.
 pub(super) fn put_in_place(now: &mut Places, before: &Places, ids: &BTreeSet<BlockId>) {
     for (slot, around) in before {
-        for (index, id) in around.iter().enumerate().filter(|(_, id)| ids.contains(id)) {
-            let inside = now.entry(slot.clone()).or_default();
-            let find = |other: &BlockId| inside.iter().position(|here| here == other);
-            let position = around[..index]
-                .iter()
-                .rev()
-                .find_map(find)
-                .map(|position| position + 1)
-                .or_else(|| around[index + 1..].iter().find_map(find))
-                .unwrap_or(inside.len());
-            inside.insert(position, *id);
+        if !around.iter().any(|id| ids.contains(id)) {
+            continue;
         }
+        let inside = now.entry(slot.clone()).or_default();
+        let here: BTreeSet<BlockId> = inside.iter().copied().collect();
+        // Those that come after each one, and those that come before the first one.
+        let mut after: BTreeMap<BlockId, Vec<BlockId>> = BTreeMap::new();
+        let (mut first, mut coming) = (None, Vec::new());
+        let mut last = None;
+        for id in around {
+            if ids.contains(id) {
+                match last {
+                    Some(last) => after.entry(last).or_default().push(*id),
+                    None => coming.push(*id),
+                }
+            } else if here.contains(id) {
+                first = first.or(Some(*id));
+                last = Some(*id);
+            }
+        }
+        let mut all = Vec::with_capacity(inside.len() + ids.len());
+        for id in inside.iter() {
+            if first == Some(*id) {
+                all.append(&mut coming);
+            }
+            all.push(*id);
+            all.extend(after.remove(id).into_iter().flatten());
+        }
+        all.append(&mut coming);
+        *inside = all;
     }
 }

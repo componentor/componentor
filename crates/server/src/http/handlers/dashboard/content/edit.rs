@@ -263,7 +263,7 @@ async fn parents(
 }
 
 /// Every text that the script on the page can say.
-const TEXTS: [&str; 80] = [
+const TEXTS: [&str; 81] = [
     "address-taken",
     "address-taken-now",
     "address-wrong",
@@ -322,6 +322,7 @@ const TEXTS: [&str; 80] = [
     "publish-changes",
     "redo",
     "redone-step",
+    "restored-more",
     "restored-text",
     "save-failed-text",
     "saved",

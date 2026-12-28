@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::time::Duration;
 
-use laravel::db::{Connection, Driver};
+use laravel::db::{Connection, DatabaseError, Driver};
 
 use crate::aside::{Aside, exists};
 use crate::copies::{HOW_TO_SAY_IT, KeepCopy};
@@ -719,6 +720,19 @@ const fn commits_each_change(driver: Driver) -> bool {
     matches!(driver, Driver::MySql | Driver::MariaDb)
 }
 
+/// How often a table that others use is asked for, and how long they get in between. In all, that is at least ten minutes,
+/// as somebody else's copy of the database may take.
+const TURNS: u32 = 600;
+const BETWEEN_TURNS: Duration = Duration::from_secs(1);
+
+/// Whether PostgreSQL says that others have a table, or that this and another one waited for each other.
+fn is_taken(error: &laravel::Error) -> bool {
+    let server = error
+        .downcast_ref::<DatabaseError>()
+        .and_then(DatabaseError::as_server_error);
+    server.is_some_and(|server| matches!(server.code.as_deref(), Some("55P03" | "40P01")))
+}
+
 /// One migration on its way forward or back.
 struct Walk<'a> {
     records: Records<'a>,
@@ -753,13 +767,34 @@ impl Walk<'_> {
 
         match db.driver() {
             Driver::MySql | Driver::MariaDb => self.walk(db, direction).await,
-            Driver::Postgres => db.transaction(async |_| self.walk(db, direction).await).await,
+            Driver::Postgres => self.walk_between_others(db, direction).await,
             // SQLite changes some columns by building the table again, which references to it would stop.
             Driver::Sqlite => {
                 db.schema()
                     .without_foreign_key_constraints(async |_| self.walk(db, direction).await)
                     .await
             }
+        }
+    }
+
+    /// One transaction, for PostgreSQL. A change of a table waits for everybody who uses it, and whoever comes after waits
+    /// behind it. The site may be running, so this gives up soon, lets them all go first, and begins again. It gives up
+    /// before PostgreSQL looks for circles of waiting, so nobody else's work is cut off for this.
+    async fn walk_between_others(&mut self, db: &Connection, direction: Direction) -> laravel::Result<()> {
+        let before = self.record.clone();
+        let mut tries = 0;
+        loop {
+            let done = db.transaction(async |_| {
+                db.query("SET LOCAL lock_timeout = '800ms'").statement().await?;
+                self.walk(db, direction).await
+            });
+            let Err(error) = done.await else { return Ok(()) };
+            tries += 1;
+            if tries == TURNS || !is_taken(&error) {
+                return Err(error);
+            }
+            self.record = before.clone();
+            tokio::time::sleep(BETWEEN_TURNS).await;
         }
     }
 

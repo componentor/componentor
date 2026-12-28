@@ -234,13 +234,23 @@ impl Body {
 
     /// What a part says. `null` when it isn't there.
     pub fn value(&self, part: &Part) -> Json {
+        self.value_with(part, |id, what| self.page.part(id, what))
+    }
+
+    /// What its parts say, for whoever asks for many of them.
+    pub fn values(&self) -> impl Fn(&Part) -> Json {
+        let page = self.page.by_id();
+        move |part| self.value_with(part, |id, what| page.part(id, what))
+    }
+
+    fn value_with(&self, part: &Part, on_page: impl Fn(BlockId, &What) -> Json) -> Json {
         match part {
             Part::Live => Json::Null,
             Part::Title => json!(self.title),
             Part::Slug => json!(self.slug),
             Part::Parent => self.parent.map_or(Json::Null, |id| id.to_string().into()),
             Part::Field(name) => self.fields.get(name).cloned().unwrap_or_default(),
-            Part::Block(id, what) => self.page.part(*id, what),
+            Part::Block(id, what) => on_page(*id, what),
         }
     }
 

@@ -80,10 +80,10 @@ pub struct Decision {
     id: Uuid,
     /// As in [`Warning`].
     organization: Option<String>,
-    at: Option<Timestamp>,
+    pub at: Option<Timestamp>,
     /// Some name is still released or frozen because of it.
     stands: bool,
-    waits_for_us: bool,
+    pub waits_for_us: bool,
 }
 
 pub async fn decisions_for(person: Uuid) -> laravel::Result<Vec<Decision>> {

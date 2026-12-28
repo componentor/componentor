@@ -5,6 +5,7 @@ use laravel::prelude::*;
 use laravel::resolve;
 
 use super::second_step::trusted;
+use super::security::SECURITY;
 use super::visitor::{asker, by, confirm_first, current, go, page, say, slow_down, warn};
 use crate::audit::{self, Action};
 use crate::bans;
@@ -17,10 +18,11 @@ use crate::organizations::{self, ownership};
 use crate::rate_limits::{self, DOWNLOAD};
 use crate::session;
 use crate::sign_in::{LONGEST_NAME, Providers};
+use crate::{notices, terms};
 
 const ACCOUNT: &str = "/account";
 const SIGN_IN_PAGE: &str = "/sign-in";
-const DETAILS: &str = "/account/details";
+pub const DETAILS: &str = "/account/details";
 const DATA: &str = "/account/data";
 const DELETE: &str = "/account/delete";
 
@@ -31,8 +33,11 @@ pub async fn details(session: Session) -> laravel::Result<Response> {
     let addresses = details::addresses(person.id).await?;
     // The provider may have another address for that login by now.
     let is_listed = addresses.contains(&person.email);
+    let terms = terms::accepted(person.id).await?.into_iter().next();
+    let terms_are_current = terms.as_ref().is_some_and(terms::Accepted::is_current);
     let data = data! {
-        name => person.name, email => person.email, addresses, is_listed, longest => LONGEST_NAME,
+        id => person.id, name => person.name, email => person.email, addresses, is_listed, longest => LONGEST_NAME,
+        terms, terms_are_current, has_notices => notices::are_any().await?,
     };
     page(&session, "details", data).await
 }
@@ -215,5 +220,5 @@ pub async fn keep(session: Session, request: Request) -> laravel::Result<Respons
         Kept::WasSafe => say(&session, "Your account stays. Nobody has asked to delete it."),
         Kept::Nobody => return go(SIGN_IN_PAGE),
     }
-    go(ACCOUNT)
+    go(SECURITY)
 }

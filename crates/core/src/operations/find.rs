@@ -164,6 +164,14 @@ impl Way {
     }
 }
 
+/// Where an entry is in the list.
+const fn place_of(sort: Sort, entry: &FoundEntry) -> Place {
+    match sort {
+        Sort::Changed => (entry.changed_at, entry.id),
+        Sort::Created => (entry.created_at, entry.id),
+    }
+}
+
 pub(super) fn write_place((at, id): Place) -> String {
     format!("{}.{id}", at.unix_millis())
 }
@@ -404,7 +412,11 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         let (mut drafts_of_posts, mut posts_of_drafts) = (Others::new(Kind::Draft), Others::new(Kind::Post));
         drafts.done = find.sort == Sort::Created;
 
-        let mut entries = Vec::new();
+        let mut entries: Vec<FoundEntry> = Vec::new();
+        // The rows aren't read all at once. An entry that changes in between can come by at its old place only, because
+        // what is at its new one was read before. So those wait here, by their new place, until they come by there. Or it
+        // comes by at both, and counts once.
+        let mut moved = BTreeMap::new();
         // The last place that was looked at, and whether there may be more behind it.
         let (mut last, mut more, mut looked_at) = (None, false, 0);
         loop {
@@ -434,21 +446,46 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
             } else {
                 drafts_of_posts.take(self.storage, place.1, &posts).await?
             };
-            // An entry comes by twice when its working copy is newer than it, and counts the second time.
-            if let Some(entry) = self.found(&access, find, search, &post, draft).await?
-                && (find.sort == Sort::Created || entry.changed_at == place.0)
-            {
+            // An entry comes by twice when its working copy is newer than it, and counts at the later place.
+            let Some(entry) = self.found(&access, find, search, &post, draft).await? else {
+                continue;
+            };
+            if entries.iter().any(|shown| shown.id == entry.id) {
+                continue;
+            }
+            let its_own = place_of(find.sort, &entry);
+            if its_own == place {
+                moved.retain(|_, other: &mut FoundEntry| other.id != entry.id);
                 entries.push(entry);
+            } else if its_own > place && (way == Way::Up || from.is_none_or(|from| its_own < from)) {
+                moved.retain(|_, other| other.id != entry.id);
+                moved.insert(its_own, entry);
+                // No more than fit on the page, from where it starts.
+                if moved.len() > limit {
+                    match way {
+                        Way::Down => moved.pop_first(),
+                        Way::Up => moved.pop_last(),
+                    };
+                }
+            }
+        }
+        if way == Way::Up && more {
+            // The others are on the pages before this one.
+            moved.retain(|place, _| last.is_some_and(|last| *place <= last));
+        }
+        if !moved.is_empty() {
+            entries.extend(moved.into_values());
+            entries.sort_by_key(|entry| place_of(find.sort, entry));
+            if way == Way::Down {
+                entries.reverse();
+            }
+            if entries.len() > limit {
+                entries.truncate(limit);
+                (last, more) = (entries.last().map(|entry| place_of(find.sort, entry)), true);
             }
         }
         let last = last.map(write_place);
-        let first = entries.first().map(|entry: &FoundEntry| {
-            let at = match find.sort {
-                Sort::Changed => entry.changed_at,
-                Sort::Created => entry.created_at,
-            };
-            write_place((at, entry.id))
-        });
+        let first = entries.first().map(|entry| write_place(place_of(find.sort, entry)));
         Ok(match way {
             Way::Down => Found {
                 entries,

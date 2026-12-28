@@ -1,6 +1,6 @@
 {# The built-in look of a site. `page.frame` is what is around the content of every page. #}
 <!doctype html>
-<html lang="{{ page.frame.language }}">
+<html lang="{{ page.frame.language }}" dir="{{ page.frame.direction }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -13,13 +13,20 @@
 </head>
 <body>
 <a class="skip" href="#content">{{ t("site-skip") }}</a>
-{% if page.preview %}<aside class="preview" lang="{{ page.preview.language }}"><span>{{ page.preview.note }}</span> <a href="{{ page.preview.href }}">{{ page.preview.text }}</a></aside>{% endif %}
-<header>
+{% if page.preview %}<aside class="preview" lang="{{ page.preview.language }}" dir="ltr"><span>{{ page.preview.note }}</span> <a href="{{ page.preview.href }}">{{ page.preview.text }}</a></aside>{% endif %}
+<header{% if page.frame.header.is_long %} class="is-long"{% endif %}>
   {% if page.is_first %}<h1 class="name">{{ page.frame.site }}</h1>{% else %}<p class="name"><a href="{{ page.frame.home }}">{{ page.frame.site }}</a></p>{% endif %}
-  {% if page.frame.menu %}<nav aria-label="{{ t("site-menu") }}"><ul>{% for link in page.frame.menu %}<li><a href="{{ link.href }}"{% if link.is_here %} aria-current="page"{% endif %}>{{ link.name }}</a></li>{% endfor %}</ul></nav>{% endif %}
+  {% if page.frame.header %}<button class="open-menu" type="button" popovertarget="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg>{{ t("site-open-menu") }}</button>
+  <nav id="menu" popover aria-label="{{ t("site-menu") }}">
+    <button class="close-menu" type="button" popovertarget="menu" popovertargetaction="hide" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>{{ t("site-close-menu") }}</button>
+    <ul>{% for link in page.frame.header.links recursive %}<li><a href="{{ link.href }}"{% if link.is_here %} aria-current="page"{% elif link.is_around %} class="is-around"{% endif %}>{{ link.name }}</a>{% if link.links %}{% if loop.depth == 1 %}<button type="button" popovertarget="{{ link.id }}" aria-label="{{ t("site-more-under", name=link.name) }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button><ul id="{{ link.id }}" popover>{% else %}<ul>{% endif %}{{ loop(link.links) }}</ul>{% endif %}</li>{% endfor %}</ul>
+  </nav>{% endif %}
 </header>
 <main id="content">
 {% block content %}{% endblock %}
 </main>
+{% if page.frame.footer %}<footer><nav aria-label="{{ t("site-footer-menu") }}"{% if page.frame.footer.has_levels %} class="has-levels"{% endif %}>
+  <ul>{% for link in page.frame.footer.links recursive %}<li><a href="{{ link.href }}"{% if link.is_here %} aria-current="page"{% endif %}>{{ link.name }}</a>{% if link.links %}<ul>{{ loop(link.links) }}</ul>{% endif %}</li>{% endfor %}</ul>
+</nav></footer>{% endif %}
 </body>
 </html>

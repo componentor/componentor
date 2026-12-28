@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::time::Duration;
 
 use laravel::Result;
@@ -286,6 +287,12 @@ impl Back {
         let to: Release = self.release.parse()?;
         let db = db::default_connection()?;
         let migrator = migrator(db.clone(), registered.sequence);
+        if let Some(copies) = registered.copies
+            && let Some(database) = migrator.release().await?
+            && let Some(newer) = copies.newer(database)
+        {
+            return leave_to(&newer).await;
+        }
         let plan = migrator.plan_back(to).await;
         if !self.how.go_on(&plan, &db, registered.copies, console).await? {
             return self.how.stopped(plan);
@@ -309,6 +316,14 @@ impl Back {
         list_set_aside(&migrator.set_aside().await?, Direction::Back, console);
         Ok(0)
     }
+}
+
+/// Run this same command with another program, and end as it does.
+async fn leave_to(program: &Path) -> Result<u8> {
+    let mut command = std::process::Command::new(program);
+    command.args(std::env::args_os().skip(1));
+    let status = tokio::task::spawn_blocking(move || command.status()).await??;
+    Ok(status.code().and_then(|code| code.try_into().ok()).unwrap_or(1))
 }
 
 impl How {

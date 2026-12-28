@@ -121,10 +121,6 @@ async fn authors_and_tools_can_not_end_the_server(app: Application) {
     back.extend(
         (1..99).map(|number| json!({ "do": "move", "block": id('a', number * 10), "at": { "start_of": null } })),
     );
-    // Then in parts, because MariaDB can't keep JSON that is 32 levels deep, and each element has three.
-    back.extend((0..99).flat_map(|number| {
-        [7, 4].map(|level| json!({ "do": "move", "block": id('a', number * 10 + level), "at": { "start_of": null } }))
-    }));
     let wide: Vec<Json> = (0..1_990)
         .map(|_| json!({ "type": "core/list-item", "props": { "text": "" } }))
         .collect();
@@ -315,4 +311,28 @@ async fn an_address_can_be_as_long_as_it_likes(app: Application) {
         .await
         .assert_ok()
         .assert_see("Long");
+}
+
+/// Items in items in items: a menu has a few levels, however it's sent.
+#[laravel::test]
+async fn a_menu_that_is_too_deep_is_refused(app: Application) {
+    shelf(&app);
+    let mut ann = ann(&app).await;
+    let deep = |levels: usize| {
+        let one =
+            |inside: Json, _| json!([{ "address": "https://example.com", "names": { "en": "x" }, "items": inside }]);
+        (0..levels).fold(json!([]), one)
+    };
+    let menu = ann.api("/menus", json!({ "name": "Main", "items": deep(3) })).await;
+    let at = format!("/menus/{}/change", menu["id"].as_str().unwrap());
+    for levels in [4, 20, 40, 55, 2_000] {
+        let new = ann
+            .try_api("/menus", json!({ "name": "Deep", "items": deep(levels) }))
+            .await;
+        let change = json!({ "version": menu["version"], "items": deep(levels) });
+        let changed = ann.try_api(&at, change).await;
+        for (status, said) in [new, changed] {
+            assert!([400, 422].contains(&status), "{levels} {status} {said}");
+        }
+    }
 }

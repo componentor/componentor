@@ -1,9 +1,13 @@
 use std::io::{ErrorKind, IsTerminal as _};
+#[cfg(unix)]
+use std::net::{Ipv4Addr, Ipv6Addr, TcpListener};
 
 use laravel::Application;
 use laravel::config::Section;
 use laravel::console::{Console, clap};
 use laravel::container::Inject;
+#[cfg(unix)]
+use laravel::foundation::Handover;
 
 use super::folder::PORT;
 use super::lasting::Lasting;
@@ -64,8 +68,24 @@ impl Serve {
         }
         let host = self.host.unwrap_or_else(|| settings.server.host.clone());
         let port = self.port.unwrap_or(settings.server.port);
-        listens.set(&host, port);
-        match app.clone().serve((host.as_str(), port)).await {
+        #[cfg(unix)]
+        let is_handed_over = link::is_handed_over();
+        #[cfg(not(unix))]
+        let is_handed_over = false;
+        if !is_handed_over {
+            listens.set(&host, port);
+        }
+        let served = {
+            #[cfg(unix)]
+            if is_handed_over {
+                hand_over(app, &listens, &host, port).await
+            } else {
+                app.clone().serve((host.as_str(), port)).await
+            }
+            #[cfg(not(unix))]
+            app.clone().serve((host.as_str(), port)).await
+        };
+        match served {
             Ok(()) => Ok(0),
             Err(error) if error.kind() == ErrorKind::AddrInUse => {
                 console.error(format!(
@@ -89,4 +109,23 @@ impl Serve {
             Err(error) => Err(laravel::Error::from(error).context(format!("couldn't start on `{host}:{port}`"))),
         }
     }
+}
+
+/// Serve on the socket that the starter keeps. It asks this server for pages first, where nobody else comes.
+#[cfg(unix)]
+async fn hand_over(app: &Application, listens: &Listens, host: &str, port: u16) -> std::io::Result<()> {
+    let addresses: Vec<_> = tokio::net::lookup_host((host, port)).await?.collect();
+    let listener = link::listen_on(addresses)?;
+    let address = listener.local_addr()?;
+    listens.set(&address.ip().to_string(), address.port());
+    let private =
+        TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).or_else(|_| TcpListener::bind((Ipv6Addr::LOCALHOST, 0)))?;
+    link::say_listening(&private.local_addr()?.to_string(), &crate::updates::name());
+    let handover = Handover {
+        listener,
+        private,
+        opened: Box::pin(link::opened()),
+        left: Box::pin(link::leaving()),
+    };
+    app.clone().serve_handover(handover).await
 }

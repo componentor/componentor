@@ -1,11 +1,11 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use componentor_migrations::Release;
 use laravel::console::{Console, clap};
 use laravel::container::Inject;
 use laravel::str::Uuid;
 
-use super::programs::{Last, Programs, this};
+use super::programs::{Last, Programs, Step, this};
 use super::{Gone, IMAGE, Status, Unable, Updates, Wish};
 use crate::media::Uploads;
 
@@ -86,15 +86,9 @@ impl Update {
             console.error(format!("This is {}. To go back, use `rollback {to}`.", this()));
             return Ok(1);
         }
-        go(
-            &updates,
-            &uploads,
-            &status,
-            to,
-            (self.copy_exists, status.needs_copy.0),
-            console,
-        )
-        .await
+        // What is known is for the newest version. A patch on the way to that never changes the database.
+        let needs_copy = status.needs_copy.0 && !to.is_same_minor(this());
+        go(&updates, &uploads, &status, to, (self.copy_exists, needs_copy), console).await
     }
 }
 
@@ -207,10 +201,10 @@ async fn go(
     let id = updates.want(None, to, copy_exists).await?;
     if is_serving {
         console.info(format!(
-            "The site changes from {} to {to} now. It's gone for a few seconds.",
+            "The site changes from {} to {to} now. That can take a minute.",
             status.this
         ));
-        let Some(last) = wait_for(programs, id).await? else {
+        let Some(last) = wait_for(programs, id, console).await? else {
             console.error("The site has stopped. It goes on with this when you start it.");
             return Ok(1);
         };
@@ -242,14 +236,24 @@ async fn go(
 }
 
 /// Wait for the server, which writes down what came of it. Nothing when it's gone.
-async fn wait_for(programs: &Programs, id: Uuid) -> laravel::Result<Option<Last>> {
+async fn wait_for(programs: &Programs, id: Uuid, console: &mut Console) -> laravel::Result<Option<Last>> {
+    let mut waits_since = Some(Instant::now());
     loop {
         // First, because it writes before it ends.
         let is_gone = programs.is_started() == Some(false);
-        if let Some(last) = programs.read()?.and_then(|state| state.last)
+        let state = programs.read()?;
+        let step = state.as_ref().and_then(|state| Some(state.switch.as_ref()?.step));
+        if let Some(last) = state.and_then(|state| state.last)
             && last.id == id
         {
             return Ok(Some(last));
+        }
+        if waits_since.is_some_and(|since| since.elapsed() > Duration::from_secs(10)) && step == Some(Step::Planned) {
+            console.info(
+                "It waits for something that is still under way, such as a slow download from the version before. That can \
+                 take up to an hour.",
+            );
+            waits_since = None;
         }
         if is_gone {
             return Ok(None);

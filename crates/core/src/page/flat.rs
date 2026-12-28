@@ -14,7 +14,7 @@ pub(super) type Places = BTreeMap<Slot, Vec<BlockId>>;
 /// The most levels that a page made from here has. A page that may be saved has far fewer ([`MAX_DEPTH`]). What is only
 /// for comparing puts together elements from many versions, and can have more. Everything that walks a page goes one
 /// call deeper for each level, and a full stack ends the program. So no page has more than this, whatever it was made from.
-const MOST_LEVELS: usize = 5 * MAX_DEPTH;
+pub(super) const MOST_LEVELS: usize = 5 * MAX_DEPTH;
 
 /// The places of `page`, without a copy of the elements.
 pub(super) fn places(page: &Page) -> Places {

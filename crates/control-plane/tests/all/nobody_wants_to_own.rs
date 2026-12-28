@@ -326,7 +326,8 @@ async fn new_members_make_nothing_take_longer(app: Application) {
         browser.join(&code_in(&all.others[0].invite(id, role).await)).await;
         assert_eq!(answer(id, *newcomer, true).await, Answered::CannotBe, "{count}");
         // They aren't asked anywhere either.
-        assert_never_says(&browser.get("/account").await, "Asks you");
+        assert_never_says(&browser.get("/account").await, "Do you want to be the owner");
+        assert_never_says(&browser.get("/account/organizations").await, "Asks you");
         browser
             .get(&format!("{}/ownership", page_of(id)))
             .await
@@ -476,7 +477,12 @@ async fn after_an_appeal_there_are_at_least_seven_days(app: Application) {
     let shown = |day: Timestamp| day.strftime("%B %-d, %Y").to_string();
     let bo = &mut all.others[0];
     again(bo, BO).await;
-    for path in ["/account".to_owned(), page_of(id), format!("{}/ownership", page_of(id))] {
+    for path in [
+        "/account".to_owned(),
+        "/account/organizations".to_owned(),
+        page_of(id),
+        format!("{}/ownership", page_of(id)),
+    ] {
         let page = bo.get(&path).await;
         assert_says(&page, "but not before");
         assert_says(&page, &shown(in_a_week()));
@@ -662,7 +668,12 @@ async fn the_members_know_30_days_before_and_the_blocked_owner_can_go_after(app:
 
     // Everyone in it knows the day, and nobody reads who was blocked.
     let day = (laravel::now() + (30 * 24).hours()).strftime("%B %-d, %Y").to_string();
-    for path in ["/account".to_owned(), page_of(id), ownership.clone()] {
+    for path in [
+        "/account".to_owned(),
+        "/account/organizations".to_owned(),
+        page_of(id),
+        ownership.clone(),
+    ] {
         let page = bo.get(&path).await;
         assert_says(&page, "deleted on");
         assert_says(&page, &day);
@@ -706,7 +717,9 @@ async fn the_members_know_30_days_before_and_the_blocked_owner_can_go_after(app:
 
     again(&mut bo, BO).await;
     bo.get(&page_of(id)).await.assert_status(404);
-    assert_never_says(&bo.get("/account").await, "Bakers");
+    for path in ["/account", "/account/organizations"] {
+        assert_never_says(&bo.get(path).await, "Bakers");
+    }
     again(&mut ann, ANN).await;
     assert_never_says(&ann.get("/account/blocked").await, "Your organizations");
     ann.post("/account/delete", &[]).await.assert_redirect_to("/account");
@@ -927,7 +940,8 @@ async fn a_member_who_cannot_open_it_sees_the_question_and_the_day(app: Applicat
         .unwrap();
     let bo = &mut all.others[0];
     ask(id).await;
-    assert_says(&bo.get("/account").await, "Asks you to be the owner");
+    assert_says(&bo.get("/account").await, "Do you want to be the owner of Bakers?");
+    assert_says(&bo.get("/account/organizations").await, "Asks you to be the owner");
     let page = bo.get(&page_of(id)).await;
     assert_says(&page, "This organization needs two-factor sign-in");
     assert_says(&page, "Do you want to be the owner?");

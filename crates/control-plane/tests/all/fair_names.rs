@@ -905,14 +905,10 @@ async fn a_released_name_waits_for_the_answer_to_an_appeal(app: Application) -> 
     // Everyone who can see it reads what it waits for.
     let mut ann = Browser::new(&app);
     ann.sign_in("google", ANN).await;
-    for page in [
-        "/account",
-        "/account/names",
-        &format!("/account/names/{}", names[0]),
-        &hers,
-    ] {
+    for page in ["/account/names", &format!("/account/names/{}", names[0]), &hers] {
         assert_says(&ann.get(page).await, "until we’ve answered your appeal");
     }
+    assert_says(&ann.get("/account").await, "You appealed, and we haven’t answered yet.");
     let before = everything().await;
     ann.post(&format!("/account/names/{}/take-back", names[0]), &[]).await;
     ann.post("/account/names", &[("name", "shop-0")]).await;

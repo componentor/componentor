@@ -1,4 +1,5 @@
-/* The parts of the dashboard. They take every value from tokens.css, and work before any script has
+/* The parts of every Componentor app that people sign in to: the dashboard of a site, and the account pages of
+   componentor.com. They take every value from tokens.css, and work before any script has
    loaded. Sizes are for daily work: small on a computer, and 44 pixels for fingers. */
 
 *, ::before, ::after { box-sizing: border-box; }
@@ -307,6 +308,11 @@ li.edit::before { content: ""; position: absolute; top: 1.6em; left: 1.125rem; w
 .side li a { display: flex; align-items: center; gap: .625rem; min-height: var(--control); padding-inline: .625rem; border-radius: var(--round); text-decoration: none; transition: background-color var(--touch), color var(--touch); }
 .side li a:hover { background: color-mix(in srgb, var(--panel) 60%, transparent); color: var(--text); }
 .side li a[aria-current] { background: var(--panel); box-shadow: 0 0 0 1px var(--rule), var(--shadow-low); color: var(--text); font-weight: 500; }
+/* Our own logo, in place of the C and the name of a site. */
+a.side-site { border-radius: var(--round); } .side-site .side-wordmark { width: 8.75rem; height: .875rem; } .app-body > .side .side-mark { display: none; } .drawer .side-mark { display: none; }
+/* A group in the menu, with its name above it. */
+.side-group { margin-top: var(--space-5); }
+.side-group > b { display: block; padding: 0 .625rem .25rem; color: var(--faint); font-size: var(--size-small); font-weight: 500; }
 /* Something waits there. It says so in words too. */
 .side li a { position: relative; } .waits { flex: none; width: .4375rem; height: .4375rem; margin-left: auto; border-radius: 50%; background: var(--text); }
 @container app (max-width: 60rem) { .app-body > .side .waits { position: absolute; top: .5rem; right: .5rem; } }
@@ -325,7 +331,9 @@ li.edit::before { content: ""; position: absolute; top: 1.6em; left: 1.125rem; w
   .app-body { grid-template-columns: 3.75rem minmax(0, 1fr); }
   .app-body > .side li a, .app-body > .side .side-person > button { justify-content: center; padding: 0; min-height: 2.5rem; }
   .app-body > .side .side-site { justify-content: center; padding: 0; }
-  .app-body > .side .side-site b, .app-body > .side .side-person > button > .icon { display: none; }
+  .app-body > .side :is(.side-site b, .side-wordmark, .side-person > button > .icon) { display: none; } .app-body > .side .side-mark { display: block; }
+  /* Only its line is left of the name of a group, and the name for those who hear it. */
+  .app-body > .side .side-group { padding-top: var(--space-3); border-top: 1px solid var(--edge); } .app-body > .side .side-group > b { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
   /* Still the name of the button, for those who hear it. */
   .app-body > .side .side-person > button > span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
   .app-body > .side li a { position: relative; }
@@ -370,10 +378,19 @@ li.edit::before { content: ""; position: absolute; top: 1.6em; left: 1.125rem; w
 .said { margin-top: var(--space-2); font: var(--size-small)/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .updating { margin-top: var(--space-6); } .updating .bar { margin-block: .375rem; }
 .page > .notice { margin-top: var(--space-4); } .page > .help { margin-top: var(--space-2); }
+.page > .tabs + * { margin-top: var(--space-6); }
 .form fieldset { min-width: 0; }
 .form-end { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .field-label { margin-bottom: .375rem; padding: 0; }
 .error:empty { display: none; }
+/* A form that asks for a passkey or a password (`ways-in.js`). Without scripts there are no passkeys. */
+.button > .if-passkey, .button > .if-password { display: flex; align-items: center; gap: inherit; }
+[data-way="password"] .if-passkey, [data-way="passkey"] .if-password { display: none; }
+@media (scripting: none) { [data-way] .if-passkey { display: none; } [data-way] .if-password { display: block; } }
+.other-way { display: grid; justify-items: center; gap: var(--space-1); margin-top: calc(-1 * var(--space-3)); text-align: center; }
+/* Something went wrong with the passkey, so the other way must be easy to see. */
+[data-way="passkey"] .error:not(:empty) ~ .other-way { margin-top: 0; } [data-way="passkey"] .error:not(:empty) ~ .other-way > .button { justify-self: stretch; border-color: var(--field); }
+.or { display: flex; align-items: center; gap: var(--space-3); color: var(--faint); font-size: var(--size-small); } .or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--rule); }
 .input-code { font-family: var(--mono); }
 
 /* Rows with something to do about each. */
@@ -391,6 +408,19 @@ fieldset.things { position: relative; margin-top: 1.875rem; } fieldset.things > 
 .numbered { display: grid; gap: var(--space-2); margin: 0 0 var(--space-3); padding-left: 1.25rem; list-style: decimal; color: var(--soft); } .numbered li { text-wrap: pretty; }
 .command { display: block; margin-top: var(--space-2); padding: .5rem .625rem; overflow-wrap: anywhere; border-radius: var(--round-mark); background: var(--raised); color: var(--text); font: 400 var(--size-small)/1.5 var(--mono); }
 .cell-under { display: block; overflow: hidden; color: var(--faint); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The first page of an app: what waits, and what happened last. */
+.home { display: grid; gap: var(--space-5); padding-top: var(--space-4); }
+.home-hello { font-size: var(--size-title); font-weight: 500; letter-spacing: -.03em; line-height: 1.2; }
+.home .card { min-width: 0; }
+.home .card-list :is(a, li > div) { min-height: 3rem; }
+.home .card-list li > div { display: flex; align-items: center; gap: var(--space-3); padding: .25rem var(--space-2); }
+.home .card-list :is(a, div) > span:first-child { font-weight: 500; } .home .card-list :is(a, div) > span:first-child small { margin-left: .5rem; font-weight: 400; }
+.home .card-list .status { flex: none; margin: 0; } .home .card-list .who { justify-content: flex-end; min-width: 6.5rem; }
+/* A tool can have a long name. */
+.home [data-key="home-ai"] .who { flex: 0 1 auto; max-width: 100%; } .home .who > :is(.by, time) { flex: none; }
+@container app (min-width: 70rem) { .home { grid-template-columns: repeat(2, minmax(0, 1fr)); } .home-hello, .home [data-key="home-ai"] { grid-column: 1 / -1; } }
+@container app (max-width: 40rem) { .home .card-list :is(a, div) { flex-wrap: wrap; gap: .125rem var(--space-3); padding-block: .5rem; } .home .card-list :is(a, div) > span:first-child { flex: 1 0 100%; } .home .card-list .status { margin-right: auto; font-size: var(--size-small); } }
 
 /* One thing to do, and no menu: setting up, signing in, accepting an invitation. */
 .alone { display: grid; grid-template-rows: auto 1fr; justify-items: center; min-height: inherit; padding: var(--space-8) var(--space-4) var(--space-12); }

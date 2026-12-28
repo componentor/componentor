@@ -75,6 +75,8 @@ struct Out {
     /// What the program itself says that it is.
     says: String,
     is_security: bool,
+    /// The oldest version that it says can go on beside it.
+    beside: Option<&'static str>,
 }
 
 impl Out {
@@ -84,6 +86,7 @@ impl Out {
             database: About::this().database,
             says: version.to_owned(),
             is_security: true,
+            beside: None,
         }
     }
 }
@@ -168,6 +171,7 @@ impl World {
 fn archive(out: &Out) -> Vec<u8> {
     let about = serde_json::json!({
         "version": out.says, "database": out.database.to_string(), "usable_from": "0.0.0", "keys": 1,
+        "beside": out.beside,
     });
     let script = format!("#!/bin/sh\n[ \"$1\" = about-this-program ] && echo '{about}'\n");
     let mut archive = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::fast()));
@@ -564,6 +568,128 @@ async fn another_server_with_the_same_folder_makes_way(app: Application) {
     // And it doesn't begin with one of its own.
     patch(&app).await;
     assert_eq!(world.place.fetched.load(Ordering::SeqCst), 1);
+}
+
+static CHANGED: AtomicUsize = AtomicUsize::new(0);
+
+/// With a starter that can do it, the server goes on, and people can go on with everything. Otherwise it stops.
+async fn goes_on(app: &Application, database: Release, beside: Option<&'static str>, text: &str) -> bool {
+    let world = World::new();
+    let out = Out {
+        database,
+        beside,
+        ..Out::new("90.0.0")
+    };
+    let mut ann = site(app, &world, &out).await;
+    let mut updates = world.updates();
+    updates.change = Some(|| {
+        CHANGED.fetch_add(1, Ordering::SeqCst);
+    });
+    app.swap(updates);
+    ann.sign_in().await;
+    ann.get(PAGE)
+        .await
+        .assert_see(text)
+        .assert_dont_see("from before 0.3.0");
+    ann.post(PAGE, &[("version", "90.0.0")]).await;
+    let before = CHANGED.load(Ordering::SeqCst);
+    follow(app).await;
+    let switch = world.state().switch.unwrap();
+    assert!(!(switch.beside && switch.undo));
+    assert_eq!(switch.migrates, database == version("90.0.0"));
+    app.resolve::<Uploads>().await.open();
+    assert!(!switch.beside || CHANGED.load(Ordering::SeqCst) > before);
+    if switch.beside {
+        // Until the starter begins with it, the version before the last one may still be sending something.
+        ann.get(PAGE)
+            .await
+            .assert_see("What is under way finishes first")
+            .assert_see("data-changing");
+        let begun = |state: &mut State| state.switch.as_mut().unwrap().step = Step::Trying;
+        world.programs().change(begun).unwrap();
+    }
+    ann.get(PAGE)
+        .await
+        .assert_see("Changing the version")
+        .assert_see("data-changing");
+    // It came to nothing. The page says so, and the button is there again.
+    world
+        .programs()
+        .change(|state| {
+            state.switch.as_mut().unwrap().why = Some(Why::new(What::Silent, ""));
+            state.finish(false, laravel::now().timestamp().as_second());
+        })
+        .unwrap();
+    follow(app).await;
+    ann.get(PAGE)
+        .await
+        .assert_dont_see("data-changing")
+        .assert_see("Update to 90.0.0");
+    switch.beside
+}
+
+const STAYS: &str = "The site stays up meanwhile. If the new version";
+const MAY_WAIT: &str = "visitors wait for a few seconds";
+
+#[laravel::test]
+async fn the_server_goes_on_when_the_database_stays_the_same(app: Application) {
+    assert!(goes_on(&app, About::this().database, None, STAYS).await);
+}
+
+#[laravel::test]
+async fn the_server_goes_on_when_the_new_version_can_change_the_database_under_it(app: Application) {
+    assert!(goes_on(&app, version("90.0.0"), Some("0.0.1"), MAY_WAIT).await);
+}
+
+#[laravel::test]
+async fn the_server_stops_when_the_new_version_needs_that(app: Application) {
+    assert!(!goes_on(&app, version("90.0.0"), Some("90.0.0"), MAY_WAIT).await);
+}
+
+#[laravel::test]
+async fn the_server_stops_when_the_new_version_does_not_say(app: Application) {
+    assert!(!goes_on(&app, version("90.0.0"), None, MAY_WAIT).await);
+}
+
+/// Another server with this folder has changed the version. Until this one has followed, it starts nothing of its own.
+#[laravel::test]
+async fn a_server_that_is_behind_the_others_follows_them(app: Application) {
+    let world = World::new();
+    let mut ann = site(&app, &world, &Out::new("90.0.0")).await;
+    let mut updates = world.updates();
+    updates.change = Some(|| {
+        CHANGED.fetch_add(1, Ordering::SeqCst);
+    });
+    app.swap(updates);
+    ann.sign_in().await;
+    ann.post(PAGE, &[("version", "90.0.0")]).await;
+    follow(&app).await;
+    world
+        .programs()
+        .change(|state| state.finish(true, laravel::now().timestamp().as_second()))
+        .unwrap();
+    // Whoever has the page open sees that it isn't over yet.
+    ann.get(PAGE).await.assert_see("data-changing");
+    ann.sign_in().await;
+    ann.post(PAGE, &[("version", "90.0.0")]).await;
+    let before = CHANGED.load(Ordering::SeqCst);
+    follow(&app).await;
+    patch(&app).await;
+    assert!(CHANGED.load(Ordering::SeqCst) > before);
+    assert_eq!(world.state().switch, None);
+    assert_eq!(world.state().current, version("90.0.0"));
+}
+
+/// The program that somebody downloaded once never changes itself, so the page says how the gap goes away.
+#[laravel::test]
+async fn with_an_old_starter_the_page_says_that_the_site_is_gone_for_a_moment(app: Application) {
+    let world = World::new();
+    let mut ann = site(&app, &world, &Out::new("90.0.0")).await;
+    ann.sign_in().await;
+    ann.get(PAGE)
+        .await
+        .assert_see("The site is gone for a few seconds")
+        .assert_see("That one never updates itself.");
 }
 
 #[laravel::test]

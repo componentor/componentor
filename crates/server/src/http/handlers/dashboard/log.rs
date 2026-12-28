@@ -7,9 +7,11 @@ use componentor_accounts::audit::Line;
 use componentor_core::access::Action;
 use componentor_core::content::{PostType, all_with_ids};
 use componentor_core::operations::library::{FindPictures, PictureCalled};
-use componentor_core::operations::{Called, Content, Find, KEEP, Library};
+use componentor_core::operations::menus::MenuCalled;
+use componentor_core::operations::{Called, Content, Find, KEEP, Library, Menus};
 use componentor_core::ports::StoredChange;
 use componentor_core::{ActorKind, Error, Id, Kind};
+use componentor_design::initials;
 use componentor_migrations::Release;
 use componentor_store_laravel::LaravelStore;
 use fluent_bundle::FluentArgs;
@@ -19,8 +21,9 @@ use serde::Serialize;
 
 use super::content::{Names, When, Who, caller, page_of, types_for, user_of};
 use super::media::page_of as page_of_picture;
+use super::menus::{PAGE as MENUS, name_of_place, page_of as page_of_menu};
 use super::settings::CONNECTIONS;
-use super::visit::{Visit, initials};
+use super::visit::Visit;
 use crate::api::ServerHost;
 use crate::changes::{id, uuid};
 use crate::event_log::{self, Event, Place, Through, What};
@@ -237,6 +240,8 @@ struct Known {
     users: HashMap<Uuid, String>,
     entries: BTreeMap<Id, Called>,
     pictures: BTreeMap<Id, PictureCalled>,
+    /// Menus, and the places for them.
+    menus: BTreeMap<Id, MenuCalled>,
     /// The content types that the site has.
     types: HashMap<Id, String>,
     connections: HashMap<Uuid, String>,
@@ -250,7 +255,8 @@ impl Known {
         events: &[Event],
     ) -> laravel::Result<Self> {
         let (mut people, mut entries) = (Vec::new(), Vec::new());
-        let (mut types, mut pictures, mut has_connections) = (Vec::new(), Vec::new(), false);
+        let (mut types, mut pictures, mut menus) = (Vec::new(), Vec::new(), Vec::new());
+        let mut has_connections = false;
         for event in events {
             match event {
                 Event::Changed(StoredChange { event, .. }) => {
@@ -259,6 +265,8 @@ impl Known {
                         types.push(event.entity_id);
                     } else if event.kind == Kind::Media {
                         pictures.push(event.entity_id);
+                    } else if is_menu(event.kind) {
+                        menus.push(event.entity_id);
                     } else {
                         entries.push(event.entity_id);
                     }
@@ -274,6 +282,8 @@ impl Known {
                     people.push(id(refused.person_id));
                     if is_about_a_picture(refused) {
                         pictures.extend(refused.entry_id.map(id));
+                    } else if is_about_a_menu(refused) {
+                        menus.extend(refused.entry_id.map(id));
                     } else {
                         entries.extend(refused.entry_id.map(id));
                     }
@@ -299,6 +309,14 @@ impl Known {
             pictures: Library::new(&LaravelStore::new(), host)
                 .called(&caller(person), pictures)
                 .await?,
+            menus: match Menus::new(&LaravelStore::new(), host)
+                .called(&caller(person), menus)
+                .await
+            {
+                Ok(menus) => menus,
+                Err(Error::Refused(_)) => BTreeMap::new(),
+                Err(error) => return Err(error.into()),
+            },
             types: types.collect::<componentor_core::Result<_>>()?,
             connections,
         })
@@ -307,7 +325,7 @@ impl Known {
     fn row(&self, visit: &Visit, person: &Person, event: &Event) -> laravel::Result<Row> {
         let when = When::new(visit, event.at());
         Ok(match event {
-            Event::Changed(StoredChange { event, .. }) => {
+            Event::Changed(StoredChange { event, sitting, .. }) => {
                 let action = event.action.as_deref().unwrap_or("edit");
                 let did = if action == CREATE_TYPE {
                     visit.text("log-create-type")?
@@ -315,6 +333,10 @@ impl Known {
                     visit
                         .text(&name_of("log-picture", action))
                         .or_else(|_| visit.text("log-picture-change"))?
+                } else if is_menu(event.kind) {
+                    visit
+                        .text(&name_of("log-menu", action))
+                        .or_else(|_| visit.text("log-menu-change"))?
                 } else {
                     super::content::did(visit, Some(action))?
                 };
@@ -325,6 +347,8 @@ impl Known {
                     })
                 } else if event.kind == Kind::Media {
                     Some(self.picture(visit, event.entity_id)?)
+                } else if is_menu(event.kind) {
+                    Some(self.menu(visit, event.entity_id)?)
                 } else {
                     let change = event.operation_id;
                     let link = |entry| match action {
@@ -339,7 +363,8 @@ impl Known {
                     _ => self.people.who(person, &event.actor),
                 };
                 Row {
-                    key: format!("{change}-{}", event.entity_id, change = event.operation_id),
+                    // A line that is open stays the same one while somebody writes on.
+                    key: format!("{sitting}-{}", event.entity_id),
                     who,
                     acts_for: match event.actor.kind {
                         ActorKind::User => None,
@@ -399,6 +424,8 @@ impl Known {
                 .map(|entry| {
                     if is_about_a_picture(refused) {
                         self.picture(visit, entry)
+                    } else if is_about_a_menu(refused) {
+                        self.menu(visit, entry)
                     } else {
                         self.entry(visit, entry, page_of)
                     }
@@ -468,6 +495,23 @@ impl Known {
         })
     }
 
+    fn menu(&self, visit: &Visit, menu: Id) -> laravel::Result<Thing> {
+        Ok(match self.menus.get(&menu) {
+            Some(called) if called.is_location => Thing {
+                name: name_of_place(visit, &called.name)?,
+                link: Some(MENUS.into()),
+            },
+            Some(called) => Thing {
+                name: called.name.clone(),
+                link: called.menu.map(page_of_menu),
+            },
+            None => Thing {
+                name: visit.text("log-entry-hidden")?,
+                link: None,
+            },
+        })
+    }
+
     /// Whom or what a line in the audit log is about, when that has a name.
     fn target(&self, visit: &Visit, line: &Line) -> laravel::Result<Option<Thing>> {
         let Some(target) = line.target_id else { return Ok(None) };
@@ -504,6 +548,14 @@ fn is_about_a_picture(refused: &Refused) -> bool {
     Action::PICTURES.iter().any(|action| action.as_str() == refused.action)
 }
 
+fn is_about_a_menu(refused: &Refused) -> bool {
+    Action::MENUS.iter().any(|action| action.as_str() == refused.action)
+}
+
+const fn is_menu(kind: Kind) -> bool {
+    matches!(kind, Kind::Menu | Kind::MenuLocation)
+}
+
 fn is_about_a_connection(line: &Line) -> bool {
     line.action.starts_with("connection_")
 }
@@ -524,6 +576,7 @@ mod tests {
         let actions = access::Action::ALL.map(access::Action::as_str);
         names.extend(actions.map(|action| name_of("log-refused", action)));
         names.extend(Action::PICTURES.map(|action| name_of("log-refused", action.as_str())));
+        names.extend(Action::MENUS.map(|action| name_of("log-refused", action.as_str())));
         names.push(name_of("log-refused", CREATE_TYPE));
         names.extend(refusals::Place::ALL.map(|place| name_of("log-refused", place.as_str())));
         names.extend(What::ALL.map(|what| name_of("log-what", what.as_str())));
@@ -553,8 +606,14 @@ mod tests {
         ] {
             names.push(name_of("log-picture", did));
         }
+        for did in [
+            "create", "change", "publish", "discard", "trash", "restore", "delete", "place",
+        ] {
+            names.push(name_of("log-menu", did));
+        }
         for with in [
             "passkey",
+            "password",
             "app",
             "recovery_code",
             "invitation",

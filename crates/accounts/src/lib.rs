@@ -11,6 +11,7 @@ pub mod audit;
 pub mod http;
 mod kept;
 pub mod keyed;
+pub mod notes;
 pub mod passkeys;
 pub mod people;
 mod provider;

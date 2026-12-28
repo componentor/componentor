@@ -94,7 +94,9 @@ fn assert_says_no_more_than_needed(mails: &[Mail]) {
 async fn ann(app: &Application) -> Browser<'_> {
     let mut ann = Browser::new(app);
     ann.sign_up("google", ANN).await;
-    ann.connect("github", WORK).await.assert_redirect_to("/account");
+    ann.connect("github", WORK)
+        .await
+        .assert_redirect_to("/account/security");
     app.travel(8.days());
     Mailbox::here().await.open().await;
     ann.sign_in("google", ANN).await;
@@ -393,7 +395,7 @@ async fn an_empty_account_that_goes_is_told_to_its_own_address(app: Application)
     ann.connect("github", BO).await.assert_redirect_to("/sign-in/new-login");
     ann.post("/account/logins", &[("delete_empty", "true")])
         .await
-        .assert_redirect_to("/account");
+        .assert_redirect_to("/account/security");
     let mails = mailbox.open().await;
     let all: Vec<_> = mails
         .iter()
@@ -418,7 +420,9 @@ async fn nobody_gets_an_email_at_an_address_that_someone_only_claims(app: Applic
     let mut ann = Browser::new(&app);
     ann.sign_up("google", ANN).await;
     let claimed = Someone { verified: false, ..BO };
-    ann.connect("google", claimed).await.assert_redirect_to("/account");
+    ann.connect("google", claimed)
+        .await
+        .assert_redirect_to("/account/security");
     ann.connect("github", claimed).await;
     assert_eq!(who_got(&mailbox.open().await), [ANN.email]);
     assert_eq!(
@@ -443,7 +447,10 @@ async fn a_thief_cannot_stop_the_emails_to_the_owner(app: Application) {
 
     let mut thief = Browser::new(&app);
     thief.sign_in("google", ANN).await;
-    thief.connect("github", THIEF).await.assert_redirect_to("/account");
+    thief
+        .connect("github", THIEF)
+        .await
+        .assert_redirect_to("/account/security");
     assert_eq!(who_got(&mailbox.open().await), [ANN.email, THIEF.email]);
     app.travel(1.minutes());
     thief.post("/account/details/email", &[("email", THIEF.email)]).await;
@@ -464,7 +471,7 @@ async fn a_thief_cannot_stop_the_emails_to_the_owner(app: Application) {
     thief
         .post(&format!("/account/logins/{}/remove", login.unwrap()), &[])
         .await
-        .assert_redirect_to("/account");
+        .assert_redirect_to("/account/security");
     assert_eq!(count("identities").await, 1);
     let mails = mailbox.open().await;
     assert_eq!(who_got(&mails), [ANN.email, THIEF.email]);

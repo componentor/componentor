@@ -43,7 +43,7 @@
    - *Alternative:* build it inside `componentor-server` first. It's quicker by a few days, but means moving live accounts later.
 9. **The control plane serves componentor.com (Approved).** The landing page, the download page and the analytics tag move there from `componentor-server`.
    - *Why:* otherwise anyone who self-hosts `componentor-server` would publish our landing page with our analytics tag.
-   - **Afterwards:** `componentor-server` shows a neutral start page until it can show a site's own content. It names the project but doesn't use the logo, so the logo has one source: `partials/mark.html` in the control plane.
+   - **Afterwards:** `componentor-server` shows a neutral start page until it can show a site's own content. It names the project but doesn't use the logo, so the logo has one source: `partials/mark.html` in the control plane. Since 2026-12-27 that source is `crates/design/resources/views/mark.html`, which the website and the CMS share.
    - **The switch:** the new app is deployed next to the old one, checked, and then takes over the address. Going back is a routing change.
    - **Later:** the marketplace is the commerce plugin running on a CMS (0001/D44). How that shares componentor.com with the control plane is decided in that piece.
    - *Alternative:* a separate address for accounts. It adds a second origin to secure and gains nothing now.
@@ -398,6 +398,22 @@
     - Every page works without JavaScript, on phones and with a keyboard. The live check is an extra on top. Passkeys are the exception: browsers only offer them through JavaScript.
     - The Apple button follows Apple's own design rules.
     - The design follows the design language in 0001, with server-rendered HTML and our own SVG icons.
+
+### The account pages are a dashboard (2026-12-27)
+
+The founder asked for `/account` to look more like a dashboard, like the CMS. How it does that is our decision. The founder hasn't seen it yet.
+
+- **The same frame as in the CMS (0006):** the menu at the left with the logo, the trail and the page's main button at the top, and the person with "Sign out" at the bottom of the menu. On a phone, the menu opens from a button.
+- **One look, in one place.** The colors, the parts and the frame moved out of the CMS into `crates/design`, and both apps take them from there. *Why:* a copy would soon differ. Each app keeps only what the other doesn't need. The website's public pages are as before.
+- **Five short pages instead of one long one:** Overview, Site names, Organizations, Sign-in and security, and Your details. Staff have two more, in a group of their own that nobody else sees. A hosted site is still on the page of its name.
+- **The Overview says what you have, and what needs you:** names, organizations, a deletion that is under way, an address that our emails don't reach, a warning or a decision about names, an invitation, an organization that needs an owner or two-factor sign-in, few recovery codes, and what changed about signing in during the last 7 days. If you have only one way in, it suggests a passkey. If you have nothing yet, it has one next step. It has no charts, and no numbers that aren't about you.
+- **What was about the whole account is still on every page:** the deletion with its button, unread notices, and warnings with their answer.
+- **After a change in how you sign in, you are back at Sign-in and security.** After leaving or deleting an organization, you are at Organizations. Before, both led to `/account`.
+- **What takes something away comes last,** on the page it belongs to, with a plain button.
+- **Pages with one thing to do have no menu:** signing in, the second step, an invitation for somebody who isn't signed in, a blocked account, and the terms and the policy.
+- **Every address from before still works,** also those in emails that were sent. What a person may do, the fresh checks, the safety period, the limits and the legal texts are the same.
+- **Buttons are as high as in the CMS:** at least 44 pixels on phones and touch screens, and lower with a mouse. Before, they were 44 everywhere.
+- **Known limit, the same as in the CMS:** without JavaScript, in a browser that doesn't know `command` buttons, the menu on a phone doesn't open. The trail and the links on the pages still work.
 
 ---
 

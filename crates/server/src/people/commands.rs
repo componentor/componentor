@@ -12,7 +12,7 @@ use laravel::db;
 
 use super::links::{self, About, Purpose};
 use super::setup::{self, Finished, Site};
-use super::{Newcomer, list, name, with_email};
+use super::{Newcomer, WayIn, list, name, with_email};
 use crate::languages::Language;
 use crate::{changes, contact};
 
@@ -64,9 +64,7 @@ pub async fn set_up(
         id: changes::uuid(changes::new_id()?),
         name: &name,
         email: &email,
-        passkey: "",
-        answer: None,
-        there: None,
+        way_in: WayIn::ServerLinks,
     };
     let site = Site {
         language,
@@ -81,12 +79,10 @@ pub async fn set_up(
     }
     console.success("The site is set up.");
     if site.contact {
-        console.info(format!(
-            "Once a day, it sends two things to componentor.com, so that we can count it: a random number made only for \
-             this, and its version, {}. The first time is within an hour or so. Turn it off in the settings, under \
-             Version.",
-            contact::VERSION
-        ));
+        console.info(
+            "It shares basic usage data with componentor.com once a day: a random number and its version. Turn it off in \
+             the settings, under Version.",
+        );
     }
     print_sign_in_link(administrator.id, console).await?;
     Ok(0)

@@ -1,20 +1,26 @@
+use std::time::Duration;
+
 use componentor_accounts::Accounts;
 use componentor_accounts::http::{promises_https, strict_transport_security};
+use componentor_design::Design;
 use componentor_migrations::Migrations;
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 use laravel::http::layer;
+use laravel::http::middleware::Timeout;
 use tower::util::MapRequestLayer;
 use tower_http::compression::CompressionLayer;
 
 use crate::api::ApiServiceProvider;
 use crate::backup::BackupServiceProvider;
 use crate::backup::upgrade::BeforeMigrating;
+use crate::config::database::{CHANGES_WAIT, changes_wait};
 use crate::config::https::Https;
 use crate::http::{long_address, other_address};
 use crate::live::LiveServiceProvider;
 use crate::media::MediaServiceProvider;
 use crate::migrations::SITE;
+use crate::people::passwords;
 use crate::providers::{
     ConnectionsServiceProvider, DashboardServiceProvider, DesignServiceProvider, ViewServiceProvider,
 };
@@ -35,9 +41,11 @@ pub fn configure() -> ApplicationBuilder {
         providers.add(Accounts {
             cookie: "componentor_site_session",
             listener: None,
+            other_proof: Some(|person| Box::pin(passwords::has(person))),
         });
         providers.add(StartServiceProvider);
         providers.add(UpdatesServiceProvider);
+        providers.add(Design);
         providers.add(ViewServiceProvider);
         providers.add(DashboardServiceProvider);
         providers.add(ApiServiceProvider);
@@ -54,6 +62,10 @@ pub fn configure() -> ApplicationBuilder {
     .with_middleware(|middleware, config| {
         middleware.append(layer(MapRequestLayer::new(long_address::keep)));
         middleware.append(layer(CompressionLayer::new()));
+        if changes_wait(&config.database) {
+            // The framework gives a request 30 seconds. Here it can wait for another change first.
+            middleware.append(Timeout::after(CHANGES_WAIT + Duration::from_secs(30)));
+        }
         if promises_https(&config.app) && config.section::<Https>().always {
             middleware.append(strict_transport_security);
         }

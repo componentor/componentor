@@ -48,6 +48,27 @@ pub enum Operation {
     UndoMarks,
     /// Something with the library of pictures.
     Pictures(OnPictures),
+    /// Something with the menus.
+    Menus(OnMenus),
+}
+
+/// What can be done with menus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(missing_docs)] // They are the operations' own names.
+pub enum OnMenus {
+    List,
+    Places,
+    Place,
+    Create,
+    Get,
+    Change,
+    Publish,
+    Discard,
+    Trash,
+    Restore,
+    Delete,
+    History,
+    Undo,
 }
 
 /// What can be done with the library of pictures.
@@ -145,7 +166,7 @@ const WRITE: Endpoint = Endpoint {
     ..READ
 };
 
-/// Every endpoint for content and for pictures.
+/// Every endpoint for content, pictures and menus.
 pub static ENDPOINTS: &[Endpoint] = &[
     Endpoint {
         path: "/content/{type}",
@@ -495,5 +516,124 @@ pub static ENDPOINTS: &[Endpoint] = &[
         gives: None,
         gives_file: true,
         ..READ
+    },
+    Endpoint {
+        path: "/menus",
+        operation: Operation::Menus(OnMenus::List),
+        name: "listMenus",
+        about: "Every menu, by name.",
+        query: &[Parameter {
+            one_of: &["true"],
+            ..optional("trash", "Those in the trash. Otherwise all others.")
+        }],
+        gives: Some("MenuList"),
+        ..READ
+    },
+    Endpoint {
+        path: "/menus",
+        operation: Operation::Menus(OnMenus::Create),
+        name: "createMenu",
+        about: "Make a menu. It's a draft until someone publishes it, and shows where someone places it.",
+        takes: Some("NewMenu"),
+        gives: Some("Menu"),
+        ..WRITE
+    },
+    Endpoint {
+        path: "/menus/places",
+        operation: Operation::Menus(OnMenus::Places),
+        name: "listMenuPlaces",
+        about: "The places for menus on the site, and what each shows.",
+        gives: Some("MenuPlaces"),
+        ..READ
+    },
+    Endpoint {
+        path: "/menus/places",
+        operation: Operation::Menus(OnMenus::Place),
+        name: "placeMenu",
+        about: "Choose what a place shows. Visitors see it at once.",
+        takes: Some("MenuPlacing"),
+        gives: Some("MenuPlaces"),
+        ..WRITE
+    },
+    Endpoint {
+        path: "/menus/{id}",
+        operation: Operation::Menus(OnMenus::Get),
+        name: "getMenu",
+        about: "One menu with all items of its draft, and where each leads.",
+        gives: Some("Menu"),
+        ..READ
+    },
+    Endpoint {
+        path: "/menus/{id}",
+        operation: Operation::Menus(OnMenus::Delete),
+        name: "deleteMenu",
+        about: "Delete a menu for good. It must be in the trash.",
+        method: Method::Delete,
+        gives: None,
+        ..WRITE
+    },
+    Endpoint {
+        path: "/menus/{id}/change",
+        operation: Operation::Menus(OnMenus::Change),
+        name: "changeMenu",
+        about: "Change the draft of a menu. What others did to other items since that version stays.",
+        takes: Some("MenuEdit"),
+        gives: Some("Menu"),
+        can_clash: true,
+        ..WRITE
+    },
+    Endpoint {
+        path: "/menus/{id}/publish",
+        operation: Operation::Menus(OnMenus::Publish),
+        name: "publishMenu",
+        about: "Put the draft live, if nobody has changed it since that version.",
+        takes: Some("SeenMenu"),
+        gives: Some("Menu"),
+        can_clash: true,
+        ..WRITE
+    },
+    Endpoint {
+        path: "/menus/{id}/discard",
+        operation: Operation::Menus(OnMenus::Discard),
+        name: "discardMenuDraft",
+        about: "Throw the draft away, if nobody has changed it since that version. What is live stays.",
+        takes: Some("SeenMenu"),
+        gives: Some("Menu"),
+        can_clash: true,
+        ..WRITE
+    },
+    Endpoint {
+        path: "/menus/{id}/trash",
+        operation: Operation::Menus(OnMenus::Trash),
+        name: "trashMenu",
+        about: "Move a menu to the trash. A place that shows it shows its usual again.",
+        gives: Some("Menu"),
+        ..WRITE
+    },
+    Endpoint {
+        path: "/menus/{id}/restore",
+        operation: Operation::Menus(OnMenus::Restore),
+        name: "restoreMenu",
+        about: "Take a menu out of the trash. It shows again where it did.",
+        gives: Some("Menu"),
+        ..WRITE
+    },
+    Endpoint {
+        path: "/menus/{id}/history",
+        operation: Operation::Menus(OnMenus::History),
+        name: "menuHistory",
+        about: "What was done to a menu, the last first. The last 100 changes.",
+        gives: Some("MenuHistory"),
+        ..READ
+    },
+    Endpoint {
+        path: "/menus/{id}/undo",
+        operation: Operation::Menus(OnMenus::Undo),
+        name: "undoMenuChange",
+        about: "Take back one change of a menu. What others did to other items since stays.",
+        takes: Some("Change"),
+        gives: Some("Menu"),
+        can_clash: true,
+        ..WRITE
     },
 ];

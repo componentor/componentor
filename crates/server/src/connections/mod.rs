@@ -27,6 +27,7 @@ pub mod requests;
 pub mod tokens;
 
 use componentor_accounts::audit::{self, Action, By};
+use componentor_accounts::notes::{self, NOTED_WITHIN};
 use componentor_accounts::people::TRIES;
 use componentor_accounts::session::{hex, now};
 use componentor_core::Error;
@@ -84,6 +85,12 @@ impl Connection {
     #[must_use]
     pub fn unused_until(&self) -> Timestamp {
         self.last_used_at + limits::UNUSED_FOR
+    }
+
+    /// The same, with a use that isn't written down yet: that is done after the answer.
+    fn used_at(mut self, at: Option<Timestamp>) -> Self {
+        self.last_used_at = at.map_or(self.last_used_at, |at| at.max(self.last_used_at));
+        self
     }
 
     fn is_live(&self) -> bool {
@@ -183,12 +190,29 @@ pub async fn working(id: Uuid) -> laravel::Result<Option<Connection>> {
     }
 }
 
+const USE_OF: &str = "connection ";
+
+/// What the note is about that says when this connection was last used.
+fn use_of(id: Uuid) -> String {
+    format!("{USE_OF}{id}")
+}
+
+/// The connections that were used after `then` and whose note about that isn't written yet. Ask it before the database.
+fn used_after(then: Timestamp) -> Vec<Uuid> {
+    let notes = notes::waiting_from_after(then);
+    let ids = notes.iter().filter_map(|about| about.strip_prefix(USE_OF));
+    ids.filter_map(|id| id.parse().ok()).collect()
+}
+
 /// Note that a tool uses its connection.
-pub async fn note_use(connection: &Connection) -> laravel::Result<()> {
-    if connection.last_used_at + limits::NOTE_USE_EVERY <= now() {
-        one(connection.id).update(values! { last_used_at: now() }).await?;
+pub fn note_use(connection: &Connection) {
+    if connection.last_used_at + NOTED_WITHIN <= now() {
+        let id = connection.id;
+        notes::note_time(use_of(id), move |at| async move {
+            let used = one(id).filter(col("last_used_at").lt(at));
+            used.update(values! { last_used_at: at }).await.map(drop)
+        });
     }
-    Ok(())
 }
 
 /// The connection with this ID, if it still works.
@@ -288,9 +312,10 @@ async fn delete(id: Uuid) -> laravel::Result<bool> {
 /// Delete what is over. It's refused from that moment, so this only saves space.
 pub async fn clean_up() -> laravel::Result<()> {
     let over = || {
+        let unused = now() - limits::UNUSED_FOR;
         connections().use_write_connection().filter(
             col("renew_by").le(now())
-                | col("last_used_at").le(now() - limits::UNUSED_FOR)
+                | (col("last_used_at").le(unused) & col("id").is_not_in(used_after(unused)))
                 | (col("connected_at").is_null() & col("agreed_at").le(now() - limits::CODE_FOR)),
         )
     };
@@ -319,10 +344,11 @@ fn one(id: Uuid) -> Builder {
 }
 
 fn live() -> Builder {
+    let unused = now() - limits::UNUSED_FOR;
     connections().use_write_connection().filter(
         col("connected_at").is_not_null()
             & col("renew_by").gt(now())
-            & col("last_used_at").gt(now() - limits::UNUSED_FOR),
+            & (col("last_used_at").gt(unused) | col("id").is_in(used_after(unused))),
     )
 }
 

@@ -6,7 +6,7 @@ import { accessibilityProblems, cutOff, expect, inEveryLook, readThrough, test, 
 // The download page opens together with it, and the front page then says other things.
 const FRONT = '/';
 const DOWNLOAD = '/download';
-const GUIDE = ['/guide/install', '/guide/first-page', '/guide/ai-tools', '/guide/backup-and-upgrade', '/guide/update'];
+const GUIDE = ['/guide/install', '/guide/first-page', '/guide/menus', '/guide/ai-tools', '/guide/backup-and-upgrade', '/guide/update'];
 const PHONE = { width: 390, height: 844 };
 
 test('it is closed on the site as it is today', async ({ page }) => {
@@ -149,8 +149,8 @@ test.describe('when it is open', () => {
     await expect(page.getByRole('status')).toHaveText('Copied');
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe([
       'cd ~',
-      'curl -fLO https://downloads.example/files/componentor-0.2.0-mac.tar.gz',
-      'tar -xzf componentor-0.2.0-mac.tar.gz',
+      'curl -fLO https://downloads.example/files/componentor-0.3.0-mac.tar.gz',
+      'tar -xzf componentor-0.3.0-mac.tar.gz',
     ].join('\n'));
   });
 
@@ -159,7 +159,7 @@ test.describe('when it is open', () => {
     await page.goto('/guide/install');
     await page.getByRole('button', { name: 'Copy' }).nth(1).press('Enter');
     await expect(page.getByRole('status')).toHaveText('Selected. Copy it with the keyboard');
-    expect((await page.evaluate(() => String(getSelection()))).trim()).toBe('~/componentor-0.2.0/componentor-server');
+    expect((await page.evaluate(() => String(getSelection()))).trim()).toBe('~/componentor-0.3.0/componentor-server');
   });
 
   test('the buttons are large enough for a finger on a phone', async ({ page }) => {

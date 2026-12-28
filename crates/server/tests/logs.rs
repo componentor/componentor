@@ -54,6 +54,12 @@ async fn the_log_opens_nothing_and_names_nobody(app: Application) {
     lost.open(&link).await;
     lost.post("/dashboard/sign-in/link", &[]).await;
     assert!(lost.who().await.is_some());
+    lost.post("/dashboard/profile/password", &[("password", PASSWORD)])
+        .await;
+    lost.another().sign_in_with(ANN.1, PASSWORD).await;
+    lost.another().try_password(ANN.1, "a wrong Secret of mine").await;
+    lost.another().try_password(BO.1, "a wrong Secret of mine").await;
+    let hash: String = laravel::db::table("passwords").value("hash").await.unwrap().unwrap();
     let wrong = [("email", ANN.1), ("code", "aaaa-bbbb-cccc")];
     lost.post("/dashboard/sign-in/code", &wrong).await;
 
@@ -88,6 +94,7 @@ async fn the_log_opens_nothing_and_names_nobody(app: Application) {
         .map(String::as_str)
         .chain([&code, &first.access, &first.refresh, &current[0], &current[1]].map(String::as_str))
         .chain([ANN.0, ANN.1, BO.1, "Bosse Secret", "aaaa-bbbb-cccc", "Private title"])
+        .chain([PASSWORD, "wrong Secret", "$argon2", hash.rsplit('$').next().unwrap()])
     {
         let line = said.lines().find(|line| line.contains(secret));
         assert!(line.is_none(), "{secret}: {line:?}");
