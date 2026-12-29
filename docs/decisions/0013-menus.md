@@ -96,7 +96,7 @@ The founder asked for wide panels, an icon for each item, links in a new tab, an
 21. **A long menu becomes a button on a wide screen too,** when its first level doesn't fit on one line. The server decides from the length of the names.
 22. **In the header, an item with others under it is a link and a button beside it,** so that both its own page and the submenu can be reached.
 
-Since 0.4.1, in the window for choosing:
+Since 0.4.0, in the window for choosing:
 
 - **A press counts for what was pressed.** An answer that comes while something is held down waits until it's let go. The list was replaced under the finger, and then the press was lost or counted for something else.
 - **It has its title from the moment it opens,** also for screen readers, and not only once the answer is there.

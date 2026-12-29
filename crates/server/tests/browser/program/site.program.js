@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, test as base } from '@playwright/test';
 import { photo } from '../pictures.js';
+import { on } from '../building.js';
 import { device, heading, press, saveCodes } from '../support.js';
 import { ways } from './ways.js';
 
@@ -46,7 +47,7 @@ function change(site, how) {
   }
 }
 
-test('from an empty folder to a page with a picture, then backup, restore and upgrade', async ({ browser, way, port }) => {
+test('from an empty folder to a post with a picture, then backup, restore and upgrade', async ({ browser, way, port }) => {
   const site = ways[way](port);
   const isImage = way.startsWith('image');
   const at = `http://localhost:${port}`;
@@ -109,9 +110,9 @@ test('from an empty folder to a page with a picture, then backup, restore and up
     });
 
     let address;
-    await test.step('a page with a picture is published', async () => {
+    await test.step('a post with a picture is published', async () => {
       await page.goto('/dashboard');
-      await press(page, 'New page');
+      await press(page, 'New post');
       await expect(page.locator('c-editor[data-ready]')).toBeAttached();
       await page.getByRole('textbox', { name: 'Title' }).fill('Opening hours');
       await text(page).click();
@@ -128,7 +129,7 @@ test('from an empty folder to a page with a picture, then backup, restore and up
       const entry = page.url().split('/').at(-1);
       const about = await expect.poll(async () => {
         const answer = await page.evaluate(async (id) => (await fetch(`/api/v1/entries/${id}`)).json(), entry);
-        address = answer.slug && `/${answer.slug}`;
+        address = answer.slug && `/post/${answer.slug}`;
         return answer.status;
       }).toBe('publish').then(() => address);
       expect(about).toBeTruthy();
@@ -136,6 +137,25 @@ test('from an empty folder to a page with a picture, then backup, restore and up
       expect(words).toContain('We are open every day.');
       expect(widths).toHaveLength(1);
       expect(widths[0]).toBeGreaterThan(0);
+    });
+
+    await test.step('a page is built from what the file has, and is published', async () => {
+      const writing = page.url();
+      await page.goto('/dashboard/content/page');
+      await press(page, 'New page');
+      await expect(page.getByRole('heading', { name: 'How should the page begin?' })).toBeVisible();
+      const it = on(page, page.url().split('/').at(-2));
+      await it.drag(it.tile('Heading'), page.locator('.build-stage'), { y: 0.4 });
+      await it.write('Bread that takes its time');
+      await it.saved();
+      await page.locator('.build-title').click();
+      await page.keyboard.type('About us');
+      await page.keyboard.press('Enter');
+      await it.saved();
+      await press(page, 'Publish');
+      await expect.poll(async () => (await visit('/about-us')).words).toContain('Bread that takes its time');
+      await page.goto(writing);
+      await expect(page.locator('c-editor[data-ready]')).toBeAttached();
     });
 
     await test.step('it is backed up while it runs, and comes back after everything was changed', async () => {

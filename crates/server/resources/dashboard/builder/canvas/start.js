@@ -10,7 +10,8 @@ function choose(id, { scroll = false, isTold = false } = {}) {
   drawAgain();
 }
 
-document.addEventListener('click', (event) => {
+// WebKit makes a press of a finger into a click only when an element listens for it, and the document isn't one.
+document.documentElement.addEventListener('click', (event) => {
   // Nothing on the page leads anywhere here.
   if (event.composedPath().includes(over)) return;
   event.preventDefault();

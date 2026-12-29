@@ -1,10 +1,8 @@
 // The fourth look: only at what was changed after the third (record 0005, step 4). What fails here is a finding.
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join as join_ } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { api, element, go } from './building.js';
+import { LONG, api, element, go } from './building.js';
 import { expect, forgetLostRequests, join, test } from './support.js';
 
 const isMac = process.platform === 'darwin';
@@ -77,7 +75,6 @@ async function another(browser, browserName, baseURL) {
   return { context, page };
 }
 
-const ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 
 /** The two sections, chosen as in the panel. */
 const choose = (page, width, block) => page.evaluate(([width, block]) => document.querySelector('c-builder').book.edit([{ do: 'set', block, settings: { width } }]), [width, block]);
@@ -175,7 +172,7 @@ for (const [name, editor] of Object.entries(EDITORS)) {
 
 test('D. what is pasted with a form of its own in a text that is too long takes none of the words that wait there', async ({ page, browserName, problems }) => {
   test.skip(browserName === 'firefox', 'a test can not paste there');
-  const { id } = await open(page, browserName, EDITORS.builder, { content: { root: [section(text(`Long ${'x'.repeat(49_990)}`), text('Second one'))] } });
+  const { id } = await open(page, browserName, EDITORS.builder, { content: { root: [section(text(LONG), text('Second one'))] } });
   await page.frameLocator('.build-frame').locator('p[data-block]').first().dblclick({ position: { x: 5, y: 8 } });
   await page.keyboard.press(isMac ? 'Meta+ArrowDown' : 'Control+End');
   await page.keyboard.type(' the words after it');
@@ -202,7 +199,7 @@ test('D. what is pasted with a form of its own in a text that is too long takes 
 });
 
 for (const kind of ['heading', 'list']) test(`E. a text that is too long and becomes a ${kind} keeps the words that wait, or it's told`, async ({ page, browserName, problems }) => {
-  const { id } = await open(page, browserName, EDITORS.builder, { content: { root: [section(text(`Long ${'x'.repeat(49_990)}`), text('Second one'))] } });
+  const { id } = await open(page, browserName, EDITORS.builder, { content: { root: [section(text(LONG), text('Second one'))] } });
   await page.frameLocator('.build-frame').locator('p[data-block]').first().dblclick({ position: { x: 5, y: 8 } });
   await page.keyboard.press(isMac ? 'Meta+ArrowDown' : 'Control+End');
   await page.keyboard.type(' the words after it');
@@ -564,7 +561,7 @@ test('H. a name for a thing in the outline that is being written when the page c
 test('I. whatever 0.2.2 kept is read as it was', async () => {
   const old = mkdtempSync(join_(tmpdir(), 'editor-022-'));
   try {
-    for (const name of ['page', 'text', 'actions', 'changes', 'saver']) writeFileSync(join_(old, `${name}.mjs`), execFileSync('git', ['show', `ef580e34:crates/server/resources/dashboard/editor/${name}.js`], { cwd: ROOT, encoding: 'utf8' }).replace(/from '\.\/(\w+)\.js'/g, "from './$1.mjs'"));
+    for (const name of ['page', 'text', 'actions', 'changes', 'saver']) writeFileSync(join_(old, `${name}.mjs`), readFileSync(new URL(`./released/0.2.2/${name}.js`, import.meta.url), 'utf8').replace(/from '\.\/(\w+)\.js'/g, "from './$1.mjs'"));
     const [was, before] = await Promise.all([import(join_(old, 'page.mjs')), import(join_(old, 'saver.mjs'))]);
     const [{ Kept }, { LINES }, { blank, dice, step }] = await Promise.all([import('../../resources/dashboard/editor/kept.js'), import('../../resources/dashboard/editor/saver.js'), import('./writing.js')]);
     const storage = new Map();
@@ -709,10 +706,12 @@ for (const [name, editor] of Object.entries(EDITORS)) {
         } else if (what === 11) {
           await who.page.reload().catch(() => {});
           if (who.isOff) {
-            // Firefox shows a page of its own about that, a moment later, which loads this one again by itself when the line is back.
-            // So once it's there, it goes away again.
-            if (browserName === 'firefox') await expect(who.page.locator('c-builder, c-editor')).toHaveCount(0);
-            await who.page.goto('about:blank').catch(() => {});
+            // The browser shows a page of its own about that, a moment later, and Firefox's loads this one again by itself when the
+            // line is back. So once it's there, it goes away again. Not sooner: Chromium would ask once more whether to leave the
+            // editor, which is just going, and then nobody can answer that, and the window never goes anywhere again. WebKit has no
+            // such page, and leaves the editor where it is.
+            if (browserName !== 'webkit') await expect(who.page.locator('c-builder, c-editor')).toHaveCount(0);
+            await who.page.goto('about:blank');
             await who.context.setOffline(false);
             for (const one of people) if (one.context === who.context) one.isOff = false;
             await editor.go(who.page, id);

@@ -6,6 +6,9 @@
 // When that is lost too, the live connection makes sure that the site can be reached, and says so (`lost` and `reached`
 // on the document). It knows best, because it has to find the way back anyway.
 //
+// A request can also be lost without anybody saying so: the line it went out on is gone, and the browser goes on waiting for
+// an answer. Everything else waits for that one. So when the line is back, whatever was on its way is given up and sent again.
+//
 // Nothing about what the site did is ever guessed. Each save has the id of this window and a number, and the site does it
 // once: when an answer is lost, the same save is sent again and gets the same answer. It also says what it stands on, which
 // `stood.js` knows, so the site can tell for certain what somebody writes over without having seen it.
@@ -94,6 +97,8 @@ export class Saver {
     this.strands = new Set();
     /** How many bytes are on their way that the browser goes on sending when this page is closed. */
     this.underway = 0;
+    /** What the saving waits for right now, to give it up. There's never more than one. */
+    this.asking = null;
     this.kept.follow((key) => {
       if (this.left.includes(key)) return;
       this.left.push(key);
@@ -101,10 +106,12 @@ export class Saver {
     });
     addEventListener('online', () => {
       this.signs += 1;
+      this.asking?.abort();
       this.changed();
     });
-    document.addEventListener('reached', () => {
+    document.addEventListener('reached', ({ detail }) => {
       this.signs += 1;
+      if (detail?.isBack) this.asking?.abort();
       if (!this.isStuck()) return;
       this.reached += 1;
       this.changed();
@@ -266,7 +273,7 @@ export class Saver {
       const { sent } = this;
       const { part, goal, request } = sent;
       const { signs } = this;
-      const { status, body } = await this.send('POST', `/api/v1/entries/${this.id}/edits`, request, { isAgain: isLost });
+      const { status, body } = await this.sendInTurn('POST', `/api/v1/entries/${this.id}/edits`, request, { isAgain: isLost });
       const code = body?.error?.code;
       if (status === 200) {
         tries = 0;
@@ -293,7 +300,7 @@ export class Saver {
           // Somebody took away what this is about, or put something in what this takes away. With the newest page, there are other
           // edits to make.
           tries += 1;
-          if (tries > 1 && await this.isWithoutLost()) tries = 0;
+          if (tries > 1 && await this.isWithoutLost((address) => this.sendInTurn('GET', address))) tries = 0;
           else this.isBehind = true;
         } else {
           this.fail(status, body);
@@ -436,7 +443,7 @@ export class Saver {
     // Whatever happens from here on is news again.
     this.isBehind = false;
     const { signs } = this;
-    const { status, body } = await this.send('GET', `/api/v1/entries/${this.id}`);
+    const { status, body } = await this.sendInTurn('GET', `/api/v1/entries/${this.id}`);
     if (status !== 200) {
       this.isBehind = true;
       // The connection was lost and is back already. Nothing else would say so again.
@@ -457,20 +464,30 @@ export class Saver {
   }
 
   /** `isAgain` when the last try got no answer. The browser can have refused to send it at all, so it's sent in the plainest way. */
-  async send(method, address, json, { isAgain = false } = {}) {
+  async send(method, address, json, { isAgain = false, signal } = {}) {
     const body = json && JSON.stringify(json);
     const size = body ? new TextEncoder().encode(body).length : 0;
     const keepalive = size > 0 && !isAgain && this.underway + size < KEEPALIVE;
     if (keepalive) this.underway += size;
     try {
       const response = await fetch(address, {
-        method, body, headers: { 'x-person': this.me, ...(json ? { 'content-type': 'application/json' } : { 'x-by-itself': '1' }) }, keepalive, cache: 'no-store',
+        signal, method, body, headers: { 'x-person': this.me, ...(json ? { 'content-type': 'application/json' } : { 'x-by-itself': '1' }) }, keepalive, cache: 'no-store',
       });
       return { status: response.status, body: await response.json() };
     } catch {
       return { status: 0 };
     } finally {
       if (keepalive) this.underway -= size;
+    }
+  }
+
+  /** The same for the saving, which goes on only when this one is answered or given up. */
+  async sendInTurn(method, address, json, more) {
+    this.asking = new AbortController();
+    try {
+      return await this.send(method, address, json, { ...more, signal: this.asking.signal });
+    } finally {
+      this.asking = null;
     }
   }
 
@@ -574,7 +591,7 @@ export class Saver {
     let answer = {};
     if (mine) {
       const { base: was, others } = this;
-      if (sent) answer = await this.send('POST', `/api/v1/entries/${this.id}/edits`, sent.request);
+      if (sent) answer = await this.ofAnother(sent.request);
       const { status, body } = answer;
       isUnknown = Boolean(sent) && status !== 200 && !isNo(status, body);
       // What an AI tool made there and the site refused isn't what this person has written.
@@ -608,6 +625,14 @@ export class Saver {
     this.isBack ||= homeless.length < aside.length;
     this.adopt(key, homeless);
     if (isUnknown) this.fail(answer.status, answer.body);
+  }
+
+  /** Send the last save of another window once more. */
+  async ofAnother(request, isAgain = false) {
+    const { signs } = this;
+    const answer = await this.sendInTurn('POST', `/api/v1/entries/${this.id}/edits`, request, { isAgain });
+    // The line was lost and is back already. Nothing else would say so again.
+    return answer.status === 0 && signs !== this.signs ? this.ofAnother(request, true) : answer;
   }
 
   /** What was kept under `key` is this window's now, apart from what is `homeless`: it has no place here, and stays there. When the

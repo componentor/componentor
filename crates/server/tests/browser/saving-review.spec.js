@@ -1,6 +1,6 @@
 // The last look at everything in 0.4.0 that saves what people write. The rule: nothing that somebody has written may disappear or
 // change without that person being told.
-import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { api, element, go } from './building.js';
 import { expect, forgetLostRequests, join, test } from './support.js';
 import { connect } from './tool.js';
@@ -122,7 +122,7 @@ for (const [name, editor] of Object.entries(EDITORS)) for (const isDone of [fals
 /** The writing editor as it was in 0.3.0. */
 const released = (page) => page.route(/\/dashboard\/editor\/[^/]*\.js/, (route) => {
   const file = new URL(route.request().url()).pathname.split('/').at(-1);
-  return route.fulfill({ contentType: 'text/javascript', body: execFileSync('git', ['show', `4992fbb6:crates/server/resources/dashboard/editor/${file}`]) });
+  return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL(`./released/0.3.0/${file}`, import.meta.url)) });
 });
 // 0.3.0 keeps what the person has really seen as `seen` when that isn't its `base`.
 test('B. words that a window of 0.3.0 kept come to what somebody else wrote there: both are kept in 0.4.0, or that is told', async ({ page, context, browser, browserName, baseURL, problems }) => {
@@ -438,3 +438,76 @@ for (const [name, editor] of Object.entries(EDITORS)) test(`L. ${name}: two peop
   await bea.context.close();
   quiet(problems);
 });
+
+/** Requests for `path` go out, and nobody ever answers them, as when the line is lost on the way. The site has done them or not. */
+async function silent(page, path, isDone) {
+  const asked = [];
+  let isOver = false;
+  await page.route(path, async (route) => {
+    if (isOver) return route.continue();
+    asked.push(route.request().postData());
+    if (isDone) await route.fetch();
+    return undefined;
+  });
+  // The route stays, because taking it away would let go of what it holds.
+  return { asked, end() { isOver = true; } };
+}
+const isBack = {
+  'the line is back': (page) => page.evaluate(() => dispatchEvent(new Event('online'))),
+  'the live connection is back': (page) => page.evaluate(() => document.dispatchEvent(new CustomEvent('reached', { detail: { isBack: true } }))),
+};
+
+for (const [name, editor] of Object.entries(EDITORS)) {
+  for (const isDone of [false, true]) for (const [sign, back] of Object.entries(isBack)) {
+    test(`M. ${name}: nobody answers a save that the site has ${isDone ? '' : 'not '}done, and ${sign}: it's sent again, and stored once`, async ({ page, browserName, problems }) => {
+      const { id } = await open(page, browserName, editor);
+      const line = await silent(page, '**/edits', isDone);
+      await editor.write(page, 'First one', ' ann');
+      await expect.poll(() => line.asked.length).toBe(1);
+      await page.keyboard.type(' and more');
+      line.end();
+      await back(page);
+      await isSaved(page);
+      expect((await stored(page, id)).split('First one ann and more').length).toBe(2);
+      expect(await notices(page)).toBe('');
+      quiet(problems);
+    });
+  }
+
+  test(`M. ${name}: nobody answers when the page is read again, and the line is back: what is written is stored`, async ({ page, browser, browserName, baseURL, problems }) => {
+    const { id } = await open(page, browserName, editor);
+    const bea = await another(browser, browserName, baseURL);
+    const line = await silent(page, new RegExp(`/api/v1/entries/${id}$`), true);
+    const { version } = await entryOf(bea.page, id);
+    await api(bea.page, 'POST', `/entries/${id}/edits`, { version, edits: [{ do: 'set_title', title: 'Their bakery' }] });
+    await expect.poll(() => line.asked.length).toBe(1);
+    await editor.write(page, 'First one', ' ann');
+    line.end();
+    await isBack['the line is back'](page);
+    await expect.poll(() => stored(page, id)).toContain('First one ann');
+    await isSaved(page);
+    await expect(titleOf(page)).toHaveValue('Their bakery');
+    await bea.context.close();
+    quiet(problems);
+  });
+
+  test(`M. ${name}: nobody answers the save of a closed window that the next one sends, and the line is back: it's stored once`, async ({ page, context, browserName, problems }) => {
+    const { id } = await open(page, browserName, editor);
+    const first = await silent(page, '**/edits', true);
+    await editor.write(page, 'First one', ' ann');
+    await expect.poll(() => first.asked.length).toBe(1);
+    const next = await context.newPage();
+    const second = await silent(next, '**/edits', false);
+    await close(page);
+    await expect.poll(() => context.pages().length).toBe(1);
+    const opening = editor.go(next, id);
+    await expect.poll(() => second.asked.length).toBe(1);
+    second.end();
+    await isBack['the line is back'](next);
+    await opening;
+    await isSaved(next);
+    expect((await stored(next, id)).split('First one ann').length).toBe(2);
+    await expect.poll(() => editor.screen(next)).toContain('First one ann');
+    quiet(problems);
+  });
+}

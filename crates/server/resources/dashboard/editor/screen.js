@@ -78,7 +78,7 @@ class Editor extends HTMLElement {
       told: (state, more) => this.told(state, more),
       overwrote: (clash, _page, read) => this.overwrote(clash, read),
       refused: (part, error) => this.details.refused(part, error),
-      isWithoutLost: () => this.pictures.isWithoutLost(),
+      isWithoutLost: (read) => this.pictures.isWithoutLost(read),
       stranded: (words, letGo) => this.notice({ kind: 'stranded', title: this.say('stranded-title'), text: this.say('stranded-text'), quote: words, closed: letGo }),
     });
     this.pictures.learn(entry.pictures);

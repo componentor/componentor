@@ -436,10 +436,12 @@ async fn only_a_few_calls_run_at_once(app: Application) {
     let mut bo = invited(&mut ann, BO, "editor").await;
     let post = ann.write("post", "Bread", "Rye").await;
     let entry = format!("/api/v1/entries/{}", post["id"].as_str().unwrap());
-    let (one, two) = (
-        Tool::connect(&mut ann, &USUAL).await,
-        Tool::connect(&mut ann, &USUAL).await,
-    );
+    // Which connection is whose: a database gives them in any order.
+    let connections = async || -> Vec<Uuid> { db::table("connections").pluck("id").await.unwrap() };
+    let one = Tool::connect(&mut ann, &USUAL).await;
+    let of_one = connections().await.remove(0);
+    let two = Tool::connect(&mut ann, &USUAL).await;
+    let of_two = connections().await.into_iter().find(|id| *id != of_one).unwrap();
     let person = id(id_of(&app, ANN.1).await);
     let ask = || json!({});
     let by = |through: Through| Caller { user: person, through };
@@ -484,25 +486,23 @@ async fn only_a_few_calls_run_at_once(app: Application) {
     ann.get(&entry).await.assert_ok();
 
     // Four over one connection, and eight over all of them.
-    let connections: Vec<Uuid> = db::table("connections").pluck("id").await.unwrap();
-    let through = |index: usize| {
-        Through::Ai(Connection {
-            id: connections[index].to_string(),
+    let through = |connection: Uuid| {
+        by(Through::Ai(Connection {
+            id: connection.to_string(),
             tool: "Claude".into(),
             may: Permissions::default(),
-        })
+        }))
     };
-    let tools = [by(through(0)), by(through(1))];
-    let first = running(through(0), 4).await;
-    let works = [&one, &two].map(|tool| tool.request("tools/list", ask()));
-    let [one_waits, two_waits] = works.map(|call| waits(call, &tools));
-    assert_eq!(usize::from(one_waits.await) + usize::from(two_waits.await), 1);
-    let _second = running(through(1), 4).await;
-    let works = [&one, &two].map(|tool| tool.request("tools/list", ask()));
-    let [one_waits, two_waits] = works.map(|call| waits(call, &tools));
-    assert!(one_waits.await && two_waits.await);
+    let tools = [through(of_one), through(of_two)];
+    let first = running(tools[0].through.clone(), 4).await;
+    assert!(waits(one.request("tools/list", ask()), &tools).await);
+    assert!(two.works().await);
+    let _second = running(tools[1].through.clone(), 4).await;
+    for tool in [&one, &two] {
+        assert!(waits(tool.request("tools/list", ask()), &tools).await);
+    }
     drop(first);
-    assert!(one.works().await || two.works().await);
+    assert!(one.works().await);
 }
 
 /// Someone puts lists inside each other, by a few edits in one call, far deeper than a page may be. They are told so, and

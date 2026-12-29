@@ -17,7 +17,7 @@ export const OLD = process.env.OLD
   : null;
 /** The version that last changed the database, as the first two programs say it: not every version does. */
 export const DATABASE = [...readFileSync(join(repository, 'crates/server/database/migrations/mod.rs'), 'utf8').matchAll(/"(\d+\.\d+\.\d+)" => \[/g)].at(-1)[1];
-export const VERSIONS = [...(OLD ? [OLD] : []), '0.4.0', '0.4.1', '0.5.0'];
+export const VERSIONS = [...(OLD ? [OLD] : []), '0.4.1', '0.4.2', '0.5.0'];
 export const system = process.platform === 'darwin' ? 'mac' : `linux-${process.arch === 'arm64' ? 'arm64' : 'x86_64'}`;
 export const archiveOf = (version, platform) => join(work, 'files', `v${version}`, `componentor-${version}-${platform}.tar.gz`);
 export const signer = join(work, 'componentor-sign');

@@ -191,8 +191,15 @@ impl Site {
 
     /// Wait until an app that was dropped has let go. What it does in the background may take a moment more.
     pub async fn closed(&self) {
-        let lock = std::fs::File::create(self.folder.join("database.sqlite.in-use")).unwrap();
+        let open = || std::fs::File::create(self.folder.join("database.sqlite.in-use")).unwrap();
+        let lock = open();
         while lock.try_lock().is_err() {
+            tokio::task::yield_now().await;
+        }
+        drop(lock);
+        // A program that another test started in that moment has this lock too, until it runs.
+        let next = open();
+        while next.try_lock_shared().is_err() {
             tokio::task::yield_now().await;
         }
     }

@@ -1260,7 +1260,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-accounts"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "base64 0.23.1",
  "componentor-accounts",
@@ -1282,14 +1282,14 @@ dependencies = [
 
 [[package]]
 name = "componentor-cli"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "notify",
 ]
 
 [[package]]
 name = "componentor-control-plane"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "async-trait",
  "aws-lc-rs",
@@ -1316,21 +1316,21 @@ dependencies = [
 
 [[package]]
 name = "componentor-core"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "componentor-design"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "laravel-rust",
 ]
 
 [[package]]
 name = "componentor-email"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "async-trait",
  "aws-lc-rs",
@@ -1353,7 +1353,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-hosting-wire"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "hmac",
  "serde",
@@ -1364,7 +1364,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-hosting-worker"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "componentor-hosting-wire",
  "futures-util",
@@ -1379,7 +1379,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-migrations"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "laravel-rust",
  "tokio",
@@ -1388,7 +1388,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-pictures"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "base64 0.23.1",
  "fast_image_resize",
@@ -1410,11 +1410,11 @@ dependencies = [
 
 [[package]]
 name = "componentor-platform-android"
-version = "0.4.0"
+version = "0.4.1"
 
 [[package]]
 name = "componentor-platform-browser"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "componentor-core",
  "serde_json",
@@ -1422,23 +1422,23 @@ dependencies = [
 
 [[package]]
 name = "componentor-platform-desktop"
-version = "0.4.0"
+version = "0.4.1"
 
 [[package]]
 name = "componentor-platform-ios"
-version = "0.4.0"
+version = "0.4.1"
 
 [[package]]
 name = "componentor-plugin-host"
-version = "0.4.0"
+version = "0.4.1"
 
 [[package]]
 name = "componentor-plugin-sdk"
-version = "0.4.0"
+version = "0.4.1"
 
 [[package]]
 name = "componentor-releases"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "aws-lc-rs",
  "base64 0.23.1",
@@ -1453,7 +1453,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-server"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "argon2",
  "async-trait",
@@ -1501,7 +1501,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-storage-conformance"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "componentor-core",
  "serde_json",
@@ -1509,7 +1509,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-store-laravel"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "componentor-core",
  "laravel-rust",

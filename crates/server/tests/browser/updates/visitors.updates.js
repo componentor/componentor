@@ -70,12 +70,12 @@ for (const [index, kind] of ALL.entries()) {
     const port = PORTS + 700 + index * 10;
     const folder = empty(join(work, `visitors-${kind}`));
     const github = await serve(folder, port + 5);
-    const site = download('0.4.0', { from: github.address, port });
+    const site = download('0.4.1', { from: github.address, port });
     const release = (version, more) => {
       cpSync(join(work, 'files', `v${version}`), join(folder, `v${version}`), { recursive: true });
       sign(folder, version, more);
     };
-    release('0.4.1');
+    release('0.4.2');
     release('0.5.0', { database: '0.5.0' });
     const server = kind === 'sqlite' ? null : await database(kind);
     if (server) {
@@ -125,9 +125,9 @@ for (const [index, kind] of ALL.entries()) {
         const { pages } = visitors.counts;
         await expect.poll(() => visitors.counts.pages, { timeout: 120_000 }).toBeGreaterThan(pages + 200);
       };
-      await change('0.4.1', 'update', '0.4.1');
+      await change('0.4.2', 'update', '0.4.2');
       await change('0.5.0', 'update', '--copy-exists');
-      await change('0.4.1', 'rollback', '--copy-exists');
+      await change('0.4.2', 'rollback', '--copy-exists');
       await change('0.5.0', 'update', '--copy-exists');
 
       // One that answers with errors never gets a visitor.

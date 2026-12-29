@@ -669,19 +669,22 @@ test('the window for choosing says what it is before its answer is there', async
     await held;
     await route.continue();
   });
-  const named = async (name) => {
+  const named = async (name, asks) => {
     const window = page.getByRole('dialog', { name, exact: true });
     await expect(window).toBeVisible();
+    await expect(window.getByRole('searchbox', { name: asks, exact: true })).toBeVisible();
     await expect(window.getByRole('heading', { level: 2, name })).toBeVisible();
     await expect(window.locator('.pick-row')).toHaveCount(0);
     await window.getByRole('button', { name: 'Close' }).click();
   };
   await page.locator('.tree-add').last().click();
-  await named('Add to the menu');
+  await named('Add to the menu', 'Search, or write an address');
   await openOf(page, 'Bread').click();
   const dialog = page.getByRole('dialog', { name: /^Edit/ });
   await dialog.getByRole('link', { name: /^Change.*Leads to/ }).click();
-  await named('Leads to');
+  await named('Leads to', 'Search, or write an address');
+  await dialog.getByRole('link', { name: /^Change.*Icon/ }).click();
+  await named('Choose an icon', 'Search for an icon');
   go();
 });
 

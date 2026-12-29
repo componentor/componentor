@@ -741,7 +741,7 @@ fn any_changes_and_back_give_the_same_html_and_css() {
 /// The guide for those who make elements: what it says works, word for word (record 0001, decision 81).
 #[test]
 fn the_element_in_the_guide_works() {
-    let guide = include_str!("../../../../docs/drafts/elements.md");
+    let guide = include_str!("../../../../docs/elements.md");
     let part = |kind: &str| {
         let (_, rest) = guide.split_once(&format!("```{kind}\n")).unwrap();
         rest.split_once("```").unwrap().0.to_owned()

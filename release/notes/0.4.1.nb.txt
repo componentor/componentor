@@ -1,0 +1,3 @@
+En rettelse for lagring. Nettstedet ditt installerer den selv.
+
+- Når du får nettet tilbake, fortsetter lagringen av seg selv. Før kunne redigeringen bli stående på «Lagrer» hvis nettet forsvant midt i en lagring.

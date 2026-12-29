@@ -88,13 +88,13 @@ export default function build() {
   const words = ['build', '-j', JOBS, '-p', 'componentor-server'];
   const folder = join(work, 'source');
   for (const version of VERSIONS) {
-    if (version === OLD || version === '0.4.0') extract(folder, version === OLD ? process.env.OLD : 'HEAD');
+    if (version === OLD || version === '0.4.1') extract(folder, version === OLD ? process.env.OLD : 'HEAD');
     become(folder, version);
     run('cargo', words, { cwd: folder, env: { ...process.env, ...PROFILE, COMPONENTOR_RELEASE_KEYS: join(work, 'keys'), CARGO_TARGET_DIR: join(work, 'target') } });
     pack(join(work, 'target/debug/componentor-server'), version, system);
   }
   for (const version of wantsLinux ? VERSIONS : []) {
-    if (version === OLD || version === '0.4.0') extract(folder, version === OLD ? process.env.OLD : 'HEAD');
+    if (version === OLD || version === '0.4.1') extract(folder, version === OLD ? process.env.OLD : 'HEAD');
     become(folder, version);
     // Sent to it: in a folder that both see, a file that has just changed can still have its old length there.
     const input = execFileSync('tar', ['-c', '-C', folder, '.'], { maxBuffer: 2e9, env: { ...process.env, COPYFILE_DISABLE: '1' } });

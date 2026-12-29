@@ -1,7 +1,7 @@
 // The second look by a reviewer who didn't build the editor (record 0005, step 4): two people and a tool at the same page, with a
 // connection that comes and goes. Each test says what should happen: what somebody has seen on their screen is on the page, or it's
 // told, and "Saved" is only said when what is on the screen is what is stored.
-import { api, bring, build, element, go, on } from './building.js';
+import { LONG, api, bring, build, element, go, on } from './building.js';
 import { photo, put } from './pictures.js';
 import { device, expect, forgetLostRequests, invitation, join, test } from './support.js';
 
@@ -154,7 +154,7 @@ test('B2. the same when both gave the page the same name', async ({ page, contex
 });
 
 test('C. a text that is too long, and that somebody else takes away while the cursor is elsewhere', async ({ page, browserName }) => {
-  const it = await build(page, browserName, { root: [section(text(`Long ${'x'.repeat(49_990)}`), text('Short one'))] });
+  const it = await build(page, browserName, { root: [section(text(LONG), text('Short one'))] });
   await it.canvas.locator('p[data-block]').first().dblclick({ position: { x: 5, y: 8 } });
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
   await page.keyboard.type(' the words after it');
@@ -173,7 +173,7 @@ test('C. a text that is too long, and that somebody else takes away while the cu
 });
 
 test('H. one press of undo doesn’t take all that was written in a text that is too long', async ({ page, browserName }) => {
-  const it = await build(page, browserName, { root: [section(text(`Long ${'x'.repeat(49_990)}`), text('Short one'))] });
+  const it = await build(page, browserName, { root: [section(text(LONG), text('Short one'))] });
   await it.canvas.locator('p[data-block]').first().dblclick({ position: { x: 5, y: 8 } });
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
   await page.keyboard.type(' one two three four five six');

@@ -751,10 +751,13 @@ test.describe('4. the same everywhere', () => {
   });
 });
 
+// Everything works on large pages, and what was written is stored. How long it takes is written down and judged by a person, because it
+// says as much about the machine as about us. `MEASURE=1` also does it with a processor that is six times slower.
 test.describe('5. large pages on a slow machine', () => {
   for (const [count, slower] of [[500, 1], [500, 6], [2000, 1], [2000, 6]]) {
     test(`${count} elements, ${slower} times slower`, async ({ page, browserName }) => {
       test.skip(browserName !== 'chromium');
+      test.skip(slower > 1 && !process.env.MEASURE, 'MEASURE asks for it');
       test.setTimeout(240_000);
       const each = 'We bake every morning, and the dough rests through the night.';
       const sections = count / 10;
@@ -781,6 +784,8 @@ test.describe('5. large pages on a slow machine', () => {
       await during('choose', async () => { await p.click(); await expect(it.panel.getByLabel('Text', { exact: true })).toBeVisible(); });
       await during('10 letters in the panel', () => it.panel.getByLabel('Text', { exact: true }).pressSequentially('abcdefghij'));
       await p.dblclick();
+      // The word that a double press chooses would be written over.
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
       await during('10 letters on the page', () => page.keyboard.type('abcdefghij'));
       await page.keyboard.press('Escape');
       await during('open the code', async () => { await page.keyboard.press(`${MOD}+e`); await expect(it.code).toBeVisible(); });
@@ -805,6 +810,8 @@ test.describe('5. large pages on a slow machine', () => {
       await during('undo', async () => { await page.getByRole('button', { name: 'Undo', exact: true }).first().click(); });
       console.log(`SIZE ${count} x${slower}: ready ${ready} ms`, JSON.stringify(measured, null, 1), 'memory', await page.evaluate(() => Math.round(performance.memory.usedJSHeapSize / 1e6)));
       await expect(page.locator('[data-save]')).toHaveAttribute('data-save', 'saved', { timeout: 60_000 });
+      // What was written in the panel, on the page and in the code.
+      expect(JSON.stringify(await it.stored()).match(/abcdefghij/g)).toHaveLength(3);
     });
   }
 });

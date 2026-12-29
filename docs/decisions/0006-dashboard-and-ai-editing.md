@@ -372,7 +372,7 @@ One rule since 0.3.1, for what goes over what. **All of an element is somebody e
 - *Menus* keep every version, and undo only takes back changes that are kept. Neither had this mistake.
 - *What isn't seen:* a text that went back, in the same sitting, to exactly what it said before it. Nobody's words are lost then, because that text is in the history.
 
-One rule since 0.4.1, for who may give a role (Decision 25). **What somebody may do and what a role grants are compared as they were at one moment.** They were read one after the other. A content type that was made in between gave the roles more, so the role seemed to grant more than whoever had sent an invitation. Then an invitation said for a moment that it was over, and whoever accepted it came back to the page without a word. Now what their own roles grant counts as it's read together with the role. If a page can't go on with an invitation, it says why where the person is, and what is typed stays.
+One rule since 0.4.0, for who may give a role (Decision 25). **What somebody may do and what a role grants are compared as they were at one moment.** They were read one after the other. A content type that was made in between gave the roles more, so the role seemed to grant more than whoever had sent an invitation. Then an invitation said for a moment that it was over, and whoever accepted it came back to the page without a word. Now what their own roles grant counts as it's read together with the role. If a page can't go on with an invitation, it says why where the person is, and what is typed stays.
 
 Two rules since 0.2.2, for marks and for undo. "What was the text" and "who wrote which word" are two questions, and the answer to the second is never used for the first:
 

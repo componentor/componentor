@@ -177,7 +177,8 @@ function say(notice) {
 function show(page) {
   const [found, theirs] = [$('#picker [data-found]'), $('[data-found]', page)];
   for (const part of ['[data-heading]', '[data-place]']) $(part, picker()).textContent = $(part, page).textContent;
-  ask($('[type=search]', page));
+  const asks = $('[type=search]', page);
+  if (asks) ask(asks.placeholder, asks.hasAttribute('aria-describedby'));
   if (found.innerHTML === theirs.innerHTML) return;
   const { activeElement } = document;
   const typed = [...found.querySelectorAll('.input')].filter(({ value, defaultValue }) => value !== defaultValue);
@@ -187,12 +188,12 @@ function show(page) {
   if (here) ($(here, found) ?? picker()).focus({ preventScroll: true });
 }
 
-/** Ask for what the page asks for. */
-function ask(theirs) {
+/** What the field asks for, and whether the help beside it is about that. */
+function ask(what, isHelped) {
   const field = $('[type=search]', picker());
-  field.placeholder = theirs?.placeholder ?? '';
-  field.setAttribute('aria-label', field.placeholder);
-  $('.help', field.form).hidden = Boolean(theirs) && !theirs.hasAttribute('aria-describedby');
+  field.placeholder = what;
+  field.setAttribute('aria-label', what);
+  $('.help', field.form).hidden = !isHelped;
 }
 
 document.addEventListener('click', (event) => {
@@ -211,7 +212,7 @@ document.addEventListener('click', (event) => {
     const place = $(`[data-if-${name}]`, dialog);
     if (place) place.hidden = now.field?.name !== name;
   }
-  ask(null);
+  ask(link.dataset.asks ?? dialog.dataset.asks, !['picture', 'icon'].includes(now.field?.name));
   say(null);
   dialog.showModal();
   // On a phone, the keyboard would cover what there is to choose.

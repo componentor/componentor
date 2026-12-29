@@ -1,6 +1,6 @@
 // What somebody has written or placed in the builder never goes away in silence, and "Saved" is only said when what is on the
 // screen is what is stored (record 0005). And what lies around the page never lies on it.
-import { MOD, api, bring, build, element, go, letters, on } from './building.js';
+import { LONG, MOD, api, bring, build, element, go, letters, on } from './building.js';
 import { photo, put } from './pictures.js';
 import { expect, forgetLostRequests, join, notice, press, test } from './support.js';
 
@@ -408,7 +408,7 @@ test('half-written code says so itself while it’s there, and in a notice when 
 });
 
 test('a text that is too long: undo and redo go through it a word at a time, and leaving it out can be taken back', async ({ page, browserName }) => {
-  const it = await build(page, browserName, { root: [section(text(`Long ${'x'.repeat(49_990)}`), text('Short'))] });
+  const it = await build(page, browserName, { root: [section(text(LONG), text('Short'))] });
   const words = it.canvas.locator('p[data-block]').first();
   await words.dblclick({ position: { x: 5, y: 8 } });
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');

@@ -180,10 +180,9 @@ for (const [name, editor] of Object.entries(EDITORS)) {
         const line = editor.line(page, letter.repeat(10));
         await line[name === 'builder' ? 'dblclick' : 'click']({ position: { x: 5, y: 8 } });
         await page.keyboard.type('begins ');
-        await page.waitForTimeout(3000);
-        const says = await state(page).getAttribute('data-save');
-        expect(await stored(page, id), `it says ${says}`).toMatch(/begins|gins /);
-        await isSaved(page);
+        // How long it takes is up to the machine. Once it says that all is saved, it is.
+        const now = async () => ({ says: await state(page).getAttribute('data-save'), isThere: /begins|gins /.test(await stored(page, id)) });
+        await expect.poll(now, { timeout: 45_000 }).toEqual({ says: 'saved', isThere: true });
         quiet(problems);
       });
     }
@@ -590,10 +589,12 @@ for (const [name, editor] of Object.entries(EDITORS)) {
         } else if (what === 11) {
           await who.page.reload().catch(() => {});
           if (who.isOff) {
-            // Firefox shows a page of its own about that, a moment later, which loads this one again by itself when the line is back.
-            // So once it's there, it goes away again.
-            if (browserName === 'firefox') await expect(who.page.locator('c-builder, c-editor')).toHaveCount(0);
-            await who.page.goto('about:blank').catch(() => {});
+            // The browser shows a page of its own about that, a moment later, and Firefox's loads this one again by itself when the
+            // line is back. So once it's there, it goes away again. Not sooner: Chromium would ask once more whether to leave the
+            // editor, which is just going, and then nobody can answer that, and the window never goes anywhere again. WebKit has no
+            // such page, and leaves the editor where it is.
+            if (browserName !== 'webkit') await expect(who.page.locator('c-builder, c-editor')).toHaveCount(0);
+            await who.page.goto('about:blank');
             await who.context.setOffline(false);
             for (const one of people) if (one.context === who.context) one.isOff = false;
             await editor.go(who.page, id);

@@ -653,13 +653,13 @@ export class Pictures {
   }
 
   /** The site didn't take the page. If that is because of a picture that isn't there any more, it's taken away. */
-  async isWithoutLost() {
+  async isWithoutLost(read) {
     const inPage = ({ lines }) => new Set(lines.map(({ settings }) => settings?.picture).filter(Boolean));
     // One that was there before it was deleted can stay.
     const own = [...inPage(this.surface.page)].filter((id) => !inPage(this.editor.saver.base.page).has(id));
     const lost = new Set();
     for (const id of own) {
-      const { status } = await api('GET', `/media/${id}`);
+      const { status } = await read(`/api/v1/media/${id}`);
       if (status === 404) lost.add(id);
     }
     const isLost = ({ settings }) => lost.has(settings?.picture);

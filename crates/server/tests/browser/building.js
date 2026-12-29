@@ -15,6 +15,9 @@ export const api = (page, method, path, body) => page.evaluate(async ([method, p
 
 export const element = (type, props, inside, style) => ({ type: `core/${type}`, ...(props && { props }), ...(style && { style }), ...(inside && { slots: { default: inside } }) });
 
+/** A text with room for five letters more. It's of words, since a browser needs many seconds to break one word this long into lines. */
+export const LONG = `Long ${'bread '.repeat(8_331)}ends`;
+
 /** A page in the builder. Gives what the tests need to work with it. */
 export async function build(page, browserName, { root = [], title = 'Our bakery', role = 'administrator', name = 'Kari Baker', port } = {}) {
   await join(page, browserName, role, name, port);

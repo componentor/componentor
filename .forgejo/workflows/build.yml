@@ -13,13 +13,15 @@ name: Test, Build & Deploy
 # reachable by their service name as hostname, and keep their data in memory: the tests change many
 # tables, and most of the time went to waiting for the disk. ./test-databases.sh does the same locally.
 #
-# The browser job tests the website in Chromium, Firefox and WebKit, next to the test job
+# The browser job tests the website and the dashboard in Chromium, Firefox and WebKit, next to the test job
 # (Decision 83, record 0001). Nothing is built, pushed or deployed unless both pass. The coverage
 # job only informs: its log lists the lines that no test runs, and nothing waits for it.
 # The advisories job compares our packages with the list of known security holes. It fails when it finds one,
 # and nothing waits for it either.
 #
 # When a test fails on main, the end of its log goes to a branch `ci-failed/<commit>-<job>` (.forgejo/keep-log.sh).
+# A step that takes too long is stopped by .forgejo/logged.sh, so that it fails and leaves a log. A job that runs out of
+# its own time is only cancelled, and says nothing.
 #
 # This repository is infrastructure-agnostic (Decision 59). Publishing and deploying are driven
 # only by repository settings; each step is skipped when its settings are unset, so forks and
@@ -50,7 +52,7 @@ env:
 jobs:
   test:
     runs-on: docker
-    timeout-minutes: 90
+    timeout-minutes: 180
     services:
       postgres:
         image: postgres:18-alpine
@@ -158,8 +160,14 @@ jobs:
         run: .forgejo/keep-log.sh test
 
   browser:
+    # In parts, because all of it in one job takes longer than a job may. At most two at a time, next to the test job.
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        part: [website, chromium, firefox, webkit]
     runs-on: docker
-    timeout-minutes: 60
+    timeout-minutes: 90
     # The browsers and everything they need, in the same version as in
     # crates/control-plane/tests/browser/package.json.
     container:
@@ -182,33 +190,43 @@ jobs:
           "$HOME/.cargo/bin/rustup" show
 
       - name: Build the control plane, and the one with stand-ins for Google and GitHub
+        if: matrix.part == 'website'
         run: $GITHUB_WORKSPACE/.forgejo/logged.sh cargo build -p componentor-control-plane -p componentor-server && $GITHUB_WORKSPACE/.forgejo/logged.sh cargo build -p componentor-control-plane --example stand_in
 
+      - name: Build the server
+        if: matrix.part != 'website'
+        run: $GITHUB_WORKSPACE/.forgejo/logged.sh cargo build -p componentor-server
+
       - name: Install the test tools
+        if: matrix.part == 'website'
         working-directory: crates/control-plane/tests/browser
         run: npm ci
 
-      - name: Test in Chromium, Firefox and WebKit
+      - name: Test the website in Chromium, Firefox and WebKit
+        if: matrix.part == 'website'
         working-directory: crates/control-plane/tests/browser
         run: $GITHUB_WORKSPACE/.forgejo/logged.sh npm test
 
       # The parts of the dashboard, with the browsers and tools that are here already.
       - name: Install the test tools of the dashboard
+        if: matrix.part != 'website'
         working-directory: crates/server/tests/browser
         run: npm ci
 
-      - name: Test the dashboard in Chromium, Firefox and WebKit
+      - name: Test the dashboard in one browser
+        if: matrix.part != 'website'
         working-directory: crates/server/tests/browser
-        run: $GITHUB_WORKSPACE/.forgejo/logged.sh npm test
+        run: $GITHUB_WORKSPACE/.forgejo/logged.sh npm test -- --project ${{ matrix.part }}
 
       # Record 0005, decisions 15 and 26: the same page from the server and from a browser, and dragging into a frame.
-      - name: Test what the builder stands on in Chromium, Firefox and WebKit
+      - name: Test what the builder stands on in one browser
+        if: matrix.part != 'website'
         working-directory: crates/server/tests/browser
-        run: $GITHUB_WORKSPACE/.forgejo/logged.sh npm run test:builder
+        run: $GITHUB_WORKSPACE/.forgejo/logged.sh npm run test:builder -- --project ${{ matrix.part }}
 
       - name: Keep the log of what failed
         if: failure() && github.event_name == 'push'
-        run: .forgejo/keep-log.sh browser
+        run: .forgejo/keep-log.sh browser-${{ matrix.part }}
 
   coverage:
     runs-on: docker

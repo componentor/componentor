@@ -8,7 +8,8 @@
 // again, and `end`. A page that does something else than show itself again prevents the default.
 //
 // It also gets `reached` whenever a new connection to the site stands. A page that has lost a request says `lost`. Then
-// the connection is made anew, because the old one can look fine long after it's gone.
+// the connection is made anew, because the old one can look fine long after it's gone. `isBack` says that there was one before
+// which is gone now. Then what else went out on the old line may never be answered.
 import { refresh } from './refresh.js';
 
 /** How long to wait before the next try when the site doesn't answer, in seconds. */
@@ -20,6 +21,8 @@ class Live {
     this.last = after;
     this.name = `componentor live ${me}`;
     this.tries = 0;
+    /** Whether there has been a connection since this window began to listen. */
+    this.wasReached = false;
     // Without locks, as on a site without HTTPS, every window listens by itself.
     if (navigator.locks) {
       this.channel = new BroadcastChannel(this.name);
@@ -70,6 +73,7 @@ class Live {
   rest() {
     const { turn } = this;
     this.turn = null;
+    this.wasReached = false;
     this.close();
     turn?.stop.abort();
     turn?.done?.();
@@ -122,9 +126,11 @@ class Live {
 
   /** The site has answered on a new connection. */
   reach() {
+    const isBack = this.wasReached;
     this.isReached = true;
-    this.channel?.postMessage({ name: 'reached' });
-    document.dispatchEvent(new CustomEvent('reached'));
+    this.wasReached = true;
+    this.channel?.postMessage({ name: 'reached', isBack });
+    document.dispatchEvent(new CustomEvent('reached', { detail: { isBack } }));
   }
 
   /** What another window says. */
@@ -140,7 +146,7 @@ class Live {
     }
     if (this.source) return;
     if (message.name === 'reached') {
-      document.dispatchEvent(new CustomEvent('reached'));
+      document.dispatchEvent(new CustomEvent('reached', { detail: { isBack: message.isBack } }));
       return;
     }
     if (!this.isWithOthers && message.name !== 'end') {
