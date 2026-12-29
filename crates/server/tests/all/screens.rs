@@ -245,6 +245,7 @@ async fn an_entry_is_published_changed_and_taken_back_on_its_page(app: Applicati
         .assert_see("Throw away the changes?");
     // The preview shows it, in the look of the site.
     let preview = ann.get(&format!("{}/preview", page_of(&draft))).await;
+    its_look(&preview);
     preview
         .assert_ok()
         .assert_see("<h1>Wheat</h1>")
@@ -491,6 +492,40 @@ async fn a_type_of_the_site_itself_has_the_same_screens(app: Application) {
         .assert_see("<option value=\"cake\">Cake</option>")
         .assert_see("aria-label=\"Photo\"")
         .assert_see("Can’t be filled in here yet: Steps");
+}
+
+#[laravel::test]
+async fn pages_are_built_and_everything_else_is_written(app: Application) {
+    let mut ann = ann(&app).await;
+    // The setup makes the roles that it's for.
+    let storage = LaravelStore::new();
+    own_type(&storage, "recipe", json!({ "plural": "Recipes" }), json!({})).await;
+    let page = ann.write("page", "About", "We bake").await;
+    let build = format!("{}/build", page_of(&page));
+    for query in ["", "?from=mail&x=1"] {
+        let sent = ann.get(&format!("{}{query}", page_of(&page))).await;
+        assert_eq!(sent.status().as_u16(), 303);
+        assert_eq!(sent.header("location"), Some(format!("{build}{query}").as_str()));
+    }
+    ann.get(&build).await.assert_ok().assert_see("<c-builder");
+    for ty in ["post", "recipe"] {
+        let entry = ann.write(ty, "Bread", "We bake").await;
+        ann.get(&page_of(&entry)).await.assert_ok().assert_see("<c-editor");
+        let sent = ann.get(&format!("{}/build", page_of(&entry))).await;
+        assert_eq!(sent.header("location"), Some(page_of(&entry).as_str()));
+    }
+    // Whoever may only read gets it to read, and so does everybody in the trash.
+    ann.post(
+        &format!("{}/trash", page_of(&page)),
+        &[("version", page["version"].as_str().unwrap())],
+    )
+    .await;
+    ann.get(&page_of(&page))
+        .await
+        .assert_ok()
+        .assert_see("We bake")
+        .assert_dont_see("<c-builder");
+    assert_eq!(ann.get(&build).await.header("location"), Some(page_of(&page).as_str()));
 }
 
 /// Add a type of the site's own, as an import or a plugin does.

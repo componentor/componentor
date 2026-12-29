@@ -1,0 +1,34 @@
+{# What a new item leads to, or one that's there: something of the site, or an address. A script shows the parts with
+   `data-` in a window over the menu, so this is both. #}
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.parts" import icon, status %}
+{% from "server::dashboard.menus.parts" import find %}
+{% set here = page.list %}{% set title = t("menu-pick-other") if page.item else t("menu-add") %}{% set trail = [(t("menu-menus"), page.list), (page.name, page.page), (title, page.base)] %}
+{% block title %}{{ title }}{% endblock %}
+{% block scripts %}<link rel="stylesheet" href="/dashboard/menus.css">{% endblock %}
+{# Everything is one form, and each row sends what it leads to. What is there already has a button beside its name, so that
+   nobody adds it twice by mistake. #}
+{% macro row(leads, drawing, name, kind, is_in=false, is_now=false, state="") %}<li>{% if page.item %}<button class="pick-row" form="choose" name="leads" value="{{ leads }}" data-choice data-drawn="#i-{{ drawing }}" data-says="{{ kind if kind == name else kind ~ " · " ~ name }}" data-title="{{ page.home if leads == "front" else name }}"{% if is_now %} aria-current="true"{% endif %}>{{ icon(drawing) }}<span class="pick-name">{{ name }}</span>{% if is_now %}<small>{{ icon("check") }}{{ t("menu-pick-now") }}</small>{% elif state not in ["", "published", "changed"] %}{{ status(state) }}{% endif %}</button>
+  {%- elif is_in %}<div class="pick-row">{{ icon(drawing) }}<span class="pick-name">{{ name }}</span><small>{{ icon("check") }}{{ t("menu-add-in") }}</small></div><button class="button button-quiet button-icon" form="choose" name="leads" value="{{ leads }}" aria-label="{{ t("menu-add-again", name=name) }}">{{ icon("plus") }}</button>
+  {%- else %}<button class="pick-row" form="choose" name="leads" value="{{ leads }}"><span class="hide">{{ t("menu-add-one") }} </span>{{ icon(drawing) }}<span class="pick-name">{{ name }}</span>{% if state not in ["", "published", "changed"] %}{{ status(state) }}{% endif %}<span class="pick-plus">{{ icon("plus") }}</span></button>{% endif %}</li>{% endmacro %}
+{% macro hidden() %}<input type="hidden" name="to" value="{{ page.to }}"><input type="hidden" name="find" value="{{ page.find }}">{% if page.item %}<input type="hidden" name="item" value="{{ page.item }}"><input type="hidden" name="version" value="{{ page.version }}">{% endif %}{% endmacro %}
+{% block content %}<div class="page menu-pick"><h1 data-heading>{{ title }}</h1><p data-place>{{ page.place }}</p>
+{{ find(page.base, page.to, page.find) }}
+<div class="pick-found" data-found>
+  <form id="choose" method="post" action="{{ page.page }}/{{ "lead" if page.item else "add" }}">{{ hidden() }}</form>
+  {% if page.typed %}<section aria-labelledby="pick-address"><h2 id="pick-address">{{ t("menu-item-address") }}</h2>
+    {% if page.typed.may_be %}<form class="pick-address" method="post" action="{{ page.page }}/{{ "lead" if page.item else "add" }}"{% if page.item %} data-choice data-drawn="#i-link" data-says="{{ t("menu-item-address") }}"{% endif %}>{{ hidden() }}<input type="hidden" name="leads" value="address"><input type="hidden" name="address" value="{{ page.typed.address }}">
+      <p>{{ icon("link") }}<bdi>{{ page.typed.address }}</bdi></p>
+      {% if not page.item %}<div class="field"><label for="pick-name">{{ t("menu-item-name") }}</label><input class="input" id="pick-name" name="name:{{ page.language }}" value="{{ page.typed.name }}" lang="{{ page.language }}" maxlength="200" autocomplete="off" required></div>{% endif %}
+      <button class="button button-solid">{% if page.item %}{{ t("menu-pick-use") }}{% else %}{{ icon("plus") }}{{ t("menu-add-address") }}{% endif %}</button></form>
+    {% else %}<p class="help">{{ t("menu-address-wrong") }}</p>{% endif %}</section>{% endif %}
+  {% if page.front %}<ul>{{ row("front", "home", t("menu-item-front"), t("menu-item-front"), is_in=page.front[0], is_now=page.front[1]) }}</ul>{% endif %}
+  {% for type in page.groups %}{% set at = "pick-" ~ loop.index %}<section aria-labelledby="{{ at }}"><h2 id="{{ at }}">{{ type.name }}</h2><ul>{% for entry in type.entries %}{{ row("entry:" ~ entry.id, "pages" if type.kind == t("menu-item-page") else "posts", entry.title or t("no-title"), type.kind, is_in=entry.is_in, is_now=entry.is_now, state=entry.state) }}{% endfor %}</ul>{% if type.more %}<p class="help">{{ t("menu-add-more") }}</p>{% endif %}</section>{% endfor %}
+  {% if page.heading %}<section aria-labelledby="pick-heading"><h2 id="pick-heading">{{ t("menu-item-heading") }}</h2>
+    {% if page.item %}<ul>{{ row("heading", "heading", t("menu-item-heading"), t("menu-item-heading"), is_now=page.heading.is_now) }}</ul>
+    {% else %}<form class="pick-address" method="post" action="{{ page.page }}/add">{{ hidden() }}<input type="hidden" name="leads" value="heading"><p class="help">{{ t("menu-heading-text") }}</p>
+      <div class="field"><label for="pick-heading-name">{{ t("menu-heading-name") }}</label><input class="input" id="pick-heading-name" name="name:{{ page.language }}" value="{{ page.heading.name }}" lang="{{ page.language }}" maxlength="200" autocomplete="off" required></div>
+      <button class="button button-line">{{ icon("plus") }}{{ t("menu-heading-add") }}</button></form>{% endif %}</section>{% endif %}
+  {% if page.find and not (page.typed or page.front or page.groups or page.heading) %}<p>{{ t("menu-add-found-nothing") }}</p>{% endif %}
+</div>
+<p><a class="button button-line" href="{{ page.page }}">{{ t("cancel") if page.item else t("menu-pick-done") }}</a></p></div>{% endblock %}

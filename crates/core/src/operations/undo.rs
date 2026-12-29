@@ -87,7 +87,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
 
     async fn try_undo(&self, caller: &Caller, id: Id, change: Id) -> Result<EntryView> {
         let (access, before) = self.load_for(caller, id, Action::History).await?;
-        let past = Past::load(self.storage, id).await?;
+        let past = Past::load(self.storage, &self.elements, id).await?;
         let its = |info: &&RevisionInfo| info.operation_id == change;
         let Some(info) = past.infos.iter().find(its) else {
             return Err(Error::Invalid(
@@ -151,7 +151,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
             // Whoever may not see an entry isn't told about it, only that there is something.
             access.check(Action::History, &before.subject())?;
             check_own(&access, &before, &first.event.actor)?;
-            let past = Past::load(self.storage, *id).await?;
+            let past = Past::load(self.storage, &self.elements, *id).await?;
             let after = self.without(&before, &past, &session.changes).await?;
             let effect = self
                 .check_undo(&access, &before, &after, &past, &session.changes, &session.entries)

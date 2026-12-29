@@ -296,6 +296,8 @@ struct Person {
     /// Nothing unless someone asked for it.
     #[serde(rename = "account_will_be_deleted_at")]
     delete_at: Option<Timestamp>,
+    /// Since when nothing opens this account, because its last login was deleted at the provider.
+    no_way_in_since: Option<Timestamp>,
     /// When you were told that nobody uses this account. A sign-in clears it.
     told_unused_at: Option<Timestamp>,
 }
@@ -447,6 +449,7 @@ pub async fn everything(person: Uuid, providers: &Providers) -> laravel::Result<
             "session_round",
             "protected_since",
             "delete_at",
+            "no_way_in_since",
             "told_unused_at",
         ])
         .first()

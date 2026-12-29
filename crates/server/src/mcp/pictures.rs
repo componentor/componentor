@@ -26,11 +26,12 @@ use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::{Value as Json, json};
 use tokio::sync::watch;
 
-use super::tools::{Arguments, Said, own};
+use super::tools::{Arguments, Said};
+use super::using::Using;
 use crate::api::{self, ServerHost};
 use crate::config::pictures::Pictures;
 use crate::connections::addresses::{MCP, Site};
-use crate::connections::{self, Connection, limits};
+use crate::connections::{self, limits};
 use crate::files::FilesOn;
 use crate::languages::Language;
 use crate::limits::Counted;
@@ -59,7 +60,7 @@ pub struct Desk<'a> {
     pub outside: Arc<Outside>,
     pub storage: &'a Counted,
     pub site: &'a Site,
-    pub connection: &'a Connection,
+    pub using: &'a Using<'a>,
 }
 
 /// A picture without what only a page needs to show it.
@@ -96,7 +97,7 @@ impl Desk<'_> {
     }
 
     fn caller(&self) -> Caller {
-        self.connection.caller()
+        self.using.caller.clone()
     }
 
     pub async fn find(&self, arguments: &Arguments) -> laravel::Result<Said> {
@@ -143,7 +144,7 @@ impl Desk<'_> {
         json!({
             "picture": short(&details.view),
             "used_in": media::uses(&details.used_in),
-            "yours": details.uploaded_by().is_some_and(|by| own(by, self.connection)),
+            "yours": details.uploaded_by().is_some_and(|by| self.using.did(by)),
             "note": NOTE,
         })
     }
@@ -178,7 +179,7 @@ impl Desk<'_> {
         };
         let changes = changes.iter().map(|change| {
             let mut json = change.to_json();
-            json["yours"] = own(&change.by, self.connection).into();
+            json["yours"] = self.using.did(&change.by).into();
             json
         });
         Ok(Some(json!({ "changes": changes.collect::<Json>() })))
@@ -237,7 +238,7 @@ impl Desk<'_> {
             Ok(begun) => begun,
             Err(wrong) => return Ok(Err(wrong)),
         };
-        let who = Who::Person(self.connection.person_id);
+        let who = Who::Person(self.using.person);
         if let Err(too_many) = rate_limits::attempt(limits::FETCH_PICTURE, who).await? {
             let wait = too_many.wait.as_secs();
             return Ok(Err(Error::TooMuch { wait }.into()));
@@ -260,13 +261,16 @@ impl Desk<'_> {
         self.library()
             .may_upload(&self.caller(), &Incoming::New(name.into()))
             .await?;
-        if links::count_of(Purpose::Upload, self.connection.id).await? >= limits::MOST_UPLOAD_ADDRESSES {
+        let Some(connection) = self.using.connection else {
+            return Err(Error::NotAllowed("only a connected tool gets an address".into()).into());
+        };
+        if links::count_of(Purpose::Upload, connection.id).await? >= limits::MOST_UPLOAD_ADDRESSES {
             let says = "you have as many addresses as there can be. Use one of them, or wait 10 minutes";
             return Err(Error::Invalid(says.into()).into());
         }
         let about = About {
-            person: Some(self.connection.person_id),
-            connection: Some(self.connection.id),
+            person: Some(self.using.person),
+            connection: Some(connection.id),
             ..About::default()
         };
         let (_, code) = links::make_code(Purpose::Upload, about).await?;

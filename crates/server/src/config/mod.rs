@@ -1,3 +1,4 @@
+pub mod browser_tools;
 pub mod contact;
 pub mod copies;
 mod cors;

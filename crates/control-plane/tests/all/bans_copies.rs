@@ -1,7 +1,7 @@
 //! Blocking someone while something else happens to them, through two copies of the app (record 0001, Decision 76).
 
 use crate::support::authenticator::Device;
-use crate::support::copies::{with_a_key_each, with_two_copies};
+use crate::support::copies::{delete_account, with_a_key_each, with_two_copies};
 use crate::support::providers::{ANN, Browser, Someone, honest};
 use crate::support::staff::{CY, DI, id_of, protected_long_ago, staff};
 use crate::support::stand_in::SETTINGS;
@@ -53,7 +53,7 @@ async fn start_over(app: &Application) {
             .await
             .unwrap();
         for ann in ann {
-            app::people::delete(ann).await.unwrap();
+            delete_account(ann).await;
         }
         for table in ["bans", "blocked_logins"] {
             db::table(table).delete().await.unwrap();

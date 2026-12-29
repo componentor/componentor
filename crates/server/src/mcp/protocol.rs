@@ -8,6 +8,7 @@
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
+use componentor_core::page::Elements;
 use laravel::http::{Request, StatusCode};
 use serde_json::{Map, Value as Json, json};
 
@@ -274,8 +275,8 @@ fn instructions(title: &str) -> String {
     }
 }
 
-pub fn tools(asked: &Asked) -> Json {
-    let mut list = json!({ "tools": tools::described() });
+pub fn tools(asked: &Asked, elements: &Elements) -> Json {
+    let mut list = json!({ "tools": tools::described(elements) });
     if asked.modern {
         list["ttlMs"] = KEEP_FOR.into();
         list["cacheScope"] = "private".into();

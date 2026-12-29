@@ -247,6 +247,7 @@ test.describe('with a passkey', () => {
     await page.goto('/account/confirm');
     await check(page, 'Is it still you?', ON_A_PHONE);
     await press(page, 'Use a passkey');
+    await heading(page, OVERVIEW);
     await signOut(page);
     await comeIn(page, 'Google', email);
     await check(page, 'One more step', ON_A_PHONE);

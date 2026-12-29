@@ -76,8 +76,10 @@ test('without passkeys in the browser, a password is all that is asked for', asy
   await notice(page).toContainText('Your password is changed');
   await signOut(page, 'Ivar Example');
 
-  // Forgotten.
+  // Forgotten. The link moves up when the script takes away what is about passkeys.
+  await expect(page.getByRole('button', { name: /passkey/ })).toHaveCount(0);
   await page.getByRole('link', { name: 'Lost your passkey, or forgotten your password?' }).click();
+  await expect(page).toHaveURL(/\/sign-in\/code$/);
   await page.getByLabel('Your email address').fill(email);
   await page.getByLabel('Recovery code').fill(codes[0]);
   await press(page, 'Sign in');

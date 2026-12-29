@@ -1,0 +1,8 @@
+Siste ord
+<section style="align: center; paddingBlock: space.24; scheme: dark" style.phone="paddingBlock: space.16">
+  <container style="align: center; gap: space.5; maxWidth: width.text; textAlign: center">
+    <heading level="2">Klare når du er det</heading>
+    <paragraph style="color: color.soft; fontSize: size.l">Én setning som gjør det lett å ta neste steg.</paragraph>
+    <button>Ta kontakt</button>
+  </container>
+</section>

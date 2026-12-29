@@ -1,12 +1,13 @@
 //! The built-in providers. Laravel's social login does the exchange, with `state` and PKCE. It must
-//! have the same provider under the same key. For GitHub that is our own `GitHubDriver`.
+//! have the same provider under the same key. For GitHub that is our own `GitHubDriver`. Apple isn't here but in
+//! `apple/`, because Laravel doesn't know it.
 
 use laravel::auth::social::{self, PendingRedirect, User};
 use laravel::config::social::Credentials;
 use laravel::http::Redirect;
 use serde_json::Value;
 
-use super::provider::{Answer, Identity, Provider, Refused};
+use super::provider::{Answer, Identity, Proved, Provider, Refused, Secrets};
 
 /// Always ask which account to use. Otherwise a provider that remembers the browser sends it straight
 /// back, and "sign in again" would prove nothing.
@@ -34,22 +35,22 @@ impl Provider for Google {
         "Google"
     }
 
-    fn start<'a>(&'a self, nonce: &'a str) -> Answer<'a, laravel::Result<Redirect>> {
-        Box::pin(async move { to(self).with([ASK, ("nonce", nonce)]).redirect() })
+    fn start<'a>(&'a self, secrets: &'a Secrets) -> Answer<'a, laravel::Result<Redirect>> {
+        Box::pin(async move { to(self).with([ASK, ("nonce", &secrets.nonce)]).redirect() })
     }
 
     /// The token comes straight from Google over TLS, never through the browser, so its signature isn't
     /// checked (Decision 16).
-    fn finish<'a>(&'a self, nonce: &'a str) -> Answer<'a, Result<Identity, Refused>> {
+    fn finish<'a>(&'a self, secrets: &'a Secrets) -> Answer<'a, Result<Proved, Refused>> {
         Box::pin(async move {
             let user = to(self).user().await?;
             check(
                 &user.raw,
                 &self.client_id,
-                nonce,
+                &secrets.nonce,
                 laravel::now().timestamp().as_second(),
             )?;
-            identity(self, user)
+            Ok(identity(self, user)?.into())
         })
     }
 }
@@ -68,12 +69,12 @@ impl Provider for GitHub {
         "GitHub"
     }
 
-    fn start<'a>(&'a self, _nonce: &'a str) -> Answer<'a, laravel::Result<Redirect>> {
+    fn start<'a>(&'a self, _secrets: &'a Secrets) -> Answer<'a, laravel::Result<Redirect>> {
         Box::pin(async move { to(self).with([ASK]).redirect() })
     }
 
-    fn finish<'a>(&'a self, _nonce: &'a str) -> Answer<'a, Result<Identity, Refused>> {
-        Box::pin(async move { identity(self, to(self).user().await?) })
+    fn finish<'a>(&'a self, _secrets: &'a Secrets) -> Answer<'a, Result<Proved, Refused>> {
+        Box::pin(async move { Ok(identity(self, to(self).user().await?)?.into()) })
     }
 }
 

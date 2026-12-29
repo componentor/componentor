@@ -6,14 +6,34 @@ It's free and open source, written in [Rust](https://rust-lang.org), and runs on
 
 **This is an early test version.** Try it, but don't use it for a website that matters yet.
 
+## Why Componentor
+
+**Let AI make your site, not another CMS.** An AI that makes a website from nothing also has to make the sign-in, the rights, the history, the backup and the updates, and somebody has to check it all. Here those parts are made and tested. The AI has less to write, people can write and edit without it, and security fixes install themselves on a Mac and Linux.
+
+What works today:
+
+- **Your AI tool, by your rules.** Tools connect through MCP, an open standard. You choose what each one may do, what it changes is marked, and you can undo it. We've tested Claude Code so far.
+- **Your fingerprint, and you're in.** A passkey takes the place of a password, and a password is there for devices that can't. Recovery codes let you back in. Changing how you sign in asks for it again, and guessing is stopped early.
+- **A website builder, built in.** Drag, write code or ask an AI tool: all three change the same page.
+- **It feels familiar.** Posts, pages, media, menus, users and settings are where you'd look for them.
+- **Light and fast.** One program, a download of under 30 MB for Linux, and under 20 MB of memory for an idle site there. Visitors get finished pages without scripts, with no caching add-on.
+- **Hard to break into.** Safe Rust rules out whole kinds of memory mistakes. Each uploaded picture is opened in a program of its own, access for AI tools runs out, and updates need two signatures.
+- **Easy to find.** Each post and page has a title, a description, a clean address, and tags for sharing and for its other languages.
+
+Being built now, and **not in the released version:**
+
+- **Plugins with hooks.** Actions, filters and checks, each plugin in its own sandbox, with only what you approve.
+
+**Quantum computers:** updates carry a post-quantum signature (ML-DSA-65) beside a classic one, and componentor.com adds a post-quantum key exchange (ML-KEM-768). Passkeys can't have that yet, and your own site's HTTPS depends on the program in front of it.
+
 | In it today | Planned, and not here yet |
 | --- | --- |
-| Setup in English or Norwegian, and sign-in with a passkey or a password | Themes and a website builder |
-| Posts and pages: write, preview, publish, and go back to earlier versions | Plugins, which will run in a sandbox and ask for permission |
+| Setup in English or Norwegian, and sign-in with a passkey or a password | Themes |
+| A page builder, and an editor for posts: preview, publish, and go back to earlier versions | A sitemap and structured data for search engines |
 | Menus, and pictures with a library for them | Scheduled publishing and translation |
 | Users with different rights, and a log of who did what | Apps for the desktop, iOS and Android, and a version that runs in the browser |
-| AI tools through MCP, the open standard they connect with, and an API | Hosting on [componentor.com](https://componentor.com) |
-| SQLite, PostgreSQL, MySQL and MariaDB | |
+| AI tools through MCP, and an API | Hosting on [componentor.com](https://componentor.com) |
+| SQLite, PostgreSQL, MySQL and MariaDB | A second step, and Google, GitHub and Apple, for signing in to a site |
 
 Each part starts as a written decision, with the reasons. They are in [docs/decisions](docs/decisions/). Do you want to help, or tell us what went wrong? [CONTRIBUTING.md](CONTRIBUTING.md) says how.
 

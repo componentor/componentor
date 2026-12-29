@@ -110,9 +110,13 @@ pub(crate) fn make(file: &[u8], limits: &Limits, clock: Clock) -> Result<Made, R
     })
 }
 
-/// The copy of a drawing as it is before anybody asks whether it takes too long to draw. For the tests: most of them are
-/// about what gets into a copy, and a drawing with text is a good one for that too.
-#[doc(hidden)]
+/// The copy of a drawing as it is before anybody asks whether it takes too long to draw. For icons, which have a shorter
+/// list and lower limits of their own (record 0014), and for the tests: most of them are about what gets into a copy, and a
+/// drawing with text is a good one for that too.
+///
+/// # Errors
+///
+/// [`Refused`] says what is wrong with the file.
 pub fn copy_of(file: &[u8], limits: &Limits) -> Result<(String, Vec<LeftOut>), Refused> {
     let made = written(file, limits, &mut Work::new(Clock::new(limits.time)))?;
     Ok((made.copy, made.left_out.into_iter().collect()))

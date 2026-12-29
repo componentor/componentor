@@ -303,7 +303,7 @@ pub async fn trash(host: Inject<ServerHost>, session: Session, request: Request)
         may_empty |= view.allowed.contains(&Action::DeletePicture);
         rows.push(Row {
             one: One::new(&visit, person, &names, view)?,
-            who: known.by.map(|by| names.who(person, &by)),
+            who: known.by.map(|by| names.who(&visit, person, &by)),
             when: When::new(&visit, view.picture.trashed_at.unwrap_or(view.changed_at)),
             days: view.gone_at().map_or(0, |until| days_left(desk.host(), until)),
             pages: known.used_in,

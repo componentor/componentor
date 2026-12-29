@@ -145,7 +145,7 @@ async fn the_page_about_menus_waits_for_the_version_with_them(app: Application) 
         .await
         .assert_see("Sign in without a password")
         .assert_see("has no menus, themes or plugins yet");
-    app.get("/llms.txt").await.assert_see("Themes, menus and a visual");
+    app.get("/llms.txt").await.assert_see("- Themes and menus");
     settings[1].1 = "0.3.0";
     let app = with(&settings);
     app.get(menus).await.assert_ok().assert_see("Make the menu");
@@ -164,8 +164,93 @@ async fn the_page_about_menus_waits_for_the_version_with_them(app: Application) 
     app.get("/llms.txt")
         .await
         .assert_see("a passkey or a password")
-        .assert_see("Themes and a visual")
+        .assert_see("- Themes\n")
+        .assert_see("A website builder for version 0.4.0")
         .assert_dont_see("<!--");
+}
+
+/// The front page says of updates and the website builder what is true of the version that people get.
+#[laravel::test(app = open)]
+async fn the_front_page_follows_the_version_there_is(app: Application) {
+    drop(app);
+    for version in [None, Some("0.1.0"), Some("0.3.1"), Some("0.4.0")] {
+        let mut settings = SETTINGS;
+        settings[0].1 = if version.is_some() { "true" } else { "false" };
+        settings[1].1 = version.unwrap_or("0.1.0");
+        let page = with(&settings).get("/").await.text();
+        let is_from = |from: &str| version.is_some_and(|version| version >= from);
+        // What was there before stays, and what is new comes beside it.
+        assert!(page.contains("Every plugin signed twice"), "{version:?}");
+        assert!(page.contains("Every update signed twice"), "{version:?}");
+        assert_eq!(
+            page.contains("The program checks both before it installs a new version"),
+            is_from("0.2.0"),
+            "{version:?}"
+        );
+        assert_eq!(
+            page.contains("website builder, for 0.4.0"),
+            version.is_some() && !is_from("0.4.0"),
+            "{version:?}"
+        );
+    }
+}
+
+/// How far each thing is, as the page itself says it: with nothing to download, and for each version that brought something.
+#[laravel::test(app = open)]
+async fn the_pages_about_one_thing_say_how_far_it_is(app: Application) {
+    drop(app);
+    let test = "In the test version";
+    let states = [
+        (None, "Works in development", "Works in development", "Being built"),
+        (Some("0.1.0"), test, "Being built", "Coming in 0.4.0"),
+        (Some("0.2.0"), test, test, "Coming in 0.4.0"),
+        (Some("0.3.1"), test, test, "Coming in 0.4.0"),
+        (Some("0.4.0"), test, test, test),
+    ];
+    for (version, dashboard, updates, builder) in states {
+        let mut settings = SETTINGS;
+        settings[0].1 = if version.is_some() { "true" } else { "false" };
+        settings[1].1 = version.unwrap_or("0.1.0");
+        let app = with(&settings);
+        // What the state after some words on a page is.
+        let state = async |path: &str, words: &str| {
+            let page = app.get(path).await.text();
+            let (_, rest) = page
+                .split_once(words)
+                .unwrap_or_else(|| panic!("{path} has no {words}"));
+            let (_, state) = rest.split_once("<p class=\"state state-").unwrap();
+            state.split_once('>').unwrap().1.split('<').next().unwrap().to_owned()
+        };
+        assert_eq!(
+            state("/why", "The first day is the easy part").await,
+            dashboard,
+            "{version:?}"
+        );
+        assert_eq!(state("/why", "Nobody has to ask").await, dashboard, "{version:?}");
+        assert_eq!(
+            state("/ai", "You choose what it may do").await,
+            dashboard,
+            "{version:?}"
+        );
+        assert_eq!(
+            state("/fast", "Visitors get a finished page").await,
+            dashboard,
+            "{version:?}"
+        );
+        assert_eq!(
+            state("/security", "An update needs two signatures").await,
+            updates,
+            "{version:?}"
+        );
+        assert_eq!(state("/website-builder", "<h1").await, builder, "{version:?}");
+        // Plugins aren't in any version yet.
+        assert_eq!(state("/plugins", "<h1").await, "Being built", "{version:?}");
+        // What people can download is told apart from what we have here: menus and updates came later.
+        let why = app.get("/why").await.text();
+        let is_there = |from: &str| version.is_none_or(|version| version >= from);
+        assert_eq!(why.contains("it installs itself"), is_there("0.2.0"), "{version:?}");
+        assert_eq!(why.contains("media, menus, users"), is_there("0.3.0"), "{version:?}");
+    }
 }
 
 #[laravel::test(app = open)]

@@ -15,7 +15,7 @@ use laravel::container::Registrar;
 use laravel::foundation::ServiceProvider;
 
 pub use listener::{Listener, Next, NotNow, Why};
-pub use watch::{MOST_AT_ONCE, Watch, head};
+pub use watch::{AT_ONCE, MOST_AT_ONCE, Watch, head};
 
 /// Registers the one watch of this copy of the server.
 #[derive(Debug)]

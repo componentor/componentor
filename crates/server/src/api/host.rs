@@ -1,8 +1,9 @@
-//! The server's clock and random source, as the core's operations need them.
+//! The server's clock and random source, and the elements that pages are made of, as the core's operations need them.
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError, RwLock};
 
 use componentor_core::operations::Host;
+use componentor_core::page::Elements;
 use componentor_core::ports::{Clock, Rng};
 use componentor_core::{Hlc, HlcClock, NodeId, Result, Timestamp};
 
@@ -12,6 +13,7 @@ use crate::changes::{SystemClock, SystemRandom};
 #[derive(Debug)]
 pub struct ServerHost {
     clock: Mutex<HlcClock>,
+    elements: RwLock<Elements>,
 }
 
 impl ServerHost {
@@ -29,7 +31,14 @@ impl ServerHost {
         let clock = HlcClock::new(NodeId(u64::from_be_bytes(node))).with_max_drift(i64::MAX);
         Ok(Self {
             clock: Mutex::new(clock),
+            elements: RwLock::new(Elements::built_in()),
         })
+    }
+
+    /// From now on, pages are made with these elements (record 0001, decision 86). It's one step: whoever has begun
+    /// with the ones from before goes on with them to the end, and nobody waits.
+    pub fn replace_elements(&self, elements: Elements) {
+        *self.elements.write().unwrap_or_else(PoisonError::into_inner) = elements;
     }
 }
 
@@ -53,6 +62,11 @@ impl Host for ServerHost {
             Some(after) => clock.observe(after, self.now()),
             None => clock.tick(self.now()),
         }
+    }
+
+    fn elements(&self) -> Elements {
+        // A set is whole before it gets here, so nobody can have left half of one behind.
+        self.elements.read().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     fn origin(&self) -> &'static str {

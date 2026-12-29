@@ -51,7 +51,7 @@ async fn a_deep_page_is_saved_published_listed_found_and_restored(app: Applicati
     for path in [
         "/api/v1/content/page?search=deep".to_owned(),
         "/dashboard/content/page?search=deep".to_owned(),
-        format!("/dashboard{at}"),
+        format!("/dashboard{at}/build"),
         format!("/dashboard{at}/history"),
     ] {
         ann.get(&path).await.assert_ok().assert_see("Deep");

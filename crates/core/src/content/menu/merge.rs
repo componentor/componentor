@@ -8,6 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::extras::{Extras, Texts};
 use super::tree::MenuItem;
 use crate::Id;
 
@@ -83,19 +84,34 @@ fn either<T: PartialEq + Clone>(base: &T, wanted: &T, now: &T) -> Option<T> {
     }
 }
 
-fn item(base: &MenuItem, wanted: &MenuItem, now: &MenuItem) -> Option<MenuItem> {
-    let mut names = now.names.clone();
-    let tags: BTreeSet<_> = base.names.keys().chain(wanted.names.keys()).collect();
+/// The same for texts, each language by itself.
+fn texts(base: &Texts, wanted: &Texts, now: &Texts) -> Option<Texts> {
+    let mut texts = now.clone();
+    let tags: BTreeSet<_> = base.keys().chain(wanted.keys()).collect();
     for tag in tags {
-        match either(&base.names.get(tag), &wanted.names.get(tag), &now.names.get(tag))? {
-            Some(name) => names.insert(tag.clone(), name.clone()),
-            None => names.remove(tag),
+        match either(&base.get(tag), &wanted.get(tag), &now.get(tag))? {
+            Some(text) => texts.insert(tag.clone(), text.clone()),
+            None => texts.remove(tag),
         };
     }
+    Some(texts)
+}
+
+fn item(base: &MenuItem, wanted: &MenuItem, now: &MenuItem) -> Option<MenuItem> {
+    let [old, new, is] = [&base.extras, &wanted.extras, &now.extras];
     Some(MenuItem {
         id: now.id,
         to: either(&base.to, &wanted.to, &now.to)?,
-        names,
+        names: texts(&base.names, &wanted.names, &now.names)?,
+        extras: Extras {
+            about: texts(&old.about, &new.about, &is.about)?,
+            picture: either(&old.picture, &new.picture, &is.picture)?,
+            icon: either(&old.icon, &new.icon, &is.icon)?,
+            icon_only: either(&old.icon_only, &new.icon_only, &is.icon_only)?,
+            new_tab: either(&old.new_tab, &new.new_tab, &is.new_tab)?,
+            opens: either(&old.opens, &new.opens, &is.opens)?,
+            seen_by: either(&old.seen_by, &new.seen_by, &is.seen_by)?,
+        },
         items: Vec::new(),
     })
 }
@@ -205,7 +221,7 @@ pub struct Summary {
     pub removed: usize,
     /// Those in another place. What came along under them doesn't count.
     pub moved: usize,
-    /// Those with another name or that lead elsewhere.
+    /// Those that lead elsewhere, or have another name or anything else that is their own.
     pub changed: usize,
 }
 
@@ -298,6 +314,23 @@ mod tests {
         assert_eq!(merge(&base, &mine, &theirs), None);
         // What somebody else has changed isn't removed.
         assert_eq!(merge(&base, &base[1..], &theirs), None);
+    }
+
+    #[test]
+    fn each_choice_of_an_item_is_put_together_by_itself() {
+        let base = tree("1 2");
+        let (mut mine, mut theirs) = (base.clone(), base.clone());
+        mine[0].extras.icon = Some("star".into());
+        mine[0].extras.about.insert("en".parse().unwrap(), "Fresh".into());
+        theirs[0].extras.new_tab = true;
+        theirs[0].extras.about.insert("nb".parse().unwrap(), "Ferskt".into());
+        let both = merge(&base, &mine, &theirs).unwrap();
+        let extras = &both[0].extras;
+        assert!(extras.new_tab && extras.icon.is_some() && extras.about.len() == 2);
+        assert_eq!(merge(&mine, &base, &both).unwrap(), theirs);
+
+        theirs[0].extras.icon = Some("heart".into());
+        assert_eq!(merge(&base, &mine, &theirs), None);
     }
 
     #[test]

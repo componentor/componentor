@@ -1,0 +1,13 @@
+name = Button
+description = A link that stands out, for what you most want people to do.
+setting-text = Text
+setting-text-help = What happens when somebody presses it, such as “Order a cake”.
+setting-link = Goes to
+setting-look = Look
+choice-look-main = Main
+choice-look-second = Second
+choice-look-quiet = Quiet
+setting-icon = Icon
+setting-label = Read aloud as
+setting-label-help = For people who listen to the page. Needed when there are no words, only an icon.
+nameless = Link

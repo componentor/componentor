@@ -4,9 +4,10 @@
 use laravel::prelude::*;
 use laravel::resolve;
 
+use super::leaving_a_provider::Goodbye;
 use super::second_step::trusted;
 use super::security::SECURITY;
-use super::visitor::{asker, by, confirm_first, current, go, page, say, slow_down, warn};
+use super::visitor::{asker, by, confirm_first, current, go, page, say, say_with, slow_down, warn};
 use crate::audit::{self, Action};
 use crate::bans;
 use crate::data;
@@ -15,16 +16,17 @@ use crate::emails;
 use crate::hosting;
 use crate::leaving::{self, Kept, Left, WAIT};
 use crate::organizations::{self, ownership};
+use crate::people::{self, Asker};
 use crate::rate_limits::{self, DOWNLOAD};
-use crate::session;
-use crate::sign_in::{LONGEST_NAME, Providers};
+use crate::session::{self, Proof};
+use crate::sign_in::{LONGEST_NAME, Permission, Provider, Providers};
 use crate::{notices, terms};
 
 const ACCOUNT: &str = "/account";
 const SIGN_IN_PAGE: &str = "/sign-in";
 pub const DETAILS: &str = "/account/details";
 const DATA: &str = "/account/data";
-const DELETE: &str = "/account/delete";
+pub const DELETE: &str = "/account/delete";
 
 pub async fn details(session: Session) -> laravel::Result<Response> {
     let Some(person) = current(&session).await? else {
@@ -142,7 +144,17 @@ pub async fn about_deleting(session: Session) -> laravel::Result<Response> {
     let held_back_by = leaving::holds_back(person.id).await?;
     let searches = ownership::of_member(person.id).await?;
     let name_of = |id| mine.iter().find(|one| one.id == id).map(|one| one.name.clone());
+    // Those of theirs that want their permission back.
+    let providers = resolve::<Providers>().await?;
+    let logins = people::logins(person.id).await?;
+    let wants_back = providers
+        .iter()
+        .find(|provider| {
+            provider.wants_permission_back().is_some() && logins.iter().any(|login| login.provider == provider.key())
+        })
+        .map(Provider::key);
     let data = data! {
+        wants_back,
         at_once => leaving::can_at_once(person.id, proof).await?,
         waits => leaving::waits(person.id).await?,
         on => session::now() + WAIT,
@@ -177,26 +189,52 @@ pub async fn delete(session: Session, request: Request) -> laravel::Result<Respo
         return confirm_first(DELETE);
     };
     let form: Delete = request.parse()?;
-    let asker = asker(&person, &request);
-    let was_blocked = bans::is_blocked(person.id).await?;
-    match leaving::ask(asker, proof, form.at_once).await? {
+    leave(&session, asker(&person, &request), proof, form.at_once, None).await
+}
+
+/// Delete the account, and give a provider its permission back if they went there for that. If the account waits, that is
+/// done now all the same: whoever keeps it is asked again the next time they sign in there.
+pub async fn leave(
+    session: &Session,
+    asker: Asker,
+    proof: Proof,
+    at_once: bool,
+    goodbye: Option<(&dyn Provider, Permission)>,
+) -> laravel::Result<Response> {
+    let person = asker.by.person;
+    let was_blocked = bans::is_blocked(person).await?;
+    let providers = resolve::<Providers>().await?;
+    let logins = people::logins(person).await?;
+    let without = (logins.iter()).find_map(|login| Goodbye::without(providers.get(&login.provider)?));
+    match leaving::ask(asker, proof, at_once).await? {
         Left::Done => {
-            session::sign_out(&session)?;
+            session::sign_out(session)?;
+            let goodbye = match goodbye {
+                Some((provider, permission)) => Goodbye::say(provider, permission).await,
+                None => without,
+            };
             // Shown right here: the session that could carry a message to another page is gone.
-            page(&session, "deleted", data! { was_blocked }).await
+            page(session, "deleted", data! { was_blocked, goodbye }).await
         }
         Left::Waits(_) => {
-            session::only_this_one(&session, asker.next_round()).await?;
-            say(
-                &session,
-                "Every other browser is signed out. If you change your mind, press “Keep my account”.",
-            );
+            session::only_this_one(session, asker.next_round()).await?;
+            let goodbye = match goodbye {
+                Some((provider, permission)) => Goodbye::say(provider, permission).await,
+                None => without,
+            };
+            let (more, link) = goodbye.map(|goodbye| goodbye.words()).unwrap_or_default();
+            let text =
+                format!("Every other browser is signed out. If you change your mind, press “Keep my account”.{more}");
+            match link {
+                Some((link, page)) => say_with(session, &text, &link, page),
+                None => say(session, text),
+            }
             go(ACCOUNT)
         }
         // The page says when.
         Left::WaitsAlready(_) => go(DELETE),
         Left::OnlyOwner => {
-            warn(&session, "An organization needs you as its owner. Nothing was deleted.");
+            warn(session, "An organization needs you as its owner. Nothing was deleted.");
             go(DELETE)
         }
         Left::Nobody => go(SIGN_IN_PAGE),

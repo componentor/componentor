@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use componentor_accounts::in_time;
 
-use super::Identity;
+use super::{Identity, Secrets};
 use crate::people::Entry;
 use crate::session::now;
 
@@ -29,6 +29,11 @@ pub enum Purpose {
     Confirm,
     /// Sign in again, to undo a passkey or a second step in the safety period (Decision 44).
     Undo,
+    /// Disconnect this very login, and give the provider its permission back (Decision 40).
+    Disconnect,
+    /// The same with the whole account: on its day, or at once.
+    Delete,
+    DeleteAtOnce,
 }
 
 /// One trip to a provider. It works once, in the browser that started it.
@@ -36,11 +41,13 @@ pub enum Purpose {
 pub struct Attempt {
     provider: String,
     pub purpose: Purpose,
-    pub nonce: String,
+    pub secrets: Secrets,
     /// Where to go afterwards: one of our own paths.
     pub next: Option<String>,
     /// Who was signed in when it started.
     pub person: Option<Uuid>,
+    /// The login that they want to disconnect.
+    pub login: Option<Uuid>,
     started_at: i64,
 }
 
@@ -52,13 +59,18 @@ impl Attempt {
         purpose: Purpose,
         next: Option<String>,
         person: Option<Uuid>,
+        login: Option<Uuid>,
     ) -> Self {
         let attempt = Self {
             provider: provider.to_owned(),
             purpose,
-            nonce: random(43),
+            secrets: Secrets {
+                nonce: random(43),
+                state: random(43),
+            },
             next,
             person,
+            login,
             started_at: now().as_second(),
         };
         session.put(ATTEMPT, &attempt);

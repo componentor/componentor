@@ -12,6 +12,9 @@ CREATE TABLE `drafts` (`id` varchar not null, `version` integer not null, `clock
 CREATE INDEX `drafts_updated_at_index` on `drafts` (`updated_at`);
 CREATE TABLE `field_groups` (`id` varchar not null, `version` integer not null, `clocks` text not null, `name` varchar not null, `title` varchar not null, `locations` text not null, `definitions` text not null, `source` varchar not null, `schema_version` integer not null, `sync_hash` varchar null, `created_at` datetime not null, `updated_at` datetime not null, primary key (`id`));
 CREATE UNIQUE INDEX `field_groups_name_unique` on `field_groups` (`name`);
+CREATE TABLE `icon_sets` (`id` varchar not null, `version` integer not null, `clocks` text not null, `name` varchar not null, `icons` integer not null, `created_at` datetime not null, `updated_at` datetime not null, primary key (`id`));
+CREATE TABLE `icons` (`id` varchar not null, `version` integer not null, `clocks` text not null, `set_id` varchar not null, `name` varchar not null, `drawing` text not null, `created_at` datetime not null, `updated_at` datetime not null, primary key (`id`));
+CREATE UNIQUE INDEX `icons_set_id_name_unique` on `icons` (`set_id`, `name`);
 CREATE TABLE `kept_changes` (`id` varchar not null, `version` integer not null, `clocks` text not null, `everything_until` varchar not null, `places` text not null, `created_at` datetime not null, `updated_at` datetime not null, primary key (`id`));
 CREATE TABLE `languages` (`id` varchar not null, `version` integer not null, `clocks` text not null, `tag` varchar not null, `name` varchar not null, `path` varchar not null, `tone` text not null, `fallback` varchar null, `position` integer not null, `visible` tinyint(1) not null, `created_at` datetime not null, `updated_at` datetime not null, primary key (`id`));
 CREATE UNIQUE INDEX `languages_path_unique` on `languages` (`path`);
@@ -52,6 +55,8 @@ CREATE TABLE `role_capabilities` (`id` varchar not null, `version` integer not n
 CREATE UNIQUE INDEX `role_capabilities_role_id_capability_unique` on `role_capabilities` (`role_id`, `capability`);
 CREATE TABLE `roles` (`id` varchar not null, `version` integer not null, `clocks` text not null, `name` varchar not null, `label` varchar not null, `created_at` datetime not null, `updated_at` datetime not null, primary key (`id`));
 CREATE UNIQUE INDEX `roles_name_unique` on `roles` (`name`);
+CREATE TABLE `saves` (`id` varchar not null, `number` integer not null, `entry_id` varchar not null, `user_id` varchar not null, `answer` text not null, `saved_at` datetime not null, primary key (`id`));
+CREATE INDEX `saves_entry_id_index` on `saves` (`entry_id`);
 CREATE TABLE `taxonomies` (`id` varchar not null, `version` integer not null, `clocks` text not null, `name` varchar not null, `labels` text not null, `hierarchical` tinyint(1) not null, `applies_to` text not null, `settings` text not null, `source` varchar not null, `created_at` datetime not null, `updated_at` datetime not null, primary key (`id`));
 CREATE UNIQUE INDEX `taxonomies_name_unique` on `taxonomies` (`name`);
 CREATE TABLE `term_relationships` (`id` varchar not null, `version` integer not null, `clocks` text not null, `term_id` varchar not null, `object_kind` varchar not null, `object_id` varchar not null, `position` integer not null, `created_at` datetime not null, `updated_at` datetime not null, primary key (`id`));

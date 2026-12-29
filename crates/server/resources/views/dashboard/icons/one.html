@@ -1,0 +1,18 @@
+{# One icon set, with its icons. #}
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.parts" import icon, toasts %}
+{% from "server::dashboard.icons.parts" import bring %}
+{% set here = "/dashboard/media" %}{% set trail = [(t("menu-media"), "/dashboard/media"), (t("icons"), page.list), (page.name, page.base)] %}
+{% block title %}{{ page.name }}{% endblock %}
+{% block scripts %}<link rel="stylesheet" href="/dashboard/media.css"><link rel="stylesheet" href="/dashboard/icons.css"><script type="module" src="/dashboard/icons.js"></script>{% endblock %}
+{% block content %}<div class="page"><h1 tabindex="-1">{{ page.name }}</h1><p>{{ t("icons-count", count=page.count) }}</p>
+{% if page.may_add %}<section class="group" aria-label="{{ t("icons-add-here") }}">{{ bring(page.id) }}</section>{% endif %}
+<section class="group" aria-label="{{ t("icons") }}">
+  {% if page.count %}<form class="icons-find" method="get" action="{{ page.base }}" role="search"><label class="input-icon"><input class="input" type="search" name="find" value="{{ page.find }}" maxlength="100" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="{{ t("icons-find") }}" placeholder="{{ t("icons-find") }}">{{ icon("search") }}</label><button class="button button-line">{{ t("show") }}</button></form>{% endif %}
+  {% if page.icons %}<ul class="card icons-all">{% for one in page.icons %}<li data-key="{{ one.id }}">{{ one.drawn|safe }}<span>{{ one.name }}</span>{% if page.may_delete %}<a class="button button-quiet button-icon" href="{{ page.list }}/{{ one.id }}/delete" aria-label="{{ t("icons-delete-one", name=one.name) }}">{{ icon("trash") }}</a>{% endif %}</li>{% endfor %}</ul>
+  {% if page.has_more %}<p class="help">{{ t("icons-find-first") }}</p>{% endif %}
+  {% elif page.find %}<p>{{ t("menu-add-found-nothing") }}</p>{% else %}<p>{{ t("icons-empty") }}</p>{% endif %}</section>
+{% if page.may_rename %}<section class="group" aria-labelledby="rename"><h2 id="rename">{{ t("icons-name-text") }}</h2>
+  <form class="form" method="post" action="{{ page.base }}/rename"><div class="field"><label for="name">{{ t("icons-name") }}</label><input class="input" id="name" name="name" value="{{ page.name }}" maxlength="{{ page.most_name }}" autocomplete="off" required></div><div class="form-end"><button class="button button-line">{{ t("save") }}</button></div></form></section>{% endif %}
+{% if page.may_delete %}<section class="group"><a class="button button-line" href="{{ page.base }}/delete">{{ icon("trash") }}{{ t("icons-delete-set") }}</a></section>{% endif %}
+</div>{{ toasts() }}{% endblock %}

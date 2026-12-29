@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use crate::support::providers::{ANN, BO, Browser, Someone, honest};
 use crate::support::stand_in::{CLIENT_ID, SETTINGS};
-use app::sign_in::{Answer, Identity, Provider, Providers, Refused};
+use app::sign_in::{Answer, Identity, Proved, Provider, Providers, Refused, Secrets};
 use componentor_email::Suppliers;
 use laravel::db::{self, col, values};
 use laravel::http::Redirect;
@@ -54,7 +54,7 @@ async fn login_ids(person: Uuid) -> Vec<Uuid> {
 
 // Which providers exist.
 
-const ADDRESSES: [&str; 41] = [
+const ADDRESSES: [&str; 45] = [
     "/sign-in",
     "/sign-in/new-login",
     "/sign-in/new-login/create",
@@ -96,6 +96,10 @@ const ADDRESSES: [&str; 41] = [
     "/auth/google/callback",
     "/auth/github",
     "/auth/github/callback",
+    "/auth/apple",
+    "/auth/apple/callback",
+    "/auth/apple/return",
+    "/auth/apple/notices",
 ];
 
 #[laravel::test(app = app::testing::create)]
@@ -210,12 +214,12 @@ impl Provider for Pigeon {
         "Pigeon Post"
     }
 
-    fn start<'a>(&'a self, nonce: &'a str) -> Answer<'a, laravel::Result<Redirect>> {
-        Box::pin(async move { Ok(Redirect::to(format!("https://pigeon.example/?nonce={nonce}"))) })
+    fn start<'a>(&'a self, secrets: &'a Secrets) -> Answer<'a, laravel::Result<Redirect>> {
+        Box::pin(async move { Ok(Redirect::to(format!("https://pigeon.example/?nonce={}", secrets.nonce))) })
     }
 
-    fn finish<'a>(&'a self, _nonce: &'a str) -> Answer<'a, Result<Identity, Refused>> {
-        Box::pin(async { Identity::new("pigeon", "coo", [Some("Ann".to_owned())], None) })
+    fn finish<'a>(&'a self, _secrets: &'a Secrets) -> Answer<'a, Result<Proved, Refused>> {
+        Box::pin(async { Identity::new("pigeon", "coo", [Some("Ann".to_owned())], None).map(Proved::from) })
     }
 }
 
@@ -1012,13 +1016,14 @@ async fn an_account_with_anything_in_it_is_not_empty(app: Application) -> larave
         })
         .map(|(table, _)| table.as_str())
         .collect();
-    // A session, a log entry, a closed notice and the note about the terms aren't something to miss. Neither is a review or a complaint
+    // A session, a log entry, a closed notice, a notice from Apple and the note about the terms aren't something to miss. Neither is a review or a complaint
     // before anyone was warned. `bans.rs`, `fair_names.rs`, `site_names.rs` and `staff.rs` have tests of their own for
     // theirs. A site has a name, so whoever has one isn't empty. Invitations, stops and searches for an owner are about an organization, and whoever belongs to one isn't empty.
     assert_eq!(
         theirs,
         BTreeSet::from([
             "accepted_terms",
+            "apple_notices",
             "audit_log",
             "bans",
             "closed_notices",

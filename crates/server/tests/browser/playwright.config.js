@@ -5,9 +5,9 @@
 //   npm test
 //
 // It builds and starts the server by itself, on ports and databases of its own: once with a site that is
-// set up, and three times for each browser with a new site: one is set up with a passkey, one from an account at
-// componentor.com, and one with a password. BROWSER_TEST_URL uses a server that already runs
-// instead, and then only the parts can be tested.
+// set up, and five times for each browser: three with a new site, of which one is set up with a passkey, one from an account at
+// componentor.com and one with a password, one that is set up and gets other designs, and one that gets a front
+// page. BROWSER_TEST_URL uses a server that already runs instead, and then only the parts can be tested.
 import { availableParallelism } from 'node:os';
 import { defineConfig, devices } from '@playwright/test';
 import { PORT, serverEnv, SITE, thereEnv } from './servers.js';
@@ -21,6 +21,8 @@ const projects = [
   { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
   { name: 'webkit', use: { ...devices['Desktop Safari'] } },
 ];
+
+const setUp = `setup --title "${SITE.title}" --name "${SITE.name}" --email ${SITE.email}`;
 
 /** A server with an empty database, or with what the commands in `first` put in it. */
 const serve = (port, first = [], more = {}) => ({
@@ -48,9 +50,11 @@ export default defineConfig({
   use: { baseURL, contextOptions: { reducedMotion: 'reduce' } },
   projects,
   webServer: process.env.BROWSER_TEST_URL ? undefined : [
-    serve(port, [`setup --title "${SITE.title}" --name "${SITE.name}" --email ${SITE.email}`]),
+    serve(port, [setUp]),
     ...projects.map((_, index) => serve(port + 1 + index)),
     ...projects.map((_, index) => serve(port + 4 + index, [], thereEnv(index))),
     ...projects.map((_, index) => serve(port + 10 + index)),
+    ...projects.map((_, index) => serve(port + 13 + index, [setUp])),
+    ...projects.map((_, index) => serve(port + 16 + index, [setUp])),
   ],
 });

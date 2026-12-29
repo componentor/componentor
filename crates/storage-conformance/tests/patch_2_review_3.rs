@@ -15,7 +15,7 @@ use std::sync::Arc;
 use componentor_core::Error;
 use componentor_core::access::{Caller, Permissions};
 use componentor_core::operations::{Content, EntryEdit, EntryView, NewEntry, Place};
-use componentor_core::page::Effort;
+use componentor_core::page::{self, Effort};
 use componentor_storage_conformance::World;
 use componentor_storage_conformance::operations::{Office, ai};
 use memory::{Memory, run};
@@ -112,7 +112,12 @@ impl Dice {
 
 /// A request that may do so much work.
 fn content<'a>(office: &'a Office<'a, Memory>, storage: &'a Memory, steps: usize) -> Content<'a, Memory, World> {
-    Content::within(storage, office.world(), Arc::new(Effort::with_only(steps)))
+    Content::within(
+        storage,
+        office.world(),
+        page::Elements::built_in(),
+        Arc::new(Effort::with_only(steps)),
+    )
 }
 
 fn words_of(text: &str) -> impl Iterator<Item = &str> {

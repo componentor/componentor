@@ -56,7 +56,7 @@ async fn a_long_page_is_written_published_and_found(app: Application) {
         "/dashboard/content/page".to_owned(),
         "/dashboard/content/page?search=something".to_owned(),
         "/dashboard/log".to_owned(),
-        format!("/dashboard{at}"),
+        format!("/dashboard{at}/build"),
         format!("/dashboard{at}/history"),
         "/".to_owned(),
         "/one".to_owned(),

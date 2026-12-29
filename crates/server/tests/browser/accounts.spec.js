@@ -1,6 +1,6 @@
 // Signing in, users, roles, invitations and the profile, on a site that is set up.
 import {
-  anHourLater, check, device, expect, heading, invitation, join, notice, PHONE, press, saveCodes, signOut, somebody, test,
+  anHourLater, check, device, expect, forgetLostRequests, heading, invitation, join, notice, PHONE, press, saveCodes, signOut, somebody, test,
 } from './support.js';
 
 test.skip(Boolean(process.env.BROWSER_TEST_URL), 'it needs a site with known users');
@@ -17,6 +17,52 @@ async function listed(page, email) {
   while (!(await row.count()) && (await next.count())) await page.goto(await next.getAttribute('href'));
   return row;
 }
+
+test('whoever accepts an invitation is told what went wrong, and nothing that is typed is gone', async ({ page, browserName, problems }) => {
+  await device(page, browserName);
+  await page.goto(invitation('author').link);
+  await page.getByLabel('Your name').fill('Bo Example');
+  const accept = page.getByRole('button', { name: 'Accept with a passkey', exact: true });
+  const says = async (words) => {
+    await accept.click();
+    await expect(page.getByRole('alert')).toHaveText(words);
+    await expect(accept).toBeEnabled();
+    await expect(page.getByLabel('Your name')).toHaveValue('Bo Example');
+  };
+  const answers = [
+    // Nobody answers, the server fails, and what it says isn't what the page expects.
+    [(route) => route.abort(), 'That didn’t work. Please try again in a moment.'],
+    [(route) => route.fulfill({ status: 500, body: '' }), 'That didn’t work. Please try again in a moment.'],
+    [(route) => route.fulfill({ body: '<!DOCTYPE html>' }), 'That didn’t work. Please try again in a moment.'],
+    [(route) => route.fulfill({ json: { problem: 'It has been used.' } }), 'It has been used.'],
+  ];
+  for (const [answer, words] of answers) {
+    await page.route('**/dashboard/invitation/passkey', answer, { times: 1 });
+    await says(words);
+  }
+  forgetLostRequests(problems);
+  // Their device makes none, once.
+  await page.evaluate(() => {
+    const real = navigator.credentials;
+    const create = real.create.bind(real);
+    real.create = async () => {
+      real.create = create;
+      throw new DOMException('No', 'NotAllowedError');
+    };
+  });
+  await says('Nothing was chosen, or it took too long. Please try again.');
+  // The question is answered, but it's about another one by then.
+  await page.route('**/dashboard/invitation', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    return route.continue({ postData: 'name=Bo+Example&reply=%7B%7D' });
+  }, { times: 1 });
+  await accept.click();
+  await expect(page.getByRole('alert')).toHaveText('The passkey couldn’t be made. Please try again.');
+  await expect(page.getByLabel('Your name')).toHaveValue('Bo Example');
+  await page.unrouteAll();
+  await accept.click();
+  await heading(page, 'Save your recovery codes');
+});
 
 test('an invitation makes someone a user, who can sign in with a passkey or a recovery code', async ({ page, browserName }) => {
   test.slow();

@@ -1,0 +1,5 @@
+{# Where someone types what they look for: something to lead to or an address, an icon, or a picture. The window with a
+   script is for any of them, and has the words of each. #}
+{% macro find(action, to, text, what="pick") %}{% set says = t("menu-add-find") if what == "pick" else t("menu-find-" ~ what) %}<form class="pick-find" method="get" action="{{ action }}" role="search" data-find><input type="hidden" name="to" value="{{ to }}">
+  <label class="input-icon"><input class="input" type="search" name="find" value="{{ text }}" maxlength="2000" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="{{ says }}" placeholder="{{ says }}"{% if what == "pick" %} aria-describedby="pick-help"{% endif %}>{{ icon("search") }}</label><button class="button button-line without-script">{{ t("show") }}</button>
+  {% if what == "pick" %}<p class="help" id="pick-help">{{ t("menu-add-find-help") }}</p>{% endif %}</form>{% endmacro %}

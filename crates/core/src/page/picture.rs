@@ -8,10 +8,13 @@ use std::fmt::Write as _;
 
 use serde_json::{Value as Json, json};
 
-use super::element::{self, PICTURE};
+use super::element;
+use super::own_icons;
 use super::render::escape_all;
-use super::{Element, Page};
+use super::style::{self, NamedStyles};
+use super::{Element, Icons, Page};
 use crate::Id;
+use crate::content::icon_set::own_icon;
 use crate::content::media::{CopyKind, PictureCopy};
 use crate::content::{Picture, PictureFile};
 
@@ -50,6 +53,22 @@ impl Pictures {
             .iter()
             .filter(|(_, picture)| picture.is_none())
             .map(|(id, _)| *id)
+    }
+
+    /// Read what [`to_json`](Self::to_json) wrote, for a program that shows pages without the database. What isn't said
+    /// there is empty here, and one that can't be read is left out.
+    #[must_use]
+    pub fn from_json(json: &Json) -> Self {
+        let one = |json: &Json| {
+            let id: Id = json["id"].as_str()?.parse().ok()?;
+            Some((id, Picture::from_public(id, json)))
+        };
+        Self(json.as_array().into_iter().flatten().filter_map(one).collect())
+    }
+
+    /// These, and what `more` says about others and the same.
+    pub fn extend(&mut self, more: Self) {
+        self.0.extend(more.0);
     }
 
     /// What a program needs to show each of them: its state, its size and where its copies are. Of one in the trash only
@@ -129,14 +148,20 @@ impl<'a> Placed<'a> {
 pub struct Look<'a> {
     /// The pictures on it.
     pub pictures: &'a Pictures,
+    /// The icons of the site's own on it.
+    pub icons: &'a Icons,
     /// How wide a picture is on each screen, as `sizes` in HTML: one that is as wide as the text, and a wider one.
     pub sizes: [&'a str; 2],
     /// What the button says that stops a moving picture. `None` for a place where nothing moves, such as a list.
     pub stop: Option<&'a str>,
     /// Whether the first picture is probably on the screen at once. The others are fetched when they are near it.
     pub first_at_once: bool,
+    /// The language of the page, for the few words that an element says itself.
+    pub language: &'a str,
     /// Whether each element has its id in `data-block`, for a preview that marks changes.
     pub ids: bool,
+    /// The named styles of the site, which elements can have the look of.
+    pub styles: &'a NamedStyles,
 }
 
 impl<'a> Look<'a> {
@@ -145,10 +170,13 @@ impl<'a> Look<'a> {
     pub const fn plain(pictures: &'a Pictures) -> Self {
         Self {
             pictures,
+            icons: &own_icons::NONE,
             sizes: ["100vw", "100vw"],
             stop: Some("Stop"),
             first_at_once: true,
+            language: "en",
             ids: false,
+            styles: &style::NONE,
         }
     }
 }
@@ -157,8 +185,8 @@ impl Element {
     /// The picture that this element shows, if it's one.
     #[must_use]
     pub fn picture(&self) -> Option<Placed<'_>> {
-        element::definition(&self.ty, self.version)
-            .filter(|definition| definition.name == PICTURE)
+        self.definition()
+            .filter(|definition| definition.setting("picture").is_some())
             .and_then(|_| Placed::read(&self.props))
     }
 }
@@ -170,16 +198,14 @@ impl Page {
     }
 }
 
-/// The pictures in a page as it's stored, without reading all of it.
-pub(crate) fn ids_in(page: &Json) -> Vec<Id> {
-    fn collect(elements: Option<&Json>, found: &mut Vec<Id>) {
+/// The pictures in a page as it's stored, and the icons of the site's own, without reading all of it.
+pub(crate) fn ids_in(page: &Json) -> [Vec<Id>; 2] {
+    fn collect(elements: Option<&Json>, found: &mut [Vec<Id>; 2]) {
         for element in elements.and_then(Json::as_array).into_iter().flatten() {
-            let version = element.get("version").and_then(Json::as_u64).unwrap_or(1);
-            let ty = element.get("type").and_then(Json::as_str).unwrap_or_default();
-            if ty == PICTURE && element::newest(ty).is_some_and(|newest| u64::from(newest.version) == version) {
-                let id = element.pointer("/props/picture").and_then(Json::as_str);
-                found.extend(id.and_then(|id| id.parse::<Id>().ok()));
-            }
+            // Every element calls them that. So one is also in use on an element whose plugin is turned off.
+            let setting = |name| element.pointer(name).and_then(Json::as_str);
+            found[0].extend(setting("/props/picture").and_then(|id| id.parse::<Id>().ok()));
+            found[1].extend(setting("/props/icon").and_then(own_icon));
             for inside in element
                 .get("slots")
                 .and_then(Json::as_object)
@@ -190,7 +216,7 @@ pub(crate) fn ids_in(page: &Json) -> Vec<Id> {
             }
         }
     }
-    let mut found = Vec::new();
+    let mut found = [Vec::new(), Vec::new()];
     collect(page.get("root"), &mut found);
     found
 }

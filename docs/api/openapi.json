@@ -5174,6 +5174,1061 @@
           }
         }
       }
+    },
+    "/icon-sets": {
+      "get": {
+        "operationId": "listIconSets",
+        "summary": "The site's own icon sets, by name.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IconSetList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "addIcons",
+        "summary": "Bring icons, in a new set or in one that is there. Those that can't be icons are left out, and it says why.",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "It's made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddedIcons"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Others are changing it right now, and nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "What was sent isn't `application/json`. That is needed even with nothing to send.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "What was sent isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "What was sent is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewIcons"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/icon-sets/{id}": {
+      "get": {
+        "operationId": "getIconSet",
+        "summary": "A set with its icons, by name. At most 200 at once.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the set.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "find",
+            "in": "query",
+            "required": false,
+            "description": "The beginnings of words in the names. Otherwise all icons.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IconSetWithIcons"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteIcons",
+        "summary": "Delete a set with its icons, or one icon, for good. AI tools can't.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the set, or of one icon.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "also_used",
+            "in": "query",
+            "required": false,
+            "description": "Needed for one that is shown somewhere. Those places then show only the words beside it.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It's gone."
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Others are changing it right now, and nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "What was sent isn't `application/json`. That is needed even with nothing to send.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "What was sent isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "What was sent is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/icon-sets/{id}/rename": {
+      "post": {
+        "operationId": "renameIconSet",
+        "summary": "Give a set another name.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the set.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IconSet"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Others are changing it right now, and nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "What was sent isn't `application/json`. That is needed even with nothing to send.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "What was sent isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "What was sent is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IconSetName"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/icon-sets/{id}/uses": {
+      "get": {
+        "operationId": "iconUses",
+        "summary": "The entries and menus that show an icon, or any of a set. An entry counts when visitors see it there, and when only its working copy has it.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the set, or of one icon.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IconUses"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/design": {
+      "get": {
+        "operationId": "getDesign",
+        "summary": "The colors, fonts, sizes, room, corners and shadows that the whole site is made with.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Design"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "changeDesign",
+        "summary": "Change the design of the site. Visitors see it at once, on every page. AI tools can't.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Design"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else changed the same since, and `clashes` holds both. Or the version is too far behind (`read_again`). Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "What was sent isn't `application/json`. That is needed even with nothing to send.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "What was sent isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "What was sent is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DesignEdit"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/front-page": {
+      "get": {
+        "operationId": "getFrontPage",
+        "summary": "What the front page shows in each language: the newest posts, or a page. Look here before you take a page off the site or move it to the trash: when it's the front page, visitors get the newest posts instead.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrontPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "changeFrontPage",
+        "summary": "Choose a published page as the front page, or the newest posts. Visitors see it at once. It takes the right to change the site's settings, and of an AI tool also the permission to publish.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrontPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else changed the same since, and `clashes` holds both. Or the version is too far behind (`read_again`). Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "What was sent isn't `application/json`. That is needed even with nothing to send.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "What was sent isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "What was sent is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FrontPageEdit"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/elements": {
+      "get": {
+        "operationId": "listElements",
+        "summary": "Everything that a page can be made of, with names and explanations: elements, styles and icons.",
+        "parameters": [
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "description": "The language of the names, such as `nb`. Otherwise `en`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Elements"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5327,6 +6382,72 @@
             },
             "description": "The pictures on the page and in the image fields, as they are now."
           },
+          "icons": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The `icon` in an element."
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "there",
+                    "gone"
+                  ],
+                  "description": "Of one that is gone, only the words beside it are shown."
+                },
+                "name": {
+                  "type": "string",
+                  "description": "For those who may see the working copy."
+                },
+                "svg": {
+                  "type": "string",
+                  "description": "How it looks, as a file. With the whole page only."
+                },
+                "drawing": {
+                  "type": "object",
+                  "description": "What it's made of, for the builder."
+                }
+              },
+              "required": [
+                "id",
+                "state"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The icons on the page that are in a set of the site, as they are now. The built-in ones aren't here."
+          },
+          "reminders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "element": {
+                  "type": "string"
+                },
+                "lacks": {
+                  "enum": [
+                    "name",
+                    "description"
+                  ]
+                },
+                "says": {
+                  "type": "string",
+                  "description": "What is missing, and what to do about it."
+                }
+              },
+              "required": [
+                "element",
+                "lacks",
+                "says"
+              ],
+              "additionalProperties": false
+            },
+            "description": "What people who listen to the page would miss. It can be published anyway."
+          },
           "allowed": {
             "type": "array",
             "items": {
@@ -5369,6 +6490,8 @@
           "fields",
           "withheld_fields",
           "pictures",
+          "icons",
+          "reminders",
           "allowed",
           "content"
         ],
@@ -5523,6 +6646,72 @@
             },
             "description": "The pictures on the page and in the image fields, as they are now."
           },
+          "icons": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The `icon` in an element."
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "there",
+                    "gone"
+                  ],
+                  "description": "Of one that is gone, only the words beside it are shown."
+                },
+                "name": {
+                  "type": "string",
+                  "description": "For those who may see the working copy."
+                },
+                "svg": {
+                  "type": "string",
+                  "description": "How it looks, as a file. With the whole page only."
+                },
+                "drawing": {
+                  "type": "object",
+                  "description": "What it's made of, for the builder."
+                }
+              },
+              "required": [
+                "id",
+                "state"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The icons on the page that are in a set of the site, as they are now. The built-in ones aren't here."
+          },
+          "reminders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "element": {
+                  "type": "string"
+                },
+                "lacks": {
+                  "enum": [
+                    "name",
+                    "description"
+                  ]
+                },
+                "says": {
+                  "type": "string",
+                  "description": "What is missing, and what to do about it."
+                }
+              },
+              "required": [
+                "element",
+                "lacks",
+                "says"
+              ],
+              "additionalProperties": false
+            },
+            "description": "What people who listen to the page would miss. It can be published anyway."
+          },
           "allowed": {
             "type": "array",
             "items": {
@@ -5568,6 +6757,10 @@
                 },
                 "level": {
                   "type": "integer"
+                },
+                "missing": {
+                  "type": "boolean",
+                  "description": "Whether the site has no such element now. What is in it is kept."
                 }
               },
               "required": [
@@ -5598,6 +6791,8 @@
           "fields",
           "withheld_fields",
           "pictures",
+          "icons",
+          "reminders",
           "allowed",
           "outline"
         ],
@@ -5847,6 +7042,209 @@
         "oneOf": [
           {
             "type": "object",
+            "description": "A part of the page from edge to edge, with its own background. Put everything else in sections.",
+            "properties": {
+              "type": {
+                "const": "core/section"
+              },
+              "id": {
+                "type": "string",
+                "description": "Leave it out for a new one."
+              },
+              "version": {
+                "type": "integer",
+                "description": "Can be left out."
+              },
+              "props": {
+                "type": "object",
+                "properties": {
+                  "width": {
+                    "enum": [
+                      "wide",
+                      "text",
+                      "full"
+                    ]
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `background`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `borderWidth`, `borderColor`, `radius`, `shadow`, `minHeight`, `gap`, `align`, `justify`, `hidden`."
+              },
+              "slots": {
+                "type": "object",
+                "description": "Holds any element that can be on a page.",
+                "properties": {
+                  "default": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/NewElement"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "description": "Puts a few things under each other or side by side, and can have a background and a border.",
+            "properties": {
+              "type": {
+                "const": "core/container"
+              },
+              "id": {
+                "type": "string",
+                "description": "Leave it out for a new one."
+              },
+              "version": {
+                "type": "integer",
+                "description": "Can be left out."
+              },
+              "props": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `background`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `shadow`, `width`, `maxWidth`, `minHeight`, `direction`, `wrap`, `gap`, `align`, `justify`, `alignSelf`, `grow`, `span`, `hidden`."
+              },
+              "slots": {
+                "type": "object",
+                "description": "Holds any element that can be on a page.",
+                "properties": {
+                  "default": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/NewElement"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "description": "Columns beside each other, in as many rows as it takes. On phones they are under each other.",
+            "properties": {
+              "type": {
+                "const": "core/grid"
+              },
+              "id": {
+                "type": "string",
+                "description": "Leave it out for a new one."
+              },
+              "version": {
+                "type": "integer",
+                "description": "Can be left out."
+              },
+              "props": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `background`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `shadow`, `width`, `maxWidth`, `columns`, `columnWidth`, `gap`, `align`, `justify`, `alignSelf`, `grow`, `span`, `hidden`."
+              },
+              "slots": {
+                "type": "object",
+                "description": "Holds any element that can be on a page.",
+                "properties": {
+                  "default": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/NewElement"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "description": "Empty room between two things. The room between everything in a section is set on the section.",
+            "properties": {
+              "type": {
+                "const": "core/spacer"
+              },
+              "id": {
+                "type": "string",
+                "description": "Leave it out for a new one."
+              },
+              "version": {
+                "type": "integer",
+                "description": "Can be left out."
+              },
+              "props": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `height`, `hidden`."
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "description": "A thin line between two parts.",
+            "properties": {
+              "type": {
+                "const": "core/divider"
+              },
+              "id": {
+                "type": "string",
+                "description": "Leave it out for a new one."
+              },
+              "version": {
+                "type": "integer",
+                "description": "Can be left out."
+              },
+              "props": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `thickness`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `hidden`."
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "description": "The title of a page or a part of it.",
             "properties": {
               "type": {
                 "const": "core/heading"
@@ -5862,6 +7260,12 @@
               "props": {
                 "type": "object",
                 "properties": {
+                  "level": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 6,
+                    "description": "1 is the title of the whole page, 2 a part of it, 3 a part of that. Don’t skip a level to get another size: choose the size instead."
+                  },
                   "text": {
                     "type": "string"
                   },
@@ -5870,18 +7274,17 @@
                     "items": {
                       "$ref": "#/components/schemas/Mark"
                     }
-                  },
-                  "level": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 6
                   }
                 },
                 "required": [
-                  "text",
-                  "level"
+                  "level",
+                  "text"
                 ],
                 "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`."
               }
             },
             "required": [
@@ -5892,6 +7295,7 @@
           },
           {
             "type": "object",
+            "description": "Ordinary text, with bold, italic and links.",
             "properties": {
               "type": {
                 "const": "core/paragraph"
@@ -5921,6 +7325,10 @@
                   "text"
                 ],
                 "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`."
               }
             },
             "required": [
@@ -5931,6 +7339,7 @@
           },
           {
             "type": "object",
+            "description": "Several short points, with dots or numbers.",
             "properties": {
               "type": {
                 "const": "core/list"
@@ -5947,11 +7356,16 @@
                 "type": "object",
                 "properties": {
                   "ordered": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "description": "For steps, or when the order matters."
                   }
                 },
                 "required": [],
                 "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`."
               },
               "slots": {
                 "type": "object",
@@ -5974,6 +7388,7 @@
           },
           {
             "type": "object",
+            "description": "One point, which can have a list of its own under it.",
             "properties": {
               "type": {
                 "const": "core/list-item"
@@ -6004,6 +7419,10 @@
                 ],
                 "additionalProperties": false
               },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`."
+              },
               "slots": {
                 "type": "object",
                 "description": "Holds `core/list`.",
@@ -6026,6 +7445,7 @@
           },
           {
             "type": "object",
+            "description": "What somebody else has said or written.",
             "properties": {
               "type": {
                 "const": "core/quote"
@@ -6043,6 +7463,10 @@
                 "properties": {},
                 "required": [],
                 "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `background`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `shadow`, `alignSelf`, `grow`, `span`, `hidden`."
               },
               "slots": {
                 "type": "object",
@@ -6065,6 +7489,495 @@
           },
           {
             "type": "object",
+            "description": "A link that stands out, for what you most want people to do.",
+            "properties": {
+              "type": {
+                "const": "core/button"
+              },
+              "id": {
+                "type": "string",
+                "description": "Leave it out for a new one."
+              },
+              "version": {
+                "type": "integer",
+                "description": "Can be left out."
+              },
+              "props": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "What happens when somebody presses it, such as “Order a cake”."
+                  },
+                  "link": {
+                    "type": "string",
+                    "description": "An address: on this site, such as `/about`, or with `https://`, `mailto:` or `tel:`."
+                  },
+                  "look": {
+                    "enum": [
+                      "main",
+                      "second",
+                      "quiet"
+                    ]
+                  },
+                  "icon": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "",
+                          "home",
+                          "search",
+                          "person",
+                          "people",
+                          "phone",
+                          "mobile",
+                          "mail",
+                          "at",
+                          "chat",
+                          "quote",
+                          "place",
+                          "map",
+                          "directions",
+                          "calendar",
+                          "clock",
+                          "bell",
+                          "cart",
+                          "bag",
+                          "basket",
+                          "shop",
+                          "tag",
+                          "gift",
+                          "card",
+                          "coins",
+                          "percent",
+                          "truck",
+                          "box",
+                          "ticket",
+                          "heart",
+                          "star",
+                          "thumb",
+                          "trophy",
+                          "flag",
+                          "news",
+                          "book",
+                          "page",
+                          "folder",
+                          "pencil",
+                          "image",
+                          "camera",
+                          "video",
+                          "play",
+                          "music",
+                          "microphone",
+                          "headphones",
+                          "palette",
+                          "scissors",
+                          "tools",
+                          "settings",
+                          "lightbulb",
+                          "rocket",
+                          "chart",
+                          "briefcase",
+                          "building",
+                          "school",
+                          "health",
+                          "dumbbell",
+                          "child",
+                          "paw",
+                          "food",
+                          "bread",
+                          "wheat",
+                          "cake",
+                          "cup",
+                          "glass",
+                          "bed",
+                          "car",
+                          "bus",
+                          "bicycle",
+                          "plane",
+                          "boat",
+                          "anchor",
+                          "mountain",
+                          "tree",
+                          "leaf",
+                          "flower",
+                          "sun",
+                          "moon",
+                          "snow",
+                          "fire",
+                          "drop",
+                          "globe",
+                          "language",
+                          "info",
+                          "question",
+                          "alert",
+                          "warning",
+                          "shield",
+                          "lock",
+                          "key",
+                          "sign-in",
+                          "sign-out",
+                          "link",
+                          "share",
+                          "feed",
+                          "download",
+                          "arrow",
+                          "back-arrow",
+                          "check",
+                          "plus",
+                          "grid",
+                          "list"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "description": "The id of an icon in a set of the site."
+                      }
+                    ]
+                  },
+                  "label": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "For people who listen to the page. Needed when there are no words, only an icon."
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `background`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `shadow`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `hidden`."
+              }
+            },
+            "required": [
+              "type",
+              "props"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "description": "A link on a line of its own. For a link in the middle of a text, mark the words instead.",
+            "properties": {
+              "type": {
+                "const": "core/link"
+              },
+              "id": {
+                "type": "string",
+                "description": "Leave it out for a new one."
+              },
+              "version": {
+                "type": "integer",
+                "description": "Can be left out."
+              },
+              "props": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "link": {
+                    "type": "string",
+                    "description": "An address: on this site, such as `/about`, or with `https://`, `mailto:` or `tel:`."
+                  },
+                  "icon": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "",
+                          "home",
+                          "search",
+                          "person",
+                          "people",
+                          "phone",
+                          "mobile",
+                          "mail",
+                          "at",
+                          "chat",
+                          "quote",
+                          "place",
+                          "map",
+                          "directions",
+                          "calendar",
+                          "clock",
+                          "bell",
+                          "cart",
+                          "bag",
+                          "basket",
+                          "shop",
+                          "tag",
+                          "gift",
+                          "card",
+                          "coins",
+                          "percent",
+                          "truck",
+                          "box",
+                          "ticket",
+                          "heart",
+                          "star",
+                          "thumb",
+                          "trophy",
+                          "flag",
+                          "news",
+                          "book",
+                          "page",
+                          "folder",
+                          "pencil",
+                          "image",
+                          "camera",
+                          "video",
+                          "play",
+                          "music",
+                          "microphone",
+                          "headphones",
+                          "palette",
+                          "scissors",
+                          "tools",
+                          "settings",
+                          "lightbulb",
+                          "rocket",
+                          "chart",
+                          "briefcase",
+                          "building",
+                          "school",
+                          "health",
+                          "dumbbell",
+                          "child",
+                          "paw",
+                          "food",
+                          "bread",
+                          "wheat",
+                          "cake",
+                          "cup",
+                          "glass",
+                          "bed",
+                          "car",
+                          "bus",
+                          "bicycle",
+                          "plane",
+                          "boat",
+                          "anchor",
+                          "mountain",
+                          "tree",
+                          "leaf",
+                          "flower",
+                          "sun",
+                          "moon",
+                          "snow",
+                          "fire",
+                          "drop",
+                          "globe",
+                          "language",
+                          "info",
+                          "question",
+                          "alert",
+                          "warning",
+                          "shield",
+                          "lock",
+                          "key",
+                          "sign-in",
+                          "sign-out",
+                          "link",
+                          "share",
+                          "feed",
+                          "download",
+                          "arrow",
+                          "back-arrow",
+                          "check",
+                          "plus",
+                          "grid",
+                          "list"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "description": "The id of an icon in a set of the site."
+                      }
+                    ]
+                  },
+                  "label": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "For people who listen to the page. Needed when there are no words, only an icon."
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`."
+              }
+            },
+            "required": [
+              "type",
+              "props"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "description": "A small drawing: a built-in one, or one of your own.",
+            "properties": {
+              "type": {
+                "const": "core/icon"
+              },
+              "id": {
+                "type": "string",
+                "description": "Leave it out for a new one."
+              },
+              "version": {
+                "type": "integer",
+                "description": "Can be left out."
+              },
+              "props": {
+                "type": "object",
+                "properties": {
+                  "icon": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "home",
+                          "search",
+                          "person",
+                          "people",
+                          "phone",
+                          "mobile",
+                          "mail",
+                          "at",
+                          "chat",
+                          "quote",
+                          "place",
+                          "map",
+                          "directions",
+                          "calendar",
+                          "clock",
+                          "bell",
+                          "cart",
+                          "bag",
+                          "basket",
+                          "shop",
+                          "tag",
+                          "gift",
+                          "card",
+                          "coins",
+                          "percent",
+                          "truck",
+                          "box",
+                          "ticket",
+                          "heart",
+                          "star",
+                          "thumb",
+                          "trophy",
+                          "flag",
+                          "news",
+                          "book",
+                          "page",
+                          "folder",
+                          "pencil",
+                          "image",
+                          "camera",
+                          "video",
+                          "play",
+                          "music",
+                          "microphone",
+                          "headphones",
+                          "palette",
+                          "scissors",
+                          "tools",
+                          "settings",
+                          "lightbulb",
+                          "rocket",
+                          "chart",
+                          "briefcase",
+                          "building",
+                          "school",
+                          "health",
+                          "dumbbell",
+                          "child",
+                          "paw",
+                          "food",
+                          "bread",
+                          "wheat",
+                          "cake",
+                          "cup",
+                          "glass",
+                          "bed",
+                          "car",
+                          "bus",
+                          "bicycle",
+                          "plane",
+                          "boat",
+                          "anchor",
+                          "mountain",
+                          "tree",
+                          "leaf",
+                          "flower",
+                          "sun",
+                          "moon",
+                          "snow",
+                          "fire",
+                          "drop",
+                          "globe",
+                          "language",
+                          "info",
+                          "question",
+                          "alert",
+                          "warning",
+                          "shield",
+                          "lock",
+                          "key",
+                          "sign-in",
+                          "sign-out",
+                          "link",
+                          "share",
+                          "feed",
+                          "download",
+                          "arrow",
+                          "back-arrow",
+                          "check",
+                          "plus",
+                          "grid",
+                          "list"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "description": "The id of an icon in a set of the site."
+                      }
+                    ]
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "Only when the icon says something that the text around it doesn’t."
+                  }
+                },
+                "required": [
+                  "icon"
+                ],
+                "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `scheme`, `fontSize`, `color`, `background`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `shadow`, `alignSelf`, `grow`, `span`, `hidden`."
+              }
+            },
+            "required": [
+              "type",
+              "props"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "description": "A picture from the library, with a caption if you like.",
             "properties": {
               "type": {
                 "const": "core/picture"
@@ -6086,10 +7999,12 @@
                   },
                   "description": {
                     "type": "string",
-                    "maxLength": 2000
+                    "maxLength": 2000,
+                    "description": "What the picture shows, for people who can’t see it."
                   },
                   "decorative": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "description": "For a picture that says nothing the text doesn’t say. Screen readers skip it."
                   },
                   "caption": {
                     "type": "string",
@@ -6106,6 +8021,54 @@
                   "picture"
                 ],
                 "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `ratio`, `round`, `hidden`."
+              }
+            },
+            "required": [
+              "type",
+              "props"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "description": "A video from YouTube or Vimeo. Nothing is fetched from there until somebody presses it.",
+            "properties": {
+              "type": {
+                "const": "core/video"
+              },
+              "id": {
+                "type": "string",
+                "description": "Leave it out for a new one."
+              },
+              "version": {
+                "type": "integer",
+                "description": "Can be left out."
+              },
+              "props": {
+                "type": "object",
+                "properties": {
+                  "video": {
+                    "type": "string",
+                    "description": "The address of the video at YouTube or Vimeo."
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "What the video is about. It’s also what a screen reader says."
+                  }
+                },
+                "required": [
+                  "video"
+                ],
+                "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `ratio`, `hidden`."
               }
             },
             "required": [
@@ -6221,6 +8184,9 @@
             },
             "minItems": 1,
             "maxItems": 500
+          },
+          "save": {
+            "$ref": "#/components/schemas/Save"
           }
         },
         "required": [
@@ -6228,6 +8194,56 @@
           "edits"
         ],
         "additionalProperties": false
+      },
+      "Save": {
+        "type": "object",
+        "properties": {
+          "window": {
+            "type": "string",
+            "description": "A UUID that the window makes up when it opens."
+          },
+          "number": {
+            "type": "integer",
+            "description": "Which save of that window it is, from 1. Each is higher than the one before."
+          },
+          "by_ai": {
+            "type": "boolean",
+            "description": "Yes when an AI tool in the browser made the change, in the window of this person. Then it's done by the rules for AI tools, and the history says so."
+          },
+          "seen": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "description": "The title."
+              },
+              "slug": {
+                "description": "The slug."
+              },
+              "parent": {
+                "description": "The parent."
+              },
+              "fields": {
+                "type": "object"
+              },
+              "elements": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "description": "What that person had on the screen of the parts that this changes, before they changed them. The elements are without what is inside them. Of what is taken away, every element in it is here."
+          }
+        },
+        "required": [
+          "window",
+          "number",
+          "seen"
+        ],
+        "additionalProperties": false,
+        "description": "For a window that somebody writes in. The same save is done once: when it comes again because its answer got lost, it gets the same answer, with the entry as it is now. What others wrote elsewhere in the same text since it was `seen` is kept. `overwritten` has what else differs from what was `seen`."
       },
       "Edit": {
         "oneOf": [
@@ -6327,6 +8343,27 @@
             "type": "object",
             "properties": {
               "do": {
+                "const": "set_style"
+              },
+              "block": {
+                "type": "string",
+                "description": "The id of an element."
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style"
+              }
+            },
+            "required": [
+              "do",
+              "block",
+              "style"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "do": {
                 "const": "move"
               },
               "block": {
@@ -6341,6 +8378,52 @@
               "do",
               "block",
               "at"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "do": {
+                "const": "duplicate"
+              },
+              "block": {
+                "type": "string",
+                "description": "The id of an element."
+              },
+              "as": {
+                "type": "string",
+                "description": "The id of the copy. Otherwise it gets one."
+              }
+            },
+            "required": [
+              "do",
+              "block"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "do": {
+                "const": "wrap"
+              },
+              "blocks": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Elements that stand next to each other."
+              },
+              "in": {
+                "$ref": "#/components/schemas/NewElement",
+                "description": "What they are put in, with nothing inside yet."
+              }
+            },
+            "required": [
+              "do",
+              "blocks",
+              "in"
             ],
             "additionalProperties": false
           },
@@ -6471,7 +8554,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The ids of the new elements, one for each `insert`."
+            "description": "The ids of the new elements, one for each `insert`, `duplicate` and `wrap`."
           },
           "overwritten": {
             "type": "array",
@@ -6600,6 +8683,13 @@
               "null"
             ],
             "description": "What it was done through, such as `dashboard` or `Claude`."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the person is called. Only in the answer to a save in the dashboard."
           }
         },
         "required": [
@@ -6626,6 +8716,10 @@
             "type": "string",
             "description": "Safe HTML. Each element has its id in `data-block`."
           },
+          "css": {
+            "type": "string",
+            "description": "What the elements on it look like, on top of the design of the site."
+          },
           "text": {
             "type": "string"
           }
@@ -6635,6 +8729,7 @@
           "language",
           "title",
           "html",
+          "css",
           "text"
         ],
         "additionalProperties": false
@@ -7557,6 +9652,26 @@
             },
             "description": "The first entries that the caller may read."
           },
+          "menus": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The menus with it, for whoever may see menus."
+          },
           "others": {
             "type": "integer",
             "description": "How many more there are, also those that the caller may not read."
@@ -7564,6 +9679,7 @@
         },
         "required": [
           "entries",
+          "menus",
           "others"
         ],
         "additionalProperties": false
@@ -7813,6 +9929,9 @@
                   "taken",
                   "fields",
                   "invalid",
+                  "needs_title",
+                  "above_unpublished",
+                  "in_trash",
                   "too_much",
                   "no_place",
                   "no_room",
@@ -7856,7 +9975,22 @@
                     "replace_picture",
                     "trash_picture",
                     "restore_picture",
-                    "delete_picture"
+                    "delete_picture",
+                    "use_menu",
+                    "change_menu",
+                    "discard_menu",
+                    "publish_menu",
+                    "trash_menu",
+                    "restore_menu",
+                    "delete_menu",
+                    "use_icon",
+                    "add_icon",
+                    "change_icon",
+                    "delete_icon",
+                    "use_design",
+                    "change_design",
+                    "use_front_page",
+                    "change_front_page"
                   ]
                 },
                 "description": "What the caller may do here."
@@ -7884,6 +10018,10 @@
                 "items": {
                   "$ref": "#/components/schemas/Clash"
                 }
+              },
+              "is_save": {
+                "type": "boolean",
+                "description": "Yes when the request had a `save`, or can't be read, and nothing was done."
               },
               "fields": {
                 "type": "array",
@@ -7934,6 +10072,485 @@
         ],
         "additionalProperties": false,
         "description": "What is answered before anyone looks at who is calling."
+      },
+      "Style": {
+        "type": "object",
+        "description": "How an element looks. Leave it out for the look of the site, which is usually best. Use tokens before values of your own: they follow the site's design, in light and dark. The tokens are color.page, color.surface, color.text, color.soft, color.faint, color.rule, color.line, color.accent, color.on-accent, color.focus; font.text, font.heading; size.xs, size.s, size.m, size.l, size.xl, size.2xl, size.3xl, size.4xl, size.5xl; space.0, space.1, space.2, space.3, space.4, space.5, space.6, space.8, space.10, space.12, space.16, space.20, space.24, space.32; radius.s, radius.m, radius.l, radius.full; shadow.s, shadow.m, shadow.l; width.text, width.wide. The site can have more. An element takes only some of the properties: its own `style` says which.",
+        "properties": {
+          "base": {
+            "$ref": "#/components/schemas/StyleProperties",
+            "description": "On every width."
+          },
+          "tablet": {
+            "$ref": "#/components/schemas/StyleProperties",
+            "description": "Below 1024 pixels, where it differs."
+          },
+          "phone": {
+            "$ref": "#/components/schemas/StyleProperties",
+            "description": "Below 768 pixels, where it differs."
+          },
+          "called": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What people call the element where they build, such as \"Opening hours\". Visitors never get it."
+          },
+          "named": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The short name of one of the site's named styles for this type of element, such as `primary-button`. The element gets its look, and follows it when it changes. The design of the site says which there are."
+          }
+        },
+        "additionalProperties": false
+      },
+      "StyleProperties": {
+        "type": "object",
+        "properties": {
+          "scheme": {
+            "enum": [
+              "light",
+              "dark"
+            ]
+          },
+          "font": {
+            "type": "string",
+            "description": "A token of `font`."
+          },
+          "fontSize": {
+            "type": "string",
+            "description": "A token of `size`, or a length such as `12px` or `50%`."
+          },
+          "fontWeight": {
+            "type": "integer",
+            "minimum": 100.0,
+            "maximum": 900.0
+          },
+          "lineHeight": {
+            "type": "number",
+            "minimum": 0.8,
+            "maximum": 3.0
+          },
+          "letterSpacing": {
+            "type": "string",
+            "description": "A length, such as `12px`, `1.5rem` or `50%`."
+          },
+          "textAlign": {
+            "enum": [
+              "start",
+              "center",
+              "end"
+            ]
+          },
+          "color": {
+            "type": "string",
+            "description": "A token, `#7a4a1f` or `transparent`."
+          },
+          "background": {
+            "type": "string",
+            "description": "A token, `#7a4a1f` or `transparent`."
+          },
+          "paddingBlockStart": {
+            "type": "string",
+            "description": "A token of `space`, or a length such as `12px` or `50%`."
+          },
+          "paddingBlockEnd": {
+            "type": "string",
+            "description": "A token of `space`, or a length such as `12px` or `50%`."
+          },
+          "paddingInlineStart": {
+            "type": "string",
+            "description": "A token of `space`, or a length such as `12px` or `50%`."
+          },
+          "paddingInlineEnd": {
+            "type": "string",
+            "description": "A token of `space`, or a length such as `12px` or `50%`."
+          },
+          "marginBlockStart": {
+            "type": "string",
+            "description": "A token of `space`, or a length such as `12px` or `50%`."
+          },
+          "marginBlockEnd": {
+            "type": "string",
+            "description": "A token of `space`, or a length such as `12px` or `50%`."
+          },
+          "marginInlineStart": {
+            "type": "string",
+            "description": "A token of `space`, or a length such as `12px` or `50%`."
+          },
+          "marginInlineEnd": {
+            "type": "string",
+            "description": "A token of `space`, or a length such as `12px` or `50%`."
+          },
+          "borderWidth": {
+            "type": "string",
+            "description": "A length, such as `12px`, `1.5rem` or `50%`."
+          },
+          "borderColor": {
+            "type": "string",
+            "description": "A token, `#7a4a1f` or `transparent`."
+          },
+          "radius": {
+            "type": "string",
+            "description": "A token of `radius`, or a length such as `12px` or `50%`."
+          },
+          "shadow": {
+            "type": "string",
+            "description": "A token of `shadow`."
+          },
+          "thickness": {
+            "type": "string",
+            "description": "A length, such as `12px`, `1.5rem` or `50%`."
+          },
+          "width": {
+            "type": "string",
+            "description": "A token of `width`, or a length such as `12px` or `50%`."
+          },
+          "maxWidth": {
+            "type": "string",
+            "description": "A token of `width`, or a length such as `12px` or `50%`."
+          },
+          "minHeight": {
+            "type": "string",
+            "description": "A length, such as `12px`, `1.5rem` or `50%`."
+          },
+          "height": {
+            "type": "string",
+            "description": "A token of `space`, or a length such as `12px` or `50%`."
+          },
+          "direction": {
+            "enum": [
+              "column",
+              "row"
+            ]
+          },
+          "wrap": {
+            "const": true
+          },
+          "columns": {
+            "type": "integer",
+            "minimum": 1.0,
+            "maximum": 12.0
+          },
+          "columnWidth": {
+            "type": "string",
+            "description": "A length, such as `12px`, `1.5rem` or `50%`."
+          },
+          "gap": {
+            "type": "string",
+            "description": "A token of `space`, or a length such as `12px` or `50%`."
+          },
+          "align": {
+            "enum": [
+              "stretch",
+              "start",
+              "center",
+              "end",
+              "baseline"
+            ]
+          },
+          "justify": {
+            "enum": [
+              "start",
+              "center",
+              "end",
+              "between"
+            ]
+          },
+          "alignSelf": {
+            "enum": [
+              "stretch",
+              "start",
+              "center",
+              "end"
+            ]
+          },
+          "grow": {
+            "type": "integer",
+            "minimum": 1.0,
+            "maximum": 12.0
+          },
+          "span": {
+            "type": "integer",
+            "minimum": 1.0,
+            "maximum": 12.0
+          },
+          "ratio": {
+            "enum": [
+              "16:9",
+              "3:2",
+              "4:3",
+              "1:1",
+              "4:5",
+              "3:4",
+              "2:3"
+            ]
+          },
+          "round": {
+            "type": "string",
+            "description": "A token of `radius`, or a length such as `12px` or `50%`."
+          },
+          "hidden": {
+            "const": true
+          },
+          "paddingBlock": {
+            "type": "string",
+            "description": "`paddingBlockStart` and `paddingBlockEnd` at once."
+          },
+          "paddingInline": {
+            "type": "string",
+            "description": "`paddingInlineStart` and `paddingInlineEnd` at once."
+          },
+          "marginBlock": {
+            "type": "string",
+            "description": "`marginBlockStart` and `marginBlockEnd` at once."
+          },
+          "marginInline": {
+            "type": "string",
+            "description": "`marginInlineStart` and `marginInlineEnd` at once."
+          }
+        },
+        "additionalProperties": false
+      },
+      "Design": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "description": "Send it back with a change."
+          },
+          "tokens": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "As a style uses it, such as `space.8`."
+                  },
+                  "value": {
+                    "description": "What it is, as a change takes it."
+                  }
+                },
+                "required": [
+                  "name",
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "description": "Every token of the site, by its group."
+          },
+          "styles": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "What people call it."
+                },
+                "for": {
+                  "type": "string",
+                  "description": "The type of the elements it's for, such as `core/button`."
+                },
+                "style": {
+                  "$ref": "#/components/schemas/Style"
+                }
+              },
+              "required": [
+                "name",
+                "for",
+                "style"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The named styles of the site, by their short names. An element with `named` in its style follows one."
+          },
+          "changed": {
+            "type": "object",
+            "description": "Only what the site has changed."
+          },
+          "allowed": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "use_design",
+                "change_design"
+              ]
+            },
+            "description": "What the caller may do here."
+          }
+        },
+        "required": [
+          "version",
+          "tokens",
+          "styles",
+          "changed",
+          "allowed"
+        ],
+        "additionalProperties": false
+      },
+      "DesignEdit": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "description": "The version of the design that you saw."
+          },
+          "change": {
+            "type": "object",
+            "description": "The tokens to change, by group and name, as in `{\"color\": {\"accent\": {\"light\": \"#7a4a1f\", \"dark\": \"#e0b184\"}}}`. The others stay. `null` brings the usual one back. Under `styles` are the named styles, as in `{\"styles\": {\"primary-button\": {\"name\": \"Primary button\", \"for\": \"core/button\", \"style\": {\"base\": {\"radius\": \"radius.full\"}}}}}`. `null` takes one away."
+          }
+        },
+        "required": [
+          "version",
+          "change"
+        ],
+        "additionalProperties": false
+      },
+      "Elements": {
+        "type": "object",
+        "properties": {
+          "language": {
+            "type": "string",
+            "description": "The language of the names in it."
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string",
+                  "description": "What people call it."
+                }
+              },
+              "required": [
+                "name",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "elements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "type",
+                "version",
+                "group",
+                "label",
+                "description",
+                "settings"
+              ],
+              "description": "An element: what it's called, what it's for, its settings, what fits in it, which styles it takes, and an example."
+            }
+          },
+          "styles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string",
+                  "description": "What people call it."
+                },
+                "properties": {
+                  "type": "array",
+                  "items": {
+                    "description": "A property, and what it takes."
+                  }
+                }
+              },
+              "required": [
+                "name",
+                "label",
+                "properties"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "widths": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string",
+                  "description": "What people call it."
+                },
+                "below": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "In pixels."
+                }
+              },
+              "required": [
+                "name",
+                "label",
+                "below"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "icons": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string",
+                  "description": "What people call it."
+                },
+                "words": {
+                  "type": "string",
+                  "description": "What it can be found by."
+                },
+                "path": {
+                  "type": "string",
+                  "description": "The drawing, in a square of 24 by 24."
+                }
+              },
+              "required": [
+                "name",
+                "label",
+                "words",
+                "path"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "language",
+          "groups",
+          "elements",
+          "styles",
+          "widths",
+          "icons"
+        ],
+        "additionalProperties": false
       },
       "Menu": {
         "type": "object",
@@ -8173,12 +10790,81 @@
           "address": {
             "type": "string"
           },
+          "heading": {
+            "const": true
+          },
           "names": {
             "type": "object",
             "additionalProperties": {
               "type": "string"
             },
             "description": "Names of its own by language, such as `{\"en\": \"About\"}`. Without one, it has the title of the entry."
+          },
+          "about": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "A short description by language, of 300 characters at most. A wide panel shows it under the name."
+          },
+          "picture": {
+            "type": "string",
+            "description": "The id of a picture of the media library. A wide panel shows it."
+          },
+          "icon": {
+            "$ref": "#/components/schemas/Icon",
+            "description": "The icon in front of it."
+          },
+          "icon_only": {
+            "const": true,
+            "description": "Whether visitors see the icon alone. The name is still read out."
+          },
+          "new_tab": {
+            "const": true,
+            "description": "Whether it opens in a new tab."
+          },
+          "opens": {
+            "type": "string",
+            "enum": [
+              "list",
+              "panel"
+            ],
+            "description": "How what is under an item on the first level opens: as a list, or as a wide panel, where each item under it is a column and those under that are its links. `list` if it isn't there."
+          },
+          "seen_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "everyone",
+                  "signed_in",
+                  "signed_out"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "roles": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "roles"
+                ],
+                "additionalProperties": false
+              }
+            ],
+            "description": "Who sees it, with those under it: who is signed in to the site, who isn't, or who has one of these roles, by their names. It hides the link and doesn't protect the page. `everyone` if it isn't there."
+          },
+          "gone_roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Those of its roles that the site doesn't have any more. Nobody sees it through them."
           },
           "items": {
             "type": "array",
@@ -8213,12 +10899,85 @@
             "type": "string",
             "description": "Or to this address: `https`, `http`, `mailto`, `tel`, or a path on the site. It needs a name."
           },
+          "heading": {
+            "const": true,
+            "description": "Or nowhere: it's only a heading for the items under it, and needs a name. Visitors don't see one with nothing under it."
+          },
           "names": {
             "type": "object",
             "additionalProperties": {
               "type": "string"
             },
             "description": "Names of its own by language, such as `{\"en\": \"About\"}`. Without one, it has the title of the entry."
+          },
+          "about": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "A short description by language, of 300 characters at most. A wide panel shows it under the name."
+          },
+          "picture": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The id of a picture of the media library. A wide panel shows it."
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Icon",
+                "description": "The icon in front of it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "icon_only": {
+            "type": "boolean",
+            "description": "Whether visitors see the icon alone. The name is still read out."
+          },
+          "new_tab": {
+            "type": "boolean",
+            "description": "Whether it opens in a new tab."
+          },
+          "opens": {
+            "type": "string",
+            "enum": [
+              "list",
+              "panel"
+            ],
+            "description": "How what is under an item on the first level opens: as a list, or as a wide panel, where each item under it is a column and those under that are its links. `list` if it isn't there."
+          },
+          "seen_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "everyone",
+                  "signed_in",
+                  "signed_out"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "roles": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "roles"
+                ],
+                "additionalProperties": false
+              }
+            ],
+            "description": "Who sees it, with those under it: who is signed in to the site, who isn't, or who has one of these roles, by their names. It hides the link and doesn't protect the page. `everyone` if it isn't there."
           },
           "items": {
             "type": "array",
@@ -8455,6 +11214,591 @@
         },
         "required": [
           "changes"
+        ],
+        "additionalProperties": false
+      },
+      "Icon": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "home",
+              "search",
+              "person",
+              "people",
+              "phone",
+              "mobile",
+              "mail",
+              "at",
+              "chat",
+              "quote",
+              "place",
+              "map",
+              "directions",
+              "calendar",
+              "clock",
+              "bell",
+              "cart",
+              "bag",
+              "basket",
+              "shop",
+              "tag",
+              "gift",
+              "card",
+              "coins",
+              "percent",
+              "truck",
+              "box",
+              "ticket",
+              "heart",
+              "star",
+              "thumb",
+              "trophy",
+              "flag",
+              "news",
+              "book",
+              "page",
+              "folder",
+              "pencil",
+              "image",
+              "camera",
+              "video",
+              "play",
+              "music",
+              "microphone",
+              "headphones",
+              "palette",
+              "scissors",
+              "tools",
+              "settings",
+              "lightbulb",
+              "rocket",
+              "chart",
+              "briefcase",
+              "building",
+              "school",
+              "health",
+              "dumbbell",
+              "child",
+              "paw",
+              "food",
+              "bread",
+              "wheat",
+              "cake",
+              "cup",
+              "glass",
+              "bed",
+              "car",
+              "bus",
+              "bicycle",
+              "plane",
+              "boat",
+              "anchor",
+              "mountain",
+              "tree",
+              "leaf",
+              "flower",
+              "sun",
+              "moon",
+              "snow",
+              "fire",
+              "drop",
+              "globe",
+              "language",
+              "info",
+              "question",
+              "alert",
+              "warning",
+              "shield",
+              "lock",
+              "key",
+              "sign-in",
+              "sign-out",
+              "link",
+              "share",
+              "feed",
+              "download",
+              "arrow",
+              "back-arrow",
+              "check",
+              "plus",
+              "grid",
+              "list"
+            ]
+          },
+          {
+            "type": "string",
+            "description": "The id of an icon in a set of the site."
+          }
+        ]
+      },
+      "IconSet": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many icons it has."
+          },
+          "allowed": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "use_icon",
+                "add_icon",
+                "change_icon",
+                "delete_icon"
+              ]
+            },
+            "description": "What the caller may do here."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "count",
+          "allowed"
+        ],
+        "additionalProperties": false,
+        "description": "A set of icons that belongs to the site."
+      },
+      "IconSetList": {
+        "type": "object",
+        "properties": {
+          "sets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IconSet"
+            }
+          }
+        },
+        "required": [
+          "sets"
+        ],
+        "additionalProperties": false
+      },
+      "IconSetWithIcons": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many icons it has."
+          },
+          "allowed": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "use_icon",
+                "add_icon",
+                "change_icon",
+                "delete_icon"
+              ]
+            },
+            "description": "What the caller may do here."
+          },
+          "icons": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "svg": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "How it looks, as a file. It isn't the file that was sent. `null` when it can't be drawn."
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "svg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "more": {
+            "type": "integer",
+            "description": "How many more there are. Search with `find` to get those."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "count",
+          "allowed",
+          "icons",
+          "more"
+        ],
+        "additionalProperties": false
+      },
+      "NewIcons": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name of a new set."
+          },
+          "set": {
+            "type": "string",
+            "description": "Instead of `name`: the id of a set that is there. An icon with the name of one that it has takes its place."
+          },
+          "icons": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "What people find it by, such as `arrow left`."
+                },
+                "svg": {
+                  "type": "string",
+                  "description": "The text of an SVG file. Only shapes and their colors are read from it."
+                }
+              },
+              "required": [
+                "name",
+                "svg"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "icons"
+        ],
+        "additionalProperties": false
+      },
+      "AddedIcons": {
+        "type": "object",
+        "properties": {
+          "set": {
+            "$ref": "#/components/schemas/IconSet"
+          },
+          "new": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "changed": {
+            "type": "integer",
+            "description": "How many got another drawing."
+          },
+          "same": {
+            "type": "integer",
+            "description": "How many were there already."
+          },
+          "left_out": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "why": {
+                  "type": "string",
+                  "enum": [
+                    "not_an_svg",
+                    "unsafe",
+                    "picture",
+                    "text",
+                    "unknown",
+                    "too_much",
+                    "empty",
+                    "other_file",
+                    "broken_zip",
+                    "too_many",
+                    "same_name",
+                    "is_there",
+                    "no_room"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "set",
+          "new",
+          "changed",
+          "same",
+          "left_out"
+        ],
+        "additionalProperties": false
+      },
+      "IconSetName": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "IconUses": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "pending",
+                    "publish",
+                    "future",
+                    "private",
+                    "trash"
+                  ]
+                },
+                "unpublished_changes": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "type",
+                "title",
+                "status",
+                "unpublished_changes"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The first entries that the caller may read."
+          },
+          "menus": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The menus with it, for whoever may see menus."
+          },
+          "others": {
+            "type": "integer",
+            "description": "How many more there are, also those that the caller may not read."
+          }
+        },
+        "required": [
+          "entries",
+          "menus",
+          "others"
+        ],
+        "additionalProperties": false
+      },
+      "FrontPage": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "description": "Send it back with a change. 0 before anyone has chosen."
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "As visitors see it."
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "draft",
+                      "pending",
+                      "publish",
+                      "future",
+                      "private",
+                      "trash"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "status"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The page that was chosen, or `null` for the newest posts. Visitors only get it while it's published. Until then they get the newest posts."
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "language": {
+                  "type": "string"
+                },
+                "address": {
+                  "type": "string",
+                  "description": "The front page, such as `/` or `/nb`."
+                },
+                "page": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string",
+                          "description": "As visitors see it."
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "draft",
+                            "pending",
+                            "publish",
+                            "future",
+                            "private",
+                            "trash"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "title",
+                        "status"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The version of the page that is there now. `null` for the newest posts."
+                },
+                "posts": {
+                  "type": "string",
+                  "description": "Where the newest posts are: `/post` when the front page is a page, otherwise the same as `address`."
+                }
+              },
+              "required": [
+                "language",
+                "address",
+                "page",
+                "posts"
+              ],
+              "additionalProperties": false
+            },
+            "description": "What visitors get now."
+          },
+          "allowed": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "use_front_page",
+                "change_front_page"
+              ]
+            },
+            "description": "What the caller may do here."
+          }
+        },
+        "required": [
+          "version",
+          "page",
+          "languages",
+          "allowed"
+        ],
+        "additionalProperties": false
+      },
+      "FrontPageEdit": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "description": "The version that you saw."
+          },
+          "page": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The id of a published page, in any language. Each language shows its own version. `null` for the newest posts."
+          }
+        },
+        "required": [
+          "version",
+          "page"
         ],
         "additionalProperties": false
       }

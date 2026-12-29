@@ -13,6 +13,7 @@ pub mod event_log;
 pub mod files;
 mod hidden;
 pub mod http;
+pub mod icons;
 pub mod languages;
 pub mod limits;
 pub mod live;

@@ -13,7 +13,7 @@ use crate::{Error, Id, Result};
 /// The right to put files on the site.
 pub const UPLOAD: &str = "upload_files";
 /// Any of these is enough to use pictures.
-const WRITES: [&str; 3] = ["edit_posts", "edit_pages", UPLOAD];
+pub(super) const WRITES: [&str; 3] = ["edit_posts", "edit_pages", UPLOAD];
 /// The right to change what others made.
 const EDIT_OTHERS: &str = "edit_others_posts";
 /// The right to delete what others made.

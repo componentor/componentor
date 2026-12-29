@@ -153,7 +153,7 @@ pub async fn ask(session: Session, request: Request) -> laravel::Result<Response
 }
 
 pub async fn finish(session: Session, request: Request) -> laravel::Result<Response> {
-    let visit = Visit::begin(session, request).await?;
+    let mut visit = Visit::begin(session, request).await?;
     let Some(link) = opened(&visit).await? else {
         return closed(&visit).await;
     };

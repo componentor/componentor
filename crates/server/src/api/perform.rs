@@ -2,8 +2,11 @@
 
 use std::collections::BTreeMap;
 
-use componentor_core::access::Caller;
-use componentor_core::operations::{Content, EntryEdit, EntryView, Find, HistoryItem, NewEntry, Place, Sort, Version};
+use componentor_core::access::{Caller, Through};
+use componentor_core::operations::{
+    Content, Designs, EntryEdit, EntryView, Find, FrontPages, HistoryItem, Host as _, NewEntry, Place, Save, Sort,
+    Version,
+};
 use componentor_core::ports::Storage;
 use componentor_core::{Error, Id, Result};
 use laravel::prelude::*;
@@ -11,8 +14,11 @@ use serde_json::{Map, Value as Json, json};
 
 use super::endpoints::{Endpoint, Operation};
 use super::host::ServerHost;
-use super::{menus, pictures};
+use super::{icons, menus, pictures};
 use crate::address;
+use crate::changes;
+use crate::mcp::in_the_browser_of;
+use crate::people;
 
 /// What a request says, before anything is made of it.
 pub(super) struct Asked {
@@ -155,6 +161,23 @@ impl Asked {
     }
 }
 
+/// The answer to a save, with the names of those whose changes were written over. The window says it right away, and the news
+/// about them can come later, or not at all.
+async fn with_names(mut answer: Json) -> Result<Json> {
+    for clash in answer["overwritten"].as_array_mut().into_iter().flatten() {
+        if let Some(user) = clash["by"]["user"].as_str().and_then(|user| user.parse::<Id>().ok()) {
+            let name = people::name_of(changes::uuid(user)).await;
+            clash["by"]["name"] = name
+                .map_err(|error| Error::Port {
+                    port: "storage",
+                    message: error.to_string(),
+                })?
+                .into();
+        }
+    }
+    Ok(answer)
+}
+
 /// Do what was asked for. `None` when there is nothing to say about it.
 pub(super) async fn perform<S: Storage>(
     storage: &S,
@@ -174,9 +197,28 @@ pub(super) async fn perform<S: Storage>(
         Operation::Get => entry(content.get(caller, asked.id()?).await?),
         Operation::Outline => content.get(caller, asked.id()?).await?.to_outline_json(),
         Operation::Edit => {
-            let [version, edits] = asked.members(["version", "edits"])?;
+            let id = asked.id()?;
+            let Some(save) = asked.body.get("save") else {
+                let [version, edits] = asked.members(["version", "edits"])?;
+                let (version, edits) = (Asked::version(version)?, EntryEdit::list_from_json(edits)?);
+                return Ok(Some(content.edit(caller, id, version, &edits).await?.to_json()));
+            };
+            let [version, edits, _] = asked.members(["version", "edits", "save"])?;
+            // An AI in the browser made it, in the window of this person. Then it's done by the rules for AI tools, and the
+            // history says so.
+            let mut save = save.clone();
+            let by_ai = save.as_object_mut().and_then(|save| save.remove("by_ai"));
+            let ai = (by_ai == Some(true.into()) && matches!(caller.through, Through::Dashboard))
+                .then(|| in_the_browser_of(caller.user));
+            let save = Save::from_json(&save, &host.elements())?;
             let (version, edits) = (Asked::version(version)?, EntryEdit::list_from_json(edits)?);
-            content.edit(caller, asked.id()?, version, &edits).await?.to_json()
+            let answer = content.save(ai.as_ref().unwrap_or(caller), id, version, &edits, &save);
+            let answer = answer.await?;
+            if matches!(caller.through, Through::Dashboard) {
+                with_names(answer).await?
+            } else {
+                answer
+            }
         }
         Operation::Preview => content.preview(caller, asked.id()?).await?.to_json(),
         Operation::Discard => entry(content.discard(caller, asked.id()?, asked.seen()?).await?),
@@ -206,6 +248,29 @@ pub(super) async fn perform<S: Storage>(
             let marks = content.keep(caller, asked.id()?, seen, places.as_deref()).await?;
             address::in_marks(marks.to_json())
         }
+        Operation::Design => Designs::new(storage, host).get(caller).await?.to_json(),
+        Operation::ChangeDesign => {
+            let [version, change] = asked.members(["version", "change"])?;
+            let seen = version.as_u64();
+            let seen = seen.ok_or_else(|| Error::Invalid("`version` must be a number".into()))?;
+            Designs::new(storage, host)
+                .change(caller, seen, change)
+                .await?
+                .to_json()
+        }
+        Operation::FrontPage => FrontPages::new(storage, host).get(caller).await?.to_json(),
+        Operation::ChangeFrontPage => {
+            let (seen, page) = front_page_change(asked.members(["version", "page"])?)?;
+            let pages = FrontPages::new(storage, host);
+            pages.change(caller, seen, page).await?.to_json()
+        }
+        Operation::Elements => {
+            // Whoever may use the design makes pages.
+            Designs::new(storage, host).get(caller).await?;
+            let language = asked.query.get("language").map_or("en", String::as_str);
+            host.elements().catalog(language)
+        }
+        Operation::Icons(wanted) => return icons::perform(storage, host, caller, wanted, asked).await,
         Operation::Menus(wanted) => return menus::perform(storage, host, caller, wanted, asked).await,
         Operation::Pictures(wanted) => return pictures::perform(storage, host, caller, wanted, asked).await,
         Operation::UndoMarks => {
@@ -214,4 +279,20 @@ pub(super) async fn perform<S: Storage>(
             undone.to_json()
         }
     }))
+}
+
+/// A choice for the front page: the version that somebody saw, and the id of a page or `null` for the newest posts.
+pub fn front_page_change([version, page]: [&Json; 2]) -> Result<(u64, Option<Id>)> {
+    let invalid = |says: &str| Error::Invalid(says.into());
+    let seen = version.as_u64().ok_or_else(|| invalid("`version` must be a number"))?;
+    let page = match page {
+        Json::Null => None,
+        Json::String(id) => Some(id.parse()?),
+        _ => {
+            return Err(invalid(
+                "`page` must be the id of a page, or `null` for the newest posts",
+            ));
+        }
+    };
+    Ok((seen, page))
 }

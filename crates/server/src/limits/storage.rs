@@ -3,7 +3,8 @@
 use componentor_core::files::FileKey;
 use componentor_core::ports::{Applied, ChangeQuery, Seq, Storage, StoredChange, Unused};
 use componentor_core::{
-    Actor, ActorKind, ChangeSet, Error, Id, Kind, Page, Query, Record, Result, Revision, RevisionInfo, Row, Timestamp,
+    Actor, ActorKind, ChangeSet, Error, Id, Kind, Page, Query, Record, Result, Revision, RevisionInfo, Row, Saved,
+    Timestamp,
 };
 use componentor_store_laravel::LaravelStore;
 use laravel::str::Uuid;
@@ -91,6 +92,10 @@ impl Storage for Counted {
 
     async fn rows(&self, query: &Query, columns: &[&str]) -> Result<Vec<Row>> {
         self.0.rows(query, columns).await
+    }
+
+    async fn last_save(&self, window: Id) -> Result<Option<Saved>> {
+        self.0.last_save(window).await
     }
 
     async fn changes_after(&self, after: Seq, limit: u32) -> Result<Vec<StoredChange>> {

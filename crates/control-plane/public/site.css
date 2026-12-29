@@ -108,7 +108,7 @@ ins { padding: .05em .15em; border-radius: 3px; background: var(--ai-tint); colo
 del.mine { text-decoration-color: var(--you); } ins.mine { background: var(--you-tint); color: var(--you-text); }
 .state { display: flex; align-items: center; gap: .5rem; color: var(--faint); font-size: .9375rem; }
 .state::before { content: ""; width: .5625rem; height: .5625rem; border: 1.5px solid currentColor; border-radius: 50%; }
-.state-now::before { border-color: var(--text); background: linear-gradient(90deg, var(--text) 50%, transparent 50%); }
+.state-now::before, .state-soon::before { border-color: var(--text); background: linear-gradient(90deg, var(--text) 50%, transparent 50%); }
 .state-done::before, .state-test::before, .state-live::before { border-color: var(--text); background: var(--text); }
 
 /* The analytics question: a small card beside the page. Both answers look the same. */
@@ -241,7 +241,7 @@ section[id] { scroll-margin-top: 1rem; } .own { scroll-margin-top: 2rem; }
 .step { position: relative; display: grid; gap: 2rem 4rem; padding: 3.5rem 0 0 1.75rem; }
 .step > * { min-width: 0; }
 .step::before { content: ""; position: absolute; top: 4.25rem; bottom: -4.25rem; left: 5px; width: 2px; background: var(--edge); }
-.step:last-child::before { bottom: 0; background: linear-gradient(var(--edge) 60%, transparent); }
+.step-back::before { bottom: 0; background: linear-gradient(var(--edge) 60%, transparent); }
 .step::after { content: ""; position: absolute; top: 3.9375rem; left: 0; width: 12px; height: 12px; border: 2px solid var(--text); border-radius: 50%; background: var(--page); }
 
 .lanes { display: grid; gap: 1rem; }
@@ -311,7 +311,7 @@ section[id] { scroll-margin-top: 1rem; } .own { scroll-margin-top: 2rem; }
 .sheet-end span { display: flex; align-items: center; gap: .5rem; margin-left: .5rem; }
 
 /* The locked room */
-.plugins { margin-top: var(--gap); padding-block: clamp(4.5rem, 9vw, 8rem); background: var(--night); color: #f2f4f5; --soft: #b4bcc4; --faint: #929ba4; }
+.plugins { margin-top: var(--gap); padding-block: clamp(4.5rem, 9vw, 8rem); background: var(--night); color: #f2f4f5; --text: #f2f4f5; --soft: #b4bcc4; --faint: #929ba4; }
 .plugins > .wrap { display: grid; gap: 3rem 5rem; }
 .doors { position: relative; min-width: 0; }
 .doors ul { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
@@ -320,7 +320,7 @@ section[id] { scroll-margin-top: 1rem; } .own { scroll-margin-top: 2rem; }
 .doors li span { grid-area: 2 / 1; }
 .doors li .icon:last-child { width: 1rem; height: 1rem; grid-area: 1 / 2; }
 .doors .is-open { background: #f2f4f5; color: #15181c; font-weight: 500; }
-.doors .ask { --soft: #4c535b; margin: 1.25rem auto 0; max-width: 21rem; background: #fff; color: #15181c; box-shadow: 0 24px 60px -12px #000c; }
+.doors .ask { --text: #15181c; --soft: #4c535b; margin: 1.25rem auto 0; max-width: 21rem; background: #fff; color: #15181c; box-shadow: 0 24px 60px -12px #000c; }
 .ask > p { display: flex; align-items: center; gap: .625rem; padding: .3125rem 1rem; font-size: .875rem; }
 .ask .ask-top { padding: 1rem 1rem .625rem; color: #4c535b; }
 .ask-top b { display: block; color: #15181c; font-size: 1rem; }
@@ -370,6 +370,11 @@ section[id] { scroll-margin-top: 1rem; } .own { scroll-margin-top: 2rem; }
 .own dl { display: grid; gap: 2rem 3rem; margin-top: 1.5rem; }
 .own dt { font-size: 1.1875rem; letter-spacing: -.015em; }
 .own dd { max-width: 24rem; margin-top: .375rem; color: var(--soft); }
+
+/* At the end of a part that has a page of its own */
+.further { margin-top: 2.5rem; }
+.words p.further { margin-top: 1.25rem; color: inherit; }
+.story > .further { padding-left: 1.75rem; }
 
 /* Progress: the same line, up to today and beyond */
 .phase { position: relative; display: grid; gap: 1.125rem 4rem; padding: 0 0 3rem 2.25rem; }
@@ -457,6 +462,7 @@ details p { max-width: 40rem; padding-bottom: 1.375rem; color: var(--soft); }
   .step { padding: 5rem 0 0 3.5rem; }
   .step::before { top: 5.75rem; bottom: -5.75rem; }
   .step::after { top: 5.5rem; }
+  .story > .further { padding-left: 3.5rem; }
   .lanes { grid-template-columns: 1fr 1fr; gap: 0 1.5rem; margin-top: .5rem; }
   .lane { padding: 1.125rem 1.375rem 1.5rem; }
   .join { display: block; grid-column: 1 / -1; width: 100%; height: 4.5rem; }
@@ -486,14 +492,14 @@ details p { max-width: 40rem; padding-bottom: 1.375rem; color: var(--soft); }
   .server { grid-template-columns: 6fr 5fr; }
   .later li { grid-template-columns: 1.75rem 4fr 7fr; padding-block: 1.5rem; }
   .later li p { grid-column: auto; }
-  .footer-grid { grid-template-columns: 2fr 1fr 1fr; }
+  .footer-grid { grid-template-columns: 2fr 1fr 1fr 1fr; }
   .footer-brand { grid-column: auto; }
 }
 @media (min-width: 62rem) {
   .nav { display: flex; gap: 1.875rem; margin-left: auto; margin-right: 1.875rem; }
-  .nav a { padding-block: .5rem; color: var(--soft); font-size: .9375rem; transition: color var(--change); }
-  .nav a:hover { color: var(--text); }
-  .bar .actions { margin-left: 0; }
+  .nav a { padding-block: .5rem; white-space: nowrap; color: var(--soft); font-size: .9375rem; transition: color var(--change); }
+  .nav a:hover, .nav [aria-current] { color: var(--text); }
+  .bar .actions { flex-wrap: nowrap; margin-left: 0; }
   .bar > .menu-button { display: none; }
   .hero { grid-template-columns: 1.7fr 1fr; align-items: end; }
   .hero-home { grid-template-columns: 2fr 1fr; }
@@ -517,10 +523,13 @@ details p { max-width: 40rem; padding-bottom: 1.375rem; color: var(--soft); }
   .plugins > .wrap { grid-template-columns: 5fr 6fr; align-items: center; }
   .doors .ask { position: absolute; bottom: -3.5rem; left: -4.5rem; width: 20rem; margin: 0; }
   .engine .words { display: grid; grid-template-columns: 1fr 1fr; gap: 4rem; align-items: end; }
-  .engine .words p { margin: 0; }
+  .engine .words p:first-child { margin-top: 0; }
   .flow { margin-top: 4rem; }
   .questions { grid-template-columns: 1fr 2fr; }
 }
+
+/* The bar holds all its links and both buttons from here, if the sign gives way. */
+@media (min-width: 62rem) and (max-width: 71.99rem) { .tag { display: none; } .nav { gap: 1.375rem; margin-right: 1.25rem; } }
 
 /* Cards answer the pointer: a little closer, with light along the edge. */
 .lane, .change, .define, .entry, .diff, .flow li, .doors li { position: relative; transition: translate var(--change) var(--glide), box-shadow var(--change) var(--glide); }

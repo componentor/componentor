@@ -117,6 +117,11 @@
 .text a { text-decoration-color: var(--field); text-decoration-thickness: 1px; text-underline-offset: .2em; }
 .text blockquote { padding-left: 1.125rem; border-left: 2px solid var(--edge); color: var(--soft); }
 .unknown { margin-block: .75rem; padding: .75rem 1rem; border: 1px dashed var(--field); border-radius: var(--round); color: var(--faint); font-size: var(--size-small); user-select: none; }
+/* The texts of a part that is made of sections and such. */
+.unknown > p { margin: 0; } .unknown.is-built { display: grid; gap: .25rem; padding-bottom: .5rem; }
+.unknown textarea { display: block; width: 100%; min-height: var(--control); padding: .375rem 0; border: 0; border-top: 1px solid var(--edge); border-radius: 0; outline: 0; background: none; color: var(--text); font-family: inherit; font-size: var(--size-read); line-height: 1.6; resize: none; field-sizing: content; user-select: text; }
+.unknown > p + textarea { margin-top: .5rem; } .unknown .is-heading { font-size: 1.25rem; font-weight: 500; letter-spacing: -.02em; line-height: 1.4; }
+.unknown textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 3px; }
 /* Changes by AI, in a layer over the text. The text makes room for them, and holds nothing of them. */
 .text-frame { position: relative; }
 .marks { position: absolute; z-index: 1; inset: 0; pointer-events: none; }
@@ -153,3 +158,9 @@ kbd { display: inline-grid; place-items: center; min-width: 1.375rem; height: 1.
   .write-title { font-size: 1.75rem; }
   .save-state { margin-left: .5rem; }
 }
+
+/* The front page. */
+.front-mark { display: flex; align-items: center; gap: .5rem; font-weight: 550; }
+.front-tag { gap: .25rem; } .front-tag > .icon { width: .875rem; height: .875rem; }
+.front-offer { margin-bottom: var(--space-4); }
+.front-which { padding: 0 1rem 1rem 2.75rem; }

@@ -544,7 +544,9 @@ async fn serves_secure_websockets_with_the_configured_certificate() {
     roots
         .add(CertificateDer::from_pem_slice(include_bytes!("testdata/ca.pem")).unwrap())
         .unwrap();
-    let client = rustls::ClientConfig::builder()
+    let client = rustls::ClientConfig::builder_with_provider(crate::tls::crypto_provider())
+        .with_safe_default_protocol_versions()
+        .unwrap()
         .with_root_certificates(roots)
         .with_no_client_auth();
     let stream = tokio_rustls::TlsConnector::from(Arc::new(client))

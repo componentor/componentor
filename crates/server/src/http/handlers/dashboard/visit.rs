@@ -12,12 +12,15 @@ use componentor_core::access::roles::{LIST_USERS, MANAGE_OPTIONS, Role};
 use componentor_core::ports::Seq;
 use componentor_design::initials;
 use fluent_bundle::FluentArgs;
+use laravel::config::config;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::view::minijinja::value::Value;
 use serde::{Deserialize, Serialize};
 
-use super::{content, media, menus};
+use super::{content, media, menus, tools};
+use crate::config::browser_tools::BrowserTools;
+use crate::contact;
 use crate::languages::Language;
 use crate::people::{self, Person};
 use crate::refusals::Place;
@@ -47,6 +50,24 @@ const LANGUAGE: &str = "dashboard.language";
 struct Notice {
     text: String,
     problem: bool,
+    /// What isn't as it was meant, though it went well.
+    #[serde(default)]
+    but: Option<String>,
+    #[serde(default)]
+    done: Option<Done>,
+    /// Where the cursor goes, when there's one thing to do about it.
+    #[serde(default)]
+    at: Option<String>,
+}
+
+/// What was done, for a page that shows it and can take it back.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Done {
+    /// The key of the new thing on the page, if it made one.
+    pub made: Option<String>,
+    /// The form that takes it back, and the names and values that it sends.
+    pub undo: String,
+    pub fields: Vec<(String, String)>,
 }
 
 /// A place in the menu.
@@ -109,6 +130,14 @@ impl Visit {
         })
     }
 
+    /// The address `path`, with what was asked for in the query of this one.
+    pub fn with_query(&self, path: &str) -> String {
+        match self.request.uri().query() {
+            Some(query) => format!("{path}?{query}"),
+            None => path.to_owned(),
+        }
+    }
+
     /// Let the page bring itself up to date when others change something. This comes before anything on it is read,
     /// so that nothing falls in between.
     pub async fn follow(&self) -> laravel::Result<()> {
@@ -149,9 +178,12 @@ impl Visit {
         })
     }
 
-    /// Sign someone in, with the round of their sessions from before anything was checked.
-    pub async fn signed_in(&self, person: Uuid, round: i64, with: &str) -> laravel::Result<()> {
+    /// Sign someone in, with the round of their sessions from before anything was checked. What is said after it is in the
+    /// language that they have chosen, as the next page is.
+    pub async fn signed_in(&mut self, person: Uuid, round: i64, with: &str) -> laravel::Result<()> {
         session::signed_in(&self.session, person, round, with, Proof::Strong).await?;
+        let chosen = people::find(person).await?.and_then(|person| person.language);
+        self.language = Language::of(chosen.as_deref(), self.request.header("accept-language"));
         people::note_sign_in(self.by(person), with).await
     }
 
@@ -186,6 +218,23 @@ impl Visit {
         Ok(())
     }
 
+    /// Say something at the top of the next page, with a way to take it back.
+    pub fn say_done(&self, name: &str, args: &FluentArgs<'_>, done: Done) -> laravel::Result<()> {
+        let text = self.text_with(name, args)?;
+        let done = Some(done);
+        self.session.put(
+            NOTICE,
+            Notice {
+                text,
+                problem: false,
+                but: None,
+                done,
+                at: None,
+            },
+        );
+        Ok(())
+    }
+
     /// Say what went wrong at the top of the next page.
     pub fn warn(&self, name: &str) -> laravel::Result<()> {
         self.notice(self.text(name)?, true);
@@ -207,12 +256,43 @@ impl Visit {
         self.notice(text, false);
     }
 
+    /// The same, with what isn't as it was meant though it went well, if there's any.
+    pub fn say_but(&self, text: String, but: Option<String>) {
+        let notice = Notice {
+            text,
+            problem: false,
+            but,
+            done: None,
+            at: None,
+        };
+        self.session.put(NOTICE, notice);
+    }
+
     pub fn warn_with(&self, text: String) {
         self.notice(text, true);
     }
 
+    /// The same, and put the cursor in the field where something can be done about it.
+    pub fn warn_at(&self, text: String, field: &str) {
+        let notice = Notice {
+            text,
+            problem: true,
+            but: None,
+            done: None,
+            at: Some(field.to_owned()),
+        };
+        self.session.put(NOTICE, notice);
+    }
+
     fn notice(&self, text: String, problem: bool) {
-        self.session.put(NOTICE, Notice { text, problem });
+        let notice = Notice {
+            text,
+            problem,
+            but: None,
+            done: None,
+            at: None,
+        };
+        self.session.put(NOTICE, notice);
     }
 
     /// The name of a role: ours for those that every site has, and the site's own for the others.
@@ -257,7 +337,8 @@ impl Visit {
                 theme => theme.as_deref().unwrap_or("system"),
                 site => site::title().await?,
                 passkey_texts => self.passkey_texts()?,
-                me, places, notice, live, page => data,
+                tools => self.person.as_ref().and_then(|_| tools::on_page(name)),
+                me, places, notice, live, version => contact::VERSION, page => data,
             },
         )
         .with_value("t", language.for_templates())
@@ -265,7 +346,14 @@ impl Visit {
             "date",
             Value::from_function(move |time: String| language.date(&time).unwrap_or(time)),
         );
-        Ok(page.render()?.into_response())
+        let page = page.render()?.into_response();
+        let token = config().section::<BrowserTools>().token().map(str::to_owned);
+        Ok(
+            match token.filter(|_| self.person.is_some() && tools::on_page(name).is_some()) {
+                Some(token) => page.with_header("origin-trial", token),
+                None => page,
+            },
+        )
     }
 
     /// Only what works (record 0006, Decision 2), and what this person may open.

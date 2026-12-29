@@ -75,7 +75,7 @@ for one in $wanted; do
       export CXXFLAGS="$CFLAGS"
       programs=
       for target in aarch64-apple-darwin x86_64-apple-darwin; do
-        (cd "$source" && rustup target add "$target" && cargo build --release --locked -p componentor-server --target "$target")
+        (cd "$source" && rustup target add "$target" wasm32-unknown-unknown && cargo build --release --locked -p componentor-server --target "$target")
         programs="$programs $CARGO_TARGET_DIR/$target/release/componentor-server"
       done
       # shellcheck disable=SC2086

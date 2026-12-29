@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::back::put_in_place;
 use super::compare::{changed, moved, part};
 use super::flat::{Flat, Slot, slots};
-use super::{BlockId, Element, Page, What};
+use super::{BlockId, Element, Page, What, style};
 use crate::Result;
 
 impl Page {
@@ -211,11 +211,12 @@ fn with_its_type(now: &mut Element, before: &Element, after: &Element, wanted: &
 pub(super) fn restore(now: &mut Element, before: &Element, what: &What) {
     match what {
         What::Setting(name) if name == "style" => {
-            now.style = before.style.clone();
+            now.known = before.known.clone();
             now.ty.clone_from(&before.ty);
             now.version = before.version;
         }
         What::Setting(name) => put(now, before, name),
+        What::Style(name) => style::put(&mut now.style, name, style::get(&before.style, name).cloned()),
         What::Text => {
             put(now, before, "text");
             put(now, before, "marks");

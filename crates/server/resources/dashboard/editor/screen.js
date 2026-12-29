@@ -2,10 +2,14 @@
 import {
   at, canIndent, chosen, indent, insertText, isCaret, linkAround, move, outdent, selectedRuns, setLink, setStyle, toggleList, toggleQuote,
 } from './actions.js';
-import { release } from '../meanwhile.js';
+import { toast } from '../media/common.js';
+import { Leads } from '../leads.js';
 import { refresh, steady } from '../refresh.js';
-import { Marks } from './marks.js';
+import { Details, Field } from './details.js';
 import { copyOfShot } from './dragging.js';
+import { Leaving } from './leaving.js';
+import { MarksInText } from './marks-in-text.js';
+import { notice } from './notices.js';
 import { InField, Pictures } from './pictures.js';
 import { Reminder } from './reminder.js';
 import { entryFrom, Saver } from './saver.js';
@@ -20,6 +24,7 @@ const PROBLEMS = {
   offline: ['offline-title', 'offline-text', 'try-again'],
   'no-answer': ['not-saved', 'offline-kept', 'try-again'],
   'signed-out': ['stopped-title', 'signed-out-text', 'try-again', 'sign-in'],
+  'other-person': ['stopped-title', 'other-person-text', 'sign-in'],
   'may-not': ['stopped-title', 'may-not-text'],
   gone: ['stopped-title', 'gone-text'],
   'in-trash': ['stopped-title', 'in-trash-text', 'try-again'],
@@ -28,32 +33,31 @@ const PROBLEMS = {
   'too-much': ['not-saved', 'too-much-text', 'try-again'],
 };
 
-/** Whether every version after `from`, up to `to`, is one of `made`. A version is the number of the entry, and then that of its
- * working copy if it has one: `3` or `3.7`. */
-function isOnlyBy(made, from, to) {
-  const [[entry, copy = 0], [same, last]] = [from, to].map((version) => version.split('.').map(Number));
-  if (last === undefined ? copy : entry !== same) return from === to;
-  const [first, end, name] = last === undefined ? [entry, same, (number) => `${number}`] : [copy, last, (number) => `${entry}.${number}`];
-  for (let number = first + 1; number <= end; number += 1) if (!made.has(name(number))) return false;
-  return true;
-}
-
 class Editor extends HTMLElement {
+  /** What an AI tool in the browser changes this entry through, as soon as somebody can write here: see `ai/open.js`. */
+  isReady = new Promise((done) => { this.ready = done; });
+
   connectedCallback() {
     const { entry, me, names, labels, marks, texts, uploading } = JSON.parse(this.querySelector('[type="application/json"]').textContent);
-    Object.assign(this, { me, names, labels, texts });
+    Object.assign(this, { me, names, texts });
     this.headline = this.querySelector('[data-title]');
     this.text = this.querySelector('[data-text]');
     this.pictures = new Pictures(this, uploading);
-    this.fields = [...this.querySelectorAll('[data-field]')].map((element) => (element.dataset.kind === 'image' ? new PictureField(element, this) : new Field(element)));
+    this.details = new Details(this, {
+      labels,
+      say: (...what) => this.say(...what),
+      changed: () => this.changed(),
+      picture: (element, details) => new PictureField(element, this, details),
+    });
     this.entry = entryFrom(entry);
 
     Object.assign(this.text, { contentEditable: 'true', role: 'textbox', ariaMultiLine: 'true', tabIndex: 0, spellcheck: true });
     this.surface = new Surface(this.text, {
-      unknown: texts['cant-edit-this'],
+      say: (name) => this.say(name),
       pictures: this.pictures,
       changed: () => this.changed(),
       looked: () => this.showLook(),
+      clashed: () => toast(this.say('undo-clashed')),
       shown: () => {
         this.marks?.layout();
         this.pictures.next();
@@ -61,7 +65,10 @@ class Editor extends HTMLElement {
       },
     });
     this.surface.pressed = (event) => this.pressed(event);
-    this.surface.composed = () => this.changed();
+    this.surface.composed = () => {
+      this.changed();
+      this.isDone?.();
+    };
     this.saver = new Saver({
       entry,
       me,
@@ -69,15 +76,15 @@ class Editor extends HTMLElement {
       arrived: (next, stored) => this.arrived(next, stored),
       isBusy: () => this.surface.isComposing,
       told: (state, more) => this.told(state, more),
-      overwrote: (clashes) => this.overwrote(clashes),
-      refused: (part, error) => this.refused(part, error),
+      overwrote: (clash, _page, read) => this.overwrote(clash, read),
+      refused: (part, error) => this.details.refused(part, error),
       isWithoutLost: () => this.pictures.isWithoutLost(),
-      restored: (what) => this.restored(what),
+      stranded: (words, letGo) => this.notice({ kind: 'stranded', title: this.say('stranded-title'), text: this.say('stranded-text'), quote: words, closed: letGo }),
     });
     this.pictures.learn(entry.pictures);
     this.show(this.entry);
     this.reminder = new Reminder(this.querySelector('#reminder'), this.pictures);
-    this.marks = new Marks(this, marks);
+    this.marks = new MarksInText(this, marks);
     this.showLook();
     this.listen();
     if (isMac) for (const [name, key] of [['mod', '⌘'], ['alt', '⌥']]) for (const place of this.querySelectorAll(`[data-${name}]`)) place.textContent = key;
@@ -85,10 +92,25 @@ class Editor extends HTMLElement {
   }
 
   async begin() {
-    if (await this.saver.bringBack()) this.changed();
+    if (await this.saver.bringBack()) {
+      this.notice({ text: this.say('restored-text'), kind: 'restored' });
+      this.changed();
+    }
     // Whoever begins something new begins with its title.
     if (!this.entry.title && !this.entry.page.lines.length && page.activeElement === page.body) this.headline.focus();
     this.toggleAttribute('data-ready', true);
+    this.ready({ saver: this.saver, put: (entry, { pictures }) => this.putByTool(entry, pictures) });
+  }
+
+  /** An AI tool in this browser made the entry into this. The text is one step to undo, as what somebody writes themselves. */
+  putByTool(entry, pictures) {
+    // There's something new to look through, as soon as it's stored.
+    this.marks.want();
+    this.pictures.learn(pictures);
+    this.steady(() => {
+      this.surface.put(entry.page);
+      this.show(entry);
+    });
   }
 
   say(name, gaps = {}) {
@@ -98,13 +120,7 @@ class Editor extends HTMLElement {
   // The entry on the screen.
 
   now() {
-    const entry = { ...this.entry, title: oneLine(this.headline.value), page: this.surface.page, fields: { ...this.entry.fields } };
-    for (const field of this.fields) {
-      const value = field.now();
-      if (field.name === 'slug' || field.name === 'parent') entry[field.name] = value;
-      else if (value != null || entry.fields[field.key] != null) entry.fields[field.key] = value;
-    }
-    return entry;
+    return this.details.filled({ ...this.entry, title: oneLine(this.headline.value), page: this.surface.page });
   }
 
   /** What the site answered, with what was written meanwhile. */
@@ -114,6 +130,8 @@ class Editor extends HTMLElement {
       this.pictures.learn(stored.pictures);
     });
     this.stored = stored;
+    // Until an input method is done, the text it's in still says what it said.
+    return this.surface.isComposing ? new Promise((done) => { this.isDone = done; }) : null;
   }
 
   show(entry) {
@@ -121,34 +139,14 @@ class Editor extends HTMLElement {
     // Not the space that was typed last, though the site leaves it out.
     if (oneLine(this.headline.value).trim() !== entry.title.trim()) this.headline.value = entry.title;
     this.surface.show(entry.page);
-    for (const field of this.fields) field.show(field.name === 'slug' || field.name === 'parent' ? entry[field.name] : entry.fields[field.key]);
-    this.showFields();
+    this.details.show(entry);
   }
 
   /** What people see when someone shares it. A drawing can't be shown there. */
   shared() {
-    const place = this.querySelector('[data-shared]');
-    const field = this.fieldAt('field:main_picture');
-    this.querySelector('[data-shared-title]').textContent = this.headline.value || this.say('no-title');
-    const figure = field?.element.querySelector('[data-picture]');
+    const figure = this.details.at('field:main_picture')?.element.querySelector('[data-picture]');
     const isShown = figure?.dataset.state === 'placed' && !figure.querySelector('.is-drawing');
-    const copy = isShown ? copyOfShot(figure) : null;
-    if (place.firstElementChild?.src === copy?.src && place.childElementCount === Number(Boolean(copy))) return;
-    if (copy?.alt) copy.alt = '';
-    place.replaceChildren(...(copy ? [copy] : []));
-  }
-
-  /** Fields that only matter for some answers, and the address up to its last part. */
-  showFields() {
-    const now = this.now();
-    for (const box of this.querySelectorAll('[data-show-when]')) {
-      const { field, is } = JSON.parse(box.dataset.showWhen);
-      const value = now.fields[field] ?? false;
-      box.hidden = ![value].flat().some((one) => is.includes(one));
-    }
-    const start = this.querySelector('[data-start]');
-    const parent = this.fields.find(({ name }) => name === 'parent');
-    if (start) start.textContent = parent?.input.selectedOptions[0]?.dataset.address || start.dataset.start;
+    this.details.share(this.headline.value, isShown ? copyOfShot(figure) : null);
   }
 
   /** Change what is on the screen, and leave what the person looks at where it is: the line with the cursor, or else
@@ -186,9 +184,9 @@ class Editor extends HTMLElement {
       // Whoever came to the site after this page was opened has a name too.
       if (by?.name) this.names[by.user] = by.name;
       const isMe = by?.kind === 'user' && by.user === this.me;
-      // This page did it, and knows.
-      if (isMe && action === 'edit' && this.saver.made.has(version)) return;
-      if (!isMe) this.announceText(this.say('heard-change', { name: (by?.kind !== 'user' && by?.tool) || this.names[by?.user] || this.say('overwritten-someone') }));
+      // This page did it, and knows, also when a tool did it here.
+      if (action === 'edit' && this.saver.made.has(version)) return;
+      if (!isMe) this.announceText(this.say('heard-change', { name: this.whoIs(by) }));
       if (!['edit', 'keep'].includes(action)) {
         this.saver.made.clear();
         refresh();
@@ -200,36 +198,31 @@ class Editor extends HTMLElement {
     this.saver.pull();
   }
 
+  /** What to call whoever did something: a person, or the tool that they used. */
+  whoIs(by) {
+    const tool = by?.kind !== 'user' && by?.tool;
+    return (tool && (this.names[tool] ?? tool)) || this.names[by?.user] || by?.name || this.say('overwritten-someone');
+  }
+
   /** The box at the side, or above the text, where a mark that isn't in the text goes. */
   boxOf(place) {
     if (place === 'entry' || place === 'title') return this.querySelector(`[data-marks-for="${place}"]`);
-    return this.fieldAt(place)?.element ?? this.querySelector('[data-marks-for="more"]');
-  }
-
-  fieldAt(place) {
-    const key = place.startsWith('field:') ? place.slice(6) : null;
-    return this.fields.find((field) => (key === null ? field.name === place : field.key === key));
+    return this.details.at(place)?.element ?? this.querySelector('[data-marks-for="more"]');
   }
 
   /** What to call a place that isn't an element of the text. */
   labelOf(place) {
     if (place.startsWith('block:') || place === 'entry') return '';
     if (place === 'title') return this.headline.getAttribute('aria-label');
-    return this.fieldAt(place)?.label ?? this.labels[place.slice(6)] ?? place.slice(6);
+    return this.details.labelOf(place);
   }
 
-  /** A stored value as people know it. */
-  words(value, place = '', what = '') {
-    if (value === null || value === undefined || value === '') return '';
-    if (what === 'setting:level') return this.say('style-level', { level: value });
-    if (typeof value === 'boolean') return this.say(value ? 'value-yes' : 'value-no');
-    const { element } = (place && this.fieldAt(place)) || {};
-    if (!element) return textOf(value);
-    return [value].flat().map((one) => {
-      const option = [...element.querySelectorAll('option')].find((choice) => choice.value === one);
-      const box = [...element.querySelectorAll('.check')].find((choice) => choice.value === one);
-      return option?.textContent ?? box?.closest('label').textContent.trim() ?? textOf(one);
-    }).join(', ');
+  words(...what) {
+    return this.details.words(...what);
+  }
+
+  notice(what) {
+    return notice(this, what);
   }
 
   // Saving.
@@ -243,36 +236,23 @@ class Editor extends HTMLElement {
       place.dataset.save = state;
     }
     if (state === 'saving') return;
-    this.querySelector('[data-notice="saving"]')?.dataset.state !== state && this.querySelector('[data-notice="saving"]')?.remove();
+    const about = `${state} ${isKept}`;
+    if (this.querySelector('[data-notice="saving"]')?.dataset.about !== about) this.querySelector('[data-notice="saving"]')?.remove();
     if (title && !this.querySelector('[data-notice="saving"]')) {
       const notice = this.notice({ title: this.say(title), text: this.say(isKept || state === 'gone' || state === 'may-not' ? text : 'offline-unkept'), kind: 'saving', problem: true });
-      notice.dataset.state = state;
+      Object.assign(notice.dataset, { state, about });
       for (const way of ways) notice.querySelector('.buttons').append(this.way(way));
     }
     if (state !== 'saved') return;
     const { version, entry } = this.saver;
     this.marks?.settled(version);
-    this.sayVersion();
+    this.leaving?.sayVersion();
+    this.details.saved(entry);
     const isLive = entry.status === 'publish';
     const publish = page.querySelector('[data-publish]');
     if (publish) {
       publish.disabled = isLive && !entry.unpublished_changes;
       publish.textContent = this.say(isLive ? 'publish-changes' : 'publish');
-    }
-    if (!isLive) return;
-    const now = entry.unpublished_changes ? 'changed' : 'published';
-    // Until the side is brought up to date, it only knows what the entry was.
-    const states = [...this.querySelectorAll('[data-status]')];
-    if (states.some(({ dataset }) => dataset.status === now)) for (const status of states) status.hidden = status.dataset.status !== now;
-    for (const discard of page.querySelectorAll('[data-discard]')) discard.hidden = now !== 'changed';
-  }
-
-  /** Tell the buttons which version they are about. A question that is open was asked about what was there then: it only
-   * goes along with what this page itself has saved since. */
-  sayVersion() {
-    const { version, made } = this.saver;
-    for (const input of page.querySelectorAll('[data-version]')) {
-      if (!input.closest('dialog[open], form[data-answered]') || isOnlyBy(made, input.value, version)) input.value = version;
     }
   }
 
@@ -289,62 +269,26 @@ class Editor extends HTMLElement {
     return button;
   }
 
-  /** Tell someone something above the text, until it's no longer true or they have read it. */
-  notice({ title, text, quote, link, kind, problem = false }) {
-    const notice = this.querySelector('template[data-notice-line]').content.firstElementChild.cloneNode(true);
-    notice.dataset.notice = kind;
-    notice.classList.toggle('notice-danger', problem);
-    notice.querySelector('b').textContent = title ?? '';
-    notice.querySelector('p').textContent = text;
-    const said = notice.querySelector('blockquote');
-    if (quote === undefined) said.remove();
-    else said.textContent = quote;
-    const history = notice.querySelector('a');
-    if (!link) history.remove();
-    const close = notice.querySelector('button');
-    if (problem) close.remove();
-    else close.addEventListener('click', () => notice.remove());
-    this.querySelector('[data-notices]').append(notice);
-    return notice;
-  }
-
   /** Someone else had changed the same thing. What they wrote is shown, and it's in the history. */
-  overwrote(clashes) {
-    for (const { theirs, by, what, isUnsaved } of clashes) {
-      const isMine = by?.kind === 'user' && by.user === this.me;
-      const isAi = by && by.kind !== 'user';
-      const name = (isAi ? by.tool : this.names[by?.user]) || this.say('overwritten-someone');
-      this.notice({
-        kind: 'overwritten',
-        title: this.say('overwritten-title'),
-        text: isMine ? this.say('overwritten-own') : this.say(isAi ? 'overwritten-ai' : 'overwritten-text', { name }),
-        quote: theirs === null ? this.say('overwritten-removed') : what === 'setting:width' ? this.say(`width-${theirs}`) : this.words(theirs) || this.say('value-empty'),
-        // What was never saved isn't in the history.
-        link: !isUnsaved,
-      });
-    }
-  }
-
-  /** What closed windows had kept is back, or some of it has to wait. */
-  restored({ isBack, isMore }) {
-    this.querySelector('[data-notice="restored"]')?.remove();
-    const texts = [isBack && 'restored-text', isMore && 'restored-more'].filter(Boolean);
-    if (texts.length) this.notice({ text: texts.map((name) => this.say(name)).join(' '), kind: 'restored' });
-  }
-
-  refused(part, error) {
-    const field = this.fields.find(({ name, key }) => (part.startsWith('field ') ? key === part.slice(6) : name === part));
-    if (!field) return;
-    const name = !error ? null
-      : error.code === 'taken' ? (error.free ? 'address-taken' : 'address-taken-now')
-        : part === 'slug' ? 'address-wrong' : part === 'parent' ? 'not-possible' : 'field-wrong';
-    field.error(name && this.say(name, { free: error.free, field: field.label }));
+  overwrote({ theirs, by, what, isUnsaved }, read) {
+    const isMine = by?.kind === 'user' && by.user === this.me;
+    const isAi = by && by.kind !== 'user';
+    const name = this.whoIs(by);
+    const notice = this.notice({
+      kind: 'overwritten',
+      title: this.say('overwritten-title'),
+      text: isMine ? this.say('overwritten-own') : this.say(isAi ? 'overwritten-ai' : 'overwritten-text', { name }),
+      quote: theirs === null ? this.say('overwritten-removed') : what === 'setting:width' ? this.say(`width-${theirs}`) : this.words(theirs) || this.say('value-empty'),
+      // What was never saved isn't in the history.
+      link: !isUnsaved,
+      closed: read,
+    });
+    return () => notice.remove();
   }
 
   // Writing.
 
   listen() {
-    page.addEventListener('close', () => this.sayVersion(), { capture: true });
     page.addEventListener('live', (event) => {
       event.preventDefault();
       this.heard(event.detail);
@@ -362,13 +306,6 @@ class Editor extends HTMLElement {
     });
     // Whoever leaves a chosen picture for the text goes where they clicked, and not back to it.
     this.text.addEventListener('focus', () => this.surface.chosenPicture() || this.surface.select());
-    for (const field of this.fields) {
-      field.element.addEventListener(field.name === 'slug' ? 'change' : 'input', () => {
-        field.tidy();
-        this.showFields();
-        this.changed();
-      });
-    }
     for (const button of this.querySelectorAll('[data-do]')) {
       // The text keeps the cursor when a tool is pressed.
       button.addEventListener('pointerdown', (event) => event.preventDefault());
@@ -381,32 +318,9 @@ class Editor extends HTMLElement {
       this.text.focus();
     });
     this.listenToLink();
-    // Everything that leaves this page waits until it's saved.
-    page.addEventListener('click', (event) => {
-      const link = event.target.closest?.('a[data-after-save]');
-      if (!link || event.metaKey || event.ctrlKey || event.shiftKey || (this.saver.isSaved() && !this.pictures.onTheirWay().length)) return;
-      event.preventDefault();
-      this.leave(() => location.assign(link.href));
-    });
-    page.addEventListener('submit', (event) => {
-      const form = event.target.closest('form[data-after-save]');
-      if (!form) return;
-      event.preventDefault();
-      const { submitter } = event;
-      // From here on it's about what the person saw, whatever others do until it's sent.
-      form.dataset.answered = '';
-      submitter?.closest('dialog')?.close();
-      let isGone = false;
-      this.leave(() => {
-        isGone = true;
-        form.action = submitter?.getAttribute('formaction') ?? form.action;
-        form.submit();
-      }, submitter?.matches('[data-publish]')).finally(() => {
-        if (isGone) return;
-        delete form.dataset.answered;
-        release(form);
-        this.sayVersion();
-      });
+    this.leaving = new Leaving(this.saver, {
+      isDone: () => this.saver.isSaved() && !this.pictures.onTheirWay().length,
+      leave: (go, isPublishing) => this.leave(go, isPublishing),
     });
   }
 
@@ -525,6 +439,8 @@ class Editor extends HTMLElement {
     this.dialog = this.querySelector('[data-link]');
     const form = this.dialog.querySelector('form');
     const { address, words } = form.elements;
+    this.leads = new Leads(address, this.say('leads-list'));
+    address.after(...this.leads.under);
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       const href = toAddress(address.value);
@@ -543,6 +459,7 @@ class Editor extends HTMLElement {
 
   openLink() {
     const { surface } = this;
+    surface.sync();
     const around = linkAround(surface.page, surface.selection);
     this.linked = isCaret(surface.selection) && around ? around.selection : surface.selection;
     const form = this.dialog.querySelector('form');
@@ -555,6 +472,8 @@ class Editor extends HTMLElement {
     form.querySelector('[data-unlink]').hidden = !address.value;
     this.dialog.showModal();
     address.select();
+    this.leads.show(address.value);
+    this.leads.look('');
   }
 
   link(href, words) {
@@ -564,90 +483,14 @@ class Editor extends HTMLElement {
   }
 }
 
-/** Something to fill in at the side. */
-class Field {
-  constructor(element) {
-    this.element = element;
-    [this.name, this.key] = element.dataset.field.split(' ');
-    this.kind = element.dataset.kind;
-    this.label = element.dataset.label;
-    this.input = element.querySelector('input, select, textarea');
-  }
-
-  value() {
-    const { input } = this;
-    const text = input.value;
-    switch (this.kind) {
-      case 'slug': return text;
-      case 'yes': return input.checked;
-      case 'number': return text === '' ? null : Number(text);
-      case 'moment': return text === '' ? null : new Date(text).toISOString().replace(/\.\d+Z$/, 'Z');
-      case 'color': return text === '' ? null : text;
-      case 'several': {
-        const values = [...this.element.querySelectorAll('input:checked')].map(({ value }) => value);
-        return values.length ? values : null;
-      }
-      case 'link': {
-        if (!text.trim()) return null;
-        const words = this.element.querySelector('[data-words]').value.trim();
-        const link = { url: toAddress(text) ?? text.trim() };
-        if (words) link.text = words;
-        if (this.shown?.new_tab) link.new_tab = true;
-        return link;
-      }
-      default: return text === '' ? null : text;
-    }
-  }
-
-  /** What is filled in. It's the stored value itself until someone changes it, also when that says more than the
-   * part can show, such as seconds. */
-  now() {
-    const value = this.value();
-    return JSON.stringify(value) === this.drawn ? this.shown : value;
-  }
-
-  show(value) {
-    // Not under the hands of someone who is writing in it, when only space at the end differs.
-    const isWriting = this.drawn && JSON.stringify(this.value()) !== this.drawn && this.element.contains(page.activeElement);
-    if (isWriting && typeof value === 'string' && value.trim() === this.input.value.trim()) return;
-    this.draw(value);
-    this.shown = value ?? (this.kind === 'slug' ? '' : this.kind === 'yes' ? value : null);
-    this.drawn = JSON.stringify(this.value());
-  }
-
-  draw(value) {
-    const { input } = this;
-    if (this.kind === 'yes') input.checked = Boolean(value);
-    else if (this.kind === 'several') for (const box of this.element.querySelectorAll('input')) box.checked = [value].flat().includes(box.value);
-    else if (this.kind === 'link') {
-      input.value = value?.url ?? '';
-      this.element.querySelector('[data-words]').value = value?.text ?? '';
-    } else if (this.kind === 'moment') input.value = value ? local(new Date(value)) : '';
-    else input.value = value ?? '';
-  }
-
-  /** An address as someone types it, made into one that works. */
-  tidy() {
-    if (this.kind !== 'slug') return;
-    this.input.value = this.input.value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 200);
-  }
-
-  error(text) {
-    this.input.setAttribute('aria-invalid', String(Boolean(text)));
-    const place = this.element.querySelector('.error');
-    place.hidden = !text;
-    place.querySelector('span').textContent = text ?? '';
-  }
-}
-
 /** A picture to fill in: the main one, or one at the side. */
 class PictureField extends Field {
-  constructor(element, editor) {
+  constructor(element, editor, details) {
     super(element);
     this.input = element.querySelector('[data-picture]');
     this.place = new InField(this.key, { changed: () => {
       this.draw();
-      editor.showFields();
+      details.follow();
       editor.changed();
     } });
     this.pictures = editor.pictures;
@@ -671,17 +514,5 @@ class PictureField extends Field {
 }
 
 const oneLine = (text) => text.replace(/\s+/g, ' ');
-
-/** A time for `datetime-local`, which has no time zone. */
-const local = (time) => new Date(time - time.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-
-/** What a part of an entry says, as text. */
-function textOf(value) {
-  if (typeof value !== 'object') return String(value);
-  if (Array.isArray(value)) return value.map(textOf).join(', ');
-  const said = value.props ?? value;
-  const own = said.text ?? value.url ?? [said.description, said.caption].filter(Boolean).join('\n');
-  return [own, ...Object.values(value.slots ?? {}).flat().map(textOf)].filter(Boolean).join('\n');
-}
 
 customElements.define('c-editor', Editor);

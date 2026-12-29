@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use componentor_core::access::Action;
-use componentor_core::access::roles::capability;
+use componentor_core::access::roles::{MANAGE_OPTIONS, capability};
 use componentor_core::content::{PostStatus, language};
 use componentor_core::operations::{Find, Sort, Version};
 use componentor_core::visitors::Visitors;
@@ -13,7 +13,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use super::super::visit::{Visit, go};
-use super::{Desk, Names, Row, caller, list_of, name_of, sent, type_for, value};
+use super::{Desk, Names, Row, caller, front, list_of, name_of, sent, type_for, value};
 use crate::api::ServerHost;
 use crate::people;
 
@@ -158,9 +158,19 @@ pub async fn show(
     };
     let names = Names::behind(&found.entries).await?;
     let mut rows: Vec<Row> = Vec::new();
-    let visitors = Visitors::new(&desk.storage).await?;
+    let visitors = Visitors::new(&desk.storage, desk.elements().clone()).await?;
+    // The front page is a setting of the site.
+    let may_choose = ty.name == "page" && person.access.has(MANAGE_OPTIONS);
+    let offer = match &visitors {
+        Some(visitors) if may_choose => visitors.to_offer().await?,
+        _ => None,
+    };
+    let offer = offer.map(|(id, _, title)| data! { id => id.to_string(), title });
     for entry in &found.entries {
         let mut row = Row::new(&visit, person, &names, entry);
+        row.is_front = visitors.as_ref().is_some_and(|visitors| visitors.is_front(&entry.post));
+        let is_published = matches!(row.state, "published" | "changed");
+        row.may_be_front = may_choose && is_published && !row.is_front;
         if !row.may_edit
             && entry.post.status == PostStatus::Publish
             && let Some(visitors) = &visitors
@@ -221,7 +231,7 @@ pub async fn show(
         filtered => asked.is_filtered(), in_trash => asked.status.as_deref() == Some("trash"),
         back => asked.link(), asked,
         next => turn(found.next, None), previous => turn(None, found.previous), start => to(&first),
-        is_first => asked.after.is_none() && asked.before.is_none(),
+        is_first => asked.after.is_none() && asked.before.is_none(), offer, may_choose, front => front::address("/"),
     };
     visit.page("content.list", data).await
 }
@@ -272,6 +282,23 @@ pub async fn act(
                 .collect(),
         ),
     };
+    if let "front-page" | "front-posts" = what {
+        let Some(page) = chosen.first().and_then(|id| id.split(':').next()?.parse().ok()) else {
+            return visit.missing().await;
+        };
+        let desk = match Desk::open(&visit, person, host).await? {
+            Ok(desk) => desk,
+            Err(response) => return Ok(response),
+        };
+        let wanted = (what == "front-page").then_some(page);
+        return match front::choose(&desk, person, wanted).await {
+            Ok(_) => {
+                visit.say(&format!("one-{what}"))?;
+                go(&back)
+            }
+            Err(error) => super::no(&visit, error, &back).await,
+        };
+    }
     let Some(action) = [
         Action::Publish,
         Action::Unpublish,
@@ -304,6 +331,22 @@ pub async fn act(
     };
     if action == Action::Delete && value(&sent, "sure").is_none() {
         return ask(&visit, &ty.name, &back, &asked, &entries, &chosen, &desk).await;
+    }
+    if matches!(action, Action::Unpublish | Action::Trash) && value(&sent, "sure").is_none() {
+        let ids: Vec<Id> = entries.iter().map(|(id, _)| *id).collect();
+        let front = front::leaving(&desk, &ids).await?;
+        if !front.is_empty() {
+            let query = asked.link();
+            let mut fields = vec![("back", query.as_str()), ("do", action.as_str()), ("sure", "yes")];
+            fields.extend(chosen.iter().map(|entry| ("entry", *entry)));
+            let asked = front::Asked {
+                action: action.as_str(),
+                to: &list_of(&ty.name),
+                fields,
+                back: &back,
+            };
+            return front::ask(&visit, front, asked).await;
+        }
     }
     let content = desk.content();
     let me = caller(person);
@@ -357,8 +400,13 @@ async fn ask(
         return visit.sign_in_first();
     };
     let mut titles = Vec::new();
+    let waiting = front::waiting(desk).await?;
+    let mut front = None;
     for (id, _) in entries {
         if let Ok(entry) = desk.content().get(&caller(person), *id).await {
+            if waiting == Some(entry.post.translation_group) {
+                front = Some(entry.title.clone());
+            }
             titles.push(entry.title);
         }
     }
@@ -367,7 +415,7 @@ async fn ask(
     };
     let data = data! {
         base => list_of(&ty.name), name => name_of(visit, &ty)?, back, query => asked.link(), titles,
-        count => entries.len(), chosen,
+        count => entries.len(), chosen, front,
     };
     visit.page("content.delete", data).await
 }

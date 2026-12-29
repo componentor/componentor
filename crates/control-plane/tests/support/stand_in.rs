@@ -1,16 +1,19 @@
-//! Stand-ins for Google and GitHub, because the real ones can't be part of an automatic test: a small
+//! Stand-ins for Google, GitHub and Apple, because the real ones can't be part of an automatic test: a small
 //! server with their addresses, where anyone can say who they are.
 //!
 //! It lives here, outside the app, and nothing in `src/` knows about it. So no setting can turn it on:
 //! the program we ship doesn't contain it.
 #![allow(dead_code, reason = "each user of this file needs its own part")]
 
-use std::collections::HashMap;
+#[path = "apple_keys.rs"]
+pub mod apple_keys;
+
+use std::collections::{HashMap, HashSet};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use app::sign_in::GitHubDriver;
+use app::sign_in::{GitHubDriver, apple};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use laravel::auth::social::{Driver, Email, Error, Profile, Tokens};
@@ -27,7 +30,7 @@ use sha2::{Digest, Sha256};
 pub const CLIENT_ID: &str = "stand-in-id";
 pub const CLIENT_SECRET: &str = "stand-in-secret";
 
-/// The settings that turn both providers on.
+/// The settings that turn Google and GitHub on. For Apple there is [`apple_keys::settings`].
 pub const SETTINGS: [(&str, &str); 4] = [
     ("GOOGLE_CLIENT_ID", CLIENT_ID),
     ("GOOGLE_CLIENT_SECRET", CLIENT_SECRET),
@@ -50,6 +53,8 @@ type Grant = HashMap<String, String>;
 struct Shared {
     mood: Mutex<Mood>,
     grants: Mutex<HashMap<String, Grant>>,
+    /// The addresses of those whose name Apple has given. It does that once.
+    named: Mutex<HashSet<String>>,
 }
 
 /// Points Laravel's social login to the server instead of to the real Google and GitHub. Everything
@@ -68,6 +73,7 @@ impl StandIn {
         let shared = Arc::new(Shared {
             mood: Mutex::new(Mood::Normal),
             grants: Mutex::default(),
+            named: Mutex::default(),
         });
         let stand_in = Self {
             base: format!("http://{}", listener.local_addr().unwrap()),
@@ -94,6 +100,7 @@ impl StandIn {
             shared: Arc::new(Shared {
                 mood: Mutex::new(Mood::Normal),
                 grants: Mutex::default(),
+                named: Mutex::default(),
             }),
         }
     }
@@ -114,6 +121,7 @@ impl ServiceProvider for StandIn {
             "the stand-ins are only for tests"
         );
         let (google, github) = (self.base.clone(), self.base.clone());
+        app.instance(apple::Addresses::at(&format!("{}/apple", self.base)));
         app.social().extend("google", |_| Google(google));
         // The app's own, with other addresses.
         app.social().extend("github", move |_| GitHubDriver {
@@ -129,6 +137,9 @@ fn routes() -> Router<Arc<Shared>> {
         .route("/{provider}/authorize", get(choose))
         .route("/{provider}/approve", get(approve))
         .route("/{provider}/token", post(token))
+        .route("/apple/revoke", post(apple_revoke))
+        .route("/apple/keys", get(async || axum::Json(apple_keys::public())))
+        .route("/apple/notice", get(apple_notice))
         .route("/github/user", get(github_user))
         .route("/github/user/emails", get(github_emails))
 }
@@ -141,7 +152,6 @@ fn pairs(query: Option<&str>) -> Grant {
 
 /// The page where a real provider asks for a password. This one believes everything.
 async fn choose(Path(provider): Path<String>, RawQuery(query): RawQuery) -> Html<String> {
-    let escape = |text: &str| text.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;");
     let hidden: String = pairs(query.as_deref())
         .iter()
         .map(|(name, value)| {
@@ -158,24 +168,147 @@ async fn choose(Path(provider): Path<String>, RawQuery(query): RawQuery) -> Html
 <form action="approve">{hidden}
 <p><label>Name <input name="name" value="Ann Example"></label></p>
 <p><label>Email address <input name="email" value="ann@example.com"></label></p>
-<p><label><input type="checkbox" name="verified" value="yes" checked> Verified</label></p>
+<p><label><input type="checkbox" name="verified" value="yes" checked> Verified</label></p>{hide}
 <button name="answer" value="yes">Continue</button> <button name="answer" value="no">Cancel</button></form></html>"#,
         provider = escape(&provider),
+        hide = if provider == "apple" {
+            "\n<p><label><input type=\"checkbox\" name=\"hide\" value=\"yes\"> Hide my address</label></p>"
+        } else {
+            ""
+        },
     ))
 }
 
-async fn approve(State(shared): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Redirect {
+async fn approve(
+    State(shared): State<Arc<Shared>>,
+    Path(provider): Path<String>,
+    RawQuery(query): RawQuery,
+) -> Response {
     let grant = pairs(query.as_deref());
+    if provider == "apple" {
+        return apple_back(&shared, grant).into_response();
+    }
     let mut back = url::Url::parse(&grant["redirect_uri"]).unwrap();
     back.query_pairs_mut().append_pair("state", &grant["state"]);
     if grant.get("answer").is_some_and(|answer| answer == "no") {
         back.query_pairs_mut().append_pair("error", "access_denied");
-        return Redirect::to(back.as_str());
+        return Redirect::to(back.as_str()).into_response();
     }
     let code = laravel::str::random(40);
     back.query_pairs_mut().append_pair("code", &code);
     shared.grants.lock().unwrap().insert(code, grant);
-    Redirect::to(back.as_str())
+    Redirect::to(back.as_str()).into_response()
+}
+
+fn escape(text: &str) -> String {
+    text.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;")
+}
+
+/// Apple comes back with a form that sends itself. Without scripts there's a button.
+fn apple_back(shared: &Shared, grant: Grant) -> Html<String> {
+    assert_eq!(grant["response_mode"], "form_post");
+    let mut fields = vec![("state", grant["state"].clone())];
+    if grant.get("answer").is_some_and(|answer| answer == "no") {
+        fields.push(("error", "user_cancelled_authorize".to_owned()));
+    } else {
+        let code = laravel::str::random(40);
+        fields.push(("code", code.clone()));
+        if shared.named.lock().unwrap().insert(grant["email"].clone()) {
+            let (first, last) = grant["name"].split_once(' ').unwrap_or((&grant["name"], ""));
+            let user = json!({ "name": { "firstName": first, "lastName": last }, "email": apple_address(&grant) });
+            fields.push(("user", user.to_string()));
+        }
+        shared.grants.lock().unwrap().insert(code, grant.clone());
+    }
+    let hidden: String = fields
+        .iter()
+        .map(|(name, value)| format!(r#"<input type="hidden" name="{name}" value="{}">"#, escape(value)))
+        .collect();
+    Html(format!(
+        r#"<!doctype html><html lang="en"><title>Stand-in for apple</title><h1>Back to Componentor</h1>
+<form method="post" action="{}">{hidden}<noscript><button>Go back</button></noscript></form><script>document.forms[0].submit()</script></html>"#,
+        escape(&grant["redirect_uri"])
+    ))
+}
+
+fn apple_id(grant: &Grant) -> String {
+    format!("000001.{}.0001", id(grant))
+}
+
+fn apple_address(grant: &Grant) -> String {
+    if grant.contains_key("hide") {
+        format!("{}@privaterelay.appleid.com", id(grant))
+    } else {
+        grant["email"].clone()
+    }
+}
+
+fn apple_token(shared: &Shared, form: &Grant) -> Response {
+    let grant = form
+        .get("code")
+        .and_then(|code| shared.grants.lock().unwrap().remove(code))
+        .filter(|grant| {
+            apple_keys::is_ours(form)
+                && form["grant_type"] == "authorization_code"
+                && form["redirect_uri"] == grant["redirect_uri"]
+        });
+    let Some(grant) = grant else {
+        return (StatusCode::BAD_REQUEST, axum::Json(json!({ "error": "invalid_grant" }))).into_response();
+    };
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+    let mut claims = json!({
+        "iss": "https://appleid.apple.com",
+        "aud": apple_keys::CLIENT_ID,
+        "sub": apple_id(&grant),
+        "email": apple_address(&grant),
+        "email_verified": grant.contains_key("verified").to_string(),
+        "nonce": grant["nonce"],
+        "iat": now,
+        "exp": now + 600,
+    });
+    if grant.contains_key("hide") {
+        claims["is_private_email"] = "true".into();
+    }
+    let token = laravel::str::random(40);
+    let answer = json!({
+        "access_token": laravel::str::random(40),
+        "token_type": "Bearer",
+        "expires_in": 3600,
+        "refresh_token": token,
+        "id_token": apple_keys::signed("RS256", &claims),
+    });
+    shared.grants.lock().unwrap().insert(token, grant);
+    axum::Json(answer).into_response()
+}
+
+/// After this, Apple gives the name again.
+async fn apple_revoke(State(shared): State<Arc<Shared>>, body: String) -> StatusCode {
+    let form = pairs(Some(&body));
+    if !apple_keys::is_ours(&form) {
+        return StatusCode::BAD_REQUEST;
+    }
+    if let Some(grant) = form
+        .get("token")
+        .and_then(|token| shared.grants.lock().unwrap().remove(token))
+    {
+        shared.named.lock().unwrap().remove(&grant["email"]);
+    }
+    StatusCode::OK
+}
+
+/// What Apple would post to `/auth/apple/notices` about whoever has this address, such as
+/// `/apple/notice?type=consent-revoked&email=ann@example.com`.
+async fn apple_notice(RawQuery(query): RawQuery) -> axum::Json<Value> {
+    let asked = pairs(query.as_deref());
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+    let claims = json!({
+        "iss": "https://appleid.apple.com",
+        "aud": apple_keys::CLIENT_ID,
+        "iat": now,
+        "jti": laravel::str::random(20),
+        "events": { "type": asked["type"], "sub": apple_id(&asked), "event_time": now },
+    });
+    axum::Json(json!({ "payload": apple_keys::signed("RS256", &claims) }))
 }
 
 /// The ID a provider would have given the person: the same for the same address.
@@ -193,6 +326,9 @@ async fn token(State(shared): State<Arc<Shared>>, Path(provider): Path<String>, 
     }
 
     let form = pairs(Some(&body));
+    if provider == "apple" {
+        return apple_token(&shared, &form);
+    }
     // Each code works once.
     let grant = form
         .get("code")

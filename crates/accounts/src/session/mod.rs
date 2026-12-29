@@ -20,7 +20,10 @@ mod store;
 
 use std::time::Duration;
 
+use laravel::config::config;
+use laravel::cookie::decrypt_value;
 use laravel::db::{self, Builder, col};
+use laravel::http::Request;
 use laravel::session::Session;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -180,6 +183,15 @@ pub async fn sign_out_everywhere(session: &Session) -> laravel::Result<()> {
     session.invalidate()
 }
 
+/// End the sessions of a person that began no later than this with one way of signing in.
+pub async fn end_started_with(person: Uuid, with: &str, until: Timestamp) -> laravel::Result<()> {
+    sessions()
+        .filter(col("person_id").eq(person) & col("signed_in_with").eq(with) & col("started_at").le(until))
+        .delete()
+        .await?;
+    Ok(())
+}
+
 /// End every session a person has, such as when an admin bans them. Every copy of the app refuses
 /// them from its next request.
 pub async fn end_all(person: Uuid) -> laravel::Result<()> {
@@ -201,6 +213,21 @@ pub async fn end(person: Uuid, id: Uuid) -> laravel::Result<()> {
 #[must_use]
 pub fn person(session: &Session) -> Option<Uuid> {
     session.get(PERSON)
+}
+
+/// Who is signed in with the session that a request names, and the [`round`] in which it began, for a route without
+/// [`with_session`](crate::http::with_session). It only looks: the session isn't used by it, and the browser gets no cookie.
+/// Whether that round is over is for `people` to say.
+pub async fn look(request: &Request) -> laravel::Result<Option<(Uuid, i64)>> {
+    let name = &config().session.cookie;
+    let Some(cookie) = request.cookie(name) else {
+        return Ok(None);
+    };
+    let encrypter = request.encrypter()?;
+    match decrypt_value(name, &cookie, encrypter) {
+        Some(token) => Store::new(encrypter.clone()).look(&token).await,
+        None => Ok(None),
+    }
 }
 
 /// Whether this request came with a session, so that a message for the next page can wait in it.

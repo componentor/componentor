@@ -1,0 +1,11 @@
+Welcome
+<section style="align: center; background: color.surface; paddingBlock: space.24" style.phone="paddingBlock: space.16">
+  <container style="align: center; gap: space.6; maxWidth: width.text; textAlign: center">
+    <heading level="1">What you do, in one line</heading>
+    <paragraph style="color: color.soft; fontSize: size.l">Then a sentence or two about who it’s for, and why they’ll be glad they found you.</paragraph>
+    <container style="direction: row; gap: space.3; justify: center; marginBlockStart: space.2; wrap: true">
+      <button>Get started</button>
+      <button look="second">Read more</button>
+    </container>
+  </container>
+</section>

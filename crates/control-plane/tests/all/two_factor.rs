@@ -1145,6 +1145,12 @@ async fn nothing_of_a_deleted_person_stays(app: Application) -> laravel::Result<
         db::table("closed_notices")
             .insert(values! { notice_id: uuid7(), person_id: person, closed_at: now })
             .await?;
+        db::table("apple_notices")
+            .insert(values! {
+                notice: uuid7().to_string(), person_id: person, login_id: uuid7(), what: "email-disabled",
+                happened_at: now, heard_at: now,
+            })
+            .await?;
         db::table("site_sign_ins")
             .insert(values! {
                 id: uuid7(), code_hash: uuid7().to_string(), site_id: uuid7(), person_id: person, challenge: "x",

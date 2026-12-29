@@ -123,7 +123,7 @@ async fn posts_from_before_languages_get_the_main_language_and_a_group_each() {
 
         // The real sequence, on a database that has run release 0.1.0 as it was.
         let ran = Migrator::new(db.clone(), &SITE).forward(None, quiet).await.unwrap();
-        assert_eq!(ran.migrations.len(), 31);
+        assert_eq!(ran.migrations.len(), 34);
         assert_eq!(language::main(&storage).await.unwrap().as_str(), "en");
         let languages = language::list(&storage).await.unwrap();
         assert_eq!(languages.len(), 1);
@@ -380,6 +380,7 @@ async fn menus_with_everything_wait_while_people_work_in_the_old_version() {
                 id: world.id(),
                 to: Goes::Address("/a?b='c'&d=%20".into()),
                 names: [("nb".parse().unwrap(), "Br\u{f8}d <b> \u{1F35E}".to_owned())].into(),
+                extras: componentor_core::content::menu::Extras::default(),
                 items: Vec::new(),
             }],
             live: Vec::new(),
@@ -570,6 +571,97 @@ async fn the_log_from_before_has_the_sittings_of_the_history() {
         let all = storage.changes_after(Seq::START, 100).await.unwrap();
         assert_eq!(all.len(), 12);
         assert_eq!(all[11].sitting, all[10].event.operation_id);
+    })
+    .await;
+}
+
+/// Icon sets are newer than 0.3.0. They wait with their history while people work there, and are the same afterwards.
+#[tokio::test]
+async fn icon_sets_wait_while_people_work_in_the_old_version() {
+    with_database(async |url| {
+        use componentor_core::Kind;
+        use componentor_core::content::relation::pointing_from;
+        use componentor_core::content::{IconSet, OwnIcon, Relation};
+        use componentor_core::ports::Storage as _;
+        let db = connect(url);
+        let storage = LaravelStore::on(db.clone());
+        let world = World::default();
+        let quiet = &mut |_: &str| {};
+        let migrator = Migrator::new(db.clone(), &SITE);
+        migrator.forward(None, quiet).await.unwrap();
+        let mut post = world.insert(&storage, world.post("Bread", "bread").to_record()).await;
+        let set = IconSet {
+            id: world.id(),
+            name: "Skilt \u{1F35E} 'x' \"y\" \\".into(),
+            count: 1,
+        };
+        world.insert(&storage, set.to_record()).await;
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M1 1h9v9z"/></svg>"#;
+        let icon = OwnIcon {
+            id: world.id(),
+            set: set.id,
+            name: "Br\u{f8}d".into(),
+            drawing: app::icons::read(svg.as_bytes()).ok(),
+        };
+        world.insert(&storage, icon.to_record()).await;
+        // What a page has of it is in an index, which the old version has to be able to read. One icon is deleted by now.
+        let gone = OwnIcon {
+            id: world.id(),
+            name: "Gone".into(),
+            ..icon.clone()
+        };
+        let record = world.insert(&storage, gone.to_record()).await;
+        apply(&storage, &world.changes(|builder| builder.delete(&record).map(|_| ()))).await;
+        for (to_kind, to_id) in [(Kind::Icon, icon.id), (Kind::Icon, gone.id), (Kind::Media, world.id())] {
+            let points = Relation {
+                id: world.id(),
+                from_kind: Kind::Post,
+                from_id: post.id,
+                field: "content".into(),
+                to_kind,
+                to_id,
+                position: 0,
+            };
+            world.insert(&storage, points.to_record()).await;
+        }
+        let page = post.id;
+        let kinds = async || {
+            let all = pointing_from(&storage, Kind::Post, page).await.unwrap();
+            all.iter().filter(|one| one.to_kind == Kind::Icon).count()
+        };
+        let icons = async || {
+            let mut all = rows(&db).await;
+            let is_ours = |row: &Vec<Option<String>>| {
+                let kind = |value: &String| ["icon_set", "icon"].contains(&value.trim_matches('\''));
+                row.iter().flatten().any(kind)
+            };
+            all.retain(|table, _| ["icon_sets", "icons", "changes", "revisions"].contains(&table.as_str()));
+            for table in ["changes", "revisions"] {
+                all.get_mut(table).unwrap().retain(is_ours);
+            }
+            all
+        };
+        let before = icons().await;
+        assert_eq!((before["changes"].len(), before["revisions"].len()), (4, 4));
+        assert_eq!(kinds().await, 2);
+        for round in 0..2 {
+            migrator.back("0.3.0".parse().unwrap(), quiet).await.unwrap();
+            let there = icons().await;
+            assert!(
+                there["changes"].is_empty() && there["revisions"].is_empty(),
+                "{there:?}"
+            );
+            assert_eq!(kinds().await, 0);
+            let after = post.clone().with("title", Scalar::Text(format!("Bread {round}")));
+            let update = world.changes(|builder| builder.update(&post, after).map(|_| ()));
+            apply(&storage, &update).await;
+            let kept = storage.load(componentor_core::Kind::Post, post.id).await;
+            post = kept.unwrap().unwrap();
+            migrator.forward(None, quiet).await.unwrap();
+            assert_eq!((&icons().await, kinds().await), (&before, 2), "round {round}");
+        }
+        let found = storage.load(componentor_core::Kind::Icon, icon.id).await;
+        assert_eq!(OwnIcon::from_record(&found.unwrap().unwrap()).unwrap(), icon);
     })
     .await;
 }

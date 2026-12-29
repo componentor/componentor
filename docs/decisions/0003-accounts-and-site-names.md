@@ -76,6 +76,7 @@
     | `second_steps` | person, encrypted authenticator-app secret, last code used |
     | `recovery_codes` | person, keyed hash of each code, when it was used |
     | `pending_sign_ins` | hash of `state`, what Apple sent back (encrypted), expiry after 10 minutes |
+    | `apple_notices` | hash of the ID of each notice from Apple, whose login it was about, what happened and when. Kept for 8 days, so that none counts twice. |
     | `staff` | person, who added them and when, when removed |
     | `name_reviews`, `name_review_signs` | account, why it's listed with the figures, status, who decided, reason |
     | `name_cases`, `name_case_names` | warnings and decisions: account, names concerned, reason, when the 14 days started, the owner's reply, outcome, appeal |
@@ -162,6 +163,7 @@
       - *What the new token was for:* that nobody gets new rights with a token from before. But rights aren't kept in the session. They are read from the database at every request, so a new role counts at once, and a lost one is lost at once. It didn't stop a thief either: whoever asked first, the owner or the thief, got the new token.
       - *What still protects:* sign-in and every proof of who someone is give a new token, in the answer to the person's own step. Taking a login away and turning on two-factor sign-in still sign out every other browser, and so does "sign out everywhere".
       - *Alternative:* let the old token work until the browser has used the new one. Then nothing gets lost, but every session can have two tokens, also one that a thief has.
+    - **Known small nuisance (written down on 2026-12-28, from reading the code):** if an answer was finished before somebody signs in, but reaches the browser after the answer to the sign-in, it can put the old cookie back. That token is dead, so the person has to sign in once more. Nobody else is signed in, and nothing is done in anyone's name. The CMS uses the same sessions, so it holds there too. Nothing is built for it now.
     - **Sign out everywhere** deletes all of a person's sessions at once. The settings page lists active sessions by browser type and last use.
 19. **Close the gaps in Laravel's sessions (Approved).**
 
@@ -516,7 +518,8 @@ This is a plan for building it, not legal advice.
 | **GitHub sign-in, live** | An OAuth app owned by the componentor organization. Callback: `https://componentor.com/auth/github/callback` | going live |
 | **GitHub sign-in, local** | A separate OAuth app. Callback: `http://localhost:8001/auth/github/callback` | trying it locally |
 | **Apple Developer Program** | a paid membership, preferably in the company's name because the iOS app will use it too | Apple sign-in, iOS app |
-| **Apple sign-in** | A Services ID with the domain `componentor.com` and return URL `https://componentor.com/auth/apple/callback`, and a Sign in with Apple key. We need the Team ID, Services ID, key ID and the key file. | Apple sign-in |
+| **Apple sign-in** | An App ID, a Services ID and a key, made as in [At developer.apple.com](#at-developerapplecom). They become the settings `APPLE_TEAM_ID`, `APPLE_CLIENT_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY`. | Apple sign-in |
+| **The day of the new texts** | The day from which the terms and the privacy policy name Apple, as `APPLE_WORDS_FROM`. It must be later than `UPDATE_WORDS_FROM`, and Apple stays off until it has come. | Apple sign-in |
 | **Apple, real test** | A second return URL on a test address with HTTPS, such as `https://dev.componentor.com/auth/apple/callback` | testing before launch |
 | **Staff** | who reviews the list and answers appeals. Each needs an account with two-factor sign-in. | opening reservations |
 | **Legal entity** | company name, registration number, address | policy and terms |
@@ -525,6 +528,25 @@ This is a plan for building it, not legal advice.
 - Google also asks for an app name, a logo, and links to the home page, privacy policy and terms before it shows the sign-in to everyone.
 - **Client secrets and the Apple key never go in this repository or in chat.** Live ones go into the encrypted deployment settings, and local ones into the ignored `.env` file.
 - Building and testing can start without any of this.
+
+### At developer.apple.com
+
+Checked against Apple's documentation on 2026-12-28. It takes the Account Holder or an Admin of the team. The identifiers below are examples: they can be anything that is free, but can't be changed later.
+
+1. **The App ID.** Certificates, Identifiers & Profiles > Identifiers > **+** > App IDs > App. Description "Componentor", Bundle ID `com.componentor.app`. Tick **Sign in with Apple** and press Edit (or Configure) next to it: "Enable as a primary App ID", and under **Server-to-Server Notification Endpoint** `https://componentor.com/auth/apple/notices`. Save, Continue, Register.
+2. **The Services ID.** Identifiers > **+** > Services IDs. Description "Componentor", which is what people see at Apple. Identifier `com.componentor.login`: this is `APPLE_CLIENT_ID`. Continue, Register. Open it again, tick **Sign in with Apple**, Configure:
+   - Primary App ID: the one from step 1.
+   - Domains and Subdomains: `componentor.com`
+   - Return URLs: `https://componentor.com/auth/apple/callback`
+
+   Next, Done, Continue, Save. Apple no longer asks for a file on the domain.
+3. **The key.** Keys > **+**. Name "Componentor Sign in with Apple", tick **Sign in with Apple**, Configure, choose the App ID, Save, Continue, Register. **Download** the `.p8` file: that works once. The Key ID on that page is `APPLE_KEY_ID`, and the file is `APPLE_PRIVATE_KEY`, for example as base64: `base64 < AuthKey_ABC.p8`. An App ID can have two such keys, so one can be replaced without a pause.
+4. **Emails to hidden addresses.** Services > Sign in with Apple for Email Communication > Configure > Email Sources **+**: the domain `componentor.com` and the address `account@componentor.com`. If the email supplier uses a domain of its own for bounces, that one too. Apple shows whether SPF is in order.
+5. **The Team ID** is under Membership details: `APPLE_TEAM_ID`.
+
+All five were done on 28 December 2026, and signing in with a real Apple account worked that day.
+
+Then set the five settings and start the app again. If something is missing, the log says which. `/sign-in` shows the button when all of it is there.
 
 ---
 
@@ -560,6 +582,29 @@ Each step is tested on all four databases and reviewed before the next.
      - *The hourly clean-up of the audit log* (Decision 29) already runs. The rest of the clean-up comes in step 11.
    - Not done: a real sign-in at Google or GitHub, because the apps don't exist yet. The links to the terms and the privacy policy (Decision 28) came with step 11, but the texts there are drafts: **sign-in must stay off on the live site until the real ones are approved.** Google's own button design comes with the screens in step 8.
 5. **Apple:** sign-in, cancelling the permission, and Apple's notifications.
+   - Built: "Continue with Apple" wherever Google and GitHub are, with one account, fresh checks, undoing, blocks, "your data" and deletion as for them. Leaving takes the permission back at Apple, and Apple's notices are heard. Tests attack it on all four databases, also with two copies of the app, and run the whole flow in Chromium, Firefox and WebKit, with and without JavaScript.
+   - It's there only with all four settings, a key that can be read, and the day in `APPLE_WORDS_FROM`. Otherwise its addresses answer 404 and no page, text or policy names it. With only some, the log says at the start what is missing.
+   - **What Apple's documentation says now** (read on 2026-12-28), where it adds to the decisions or differs:
+     - *Cancelling a permission* takes the refresh token or the access token from the same exchange. We use the refresh token. The person still goes to Apple once more, because we keep neither.
+     - *The address for notices* belongs to the primary App ID, not to the Services ID, and there is one for the whole group. If an iOS app ever has its own Services, they share it.
+     - *A notice* is a POST with JSON, `{"payload": "…"}`, signed by one of Apple's public keys. It has an ID (`jti`) and the time it was made, but **no expiry**. So we take one for 7 days, and remember its ID for 8.
+     - *The kinds* are `consent-revoked`, `email-disabled`, `email-enabled` and `account-deleted`. Older texts say `account-delete`, so both count.
+     - *Not said:* whether Apple tries again after an error, whether `event_time` is in seconds or milliseconds, and whether `events` is an object or text with one in it. We take both forms of each. We also answer clearly: 200 when we took it, also if we knew it or it's about nobody here, 503 when we couldn't fetch Apple's keys.
+     - *Not said either:* whether a notice is addressed to the Services ID or to the App ID. Everything else that Apple signs for a website is for the Services ID, so only that counts. One that is signed by Apple for anybody else is refused, and the log says for whom. **Look there after the first real one.**
+     - *A company's or school's Apple account* can have no email address. Then it's like an address that isn't verified: no account.
+     - *The domain* no longer needs a file from Apple on it.
+   - **How the reply waits.** `pending_sign_ins` gets its row when somebody leaves for Apple. The POST can only fill in a row that exists, is empty and is younger than 10 minutes, and answers the same whatever it got. The page after it reads and deletes the row in the browser that started, and the nonce ties the code to that browser.
+   - **Leaving.** The page for disconnecting offers Apple once more, or "only here" with a link to Apple's own page. So does the page for deleting the account. If the account waits for 7 days, the permission is taken back at once: whoever keeps the account is asked again at Apple. If Apple can't be reached, the login is gone here all the same, and the page says where to finish.
+   - **Notices.** *Permission withdrawn* ends the sessions that began with Apple before that moment. *Forwarding stopped* marks the address as one that doesn't arrive (0007), and *started* takes that away. The newest one counts, in whatever order they come. *Apple account deleted* removes the login and ends its sessions, unless the login was connected after that.
+   - **When nothing opens the account any more,** its addresses hear at once that it will be deleted in 30 days, and that they can answer. A login with the same address is told the same, and until when. After 30 days it goes, unless a passkey or another login opens it after all, others would miss it as the owner of their organization, or a site of it is used. Those wait for a person.
+   - Smallest choices, all easy to change:
+     - *Apple's keys* are kept for an hour in each copy of the app. A key we don't know is looked up again at most once a minute, or anyone could make us ask Apple all the time.
+     - *Without a name and with a hidden address* the account is called "You", because the first part of such an address means nothing.
+     - *The button* says "Continue with Apple" everywhere, also where others say "Connect", because Apple allows only its own words. It's black in light and white in dark.
+     - *The terms and the policy* name Apple from a day of their own, and the ones before stay readable.
+   - **No 30 days' notice for this (decided 2026-12-28).** The policy promises one for changes that mean something to people. Apple is one more choice, and touches only those who choose it, who can read about it first. So the texts with their dates are enough, and `APPLE_WORDS_FROM` can be any day after `UPDATE_WORDS_FROM`.
+   - What is left open: a session that is saved in the very moment in which "permission withdrawn" is handled can outlive it. It's the person themselves, who has just signed in at Apple, and it ends like every other session.
+   - Not done: a real sign-in, a real notice and an email to a real hidden address. They need the account at Apple. So step 12 has them.
 6. **Passkeys and two-factor sign-in:** passkeys, authenticator apps, recovery codes and fresh checks. Built before step 5, because it can be tested in full without an outside account.
    - Built: signing in with a passkey without typing who you are, passkeys and an authenticator app as the second step, 10 recovery codes, the fresh check as in Decision 44, and all of it on the account page with dates and a list of changes. Until the second step is passed nobody is signed in, and a test tries every address there is. Tests attack it on all four databases, also with two copies of the app, and run the whole flow in Chromium with a pretend device. The pages are tested in Chromium, Firefox and WebKit.
    - As in step 4, none of it exists without a sign-in provider, and visitors of the live site see no difference.
@@ -750,7 +795,7 @@ Each step is tested on all four databases and reviewed before the next.
      - They are valid from 23 December 2026. The line at the top that said they were not published yet was taken out when sign-in opened. These are kept in `docs/legal/2026-12-23`. The next ones, which say how installations are counted (0008, Decision 17), show from the day in the setting `COUNTING_WORDS_FROM`, and are kept in `docs/legal/2026-12-25`. The policy that also says how the software asks GitHub for new versions (0012) shows from the day in `UPDATE_WORDS_FROM`. From then on, the versions before can be read on the site too, at addresses with their date.
      - They describe what the app does now, and nothing in them is marked as open any more. A test fails if a mark comes back, or if the two languages don't have the same parts.
      - Both languages have one version. We don't store which language someone read.
-   - Not done: asking people to accept a newer version of the terms, and cancelling Apple's permission on deletion (step 5). Notices, emails, unused accounts and restored backups are in 0007.
+   - Not done: asking people to accept a newer version of the terms. Cancelling Apple's permission on deletion came with step 5. Notices, emails, unused accounts and restored backups are in 0007.
 12. **Launch check:** the security review, the approved policy and terms, live credentials, the first staff member, a working contact mailbox, and a real Apple sign-in in Safari, Chrome and Firefox. Only then does the button appear on the landing page.
 
 **Not in this piece:** payment and prices, creating sites, customer subdomains and their certificates, customers' own domains, automatic email, sign-in to hosted sites or for MCP, the marketplace, passwords, SMS codes, and sign-in providers beyond Google, GitHub and Apple.

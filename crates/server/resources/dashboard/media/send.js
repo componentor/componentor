@@ -1,6 +1,7 @@
 // Sends one file to the API, and tells how it goes. The answer is a stream of events, so that nobody has to ask.
 //
 // A picture that is too large for the site is made smaller here and sent then, so whoever chose it only hears that it was.
+import { asMe } from './api.js';
 import { MOST, asPicture, smaller } from './smaller.js';
 import { Lost } from './uploads.js';
 
@@ -59,6 +60,7 @@ const send = (address, file, tell, signal) => new Promise((resolve, reject) => {
   request.open('POST', address);
   request.setRequestHeader('content-type', 'application/octet-stream');
   request.setRequestHeader('accept', 'text/event-stream');
+  for (const [name, value] of Object.entries(asMe())) request.setRequestHeader(name, value);
   let read = 0;
   let last = null;
   const hear = () => {

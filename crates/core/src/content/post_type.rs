@@ -15,6 +15,16 @@ const LONGEST_NAME: usize = 20;
 /// The most characters in what people call one.
 const LONGEST_LABEL: usize = 60;
 
+/// Where people make the entries of a type in the dashboard. This is the only place that says which type has which
+/// (record 0005, "Pages are only built").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Editor {
+    /// A text, written from the top: posts, and every type that a site adds.
+    Writes,
+    /// A page of elements, built by dragging, by keyboard or as code.
+    Builds,
+}
+
 /// A post type, as far as its entries and their screens need to know it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PostType {
@@ -27,18 +37,21 @@ pub struct PostType {
     pub hierarchical: bool,
     /// Whether it's only for programs. Then it has no screen of its own and its entries have no address.
     pub hidden: bool,
+    /// Where its entries are made.
+    pub editor: Editor,
 }
 
-/// The post types that every site has, and whether their entries can be under each other.
-pub const BUILT_IN: [(&str, bool); 2] = [("post", false), ("page", true)];
+/// The post types that every site has, whether their entries can be under each other, and where they are made.
+pub const BUILT_IN: [(&str, bool, Editor); 2] = [("post", false, Editor::Writes), ("page", true, Editor::Builds)];
 
 impl PostType {
-    fn built_in((name, hierarchical): (&str, bool)) -> Self {
+    fn built_in((name, hierarchical, editor): (&str, bool, Editor)) -> Self {
         Self {
             name: name.to_owned(),
             label: String::new(),
             hierarchical,
             hidden: false,
+            editor,
         }
     }
 
@@ -56,6 +69,7 @@ impl PostType {
             label: labels["plural"].as_str().unwrap_or(&name).to_owned(),
             hierarchical: settings["hierarchical"] == Json::Bool(true),
             hidden: settings["hidden"] == Json::Bool(true),
+            editor: Editor::Writes,
             name,
         })
     }
@@ -96,7 +110,7 @@ pub async fn list<S: Storage>(storage: &S) -> Result<Vec<PostType>> {
     let mut own = Vec::new();
     for record in all(storage, Query::new(Kind::PostType)).await? {
         let ty = PostType::from_record(&record)?;
-        if !BUILT_IN.iter().any(|(name, _)| *name == ty.name) {
+        if !BUILT_IN.iter().any(|(name, ..)| *name == ty.name) {
             own.push(ty);
         }
     }
@@ -110,7 +124,7 @@ pub async fn list<S: Storage>(storage: &S) -> Result<Vec<PostType>> {
 ///
 /// Returns [`Error::Invalid`] with the names there are when the site doesn't have it.
 pub async fn find<S: Storage>(storage: &S, name: &str) -> Result<PostType> {
-    if let Some(found) = BUILT_IN.into_iter().find(|(built_in, _)| *built_in == name) {
+    if let Some(found) = BUILT_IN.into_iter().find(|(built_in, ..)| *built_in == name) {
         return Ok(PostType::built_in(found));
     }
     let types = list(storage).await?;

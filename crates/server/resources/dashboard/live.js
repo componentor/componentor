@@ -33,6 +33,17 @@ class Live {
       else this.channel?.postMessage({ name: 'lost', times: detail.times });
     });
     addEventListener('online', () => this.source?.readyState === EventSource.CLOSED && this.open());
+    // Somebody has signed in, perhaps in a window that was opened for that. Those that stopped go on by themselves.
+    this.arrivals = new BroadcastChannel('componentor signed in');
+    this.arrivals.addEventListener('message', ({ data }) => {
+      // `signed-in` says whether it's still the same person. What is on this page isn't somebody else's to save.
+      document.dispatchEvent(new CustomEvent('signed-in', { detail: { isMe: data === me } }));
+      if (data !== me) return;
+      this.isOver = false;
+      if (!document.hidden) this.begin();
+      document.dispatchEvent(new CustomEvent('reached'));
+    });
+    this.arrivals.postMessage(me);
     if (!document.hidden) this.begin();
   }
 

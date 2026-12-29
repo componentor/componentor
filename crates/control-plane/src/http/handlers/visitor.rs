@@ -16,7 +16,7 @@ use crate::http::middleware::{is_staff, said, saying};
 use crate::people::{self, Asker, Person};
 use crate::rate_limits::TooMany;
 use crate::session::{self, NOTICE, Proof};
-use crate::sign_in::{Half, Providers};
+use crate::sign_in::{Half, Providers, apple};
 use crate::{bans, emails, leaving, notices, safety, second_step};
 
 /// Where people get recovery codes.
@@ -233,8 +233,9 @@ pub(super) async fn page_with(
         key: &'static str,
         name: &'static str,
     }
-    let providers: Vec<_> = resolve::<Providers>()
-        .await?
+    let on = resolve::<Providers>().await?;
+    let has_apple = on.has(apple::KEY);
+    let providers: Vec<_> = on
         .iter()
         .map(|provider| Choice {
             key: provider.key(),
@@ -264,7 +265,7 @@ pub(super) async fn page_with(
     let view = view(
         format!("site::account.{name}"),
         data! {
-            assets => &*ASSETS, notice, news, unreachable, deletion => deletion(session).await?, warnings, providers,
+            assets => &*ASSETS, notice, news, unreachable, deletion => deletion(session).await?, warnings, providers, has_apple,
             me => me.map(Me::from), places, is_blocked, page => data,
         },
     )

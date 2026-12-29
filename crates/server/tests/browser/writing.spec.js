@@ -4,8 +4,10 @@ import { readFileSync } from 'node:fs';
 import { photo, put } from './pictures.js';
 import { check, expect, forgetLostRequests, heading, join, notice, PHONE, press, test, wroteEnough } from './support.js';
 import { finished, fromStoredPage, samePage, tidy, toStoredPage } from '../../resources/dashboard/editor/page.js';
-import { isAddress } from '../../resources/dashboard/editor/text.js';
-import { apply, merge, plan, writtenOver } from '../../resources/dashboard/editor/changes.js';
+import { carryCursor, fromStored, isAddress, together, toStored } from '../../resources/dashboard/editor/text.js';
+import { apply, merge, plan, without } from '../../resources/dashboard/editor/changes.js';
+import { joined } from '../../resources/dashboard/editor/joined.js';
+import { LINES } from '../../resources/dashboard/editor/saver.js';
 import { connect } from './tool.js';
 import { blank, dice, step } from './writing.js';
 
@@ -107,6 +109,39 @@ test('a post is written, saved all the time, published and read', async ({ page,
   await page.goto('/post/our-bread');
   await heading(page, 'Our bread');
   await expect(page.getByText('Welcome!')).toHaveText('Welcome!');
+});
+
+test('a link in a text leads to a page that is found by its title', async ({ page, browserName }) => {
+  await join(page, browserName, 'editor', 'Tove Title');
+  const word = `Zebra${crypto.randomUUID().slice(0, 8)}`;
+  const there = await api(page, 'POST', '/content/post', { title: `${word} rolls` });
+  await api(page, 'POST', `/entries/${there.id}/publish`, { version: there.version });
+  const entry = await open(page, { root: [paragraph('We bake every morning.')] });
+  await caret(page, 'We bake every morning.');
+  await page.keyboard.press(`${MOD}+a`);
+  await page.keyboard.press(`${MOD}+k`);
+  const dialog = page.getByRole('dialog', { name: 'Link' });
+  await dialog.getByRole('combobox').fill(word);
+  await expect(dialog.getByRole('option')).toHaveCount(1);
+  await check(page, 'post-link', { widths: [1440, PHONE.width] });
+  await dialog.getByRole('combobox').fill(word);
+  await dialog.getByRole('combobox').press('Enter');
+  await expect(dialog.getByRole('combobox')).toHaveValue(`/post/${word.toLowerCase()}-rolls`);
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await saved(page);
+  await expect.poll(async () => (await stored(page, entry)).content.root[0].props.marks).toEqual([{ type: 'link', href: `/post/${word.toLowerCase()}-rolls`, from: 0, to: 22 }]);
+});
+
+test('without a title it isn’t published, and the cursor is where the title goes', async ({ page, browserName }) => {
+  await join(page, browserName, 'editor', 'Tove Title');
+  await open(page, { title: '', root: [paragraph('We bake every morning.')] });
+  await press(page, 'Publish');
+  await notice(page).toContainText('It needs a title with letters or numbers before it can be published.');
+  await ready(page);
+  await expect(page.getByRole('textbox', { name: 'Title' })).toBeFocused();
+  await page.keyboard.type(`Bread ${crypto.randomUUID().slice(0, 8)}`);
+  await press(page, 'Publish');
+  await notice(page).toContainText('It’s published.');
 });
 
 test('a click counts, also when the page is shown again before the browser has said so', async ({ page, browserName }) => {
@@ -345,6 +380,71 @@ test('an answer that never came doesn’t double or lose anything', async ({ pag
   forgetLostRequests(problems);
 });
 
+test('an answer that never came doesn’t hide what was written over, or that only some of it arrived', async ({ page, browser, browserName, problems }) => {
+  await join(page, browserName, 'editor', 'Kari Writer');
+  const entry = await open(page, { root: [paragraph('One'), paragraph('Two')] });
+  const elsewhere = await browser.newContext({ extraHTTPHeaders: { 'x-forwarded-for': '10.9.8.6' }, baseURL: new URL(page.url()).origin });
+  const other = await elsewhere.newPage();
+  await join(other, browserName, 'editor', 'Jonas Lie');
+  const change = async (make) => {
+    const { version, content } = await stored(other, entry);
+    await api(other, 'POST', `/entries/${entry.id}/edits`, { version, edits: make(ids(content.root)) });
+  };
+  // Somebody else writes in the same text first. Then the save arrives, and its answer doesn't.
+  await page.route('**/edits', async (route) => {
+    await change(([one]) => [{ do: 'replace_text', block: one, text: 'Ones by Jonas' }]);
+    await route.fetch();
+    await route.abort();
+  }, { times: 1 });
+  await caret(page, 'One');
+  await page.keyboard.insertText('n by Kari');
+  await saved(page);
+  await expect(page.locator('[data-notice="overwritten"] blockquote')).toHaveText('Ones by Jonas');
+  // This one never arrives, and somebody else has done a part of the same meanwhile.
+  await page.route('**/edits', async (route) => {
+    await change(() => [{ do: 'set_title', title: 'Bread for all' }]);
+    await route.abort();
+  }, { times: 1 });
+  await page.context().setOffline(true);
+  await page.getByRole('textbox', { name: 'Title' }).fill('Bread for all');
+  await caret(page, 'Two');
+  await page.keyboard.insertText(' and an hour of work');
+  await page.context().setOffline(false);
+  await saved(page);
+  expect(outline((await stored(page, entry)).content.root)).toEqual(['paragraph Onen by Kari', 'paragraph Two and an hour of work']);
+  // It's there until it's read.
+  await page.reload();
+  await ready(page);
+  await page.locator('[data-notice="overwritten"]').getByRole('button', { name: 'Close' }).click();
+  await page.reload();
+  await ready(page);
+  await expect(page.locator('[data-notice]')).toHaveCount(0);
+  await elsewhere.close();
+  forgetLostRequests(problems);
+});
+
+test('who else wrote is named at once, though the news about them never comes', async ({ page, browser, browserName, problems }) => {
+  await page.route('**/dashboard/live?*', (route) => route.abort());
+  await join(page, browserName, 'editor', 'Kari Writer');
+  // Whoever comes after the page was opened isn't among the names that it began with.
+  const entry = await open(page, { root: [paragraph('One')] });
+  const other = await another(page, false, browser, browserName);
+  await page.route('**/edits', async (route) => {
+    await api(other, 'POST', `/entries/${entry.id}/edits`, { version: entry.version, edits: [{ do: 'replace_text', block: ids(entry.content.root)[0], text: 'Something by Jonas' }] });
+    await route.fallback();
+  }, { times: 1 });
+  await caret(page, 'One');
+  await page.keyboard.insertText('s by Kari');
+  await saved(page);
+  await expect(overwritten(page)).toContainText('Jonas Lie changed the same text');
+  // It's kept with the message.
+  await page.reload();
+  await ready(page);
+  await expect(overwritten(page)).toContainText('Jonas Lie changed the same text');
+  await other.context().close();
+  forgetLostRequests(problems);
+});
+
 test('what was written while an answer got lost is saved, though nothing more happens', async ({ page, browserName, problems }) => {
   // No news from the site can wake the page either.
   await page.route('**/dashboard/live?*', (route) => route.abort());
@@ -435,7 +535,7 @@ test('two people on the same page keep each other’s work, and hear about the r
   await saved(page);
   await expect(page.locator('[data-notice]')).toHaveCount(0);
 
-  // The same paragraph: the last one wins, and sees what they wrote over.
+  // The same paragraph: both are kept, and nobody is told anything.
   await expect(text(other)).toContainText('Rye bread!');
   await caret(other, 'Wheat flour');
   const together = await apart(other, entry);
@@ -445,28 +545,43 @@ test('two people on the same page keep each other’s work, and hear about the r
   await other.keyboard.type(' from Jonas');
   together();
   await saved(other);
+  await expect(text(page)).toContainText('Wheat flour from Jonas from Kari');
+  await expect(text(other)).toContainText('Wheat flour from Jonas from Kari');
+  for (const one of [page, other]) await expect(one.locator('[data-notice]')).toHaveCount(0);
+
+  // The same word: the last one wins, and sees what they wrote over.
+  await caret(other, 'Rye bread!');
+  await other.keyboard.press('ArrowLeft');
+  const later = await apart(other, entry);
+  await caret(page, 'Rye bread!');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.type('s');
+  await saved(page);
+  await other.keyboard.type('y');
+  later();
+  await saved(other);
   const told = other.locator('[data-notice="overwritten"]');
   await expect(told).toContainText('Kari Writer changed the same text');
-  await expect(told.locator('blockquote')).toHaveText('Wheat flour from Kari');
+  await expect(told.locator('blockquote')).toHaveText('Rye breads!');
   await expect(told.getByRole('link', { name: 'See the history' })).toHaveAttribute('href', `/dashboard/entries/${entry.id}/history`);
   await check(other, 'write-overwritten', { widths: [1440, PHONE.width] });
   await told.getByRole('button', { name: 'Close' }).click();
   await expect(told).toHaveCount(0);
 
   // Someone takes away what the other is writing in. The words stay.
-  await caret(page, 'Rye bread!');
+  await caret(page, 'Rye bready!');
   await page.keyboard.press('Enter');
   await saved(page);
   await page.keyboard.type('New here');
   await saved(page);
-  await caret(page, 'Rye bread!');
+  await caret(page, 'Rye bready!');
   const { version } = await stored(other, entry);
   const again = await apart(page, entry);
   await api(other, 'POST', `/entries/${entry.id}/edits`, { version, edits: [{ do: 'remove', block: ids(entry.content.root)[0] }] });
   await page.keyboard.type(' Still here');
   again();
   await saved(page);
-  expect(outline((await stored(page, entry)).content.root)).toContain('paragraph Rye bread! Still here');
+  expect(outline((await stored(page, entry)).content.root)).toContain('paragraph Rye bready! Still here');
   await elsewhere.close();
 });
 
@@ -479,14 +594,14 @@ test('two windows of the same person are two editors too', async ({ page, contex
   await caret(page, 'Rye');
   const together = await apart(page, entry);
   await caret(other, 'Rye');
-  await other.keyboard.type(' one');
+  await other.keyboard.type('s one');
   await saved(other);
-  await page.keyboard.type(' two');
+  await page.keyboard.type('n two');
   together();
   await saved(page);
   await expect(page.locator('[data-notice="overwritten"]')).toContainText('in another window');
-  await expect(page.locator('[data-notice="overwritten"] blockquote')).toHaveText('Rye one');
-  expect(outline((await stored(page, entry)).content.root)).toEqual(['paragraph Rye two']);
+  await expect(page.locator('[data-notice="overwritten"] blockquote')).toHaveText('Ryes one');
+  expect(outline((await stored(page, entry)).content.root)).toEqual(['paragraph Ryen two']);
 });
 
 for (const isNew of [true, false]) test(`one's own words in ${isNew ? 'a new text' : 'a text from before'} are never told as written over, whatever the other window does elsewhere`, async ({ page, browserName }) => {
@@ -529,13 +644,12 @@ test('an AI tool or a person who read a text that somebody has just begun doesn�
 
   const refused = await tool('edit_content', { id: entry.id, version: read.version, edits: [{ do: 'replace_text', block, text: 'Better' }] });
   expect([refused.error.code, refused.error.clashes[0].theirs.text]).toEqual(['overtaken', 'Fresh every day']);
-  // Somebody else wins, and is told.
+  // Somebody else has their words beside those.
   await other.keyboard.type(' of mine');
   together();
   await saved(other);
-  await expect(overwritten(other).locator('blockquote')).toHaveText('Fresh every day');
-  await expect(overwritten(other)).toContainText('Kari Writer changed the same text');
-  expect(outline((await stored(page, entry)).content.root)).toEqual(['paragraph Rye', 'paragraph Fresh of mine']);
+  await expect(overwritten(other)).toHaveCount(0);
+  expect(outline((await stored(page, entry)).content.root)).toEqual(['paragraph Rye', 'paragraph Fresh of mine every day']);
   // The tool reads it again, and then it can.
   const now = await tool('get_content', { id: entry.id });
   await tool('edit_content', { id: entry.id, version: now.version, edits: [{ do: 'replace_text', block, text: 'Better' }] });
@@ -650,7 +764,8 @@ test('someone who has saved too much for a while loses no words', async ({ page,
 test('words that were written on a page of long ago go on top of the newest one', async ({ page, browserName }) => {
   await join(page, browserName, 'editor', 'Kari Writer');
   const entry = await open(page, { root: [paragraph('One'), paragraph('Two')] });
-  /** The next save is answered as if the page had changed thousands of times since. Gives the versions of all saves. */
+  /** The next save is answered as if somebody had put something in what it takes away. Gives the versions of all requests:
+   * a save that the site is too busy for is sent again as it is, so there can be more than two. */
   const refuseOnce = async () => {
     const versions = [];
     await page.unroute('**/edits');
@@ -664,25 +779,25 @@ test('words that were written on a page of long ago go on top of the newest one'
   // Someone else has been here meanwhile, and this page hasn't heard of it yet.
   const heard = await apart(page, entry);
   const edits = [{ do: 'replace_text', block: ids(entry.content.root)[1], text: 'Two, by another' }];
-  const theirs = await api(page, 'POST', `/entries/${entry.id}/edits`, { version: entry.version, edits });
+  await api(page, 'POST', `/entries/${entry.id}/edits`, { version: entry.version, edits });
   const versions = await refuseOnce();
   await caret(page, 'One');
   await page.keyboard.type(' more');
   // Now it hears of it, and what it saves still says which version the words were written on.
   heard();
-  await expect.poll(() => versions.length).toBe(2);
+  await expect.poll(() => versions.length).toBeGreaterThan(1);
   await saved(page);
   await expect(problem(page)).toHaveCount(0);
   await expect(text(page)).toContainText('Two, by another');
   expect(outline((await stored(page, entry)).content.root)).toEqual(['paragraph One more', 'paragraph Two, by another']);
-  expect(versions).toEqual([entry.version, theirs.entry.version]);
+  expect([...new Set(versions)]).toEqual([entry.version]);
 
   // The address is saved by itself, and nothing is wrong with it.
   const again = await refuseOnce();
   const address = page.getByRole('textbox', { name: 'Address' });
   await address.fill(`long-ago-${browserName}`);
   await address.press('Tab');
-  await expect.poll(() => again.length).toBe(2);
+  await expect.poll(() => again.length).toBeGreaterThan(1);
   await saved(page);
   await expect(address).not.toHaveAttribute('aria-invalid', 'true');
   expect((await stored(page, entry)).slug).toBe(`long-ago-${browserName}`);
@@ -691,9 +806,9 @@ test('words that were written on a page of long ago go on top of the newest one'
 test('the address, and what is wrong with it', async ({ page, browserName }) => {
   await join(page, browserName, 'editor', 'Kari Writer');
   const slug = `about-${browserName}`;
-  const taken = await api(page, 'POST', '/content/page', { title: `About ${browserName}`, slug });
+  const taken = await api(page, 'POST', '/content/post', { title: `About ${browserName}`, slug });
   await api(page, 'POST', `/entries/${taken.id}/publish`, { version: taken.version });
-  const entry = await open(page, { type: 'page', title: 'Other' });
+  const entry = await open(page, { title: 'Other' });
   const address = page.getByRole('textbox', { name: 'Address' });
   await address.fill(`  About ${browserName}!`);
   await address.press('Tab');
@@ -706,15 +821,13 @@ test('the address, and what is wrong with it', async ({ page, browserName }) => 
   await saved(page);
   await press(page, 'Publish');
   await expect(address).toBeFocused();
-  await page.getByLabel('Under', { exact: true }).selectOption(`About ${browserName}`);
-  await expect(page.locator('[data-start]')).toHaveText(new RegExp(`/${slug}/$`));
-  await address.fill('Team');
+  await address.fill(`Team ${browserName}`);
   await address.press('Tab');
   await expect(address).toHaveAttribute('aria-invalid', 'false');
   await press(page, 'Publish');
   await notice(page).toContainText('It’s published.');
-  expect(await stored(page, entry)).toMatchObject({ slug: 'team', parent: taken.id });
-  await page.goto(`/${slug}/team`);
+  expect(await stored(page, entry)).toMatchObject({ slug: `team-${browserName}` });
+  await page.goto(`/post/team-${browserName}`);
   await heading(page, 'Other');
 });
 
@@ -768,6 +881,16 @@ test('the editor and the server allow the same links', async () => {
   for (const href of bad) expect(isAddress(href), JSON.stringify(href)).toBe(false);
 });
 
+test('the editor and the server put what two people wrote in one text together in the same way', async () => {
+  const all = JSON.parse(readFileSync(new URL('../../../core/src/page/together.json', import.meta.url)));
+  const read = (one) => (typeof one === 'string' ? { text: one, marks: [] } : one && { text: one.text, marks: fromStored(one.text, one.marks) });
+  for (const one of all) {
+    const made = together(...[one.base, one.mine, one.theirs].map(read));
+    const both = read(one.both);
+    expect(made && { text: made.text, marks: toStored(made) }, JSON.stringify(one)).toEqual(both && { text: both.text, marks: toStored(both) });
+  }
+});
+
 test('whatever is written, the changes between two pages give the page, and an undo takes only its own', async () => {
   const same = (one, other, what) => expect(samePage(one, other), what).toBe(true);
   for (let seed = 1; seed <= 150; seed += 1) {
@@ -785,7 +908,7 @@ test('whatever is written, the changes between two pages give the page, and an u
       same(part.page, to, `seed ${seed}: some at a time`);
     }
     same(tidy(pages.at(-1)), pages.at(-1), `seed ${seed}: it’s tidy with them too`);
-    same(merge(pages.at(-1), pages.at(-2), pages.at(-1)), pages.at(-2), `seed ${seed}: undo`);
+    same(without(pages.at(-2), pages.at(-1), pages.at(-1)), pages.at(-2), `seed ${seed}: undo`);
     // Two people from the same page: what each of them added is there.
     let [mine, theirs] = [middle, middle];
     for (let at = 0; at < 5; at += 1) [mine, theirs] = [step(mine, random).page, step(theirs, random).page];
@@ -795,6 +918,9 @@ test('whatever is written, the changes between two pages give the page, and an u
     for (const { id, text } of [...mine.lines, ...theirs.lines]) {
       if (!known.has(id)) expect(both.lines.find((line) => line.id === id)?.text, `seed ${seed}: both`).toBe(text);
     }
+    // Undo of all that one of them did: what the other one added is still there, or nothing happens.
+    const left = without(middle, mine, both);
+    for (const { id, text } of theirs.lines) if (left && !known.has(id)) expect(left.lines.find((line) => line.id === id)?.text, `seed ${seed}: undo`).toBe(text);
   }
 });
 
@@ -876,7 +1002,7 @@ const openFull = (page) => {
 
 test('the writing page is easy to use for everyone, empty and full', async ({ page, browserName }) => {
   await join(page, browserName, 'editor', 'Kari Writer');
-  await open(page, { type: 'page', title: '' });
+  await open(page, { title: '' });
   await check(page, 'write-empty');
   await openFull(page);
   await caret(page, 'Cold in summer');
@@ -895,11 +1021,11 @@ test('the writing page is easy to use for everyone, empty and full', async ({ pa
 test('what is written is easy to use for everyone, published, changed and in the trash', async ({ page, browserName }) => {
   await join(page, browserName, 'editor', 'Kari Writer');
   const entry = await openFull(page);
-  await api(page, 'POST', `/entries/${entry.id}/publish`, { version: (await stored(page, entry)).version });
+  const { slug } = await api(page, 'POST', `/entries/${entry.id}/publish`, { version: (await stored(page, entry)).version });
   await page.goto(`/dashboard/entries/${entry.id}/preview`);
   await check(page, 'preview');
   // The other browsers write a post with the same title, so the address can end with a number.
-  await page.goto(`/post/${(await stored(page, entry)).slug}`);
+  await page.goto(`/post/${slug}`);
   await heading(page, 'How we bake our bread');
   await check(page, 'site-post');
   await page.goto('/');
@@ -1076,8 +1202,7 @@ test('the fields that grow with their words never have anything to scroll', asyn
   const { id: picture } = await put(page, photo('bread.png', { width: 40, height: 30 }));
   await open(page, { title: '', root: [
     { type: 'core/picture', props: { picture } },
-    { type: 'core/heading', props: { text: 'Bread', level: 2 } },
-    paragraph('We bake.'),
+    { type: 'core/section', slots: { default: [{ type: 'core/heading', props: { text: 'Bread', level: 2 } }, paragraph('We bake.')] } },
   ] });
   const title = page.getByRole('textbox', { name: 'Title' });
   const words = 'Rye, spelt and barley, jug by jug, þeyttur rjómi, Ågot og Øystein, '.repeat(6).trim();
@@ -1151,21 +1276,26 @@ async function unreachable(page, { id }) {
     await page.evaluate(() => dispatchEvent(new Event('online')));
   };
 }
-/** A window with the entry that loses its connection. The answer writes `more` after the line `words`, and closes it. */
+/** A window with the entry that loses its connection. The answer writes `more` after the line `words`, and closes it after `then`. */
 async function openToClose(page, entry) {
   const window = await page.context().newPage();
   await window.goto(`/dashboard/entries/${entry.id}`);
   await ready(window);
   await unreachable(window, entry);
-  return async (words, more) => {
+  return async (words, more, then) => {
     await window.bringToFront();
     await caret(window, words);
     await window.keyboard.type(more);
     await expect(problem(window)).toContainText('kept in this browser');
+    await then?.();
     await window.close({ runBeforeUnload: false });
   };
 }
-const keptHere = (page) => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('componentor unsaved')).length);
+/** What was written over is kept until somebody has read it. */
+async function read(page) {
+  while (await overwritten(page).count()) await overwritten(page).first().getByRole('button', { name: 'Close' }).click();
+}
+const keptHere = (page) => page.evaluate(() => Object.keys(localStorage).filter((key) => /^componentor (kept|unsaved) /.test(key)).length);
 const storedTexts = async (page, entry) => outline((await stored(page, entry)).content.root).map((line) => line.replace('paragraph ', ''));
 const three = () => [paragraph('First one'), paragraph('Second one'), paragraph('Third one')];
 
@@ -1176,7 +1306,10 @@ for (const [count, words] of [['two', ['First one', 'Third one']], ['three', ['F
     const closes = [];
     for (const line of words) closes.push([line, await openToClose(page, entry)]);
     for (const [line, close] of closes) await close(line, ' more');
-    expect(await keptHere(page)).toBe(words.length);
+    // One that is still open can have taken over what another one kept.
+    expect(await keptHere(page)).toBeGreaterThan(0);
+    // Under a name that the version before doesn't look for: its editor doesn't open when it meets this.
+    expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('componentor unsaved')))).toEqual([]);
     await page.goto(`/dashboard/entries/${entry.id}`);
     await ready(page);
     await expect(page.locator('[data-notice="restored"]')).toHaveCount(1);
@@ -1192,8 +1325,8 @@ test('of what two closed windows kept in the same text, one is there and the oth
   await join(page, browserName, 'editor', 'Kari Writer');
   const entry = await api(page, 'POST', '/content/post', { title: 'Bread', content: { root: three() } });
   const [one, other] = [await openToClose(page, entry), await openToClose(page, entry)];
-  await one('First one', ' with rye');
-  await other('First one', ' with wheat');
+  // Both have words of their own before one of them closes, or the other would go on with what that one wrote.
+  await one('First one', ' with rye', () => other('First one', ' with wheat'));
   await page.goto(`/dashboard/entries/${entry.id}`);
   await ready(page);
   await expect(overwritten(page)).toHaveCount(1);
@@ -1203,6 +1336,7 @@ test('of what two closed windows kept in the same text, one is there and the oth
   await expect.poll(async () => (await storedTexts(page, entry))[0]).toMatch(/with (rye|wheat)$/);
   const [first] = await storedTexts(page, entry);
   await expect(overwritten(page).locator('blockquote')).toHaveText(first.endsWith('rye') ? 'First one with wheat' : 'First one with rye');
+  await read(page);
   await expect.poll(() => keptHere(page)).toBe(0);
   forgetLostRequests(problems);
 });
@@ -1217,33 +1351,33 @@ for (const isReached of [true, false]) {
       await api(jonas, 'POST', `/entries/${entry.id}/edits`, { version, edits: [{ do: 'replace_text', block: content.root[index].id, text, marks: [] }] });
     };
     const one = await openToClose(page, entry);
-    await theirs(0, 'First by Jonas');
+    await theirs(0, 'First ones by Jonas');
     const other = await openToClose(page, entry);
-    await theirs(2, 'Third by Jonas');
-    await one('First one', ' more');
-    await other('Third one', ' more');
+    await theirs(2, 'Third ones by Jonas');
+    await one('First one', 'n more');
+    await other('Third one', 'n more');
     const reach = isReached ? null : await unreachable(page, entry);
     await page.goto(`/dashboard/entries/${entry.id}`);
     await ready(page);
     const restored = page.locator('[data-notice="restored"]');
     if (reach) {
       await expect(problem(page)).toContainText('kept in this browser');
-      await expect(restored).toContainText('More that you wrote is still kept');
-      // One is on the screen and kept by this window, and the other is where it was. That is so after loading it again, too.
-      expect(await keptHere(page)).toBe(2);
+      // Both are on the screen and kept by this window. That is so after loading it again, too.
+      await expect(restored).toContainText('It’s back');
+      expect(await keptHere(page)).toBe(1);
       page.on('dialog', (dialog) => dialog.accept());
       await page.goto('/dashboard');
       await page.goto(`/dashboard/entries/${entry.id}`);
       await ready(page);
-      await expect(restored).toContainText('More that you wrote is still kept');
-      expect(await keptHere(page)).toBe(2);
+      await expect(restored).toContainText('It’s back');
+      expect(await keptHere(page)).toBe(1);
       await reach();
     }
-    await expect.poll(() => storedTexts(page, entry)).toEqual(['First one more', 'Second one', 'Third one more']);
+    await expect.poll(() => storedTexts(page, entry)).toEqual(['First onen more', 'Second one', 'Third onen more']);
     await expect(restored).toContainText('It’s back');
-    await expect(restored).not.toContainText('More that you wrote');
     await expect(overwritten(page)).toHaveCount(2);
-    for (const words of ['First by Jonas', 'Third by Jonas']) await expect(overwritten(page).filter({ hasText: words })).toContainText('Jonas Lie changed the same text');
+    for (const words of ['First ones by Jonas', 'Third ones by Jonas']) await expect(overwritten(page).filter({ hasText: words })).toContainText('Jonas Lie changed the same text');
+    await read(page);
     await expect.poll(() => keptHere(page)).toBe(0);
     await jonas.context().close();
     forgetLostRequests(problems);
@@ -1276,7 +1410,7 @@ test('what a closed window saved without hearing it doesn’t come back over wha
   const other = await openToClose(page, entry);
   await one.close({ runBeforeUnload: false });
   await other('First one with rye', ' and seeds');
-  expect(await keptHere(page)).toBe(2);
+  expect(await keptHere(page)).toBeGreaterThan(0);
   await page.goto(`/dashboard/entries/${entry.id}`);
   await ready(page);
   await expect.poll(() => keptHere(page)).toBe(0);
@@ -1381,17 +1515,17 @@ for (const [who, isSame] of [['somebody else', false], ['the same person in anot
     await page.route('**/edits', async (route) => { await until; await route.continue(); });
     await page.bringToFront();
     await caret(page, 'Rye');
-    await page.keyboard.type(' of this one');
+    await page.keyboard.type('n of this one');
     const [block] = ids(entry.content.root);
     const { entry: { version } } = await api(remover, 'POST', `/entries/${entry.id}/edits`, { version: entry.version, edits: [{ do: 'remove', block }] });
-    await api(other, 'POST', `/entries/${entry.id}/edits`, { version, edits: [{ do: 'insert', block: { id: block, ...paragraph('Rye of the other') }, at: { start_of: null } }] });
+    await api(other, 'POST', `/entries/${entry.id}/edits`, { version, edits: [{ do: 'insert', block: { id: block, ...paragraph('Ryes of the other') }, at: { start_of: null } }] });
     go();
     together();
     await saved(page);
-    expect(outline((await stored(page, entry)).content.root)).toEqual(['paragraph Rye of this one', 'paragraph Wheat']);
+    expect(outline((await stored(page, entry)).content.root)).toEqual(['paragraph Ryen of this one', 'paragraph Wheat']);
     await expect(overwritten(page)).toHaveCount(1);
     await expect(overwritten(page)).toContainText(says);
-    await expect(overwritten(page).locator('blockquote')).toHaveText('Rye of the other');
+    await expect(overwritten(page).locator('blockquote')).toHaveText('Ryes of the other');
     await jonas.context().close();
   });
 }
@@ -1408,25 +1542,26 @@ test('what is written over is told, also when the site can no longer say it', as
     await until;
     if (!isFirst) return route.continue();
     isFirst = false;
-    return route.fulfill({ status: 409, json: { error: { code: 'read_again', message: 'read it again' } } });
+    return route.fulfill({ status: 409, json: { error: { code: 'read_again', message: 'read it again', is_save: true } } });
   });
   const together = await apart(page, entry);
   const [rye, wheat, oats] = ids(entry.content.root);
   await api(other, 'POST', `/entries/${entry.id}/edits`, { version: entry.version, edits: [
-    { do: 'set_title', title: 'Their bread' }, { do: 'replace_text', block: rye, text: 'Rye of theirs' }, { do: 'replace_text', block: wheat, text: 'Wheat of theirs' }, { do: 'replace_text', block: oats, text: 'Oats of theirs' },
+    { do: 'set_title', title: 'Their bread' }, { do: 'replace_text', block: rye, text: 'Ryes of theirs' }, { do: 'replace_text', block: wheat, text: 'Wheat of theirs' }, { do: 'replace_text', block: oats, text: 'Oats of theirs' },
   ] });
   await caret(page, 'Rye');
-  await page.keyboard.type(' of mine');
+  await page.keyboard.type('n of mine');
   await caret(page, 'Oats');
   for (let letter = 0; letter < 5; letter += 1) await page.keyboard.press('Backspace');
   await page.locator('textarea[data-title]').fill('My bread');
   go();
   together();
-  await expect.poll(async () => outline((await stored(page, entry)).content.root)).toEqual(['paragraph Rye of mine', 'paragraph Wheat of theirs']);
+  await expect.poll(async () => outline((await stored(page, entry)).content.root)).toEqual(['paragraph Ryen of mine', 'paragraph Wheat of theirs']);
   await saved(page);
   expect((await stored(page, entry)).title).toBe('My bread');
   // Each of the three that this page has written over, and nothing of the one that it hasn't.
-  await expect(overwritten(page).locator('blockquote')).toHaveText(['Their bread', 'Rye of theirs', 'Oats of theirs']);
+  await expect(overwritten(page)).toHaveCount(3);
+  for (const words of ['Their bread', 'Ryes of theirs', 'Oats of theirs']) await expect(overwritten(page).locator('blockquote').filter({ hasText: words })).toHaveCount(1);
   await other.context().close();
   problems.splice(0, Infinity, ...problems.filter((problem) => !problem.includes('409')));
 });
@@ -1463,37 +1598,49 @@ for (const isLost of [false, true]) {
     // It has a space at its end when it's sent, and none on the site. Of a lost save, it shows that it was stored.
     await title.fill(isLost ? 'My bread' : 'My bread ');
     await expect.poll(() => page.evaluate(() => Boolean(window.answer?.send))).toBe(true);
-    if (!isLost) await theirs(wheat, 'Wheat of theirs');
+    if (!isLost) await theirs(wheat, 'Wheats of theirs');
     await page.evaluate(() => window.answer.send());
     await expect.poll(() => page.evaluate(() => window.answer.status)).toBe(200);
-    if (isLost) await theirs(rye, 'Rye of theirs');
+    if (isLost) await theirs(rye, 'Ryes of theirs');
     await caret(page, isLost ? 'Rye' : 'Wheat');
-    await page.keyboard.type(' of mine');
+    await page.keyboard.type('n of mine');
     await title.fill('My bread and rolls');
     await page.evaluate(() => window.answer.go());
     together();
-    await expect.poll(async () => outline((await stored(page, entry)).content.root)).toContain(`paragraph ${isLost ? 'Rye' : 'Wheat'} of mine`);
+    await expect.poll(async () => outline((await stored(page, entry)).content.root)).toContain(`paragraph ${isLost ? 'Rye' : 'Wheat'}n of mine`);
     await expect.poll(async () => (await stored(page, entry)).title).toBe('My bread and rolls');
     await saved(page);
     // Only what is theirs: the title was mine all the time, though the site stores it without the space at its end.
-    await expect(overwritten(page).locator('blockquote')).toHaveText([isLost ? 'Rye of theirs' : 'Wheat of theirs']);
+    await expect(overwritten(page).locator('blockquote')).toHaveText([isLost ? 'Ryes of theirs' : 'Wheats of theirs']);
     await other.context().close();
   });
 }
 
-test('what one page writes over in another is found, and nothing else', () => {
+test('a cursor at the end of a word that somebody else goes on writing stays at the end of it', () => {
+  expect(carryCursor('Rye bre', 'Rye bread', 7)).toBe(9);
+  expect(carryCursor('Rye bre', 'Rye bread and butter', 7)).toBe(9);
+  // Another word begins after the cursor, and a cursor in the middle stays where it was.
+  expect(carryCursor('Rye', 'Rye bread', 3)).toBe(3);
+  expect(carryCursor('Rye ', 'Rye bread', 4)).toBe(4);
+  expect(carryCursor('Rye bre', 'Rye bread', 3)).toBe(3);
+  expect(carryCursor('Rye', 'Good Rye', 3)).toBe(8);
+});
+
+test('what one window writes over in another is found, and nothing else', () => {
   const page = (...lines) => fromStoredPage({ root: lines });
   const heading = (text, level) => ({ id: 'headingaaa', type: 'core/heading', version: 1, props: { text, level } });
   const picture = (description, width) => ({ id: 'pictureaaa', type: 'core/picture', version: 1, props: { picture: 'one', description, width } });
   const seen = page(heading('One', 2), picture('Bread', 'text'));
   const theirs = page(heading('One of theirs', 3), picture('Rolls', 'wide'), { id: 'newaaaaaaa', version: 1, ...paragraph('New') });
-  const found = (mine) => writtenOver(seen, mine, theirs).map(({ what, theirs }) => [what, theirs.text ?? theirs]);
+  const entry = (page) => ({ title: 'Bread', slug: null, parent: null, fields: {}, page });
+  const layer = (mine) => ({ base: entry(seen), mine: entry(mine) });
+  const found = (mine) => joined(entry(seen), [layer(theirs), layer(mine)], LINES).over.map(({ clash: { what, theirs } }) => [what, theirs.text ?? theirs.props?.description ?? theirs]);
   expect(found(seen)).toEqual([]);
   expect(found(theirs)).toEqual([]);
   expect(found(page(heading('One of mine', 2), picture('Bread', 'wide')))).toEqual([['text', 'One of theirs']]);
   expect(found(page(heading('One', 4), picture('Cakes', 'text')))).toEqual([['setting:level', 3], ['setting:description', 'Rolls']]);
   // Taken away here, after they changed it.
-  expect(found(page())).toEqual([['text', 'One of theirs'], ['setting:level', 3], ['setting:description', 'Rolls'], ['setting:width', 'wide']]);
+  expect(found(page())).toEqual([['text', 'One of theirs'], ['removed', 'Rolls']]);
 });
 
 test('what is written in the very moment that a save ends is saved too', async ({ page, browserName }) => {

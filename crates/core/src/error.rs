@@ -67,6 +67,12 @@ pub enum Error {
         /// The most that they may take.
         most: u64,
     },
+    /// It has no address, and no title that one can be made from, so it can't be published.
+    NeedsTitle,
+    /// What it's under has no address yet, so it can't be published.
+    AboveUnpublished,
+    /// It's in the trash, and nothing else is done with it there.
+    InTrash,
     /// The input breaks a rule of the core, such as a record missing a column.
     Invalid(String),
 }
@@ -104,6 +110,11 @@ impl fmt::Display for Error {
                 "there is no room for it: the pictures would take {needed} bytes, and this site has {most}. Delete \
                  some for good first"
             ),
+            Self::NeedsTitle => f.write_str("give it a title or a slug first, so that it gets an address"),
+            Self::AboveUnpublished => {
+                f.write_str("what this is under has no address yet. Publish that first, or give it a slug")
+            }
+            Self::InTrash => f.write_str("this is in the trash. Restore it first"),
             Self::ReadAgain(message) | Self::Invalid(message) | Self::NotAllowed(message) => f.write_str(message),
         }
     }
@@ -171,6 +182,15 @@ mod tests {
                 "there is no room for it: the pictures would take 11 bytes, and this site has 10. Delete some for \
                  good first",
             ),
+            (
+                Error::NeedsTitle,
+                "give it a title or a slug first, so that it gets an address",
+            ),
+            (
+                Error::AboveUnpublished,
+                "what this is under has no address yet. Publish that first, or give it a slug",
+            ),
+            (Error::InTrash, "this is in the trash. Restore it first"),
             (
                 Error::LastAdministrator,
                 "a site needs an administrator, and this is the last one",

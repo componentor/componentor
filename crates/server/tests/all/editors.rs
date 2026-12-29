@@ -6,17 +6,15 @@ use std::pin::pin;
 use std::sync::Arc;
 use std::task::Poll;
 
-use app::migrations::SITE;
 use componentor_core::access::Caller;
 use componentor_core::content::PostStatus;
 use componentor_core::files::FileKey;
 use componentor_core::operations::{Content, EntryEdit, EntryView};
 use componentor_core::ports::{Applied, ChangeQuery, Seq, Storage, StoredChange, Unused};
 use componentor_core::{
-    ChangeSet, Error, Id, Kind, Page, Query, Record, Result, Revision, RevisionInfo, Row, Timestamp,
+    ChangeSet, Error, Id, Kind, Page, Query, Record, Result, Revision, RevisionInfo, Row, Saved, Timestamp,
 };
-use componentor_migrations::Migrator;
-use componentor_migrations::testing::{connect, rows, with_database};
+use componentor_migrations::testing::{connect, rows};
 use componentor_storage_conformance::World;
 use componentor_storage_conformance::operations::Office;
 use componentor_store_laravel::LaravelStore;
@@ -25,14 +23,7 @@ use serde_json::json;
 use tokio::sync::Barrier;
 use tokio::task::yield_now;
 
-async fn site(url: &str) -> Connection {
-    let db = connect(url);
-    Migrator::new(db.clone(), &SITE)
-        .forward(None, &mut |_| {})
-        .await
-        .unwrap();
-    db
-}
+use super::support::with_site;
 
 fn say(entry: &EntryView, index: usize, text: &str) -> Vec<EntryEdit> {
     let block = entry.page.root()[index].id();
@@ -51,8 +42,8 @@ fn texts(entry: &EntryView) -> Vec<String> {
 async fn nothing_is_lost_when_several_people_save_at_once() {
     const EDITORS: usize = 4;
     const EDITS: usize = 6;
-    with_database(async |url| {
-        let storage = LaravelStore::on(site(url).await);
+    with_site(async |url| {
+        let storage = LaravelStore::on(connect(url));
         let office = Office::open(&storage).await;
         let owner = office.person("editor").await;
         let start = office.post(&owner, "Bread", &["shared", "0", "1", "2", "3"]).await;
@@ -114,8 +105,8 @@ async fn at_once<T: Send + 'static>(tasks: Vec<impl Future<Output = T> + Send + 
 /// the edit is never lost. And two entries with one title both get an address.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn publishing_while_others_work_loses_nothing() {
-    with_database(async |url| {
-        let storage = LaravelStore::on(site(url).await);
+    with_site(async |url| {
+        let storage = LaravelStore::on(connect(url));
         let office = Office::open(&storage).await;
         let (ada, ben) = (office.person("editor").await, office.person("editor").await);
         let reader = office.person("subscriber").await;
@@ -256,6 +247,11 @@ impl Storage for Pausing {
         yield_now().await;
         self.0.space_used().await
     }
+
+    async fn last_save(&self, window: Id) -> Result<Option<Saved>> {
+        yield_now().await;
+        self.0.last_save(window).await
+    }
 }
 
 /// Run `future` for this many steps, and then drop it, as when the server is stopped there.
@@ -275,8 +271,8 @@ async fn stopped_after<T>(steps: usize, future: impl Future<Output = T>) -> Opti
 /// A server that stops halfway leaves everything as it was, or everything done: rows, history and log.
 #[tokio::test]
 async fn an_operation_that_stops_halfway_leaves_all_or_nothing() {
-    with_database(async |url| {
-        let db = site(url).await;
+    with_site(async |url| {
+        let db = connect(url);
         let storage = Pausing(LaravelStore::on(db.clone()));
         let office = Office::open(&storage).await;
         let ada = office.person("administrator").await;

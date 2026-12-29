@@ -90,11 +90,29 @@ async fn the_search_for_an_owner_only_adds_to_the_tables_before_it() {
                 assert_eq!(rows_after[table].len(), rows_before[table].len());
                 continue;
             }
+            if table == "people" {
+                // The notices from Apple add one, which is empty until somebody's only login is deleted there.
+                let new = after[table].iter().filter(|column| !columns.contains(column));
+                let new: Vec<_> = new.collect();
+                assert!(
+                    new.len() == 1 && new[0].contains("\"no_way_in_since\"") && new[0].contains("nullable: true"),
+                    "{new:?}"
+                );
+                assert_eq!(rows_after[table].len(), rows_before[table].len());
+                continue;
+            }
             assert_eq!(after.get(table), Some(columns), "{table}");
             assert_eq!(rows_after[table], rows_before[table], "{table}");
         }
         let new: Vec<&String> = after.keys().filter(|table| !before.contains_key(*table)).collect();
-        let later = ["installation_days", "installations", "hosted_sites", "site_sign_ins"];
+        let later = [
+            "apple_notices",
+            "hosted_sites",
+            "installation_days",
+            "installations",
+            "pending_sign_ins",
+            "site_sign_ins",
+        ];
         let new: Vec<&String> = new
             .into_iter()
             .filter(|table| !later.contains(&table.as_str()))

@@ -70,7 +70,7 @@ impl Page {
             .collect();
         flat.detach_all(&ids);
         put_in_place(&mut flat.places, &had.0, &ids);
-        let page = Self { root: flat.take(&None) };
+        let page = flat.take_page();
         // What isn't moved with them can hold them, and would be in a circle then.
         if page.elements().count() == count {
             page
@@ -90,7 +90,7 @@ impl Page {
                 flat.elements.remove(id);
             }
         }
-        Self { root: flat.take(&None) }
+        flat.take_page()
     }
 
     /// This page with other parts of its elements: each as on the page next to it.
@@ -101,7 +101,7 @@ impl Page {
                 restore(now, before, what);
             }
         }
-        Self { root: flat.take(&None) }
+        flat.take_page()
     }
 }
 

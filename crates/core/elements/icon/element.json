@@ -1,0 +1,12 @@
+{
+  "type": "core/icon",
+  "version": 1,
+  "group": "basic",
+  "icon": "M12 4l2.3 4.9 5.2.7-3.8 3.7.9 5.3L12 16l-4.6 2.6.9-5.3L4.5 9.6l5.2-.7Z",
+  "settings": [
+    { "name": "icon", "type": "icon", "required": true },
+    { "name": "description", "type": "text", "max": 200 }
+  ],
+  "styles": ["icon", "margin", "padding", "background", "border", "place"],
+  "example": { "props": { "icon": "wheat" } }
+}

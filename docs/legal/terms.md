@@ -25,7 +25,7 @@ These terms cover only the service on componentor.com. Neither the MIT License n
 ## 3. Your account
 
 - You must be at least 18. This applies only to the account, not to the software.
-- You sign in with your own login at Google or GitHub, which must have a verified email address. Their terms apply to your account with them.
+- You sign in with your own login at Google, GitHub or Apple, which must have a verified email address. Their terms apply to your account with them.
 - Don't let others use your account, and don't sign in with someone else's login.
 - If you use the account for a company, or make an organization for one, you must be allowed to do that.
 - If you think that someone else has got in, sign out everywhere from your account page, remove what you don't recognize, and tell us. If they added the account's first passkey or second step, you can undo it for 7 days with a login that was connected before.

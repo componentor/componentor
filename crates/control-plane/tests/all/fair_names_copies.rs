@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use crate::support::copies::with_two_copies;
+use crate::support::copies::{delete_account, with_two_copies};
 use crate::support::providers::{ANN, BO, Browser, Someone, honest};
 use crate::support::staff::{CY, DI, id_of, staff};
 use crate::support::stand_in::SETTINGS;
@@ -177,7 +177,7 @@ async fn start_over(app: &Application) {
             .await
             .unwrap();
         for person in them {
-            people::delete(person).await.unwrap();
+            delete_account(person).await;
         }
         for table in ["site_names", "name_complaints", "rate_limits"] {
             db::table(table).delete().await.unwrap();
@@ -320,7 +320,7 @@ async fn the_owner_acts_while_staff_decide() -> laravel::Result<()> {
                     match does {
                         0 => drop(site_names::release(owner, name).await.unwrap()),
                         1 => drop(site_names::take_back(owner, name).await.unwrap()),
-                        2 => people::delete(owner.by.person).await.unwrap(),
+                        2 => delete_account(owner.by.person).await,
                         _ => return Some(cases::answer(owner, warning.case.id, "My shops").await.unwrap()),
                     }
                     None

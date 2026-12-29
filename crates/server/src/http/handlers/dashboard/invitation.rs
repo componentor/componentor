@@ -4,7 +4,7 @@ use componentor_core::access::roles::Role;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 
-use super::passkey::{self, ask_newcomer, elsewhere, problem, too_many_questions};
+use super::passkey::{self, ask_newcomer, problem, too_many_questions};
 use super::password::{Chosen, Way, choose};
 use super::visit::{Visit, go};
 use crate::changes;
@@ -74,7 +74,8 @@ pub struct Form {
 pub async fn ask(session: Session, request: Request) -> laravel::Result<Response> {
     let visit = Visit::begin(session, request).await?;
     let Some((link, _)) = opened(&visit).await? else {
-        return elsewhere(PAGE);
+        // Said right there, because the page would only be shown again, without what was typed.
+        return problem(&visit, "invitation-over-text");
     };
     if too_many_questions(&visit).await? {
         return problem(&visit, "passkey-wait");
@@ -87,7 +88,7 @@ pub async fn ask(session: Session, request: Request) -> laravel::Result<Response
 }
 
 pub async fn accept(session: Session, request: Request) -> laravel::Result<Response> {
-    let visit = Visit::begin(session, request).await?;
+    let mut visit = Visit::begin(session, request).await?;
     let Some((link, _)) = opened(&visit).await? else {
         return over(&visit).await;
     };

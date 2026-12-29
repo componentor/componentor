@@ -1,0 +1,16 @@
+{# The parts of the pages about icon sets. An icon is given as finished HTML. #}
+{% from "server::dashboard.parts" import icon %}
+
+{# Files with icons. A script sends the form as soon as files are chosen or dropped anywhere in the window. #}
+{% macro bring(set="", first=false) %}<form class="card icons-bring{% if first %} is-first{% endif %}" method="post" action="/dashboard/icons/add" enctype="multipart/form-data" data-bring>{% if set %}<input type="hidden" name="set" value="{{ set }}">{% endif %}
+  {% if first %}<p class="empty-title">{{ t("icons-none") }}</p><p class="needs-script">{{ t("icons-none-text") }}</p>{% endif %}
+  <div class="field"><label for="files" class="without-script">{{ t("icons-files") }}</label>
+  <label class="button button-solid choose">{{ icon("upload") }}{{ t("icons-add") }}<input id="files" type="file" name="files[]" accept=".svg,.zip,image/svg+xml,application/zip" multiple required autocomplete="off" aria-describedby="files-help"></label>
+{% if not first %}  <span class="help not-on-phone needs-script">{{ t("icons-drop") }}</span>{% endif %}</div>
+  <p class="help" id="files-help">{{ t("icons-files-help-set" if set else "icons-files-help") }}</p>
+  <p role="status" data-reading="{{ t("icons-reading") }}"></p>
+  <button class="button button-solid without-script">{{ t("icons-add") }}</button></form>
+  <div class="drop-window" data-drop-window hidden><p>{{ icon("upload") }}{{ t("drop-now") }}</p></div><div data-words-for-script hidden data-files="{{ t("files", count="#") }}" data-file="{{ t("files", count=1) }}"></div>{% endmacro %}
+
+{# Bringing icons where one is chosen: files, and what came of them. See `icons-sending.js`. #}
+{% macro where_chosen() %}<p><label class="button button-line choose">{{ icon("upload") }}{{ t("menu-icons-import") }}<input type="file" accept=".svg,.zip,image/svg+xml,application/zip" multiple></label><span class="not-on-phone help">{{ t("menu-icons-drop") }}</span></p><div role="status" data-icons-said data-reading="{{ t("icons-reading") }}" data-failed="{{ t("not-done") }}"><p></p><p class="notice-but" hidden>{{ icon("info") }}<span></span></p></div>{% endmacro %}

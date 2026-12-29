@@ -1,0 +1,402 @@
+//! The elements this version knows, and what each of them holds.
+//!
+//! An element is data: a type, a version of that type, settings, styles and slots with other elements (record 0005,
+//! decision 5). One that isn't in this list, or has a newer version, is kept as it is (decision 16).
+//!
+//! Each declares itself in one place, a folder in `crates/core/elements` (decision 13):
+//!
+//! | File | What it says |
+//! |---|---|
+//! | `element.json` | Its settings, what it holds, which styles it takes and which it has from the start |
+//! | `template.html` | Its [HTML](template) |
+//! | `style.css` | Its look, made from the site's design. It's in every page that has the element. |
+//! | `languages/` | Its [texts](words): its name, what it's for, and what its settings are called |
+//!
+//! Everything else comes from there: the check of what is saved, the page that visitors get, the panel in the builder,
+//! the documentation of the API and what AI tools are told.
+//!
+//! **A type gets a new version when a setting or a rule of it changes,** because an older program refuses a page where a
+//! type it knows says something it doesn't. The folder of the version before stays. So an element that is on a page goes
+//! on as it is, with its own rules, its own HTML and its own look, after an update and after going back.
+//!
+//! Which elements there are is a value, [`Elements`], and nothing global: it can be another one a moment from now
+//! (record 0001, decision 86).
+
+mod catalog;
+mod check;
+mod css;
+mod set;
+pub(super) mod template;
+mod video;
+pub(crate) mod words;
+
+use std::sync::Arc;
+
+use serde_json::{Map, Value as Json};
+
+pub use catalog::style_schemas;
+pub use set::{Elements, Folder};
+use template::{Put, Template};
+pub(crate) use video::Video;
+pub use words::LANGUAGES;
+use words::Words;
+pub(super) use words::closest;
+
+use super::style::{self, Property};
+use crate::{Error, Result};
+
+pub(super) const LIST_ITEM: &str = "core/list-item";
+pub(super) const HEADING: &str = "core/heading";
+/// The one that goes from edge to edge.
+pub(super) const SECTION: &str = "core/section";
+
+/// The most characters of the description of a picture, and of what is written under it.
+pub const MAX_WORDS: usize = 2_000;
+/// How wide a picture is: as the text, or wider.
+pub(super) const WIDTHS: &[&str] = &["text", "wide"];
+
+/// The slot for what is inside an element that has one place for it.
+pub(super) const DEFAULT_SLOT: &str = "default";
+
+/// What a setting takes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Kind {
+    /// A text with marks. It's always called `text`.
+    RichText,
+    /// Words without marks, on one line.
+    Text { most: usize },
+    /// A whole number between two others.
+    Number { min: u64, max: u64 },
+    /// Yes or no. No when nobody says.
+    TrueFalse,
+    /// One of these. The first when nobody says.
+    Select(Vec<String>),
+    /// The id of a picture in the library. It's always called `picture`, and what it shows `description`.
+    Image,
+    /// Where a link goes. Empty when nobody has said.
+    Link,
+    /// The name of one of our icons, or the id of one of the site's own.
+    Icon,
+    /// The address of a video.
+    Video,
+}
+
+#[derive(Debug)]
+pub(super) struct Setting {
+    pub name: String,
+    pub kind: Kind,
+    /// Whether an element can't be without it.
+    pub required: bool,
+}
+
+/// What can be inside an element.
+#[derive(Debug, PartialEq, Eq)]
+enum Holds {
+    Nothing,
+    Anything,
+    /// These, and perhaps those that this version doesn't know.
+    Only {
+        types: Vec<String>,
+        unknown: bool,
+    },
+}
+
+/// What an element type holds, in the version this program writes.
+#[derive(Debug)]
+pub(super) struct Definition {
+    pub name: String,
+    pub version: u32,
+    /// Whether a new element doesn't get this version yet. A new version is first only read, and one release later also
+    /// written. So the release before can always read what is on the pages, also side by side with this one (record
+    /// 0005, decision 7).
+    only_read: bool,
+    group: String,
+    /// The path of its drawing, on a grid of 24 units and with one stroke.
+    icon: String,
+    pub settings: Vec<Setting>,
+    holds: Holds,
+    /// The only elements it can be in. Empty for anywhere.
+    only_in: Vec<String>,
+    /// The groups of styles it takes.
+    styles: Vec<String>,
+    /// The same, one by one, in the order that they are written in.
+    pub properties: Vec<&'static Property>,
+    /// The styles it has when nobody has chosen others.
+    pub starts: Map<String, Json>,
+    /// The websites that visitors' browsers may ask for something because of it.
+    pub outside: Vec<String>,
+    /// The settings that say what it is to those who listen to the page. One of them is needed. Empty for an element that
+    /// needs no name.
+    pub named_by: Vec<String>,
+    example: Json,
+    pub template: Template,
+    pub css: String,
+    /// The class on its outermost tag that its own `style.css` is about. `None` when it has none.
+    pub class: Option<String>,
+    words: [Words; LANGUAGES.len()],
+}
+
+/// The definition of an element that is on a page, from the set that the page was read with. `None` when the set
+/// hasn't got it.
+///
+/// It says nothing that the type and the version of the element don't, so all of them are equal.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Known(pub Option<Arc<Definition>>);
+
+impl PartialEq for Known {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+/// Whether an element of the type `name` may be directly inside `parent`, or on the page itself.
+///
+/// `parent` is `None` for the page. An element that isn't known takes anything, because only whoever made it knows its
+/// rules.
+pub(super) fn check_place(
+    name: &str,
+    known: Option<&Definition>,
+    parent: Option<(&str, Option<&Definition>)>,
+) -> Result<()> {
+    let only_in = known.map(|own| own.only_in.as_slice()).unwrap_or_default();
+    let is_away = !only_in.is_empty()
+        && match parent {
+            None => true,
+            Some((_, None)) => false,
+            Some((parent, Some(_))) => !only_in.iter().any(|one| one == parent),
+        };
+    let refuse = |place: String| Err(Error::Invalid(place));
+    let away = || refuse(format!("a `{name}` can only be in a `{}`", only_in.join("` or a `")));
+    match parent {
+        Some((parent, Some(rules))) => match &rules.holds {
+            Holds::Nothing => refuse(format!("nothing can be inside a `{parent}`, so not a `{name}`")),
+            Holds::Only { types, unknown }
+                if !(types.iter().any(|one| one == name) || (known.is_none() && *unknown)) =>
+            {
+                refuse(format!(
+                    "a `{parent}` holds only `{}`, not a `{name}`",
+                    types.join("` and `")
+                ))
+            }
+            Holds::Anything if is_away => away(),
+            _ => Ok(()),
+        },
+        None if is_away => away(),
+        _ => Ok(()),
+    }
+}
+
+impl Definition {
+    /// Read the files of an element, and check that they fit each other.
+    pub fn read(files: &Folder) -> std::result::Result<Self, String> {
+        let json: Json = serde_json::from_str(&files.element).map_err(|error| format!("an element.json: {error}"))?;
+        let name = json["type"].as_str().ok_or("an element.json has no `type`")?.to_owned();
+        Self::read_named(name.clone(), &json, files).map_err(|error| format!("the element {name}: {error}"))
+    }
+
+    fn read_named(name: String, json: &Json, files: &Folder) -> std::result::Result<Self, String> {
+        const KNOWN: [&str; 14] = [
+            "type",
+            "version",
+            "group",
+            "icon",
+            "settings",
+            "holds",
+            "holds_unknown",
+            "only_in",
+            "styles",
+            "starts",
+            "outside",
+            "named_by",
+            "example",
+            "only_read",
+        ];
+        let members = json.as_object().ok_or("it isn't an object")?;
+        if let Some(other) = members.keys().find(|key| !KNOWN.contains(&key.as_str())) {
+            return Err(format!("nobody knows `{other}`"));
+        }
+        let texts = |key: &str| -> std::result::Result<Vec<String>, String> {
+            let list = match &json[key] {
+                Json::Null => return Ok(Vec::new()),
+                Json::Array(list) => list.iter().map(|one| one.as_str().map(str::to_owned)).collect(),
+                _ => None,
+            };
+            list.ok_or_else(|| format!("`{key}` isn't a list of texts"))
+        };
+        let settings = match &json["settings"] {
+            Json::Null => Vec::new(),
+            Json::Array(list) => list.iter().map(Setting::read).collect::<std::result::Result<_, _>>()?,
+            _ => return Err("`settings` isn't a list".into()),
+        };
+        let holds = match &json["holds"] {
+            Json::Null => Holds::Nothing,
+            Json::String(all) if all == "anything" => Holds::Anything,
+            _ => Holds::Only {
+                types: texts("holds")?,
+                unknown: json["holds_unknown"] == true,
+            },
+        };
+        let mut words = Vec::new();
+        for (language, file) in LANGUAGES.iter().zip(&files.languages) {
+            words.push(Words::read(file).map_err(|error| format!("the texts in {language}: {error}"))?);
+        }
+        let version = json["version"]
+            .as_u64()
+            .and_then(|version| u32::try_from(version).ok())
+            .filter(|version| *version > 0)
+            .ok_or("it has no `version`")?;
+        let icon = json["icon"].as_str().ok_or("it has no `icon`")?;
+        if icon.len() > 2_000
+            || !icon
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b" .,-".contains(&byte))
+        {
+            return Err("its `icon` isn't the path of a drawing".into());
+        }
+        let mut definition = Self {
+            version,
+            group: json["group"].as_str().ok_or("it has no `group`")?.to_owned(),
+            icon: icon.to_owned(),
+            template: Template::read(&files.template, &settings).map_err(|error| format!("its template: {error}"))?,
+            settings,
+            holds,
+            only_in: texts("only_in")?,
+            styles: texts("styles")?,
+            properties: Vec::new(),
+            only_read: json["only_read"] == true,
+            class: class_of(&name, version).filter(|_| !files.style.trim().is_empty()),
+            starts: Map::new(),
+            outside: texts("outside")?,
+            named_by: texts("named_by")?,
+            example: json["example"].clone(),
+            css: css::read(&files.style).map_err(|error| format!("its style.css: {error}"))?,
+            words: words.try_into().map_err(|_| "it needs its texts in every language")?,
+            name,
+        };
+        if let Some(name) = definition
+            .named_by
+            .iter()
+            .find(|name| definition.setting(name).is_none())
+        {
+            return Err(format!("it's named by `{name}`, which isn't one of its settings"));
+        }
+        if let Some(group) = definition.styles.iter().find(|group| style::of_group(group).is_none()) {
+            return Err(format!("there's no group of styles called `{group}`"));
+        }
+        let names = definition.styles.iter().filter_map(|group| style::of_group(group));
+        let names: Vec<&str> = names.flatten().copied().collect();
+        let all = style::ALL.iter();
+        definition.properties = all.filter(|property| names.contains(&property.name)).collect();
+        if let Some(starts) = json["starts"].as_object() {
+            definition.starts = style::check(&definition, starts.clone()).map_err(|error| error.to_string())?;
+        }
+        for text in definition.needed_texts() {
+            if definition.words.iter().any(|words| words.get(&text).is_none()) {
+                return Err(format!("the text `{text}` is missing in a language"));
+            }
+        }
+        Ok(definition)
+    }
+
+    /// The names of the texts that it can't be without.
+    fn needed_texts(&self) -> Vec<String> {
+        let mut names = vec!["name".to_owned(), "description".to_owned()];
+        for setting in &self.settings {
+            names.push(format!("setting-{}", setting.name));
+            if let Kind::Select(choices) = &setting.kind {
+                let choices = choices.iter();
+                names.extend(choices.map(|choice| format!("choice-{}-{choice}", setting.name)));
+            }
+        }
+        names.extend(self.template.puts().into_iter().filter_map(|put| match put {
+            Put::Words(name) => Some(name.clone()),
+            _ => None,
+        }));
+        names
+    }
+
+    /// One of its texts, in the language that is closest to `language`.
+    pub fn text_in(&self, language: usize, name: &str) -> Option<&str> {
+        self.words[language].get(name)
+    }
+
+    pub fn setting(&self, name: &str) -> Option<&Setting> {
+        self.settings.iter().find(|setting| setting.name == name)
+    }
+
+    /// Whether it has a text that is edited as one, with marks or without.
+    pub fn has_text(&self) -> bool {
+        self.setting("text").is_some()
+    }
+
+    /// Whether that text can have marks.
+    pub fn has_marks(&self) -> bool {
+        self.setting("text")
+            .is_some_and(|setting| setting.kind == Kind::RichText)
+    }
+}
+
+/// The class of an element, such as `c-button`. Another version of it has another look, and both can be on a page.
+fn class_of(name: &str, version: u32) -> Option<String> {
+    let (pack, name) = name.split_once('/')?;
+    let class = if pack == "core" {
+        format!("c-{name}")
+    } else {
+        format!("{pack}--{name}")
+    };
+    Some(if version == 1 {
+        class
+    } else {
+        format!("{class}-v{version}")
+    })
+}
+
+impl Setting {
+    fn read(json: &Json) -> std::result::Result<Self, String> {
+        let name = json["name"].as_str().ok_or("a setting has no `name`")?.to_owned();
+        let number = |key: &str| json[key].as_u64().ok_or_else(|| format!("`{name}` has no `{key}`"));
+        let kind = match json["type"].as_str().unwrap_or_default() {
+            "rich_text" if name == "text" => Kind::RichText,
+            "rich_text" => return Err("a text with marks is always called `text`".into()),
+            "text" => Kind::Text {
+                most: json["max"]
+                    .as_u64()
+                    .and_then(|most| usize::try_from(most).ok())
+                    .unwrap_or(MAX_WORDS),
+            },
+            "number" => Kind::Number {
+                min: number("min")?,
+                max: number("max")?,
+            },
+            "true_false" => Kind::TrueFalse,
+            "select" => {
+                let choices = json["choices"].as_array().into_iter().flatten();
+                let choices: Vec<String> = choices.filter_map(|one| one.as_str().map(str::to_owned)).collect();
+                if choices.is_empty() {
+                    return Err(format!("`{name}` has no `choices`"));
+                }
+                Kind::Select(choices)
+            }
+            "image" if name == "picture" => Kind::Image,
+            "image" => return Err("a picture is always called `picture`".into()),
+            "link" => Kind::Link,
+            "icon" if name == "icon" => Kind::Icon,
+            "icon" => return Err("an icon is always called `icon`".into()),
+            "video" => Kind::Video,
+            other => return Err(format!("`{name}` has no type that anyone knows: {other:?}")),
+        };
+        Ok(Self {
+            name,
+            kind,
+            required: json["required"] == true,
+        })
+    }
+}
+
+/// Words on one line, without letters that no database keeps.
+pub(crate) fn one_line(text: &str) -> String {
+    text.chars()
+        .filter(|letter| *letter != '\0')
+        .map(|letter| if letter.is_control() { ' ' } else { letter })
+        .collect()
+}

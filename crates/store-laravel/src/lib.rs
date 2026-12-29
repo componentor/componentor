@@ -10,6 +10,7 @@ mod convert;
 mod files;
 mod log;
 mod query;
+mod saves;
 mod sorted;
 
 use std::fmt;
@@ -19,8 +20,8 @@ use componentor_core::changeset::conflict;
 use componentor_core::files::FileKey;
 use componentor_core::ports::{Applied, ChangeQuery, Seq, Storage, StoredChange, Unused};
 use componentor_core::{
-    ChangeSet, Error, Guard, Id, Kind, Operation, Page, Query, Record, Result, Revision, RevisionInfo, Row, Timestamp,
-    Write,
+    ChangeSet, Error, Guard, Id, Kind, Operation, Page, Query, Record, Result, Revision, RevisionInfo, Row, Saved,
+    Timestamp, Write,
 };
 use laravel::db::{self, Connection, DatabaseError, ErrorKind, Values, col};
 use tokio::sync::watch;
@@ -151,6 +152,7 @@ impl Storage for LaravelStore {
                 let sittings = log::supersede(&connection, &changes.superseded).await?;
                 log::append_changes(&connection, &positions, &changes.events, &sittings).await?;
                 files::write(&connection, changes).await?;
+                saves::write(&connection, changes).await?;
                 for guard in &changes.guards {
                     check(&connection, guard).await?;
                 }
@@ -188,6 +190,10 @@ impl Storage for LaravelStore {
             }),
             None => Err(port(error)),
         }
+    }
+
+    async fn last_save(&self, window: Id) -> Result<Option<Saved>> {
+        saves::last(&self.connection()?, window).await
     }
 
     async fn changes_after(&self, after: Seq, limit: u32) -> Result<Vec<StoredChange>> {

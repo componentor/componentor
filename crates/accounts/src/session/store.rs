@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 
 use crate::notes::{self, NOTED_WITHIN};
 
-use super::{AT_MOST, NOTICE, UNUSED_FOR, browser, now, sessions};
+use super::{AT_MOST, NOTICE, ROUND, UNUSED_FOR, browser, now, sessions};
 
 pub const DRIVER: &str = "hashed";
 
@@ -236,10 +236,9 @@ impl Store {
 
         (content.token_hash == token_hash && content.started_at > started.as_second()).then_some(content)
     }
-}
 
-impl SessionStore for Store {
-    async fn read(&self, token: &str, _lifetime: Duration) -> laravel::Result<Option<String>> {
+    /// The session with this token, if it hasn't ended.
+    async fn find(&self, token: &str) -> laravel::Result<Option<Found>> {
         let token_hash = hash(token);
         let row: Option<Sealed> = live_in(&token_hash).select(["content", "last_used_at"]).first().await?;
         let Some(Sealed { content, last_used_at }) = row else {
@@ -249,17 +248,31 @@ impl SessionStore for Store {
         let Some(content) = self.open(&content, &token_hash) else {
             return Ok(None);
         };
-
-        let found = Found {
+        // From before it was left out.
+        let mut values = content.values;
+        values.remove(LAST_PAGE);
+        Ok(Some(Found {
             token_hash,
             started_at: content.started_at,
             last_used_at,
-            values: {
-                // From before it was left out.
-                let mut values = content.values;
-                values.remove(LAST_PAGE);
-                values
-            },
+            values,
+        }))
+    }
+
+    /// Who is signed in with this token, and since which round. It only looks: the session isn't used by it.
+    pub(super) async fn look(&self, token: &str) -> laravel::Result<Option<(Uuid, i64)>> {
+        let found = self.find(token).await?;
+        Ok(found.and_then(|found| {
+            let person = Uuid::deserialize(found.values.get(PERSON)?).ok()?;
+            Some((person, found.values.get(ROUND)?.as_i64()?))
+        }))
+    }
+}
+
+impl SessionStore for Store {
+    async fn read(&self, token: &str, _lifetime: Duration) -> laravel::Result<Option<String>> {
+        let Some(found) = self.find(token).await? else {
+            return Ok(None);
         };
         let values = serde_json::to_string(&found.values)?;
         with_request(|request| request.found = Some(found)).await;

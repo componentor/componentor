@@ -2,8 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde_json::{Map, Value as Json, json};
+use serde_json::{Value as Json, json};
 
+use super::extras::{Extras, SeenBy, texts_from_json, texts_to_json};
 use crate::content::media::tidy;
 use crate::page::check_href;
 use crate::{Error, Id, LanguageTag, Result};
@@ -24,6 +25,8 @@ pub enum Goes {
     Front,
     /// To an address of one's own.
     Address(String),
+    /// Nowhere. It's a heading for what is under it.
+    Heading,
 }
 
 /// An item, with those under it.
@@ -35,6 +38,8 @@ pub struct MenuItem {
     pub to: Goes,
     /// Names of its own, by language. Without one, an entry has its title.
     pub names: BTreeMap<LanguageTag, String>,
+    /// Everything else that was chosen for it.
+    pub extras: Extras,
     /// The items under it.
     pub items: Vec<Self>,
 }
@@ -110,6 +115,12 @@ pub fn check(items: &[MenuItem]) -> Result<()> {
                     "the name of an item has 1 to {MAX_NAME} characters"
                 )));
             }
+        }
+        item.extras.check()?;
+        if item.to == Goes::Heading && item.names.is_empty() {
+            return Err(Error::Invalid(
+                "a heading needs a name. Say in `names` what visitors should read".into(),
+            ));
         }
         if let Goes::Address(address) = &item.to {
             check_href(address)?;
@@ -214,6 +225,48 @@ pub fn put(items: &mut Vec<MenuItem>, parent: Option<Id>, index: usize, item: Me
 /// The last place under an item, for [`put`].
 pub const ANYWHERE: usize = usize::MAX;
 
+/// Where something new comes in a menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Where {
+    /// Before everything else.
+    First,
+    /// After everything else.
+    Last,
+    /// Right after an item, on its level.
+    Below(Id),
+    /// Under an item, after those that are there.
+    Under(Id),
+}
+
+/// Put an item in, and give the tree with it. `None` when what it should be beside or under isn't there.
+#[must_use]
+pub fn put_at(items: &[MenuItem], at: Where, item: MenuItem) -> Option<Vec<MenuItem>> {
+    let (parent, index) = match at {
+        Where::First => (None, 0),
+        Where::Last => (None, ANYWHERE),
+        Where::Below(beside) => {
+            let beside = places(items).into_iter().find(|place| place.item.id == beside)?;
+            (beside.parent, beside.index + 1)
+        }
+        Where::Under(parent) => (Some(parent), ANYWHERE),
+    };
+    let mut after = items.to_vec();
+    put(&mut after, parent, index, item).ok()?;
+    Some(after)
+}
+
+/// The same items as new ones, each with an id of its own.
+pub(crate) fn copied(items: &[MenuItem], new_id: &impl Fn() -> Result<Id>) -> Result<Vec<MenuItem>> {
+    let one = |item: &MenuItem| {
+        Ok(MenuItem {
+            id: new_id()?,
+            items: copied(&item.items, new_id)?,
+            ..item.clone()
+        })
+    };
+    items.iter().map(one).collect()
+}
+
 /// Move an item one step. `None` when it can't go there.
 #[must_use]
 pub fn step(items: &[MenuItem], id: Id, step: Step) -> Option<Vec<MenuItem>> {
@@ -244,39 +297,65 @@ pub fn step(items: &[MenuItem], id: Id, step: Step) -> Option<Vec<MenuItem>> {
     Some(moved)
 }
 
-fn item_to_json(item: &MenuItem) -> Json {
-    let mut json = json!({ "id": item.id.to_string() });
-    match &item.to {
-        Goes::Entry(group) => json["entry"] = group.to_string().into(),
-        Goes::Front => json["front"] = true.into(),
-        Goes::Address(address) => json["address"] = address.clone().into(),
+/// The id of an entry that never was.
+const NOWHERE: Id = Id::from_bytes([0; 16]);
+
+/// Where an item leads, as a member of its JSON.
+fn leads_to_json(to: &Goes) -> (&'static str, Json) {
+    match to {
+        Goes::Entry(group) => ("entry", group.to_string().into()),
+        Goes::Front => ("front", true.into()),
+        Goes::Address(address) => ("address", address.clone().into()),
+        Goes::Heading => ("heading", true.into()),
     }
-    let names = item
-        .names
-        .iter()
-        .map(|(tag, name)| (tag.to_string(), name.clone().into()));
-    json["names"] = Json::Object(names.collect::<Map<_, _>>());
-    json["items"] = items_to_json(&item.items);
+}
+
+/// Versions up to 0.3.1 leave out what they don't know, so they would show a hidden item to everyone, and have no
+/// headings. Those items are stored as leading to an entry that never was, which visitors don't get from any version,
+/// and where they really lead is in `leads`. The same goes for what is under a hidden item.
+fn item_to_json(item: &MenuItem, is_hidden: bool) -> Json {
+    let is_hidden = is_hidden || item.extras.seen_by != SeenBy::Everyone;
+    let mut json = json!({ "id": item.id.to_string() });
+    let (name, to) = leads_to_json(&item.to);
+    if is_hidden || item.to == Goes::Heading {
+        json["entry"] = NOWHERE.to_string().into();
+        json["leads"] = json!({ name: to });
+    } else {
+        json[name] = to;
+    }
+    json["names"] = texts_to_json(&item.names);
+    item.extras.write_into(&mut json);
+    json["items"] = item.items.iter().map(|item| item_to_json(item, is_hidden)).collect();
     json
 }
 
 /// The items as they are stored.
 pub(crate) fn items_to_json(items: &[MenuItem]) -> Json {
-    items.iter().map(item_to_json).collect()
+    items.iter().map(|item| item_to_json(item, false)).collect()
 }
 
 fn item_from_json(json: &Json) -> Option<Result<MenuItem>> {
     let id = |json: &Json| json.as_str()?.parse::<Id>().ok();
-    let to = match (json.get("entry"), json.get("address")) {
+    let leads = json.get("leads").unwrap_or(json);
+    let to = match (leads.get("entry"), leads.get("address")) {
         (Some(entry), None) => Goes::Entry(id(entry)?),
         (None, Some(address)) => Goes::Address(address.as_str()?.to_owned()),
-        _ if json["front"] == true => Goes::Front,
+        _ if leads["front"] == true => Goes::Front,
+        _ if leads["heading"] == true => Goes::Heading,
         _ => return None,
     };
-    let names = json["names"].as_object()?.iter();
-    let names = names.map(|(tag, name)| Some((tag.parse().ok()?, name.as_str()?.to_owned())));
-    let (id, names) = (id(&json["id"])?, names.collect::<Option<_>>()?);
-    Some(items_from_json(&json["items"]).map(|items| MenuItem { id, to, names, items }))
+    let (id, names, extras) = (
+        id(&json["id"])?,
+        texts_from_json(&json["names"])?,
+        Extras::from_json(json)?,
+    );
+    Some(items_from_json(&json["items"]).map(|items| MenuItem {
+        id,
+        to,
+        names,
+        extras,
+        items,
+    }))
 }
 
 /// Read the items as they are stored.
@@ -312,6 +391,7 @@ pub(super) mod tests {
                         id: id(number.parse().unwrap()),
                         to: Goes::Front,
                         names: BTreeMap::new(),
+                        extras: Extras::default(),
                         items: Vec::new(),
                     }),
                 }
@@ -363,6 +443,35 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn something_new_comes_where_it_should() {
+        let items = tree("1 2(3 4) 5");
+        for (at, after) in [
+            (Where::First, Some("9 1 2(3 4) 5")),
+            (Where::Last, Some("1 2(3 4) 5 9")),
+            (Where::Below(id(2)), Some("1 2(3 4) 9 5")),
+            (Where::Below(id(3)), Some("1 2(3 9 4) 5")),
+            (Where::Under(id(2)), Some("1 2(3 4 9) 5")),
+            (Where::Under(id(1)), Some("1(9) 2(3 4) 5")),
+            (Where::Below(id(8)), None),
+            (Where::Under(id(8)), None),
+        ] {
+            let put = put_at(&items, at, tree("9").remove(0)).map(|items| text(&items));
+            assert_eq!(put.as_deref(), after, "{at:?}");
+        }
+    }
+
+    #[test]
+    fn a_copy_shares_no_id_with_what_it_is_of() {
+        let next = std::cell::Cell::new(10);
+        let new_id = || {
+            next.set(next.get() + 1);
+            Ok(id(next.get()))
+        };
+        let copy = copied(&tree("1 2(3(4)) 5"), &new_id).unwrap();
+        assert_eq!(text(&copy), "11 12(13(14)) 15");
+    }
+
+    #[test]
     fn a_menu_has_an_end() {
         check(&tree("1(2(3)) 4")).unwrap();
         assert!(check(&tree("1(2(3(4)))")).is_err());
@@ -405,6 +514,57 @@ pub(super) mod tests {
         assert!(to("/about", Some("")).is_err());
         assert!(to("/about", Some(&"a".repeat(MAX_NAME + 1))).is_err());
         assert!(to("javascript:alert(1)", Some("There")).is_err());
+    }
+
+    #[test]
+    fn a_heading_needs_a_name() {
+        let mut items = tree("1(2)");
+        items[0].to = Goes::Heading;
+        assert!(check(&items).is_err());
+        items[0].names = [("en".parse().unwrap(), "Bread".to_owned())].into();
+        check(&items).unwrap();
+        items[0].extras.seen_by = SeenBy::Roles(BTreeSet::new());
+        assert!(check(&items).is_err());
+    }
+
+    #[test]
+    fn a_menu_from_before_there_were_extras_is_read() {
+        let json = json!([{ "id": id(1).to_string(), "front": true, "names": {}, "items": [
+            { "id": id(2).to_string(), "entry": id(3).to_string(), "names": { "en": "Bread" }, "items": [] },
+        ] }]);
+        let items = items_from_json(&json).unwrap();
+        assert_eq!(items[0].items[0].to, Goes::Entry(id(3)));
+        assert_eq!(items[0].extras, Extras::default());
+        assert_eq!(items_to_json(&items), json, "nothing is added to it");
+    }
+
+    /// Version 0.3.1 reads `entry`, `address` and `front`, shows nothing for an entry that isn't there, and shows what is
+    /// under it all the same.
+    #[test]
+    fn an_older_version_never_shows_what_is_hidden() {
+        let mut items = tree("1(2(3)) 4(5)");
+        items[0].extras.seen_by = SeenBy::SignedIn;
+        items[0].items[0].to = Goes::Address("/inside".into());
+        items[0].items[0].names = [("en".parse().unwrap(), "Inside".to_owned())].into();
+        items[1].to = Goes::Heading;
+        let json = items_to_json(&items);
+        let old = |json: &Json| {
+            (
+                json["entry"] == NOWHERE.to_string(),
+                json["address"].is_string(),
+                json["front"] == true,
+            )
+        };
+        for hidden in [
+            &json[0],
+            &json[0]["items"][0],
+            &json[0]["items"][0]["items"][0],
+            &json[1],
+        ] {
+            assert_eq!(old(hidden), (true, false, false), "{hidden}");
+        }
+        assert_eq!(old(&json[1]["items"][0]), (false, false, true));
+        assert_eq!(items_from_json(&json).unwrap(), items);
     }
 
     #[test]

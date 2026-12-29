@@ -4,7 +4,9 @@
 //! do, and what is shown here only leaves out what they would refuse.
 
 mod act;
+mod details;
 mod edit;
+pub(super) mod front;
 mod history;
 mod list;
 mod view;
@@ -12,9 +14,10 @@ mod view;
 use std::sync::Arc;
 
 use componentor_core::access::{Caller, Through, roles};
-use componentor_core::content::{PostStatus, PostType, post_type};
-use componentor_core::operations::{Content, Library, Menus};
-use componentor_core::page::Effort;
+use componentor_core::content::post_type::{self, Editor};
+use componentor_core::content::{PostStatus, PostType};
+use componentor_core::operations::{Content, Host as _, Icons, Library, Menus};
+use componentor_core::page::{Effort, Elements};
 use componentor_core::schema::{Field, MAIN_PICTURE};
 use componentor_core::{Error, Id};
 use componentor_store_laravel::LaravelStore;
@@ -28,9 +31,11 @@ use crate::limits::{self, Counted, Turn};
 use crate::people::Person;
 use crate::refusals;
 
+pub(super) use details::Details;
 pub use edit::in_the_sites_look;
+pub(super) use edit::{Opened, files, open, review_texts, texts};
 pub use history::did;
-pub use view::{Names, Row, When, Who, user_of};
+pub use view::{Names, Row, When, Who, name_of_tool, user_of};
 
 pub fn routes(route: &mut Router) {
     route.get("/dashboard/content/{type}", list::show);
@@ -43,10 +48,14 @@ pub fn routes(route: &mut Router) {
     route.post("/dashboard/entries/{id}/{action}", act::act);
 }
 
-/// What a field is called. The main picture is ours, so it has a name in every language until someone gives it one.
-fn label_of(visit: &Visit, field: &Field) -> laravel::Result<String> {
+/// What a field is called. The main picture is ours, so it has a name in every language until someone gives it one. Where a
+/// page is built, it's only for sharing.
+fn label_of(visit: &Visit, ty: &PostType, field: &Field) -> laravel::Result<String> {
     if field.name == MAIN_PICTURE && field.label == field.name {
-        visit.text("picture-main")
+        visit.text(match ty.editor {
+            Editor::Writes => "picture-main",
+            Editor::Builds => "picture-for-sharing",
+        })
     } else {
         Ok(field.label.clone())
     }
@@ -57,8 +66,14 @@ pub fn list_of(ty: &str) -> String {
     format!("/dashboard/content/{ty}")
 }
 
+/// The address of an entry in the dashboard, for every link to one. What is built goes on to [`build_of`] from there.
 pub fn page_of(entry: Id) -> String {
     format!("/dashboard/entries/{entry}")
+}
+
+/// Where an entry is built.
+pub fn build_of(entry: Id) -> String {
+    format!("{}/build", page_of(entry))
 }
 
 /// The person who is signed in, as the core knows them.
@@ -127,6 +142,9 @@ fn explain(visit: &Visit, error: &Error) -> laravel::Result<Option<String>> {
             }
             lines.join(" ")
         }
+        Error::NeedsTitle => visit.text("needs-title")?,
+        Error::AboveUnpublished => visit.text("above-unpublished")?,
+        Error::InTrash => visit.text("in-trash-first")?,
         Error::Invalid(_) => visit.text("not-possible")?,
         Error::TooMuch { wait } => {
             let minutes = wait.div_ceil(60);
@@ -157,7 +175,11 @@ pub async fn no(visit: &Visit, error: Error, back: &str) -> laravel::Result<Resp
     }
     match explain(visit, &error)? {
         Some(text) => {
-            visit.warn_with(text);
+            if error == Error::NeedsTitle {
+                visit.warn_at(text, "title");
+            } else {
+                visit.warn_with(text);
+            }
             super::visit::go(back)
         }
         None => Err(error.into()),
@@ -168,6 +190,8 @@ pub async fn no(visit: &Visit, error: Error, back: &str) -> laravel::Result<Resp
 pub struct Desk {
     storage: Counted,
     host: Inject<ServerHost>,
+    /// The same from the start of the request to its end.
+    elements: Elements,
     /// The work that comparing may take for all of the request.
     effort: Arc<Effort>,
     _turns: Vec<Turn>,
@@ -189,6 +213,7 @@ impl Desk {
         Ok(match turns {
             Ok(turns) => Ok(Self {
                 storage: Counted::new(),
+                elements: host.elements(),
                 host,
                 effort: Arc::default(),
                 _turns: turns,
@@ -202,11 +227,24 @@ impl Desk {
     }
 
     pub fn content(&self) -> Content<'_, Counted, ServerHost> {
-        Content::within(&self.storage, &self.host, Arc::clone(&self.effort))
+        Content::within(
+            &self.storage,
+            &*self.host,
+            self.elements.clone(),
+            Arc::clone(&self.effort),
+        )
+    }
+
+    pub const fn elements(&self) -> &Elements {
+        &self.elements
     }
 
     pub fn menus(&self) -> Menus<'_, Counted, ServerHost> {
         Menus::new(&self.storage, &self.host)
+    }
+
+    pub fn icons(&self) -> Icons<'_, Counted, ServerHost> {
+        Icons::new(&self.storage, &self.host)
     }
 
     pub const fn storage(&self) -> &Counted {

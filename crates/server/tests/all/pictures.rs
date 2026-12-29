@@ -51,6 +51,25 @@ fn meta(html: &str, name: &str) -> Option<String> {
 }
 
 #[laravel::test]
+async fn a_picture_that_is_only_for_sharing_isnt_at_the_top(app: Application) {
+    keep_files_apart();
+    let mut ann = ann(&app).await;
+    let loaf = ann.upload("loaf.png", photo(900, 600, 1)).await;
+    let main = json!({ "picture": loaf["id"], "description": "A loaf" });
+    let mut shared = main.clone();
+    shared["only_shared"] = json!(true);
+    for (title, main, count) in [("Top", &main, 1), ("Shared", &shared, 0)] {
+        let entry = published(&mut ann, title, main, &[]).await;
+        assert_eq!(&entry["fields"]["main_picture"], main);
+        let page = app.get(format!("/post/{}", text(&entry["slug"]))).await;
+        let html = page.text();
+        let article = html.split("<main").nth(1).unwrap();
+        assert_eq!(article.matches("<img").count(), count, "{title}");
+        assert!(meta(&html, "og:image").unwrap().contains(key(&loaf)), "{title}");
+    }
+}
+
+#[laravel::test]
 async fn visitors_get_pictures_that_fit_their_screen(app: Application) {
     keep_files_apart();
     let mut ann = ann(&app).await;

@@ -1,4 +1,5 @@
 Componentor: a website that you and your AI tools can edit
+One program. Sign in with your fingerprint, choose what AI tools may do, and undo what you don't like.
 
 START IT
   Open a terminal in this folder and run:

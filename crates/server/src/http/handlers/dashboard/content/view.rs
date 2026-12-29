@@ -4,14 +4,15 @@ use std::collections::BTreeMap;
 
 use componentor_core::access::{Action, users};
 use componentor_core::content::all_with_ids;
-use componentor_core::operations::FoundEntry;
-use componentor_core::{Actor, ActorKind, Id, Kind, Timestamp};
+use componentor_core::operations::{EntryView, FoundEntry};
+use componentor_core::{Actor, ActorKind, Error, Id, Kind, Timestamp};
 use componentor_design::initials;
 use componentor_store_laravel::LaravelStore;
 use serde::Serialize;
 
 use super::super::visit::Visit;
-use super::state;
+use super::{Desk, caller, state};
+use crate::mcp::IN_THE_BROWSER;
 use crate::people::Person;
 
 /// Who did something, for `by()` in the templates.
@@ -68,11 +69,30 @@ impl Names {
         Self::of(people).await
     }
 
+    /// Everyone who has something to do with one entry: its author, and those who have changed it. Who else is on the site is
+    /// nothing for whoever writes here. Somebody who joins in later is named in the news about it.
+    pub async fn around(desk: &Desk, person: &Person, entry: &EntryView) -> laravel::Result<Self> {
+        let past = match desk.content().history(&caller(person), entry.id).await {
+            Ok(items) => items,
+            Err(Error::Refused(_)) => Vec::new(),
+            Err(error) => return Err(error.into()),
+        };
+        let people = past.iter().filter_map(|item| user_of(&item.by));
+        Self::of(people.chain(entry.post.author_id)).await
+    }
+
+    /// As the scripts look them up, by the id of the user. A tool in the browser has a name that depends on the language.
+    pub fn for_script(&self, visit: &Visit) -> BTreeMap<String, String> {
+        let people = self.0.iter().map(|(id, name)| (id.to_string(), name.clone()));
+        let tool = (IN_THE_BROWSER.to_owned(), name_of_tool(visit, Some(IN_THE_BROWSER)));
+        people.chain([tool]).collect()
+    }
+
     pub fn get(&self, id: Id) -> String {
         self.0.get(&id).cloned().unwrap_or_default()
     }
 
-    pub fn who(&self, person: &Person, actor: &Actor) -> Who {
+    pub fn who(&self, visit: &Visit, person: &Person, actor: &Actor) -> Who {
         let user = user_of(actor);
         let name = user.map(|user| self.get(user)).unwrap_or_default();
         match actor.kind {
@@ -86,7 +106,7 @@ impl Names {
             },
             ActorKind::McpClient => Who {
                 mark: "ai".into(),
-                name: actor.tool.clone().unwrap_or_default(),
+                name: name_of_tool(visit, actor.tool.as_deref()),
             },
             _ => {
                 let name = actor.tool.clone().unwrap_or_else(|| "Componentor".into());
@@ -96,6 +116,15 @@ impl Names {
                 }
             }
         }
+    }
+}
+
+/// What a tool is called. One in the browser has no name of its own.
+pub fn name_of_tool(visit: &Visit, tool: Option<&str>) -> String {
+    let name = tool.unwrap_or_default();
+    match visit.text("ai-in-the-browser") {
+        Ok(ours) if name == IN_THE_BROWSER => ours,
+        _ => name.to_owned(),
     }
 }
 
@@ -126,6 +155,9 @@ pub struct Row {
     pub may_trash: bool,
     pub may_restore: bool,
     pub may_delete: bool,
+    /// Whether it's the front page now, and whether this person can make it that.
+    pub is_front: bool,
+    pub may_be_front: bool,
     /// Where visitors see it, for someone who may only read it.
     pub address: Option<String>,
 }
@@ -143,7 +175,7 @@ impl Row {
             state,
             language: entry.post.language.as_str().to_owned(),
             author: entry.post.author_id.map(|id| names.get(id)).unwrap_or_default(),
-            who: entry.changed_by.as_ref().map(|actor| names.who(person, actor)),
+            who: entry.changed_by.as_ref().map(|actor| names.who(visit, person, actor)),
             when: When::new(visit, entry.changed_at),
             may_edit: may(Action::Edit),
             may_publish: may(Action::Publish) && matches!(state, "draft" | "pending" | "changed"),
@@ -151,6 +183,8 @@ impl Row {
             may_trash: may(Action::Trash) && !in_trash,
             may_restore: may(Action::Restore) && in_trash,
             may_delete: may(Action::Delete) && in_trash,
+            is_front: false,
+            may_be_front: false,
             address: None,
         }
     }

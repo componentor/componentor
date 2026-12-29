@@ -19,8 +19,8 @@ use crate::notices::{self, Notice};
 use crate::organizations::ownership::{self, Mine};
 use crate::safety::{self, Period};
 use crate::session::now;
-use crate::sign_in::Providers;
-use crate::{bans, hosting, leaving, people, unused};
+use crate::sign_in::{Providers, apple};
+use crate::{bans, hosting, leaving, no_way_in, people, unused};
 
 /// Who it's from (Decision 3).
 pub(super) const FROM: &str = "account@componentor.com";
@@ -107,6 +107,7 @@ pub(super) async fn write(kind: Kind, person: Uuid, address: &str, content: &str
             let events: Vec<Event> = serde_json::from_str(content)?;
             let state = State {
                 deletion: leaving::waits(person).await?,
+                gone_at: no_way_in::until(person).await?,
                 period: safety::period(person).await?,
                 former_until: addresses::former_until(person, address).await?,
             };
@@ -143,11 +144,17 @@ pub(super) async fn write(kind: Kind, person: Uuid, address: &str, content: &str
 /// What is true about the account when the email is written.
 struct State {
     deletion: Option<Timestamp>,
+    /// When it will be deleted because nothing opens it.
+    gone_at: Option<Timestamp>,
     period: Option<Period>,
     former_until: Option<Timestamp>,
 }
 
 async fn about_changes(events: &[Event], state: &State) -> laravel::Result<Letter> {
+    let is_closed = events.iter().any(|event| event.is(Action::NoWayIn));
+    if let Some(at) = state.gone_at.filter(|_| is_closed) {
+        return about_no_way_in(events, at).await;
+    }
     let told = in_words(events).await?;
     let asked = events.iter().any(|event| event.is(Action::DeletionAsked));
     let deletion = state.deletion.filter(|_| asked);
@@ -181,7 +188,8 @@ async fn about_changes(events: &[Event], state: &State) -> laravel::Result<Lette
         && let Some(period) = state.period
     {
         parts.push(text(format!(
-            "The account has a passkey or two-factor sign-in now. So a login at Google or GitHub is no longer enough to change it. Until {}, a login that was connected before can still undo that. After that, it can’t.",
+            "The account has a passkey or two-factor sign-in now. So a login at {} is no longer enough to change it. Until {}, a login that was connected before can still undo that. After that, it can’t.",
+            providers_or().await?,
             moment(period.until())
         )));
     }
@@ -201,7 +209,7 @@ async fn about_changes(events: &[Event], state: &State) -> laravel::Result<Lette
     if deletion.is_some() {
         advice.push("Press “Keep my account”. That signs out every other browser too.".to_owned());
     }
-    advice.push(SECURE.to_owned());
+    advice.push(secure().await?);
     advice.push("If you can’t get in, answer this email.".to_owned());
     parts.push(Part::List(advice));
     parts.push(Part::Button {
@@ -228,7 +236,47 @@ async fn about_changes(events: &[Event], state: &State) -> laravel::Result<Lette
     })
 }
 
-const SECURE: &str = "Change the password of your Google or GitHub account, and sign out its other devices there.";
+/// Nobody can sign in any more, so there's nothing to do but to answer.
+async fn about_no_way_in(events: &[Event], at: Timestamp) -> laravel::Result<Letter> {
+    let title = format!("Your account will be deleted on {}", day(at));
+    let mut parts = vec![
+        text("This happened in your Componentor account:"),
+        list(&in_words(events).await?),
+        text(format!(
+            "That was the only way to sign in, so nobody can open the account any more, not even us. It will be deleted on {}, unless an organization with other members or a site that runs still needs it.",
+            moment(at)
+        )),
+    ];
+    parts.extend(about_sites(events, "belong to it"));
+    parts.push(Part::Strong(
+        "If you still need something from it, answer this email before then.".to_owned(),
+    ));
+    parts.push(text("You can make a new account with another login. If that one has the same email address, it works after this one is deleted."));
+    Ok(Letter {
+        subject: title.clone(),
+        title,
+        parts,
+        why: ABOUT_SAFETY,
+        home: address("/"),
+    })
+}
+
+async fn secure() -> laravel::Result<String> {
+    Ok(format!(
+        "Change the password of your {} account, and sign out its other devices there.",
+        providers_or().await?
+    ))
+}
+
+/// Those that people can have a login at.
+async fn providers_or() -> laravel::Result<&'static str> {
+    let has_apple = laravel::resolve::<Providers>().await?.has(apple::KEY);
+    Ok(if has_apple {
+        "Google, GitHub or Apple"
+    } else {
+        "Google or GitHub"
+    })
+}
 
 async fn about_deletion(events: &[Event]) -> laravel::Result<Letter> {
     let (last, before): (Vec<_>, Vec<_>) = events.iter().cloned().partition(|event| {
@@ -267,7 +315,7 @@ async fn about_deletion(events: &[Event]) -> laravel::Result<Letter> {
             "If this was you, there’s nothing to do. If it wasn’t:".to_owned(),
         ));
         parts.push(Part::List(vec![
-            SECURE.to_owned(),
+            secure().await?,
             "Answer this email, and tell us what happened.".to_owned(),
         ]));
     }

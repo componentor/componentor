@@ -1,0 +1,32 @@
+{# A page about one thing. The page itself sets `crumb`, its name in the breadcrumbs, and `faq`, its questions. #}
+{% extends "site::layouts.site" %}
+{% from "site::partials.ui" import icon %}
+{% from "site::partials.topics" import topics %}
+{% block structured_data %}
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Componentor","item":"https://componentor.com/"},{"@type":"ListItem","position":2,"name":{{ crumb|tojson }},"item":"https://componentor.com{{ path }}"}]},
+{"@type":"FAQPage","@id":"https://componentor.com{{ path }}#questions","mainEntity":[{% for question, answer in faq %}{"@type":"Question","name":{{ question|tojson }},"acceptedAnswer":{"@type":"Answer","text":{{ answer|tojson }}}}{% if not loop.last %},{% endif %}{% endfor %}]}
+]}
+</script>
+<link rel="stylesheet" href="{{ assets.topics_css }}">
+{% endblock %}
+{% block content %}
+{% block parts %}{% endblock %}
+<section class="questions wrap" id="questions">
+  <h2>{% block questions %}Questions{% endblock %}</h2>
+  <div>
+    {% for question, answer in faq %}
+    <details class="in in-left" name="faq"{% if loop.first %} open{% endif %}><summary><h3>{{ question }}</h3>{{ icon("plus") }}</summary><p>{{ answer }}</p></details>
+    {% endfor %}
+  </div>
+</section>
+<nav class="others wrap" aria-label="More about Componentor">
+  <h2>More about Componentor</h2>
+  <ul>
+    {% for topic in topics if topic.link[0] != path %}<li><a href="{{ topic.link[0] }}">{{ icon(topic.icon) }}<b>{{ topic.link[1] }}</b><span>{{ topic.about }}</span></a></li>
+    {% endfor %}
+    <li><a href="/#progress">{{ icon("clock") }}<b>Where we are today</b><span>What works, what is being built, and what is planned.</span></a></li>
+  </ul>
+</nav>
+{% endblock %}

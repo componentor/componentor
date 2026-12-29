@@ -7,18 +7,19 @@ use std::pin::Pin;
 
 use componentor_core::access::{AI_MAY_PUBLISH, Action, Caller, Connection, Permissions, Through, roles};
 use componentor_core::content::PostStatus;
+use componentor_core::content::menu::Viewer;
 use componentor_core::files::FileKey;
 use componentor_core::operations::{
-    Content, EditedEntry, EntryEdit, EntryView, Find, MOST_BEHIND_FOR_AI, NewEntry, NewType, Overtaken, Part,
-    QUIET_MINUTES, Sort, Version,
+    Content, EditedEntry, EntryEdit, EntryView, Find, FrontPages, MOST_BEHIND_FOR_AI, NewEntry, NewType, Overtaken,
+    Part, QUIET_MINUTES, Sort, Version,
 };
-use componentor_core::page::{Page, What};
+use componentor_core::page::{Elements, Page, What};
 use componentor_core::ports::{Applied, ChangeQuery, Clock, Seq, Storage, StoredChange, Unused};
 use componentor_core::record::Scalar;
 use componentor_core::schema::Location;
 use componentor_core::visitors::{At, Shown, Visitors};
 use componentor_core::{
-    ActorKind, ChangeSet, Error, Id, Kind, Query, Record, Result, Revision, RevisionInfo, Row, Timestamp,
+    ActorKind, ChangeSet, Error, Id, Kind, Query, Record, Result, Revision, RevisionInfo, Row, Saved, Timestamp,
 };
 use serde_json::{Value as Json, json};
 
@@ -326,6 +327,26 @@ pub async fn two_editors_keep_each_others_changes<S: Storage>(storage: &S) {
     let now = office.get(&tool, start.id).await;
     office.edit(&tool, &now, say(&now, 0, "eins")).await.unwrap();
 
+    // A page as text is the same edits: of what differs from the version it was made from.
+    let old = start.page.to_text(true);
+    let text = old.replace(">three<", ">tre<") + "<paragraph>five</paragraph>\n";
+    let as_text = content
+        .edit_as_text(&ben, start.id, start.version, &text)
+        .await
+        .unwrap();
+    // The new one stands after the one it was written after.
+    assert_eq!(texts(&as_text.entry.page), ["eins", "tre", "five", "four"]);
+    assert_eq!((as_text.inserted.len(), as_text.overwritten.len()), (1, 1));
+    let before = office.written().await;
+    let text = old.replace(">one<", ">un<");
+    let refused = content.edit_as_text(&tool, start.id, start.version, &text);
+    assert_eq!(overtaken(refused.await).clashes.len(), 1);
+    let text = old.replace(">two<", ">deux<");
+    let wrong = content.edit_as_text(&ben, start.id, start.version, &text);
+    let wrong = wrong.await.unwrap_err().to_string();
+    assert!(wrong.contains("line 2: "), "{wrong}");
+    assert_eq!(office.written().await, before, "nothing was written");
+
     // Titles, slugs and fields are parts of their own.
     let now = office.get(&ada, start.id).await;
     office
@@ -500,7 +521,7 @@ pub async fn publishing_needs_the_version_that_was_seen<S: Storage>(storage: &S)
 
     let untitled = office.post(&ada, "", &["text"]).await;
     let refused = content.publish(&ada, untitled.id, untitled.version).await;
-    assert!(matches!(refused, Err(Error::Invalid(_))), "it would have no address");
+    assert_eq!(refused.unwrap_err(), Error::NeedsTitle);
     let same = office.post(&ada, "Bread", &[]).await;
     let same = content.publish(&ada, same.id, same.version).await.unwrap();
     assert_eq!(same.slug, "bread-2");
@@ -638,9 +659,9 @@ pub async fn every_operation_asks_who_is_calling<S: Storage>(storage: &S) {
                             Err(Error::NotFound) => {
                                 assert!(!access.allowed(&subject).contains(&Action::Read) && !may, "{row}");
                             }
-                            Err(Error::Invalid(message)) => {
+                            Err(error @ (Error::Invalid(_) | Error::InTrash)) => {
                                 // Such as restoring something that isn't in the trash.
-                                assert!(may, "{row}: {message}");
+                                assert!(may, "{row}: {error}");
                                 before = now;
                                 continue;
                             }
@@ -1000,7 +1021,8 @@ pub async fn any_series_of_changes_can_be_undone<S: Storage>(storage: &S) {
     let callers = [&ada, &ben, &tool, &program];
     let pick = |count| office.site.pick(count);
     let (mut done, mut refused) = (0, 0);
-    for round in 0..12 {
+    let rounds = crate::rounds(12);
+    for round in 0..rounds {
         let by_session = round % 2 == 1;
         let start = office
             .post(&ada, &format!("Entry {round}"), &["one two", "three", "four five six"])
@@ -1021,7 +1043,7 @@ pub async fn any_series_of_changes_can_be_undone<S: Storage>(storage: &S) {
             }
             match office.anything(caller, &entry).await {
                 Ok(()) => done += 1,
-                Err(Error::Invalid(_)) => refused += 1,
+                Err(Error::Invalid(_) | Error::InTrash) => refused += 1,
                 Err(error) => panic!("round {round}: {error}"),
             }
             entry = office.get(&ada, start.id).await;
@@ -1048,7 +1070,7 @@ pub async fn any_series_of_changes_can_be_undone<S: Storage>(storage: &S) {
         assert_eq!(said(&office.get(&ada, start.id).await), said(&start), "round {round}");
     }
     assert!(
-        done > 150 && refused > 20,
+        done > 12 * rounds && 2 * refused > 3 * rounds,
         "both happened: {done} done, {refused} refused"
     );
 }
@@ -1363,6 +1385,10 @@ impl<S: Storage> Storage for Meanwhile<'_, S> {
         self.ask().apply(changes).await
     }
 
+    async fn last_save(&self, window: Id) -> Result<Option<Saved>> {
+        self.ask().last_save(window).await
+    }
+
     async fn changes_after(&self, after: Seq, limit: u32) -> Result<Vec<StoredChange>> {
         self.ask().changes_after(after, limit).await
     }
@@ -1442,10 +1468,7 @@ pub async fn what_happens_right_before_a_write_is_seen<S: Storage>(storage: &S) 
     let edited = Content::new(&between, office.world())
         .edit(&ada, id, version, &title("x"))
         .await;
-    assert!(
-        matches!(edited, Err(Error::Invalid(_))),
-        "it's in the trash: {edited:?}"
-    );
+    assert!(matches!(edited, Err(Error::InTrash)), "it's in the trash: {edited:?}");
 
     let entry = office.post(&ada, "Bread", &["one"]).await;
     let (id, version) = (entry.id, entry.version);
@@ -1998,14 +2021,17 @@ pub async fn an_edit_is_only_so_far_behind<S: Storage>(storage: &S) {
 }
 
 async fn at<S: Storage>(storage: &S, path: &str) -> Option<Shown> {
-    let visitors = Visitors::new(storage).await.unwrap().expect("the site has a language");
+    let visitors = Visitors::new(storage, Elements::built_in())
+        .await
+        .unwrap()
+        .expect("the site has a language");
     let parts: Vec<String> = path.split('/').skip(1).map(str::to_owned).collect();
     match visitors.at(&parts).await {
         Ok(At::Entry(shown)) => {
             assert_eq!(shown.address, path);
             Some(*shown)
         }
-        Ok(At::Front(_)) | Err(Error::NotFound) => None,
+        Ok(At::Newest(_)) | Err(Error::NotFound) => None,
         Err(error) => panic!("{error}"),
     }
 }
@@ -2015,7 +2041,7 @@ pub async fn visitors_only_see_what_is_published<S: Storage>(storage: &S) {
     let office = Office::open(storage).await;
     let content = office.content();
     let ada = office.person("editor").await;
-    let visitors = Visitors::new(storage).await.unwrap().unwrap();
+    let visitors = Visitors::new(storage, Elements::built_in()).await.unwrap().unwrap();
     let entry = office.post(&ada, "Our bread", &["Rye & wheat."]).await;
     let front = async || visitors.newest(&tag("en"), None, 10).await.unwrap().posts.len();
     assert!(at(storage, "/post/our-bread").await.is_none(), "a draft");
@@ -2113,10 +2139,7 @@ pub async fn an_address_belongs_to_one_thing<S: Storage>(storage: &S) {
 
     let nameless = make("About", "", None).await.unwrap();
     let child = make("History", "history", Some(nameless.id)).await.unwrap();
-    assert!(
-        matches!(put_live(&child).await, Err(Error::Invalid(_))),
-        "it would have no address"
-    );
+    assert_eq!(put_live(&child).await.unwrap_err(), Error::AboveUnpublished);
     put_live(&nameless).await.unwrap();
     put_live(&child).await.unwrap();
     let other = make("History of bread", "history", None).await.unwrap();
@@ -2128,7 +2151,7 @@ pub async fn an_address_belongs_to_one_thing<S: Storage>(storage: &S) {
     let live = office.get(&ada, child.id).await;
     let refused = office.edit(&ada, &live, edits).await.map(drop);
     assert!(matches!(refused, Err(Error::SlugTaken { .. })), "{refused:?}");
-    let menu = Visitors::new(storage).await.unwrap().unwrap();
+    let menu = Visitors::new(storage, Elements::built_in()).await.unwrap().unwrap();
     let menu = header(&menu, "en").await;
     let menu: Vec<_> = menu.iter().map(|(_, address)| address.as_str()).collect();
     assert_eq!(menu, ["/dashboard-2", "/about", "/history"]);
@@ -2159,7 +2182,7 @@ pub async fn a_menu_reads_no_content<S: Storage>(storage: &S) {
     make("Historien", Some(om.id), Some(history.id)).await;
 
     let counting = Meanwhile::new(storage, async {});
-    let visitors = Visitors::new(&counting).await.unwrap().unwrap();
+    let visitors = Visitors::new(&counting, Elements::built_in()).await.unwrap().unwrap();
     counting.whole_posts();
     let menu = async |language: &str| header(&visitors, language).await;
     assert_eq!(menu("en").await, [("About us".to_owned(), "/about-us".to_owned())]);
@@ -2193,7 +2216,7 @@ pub async fn visitors_see_each_language_apart<S: Storage>(storage: &S) {
         ..NewEntry::default()
     };
     let norwegian = content.create(&ada, &new).await.unwrap();
-    let visitors = Visitors::new(storage).await.unwrap().unwrap();
+    let visitors = Visitors::new(storage, Elements::built_in()).await.unwrap().unwrap();
     assert!(visitors.versions(&english.post).await.unwrap().is_empty(), "a draft");
     content.publish(&ada, norwegian.id, norwegian.version).await.unwrap();
     let shown = at(storage, "/nb/post/brød").await.unwrap();
@@ -2203,8 +2226,8 @@ pub async fn visitors_see_each_language_apart<S: Storage>(storage: &S) {
         [(tag("en"), "/post/bread".to_owned())]
     );
     assert!(at(storage, "/post/brød").await.is_none() && at(storage, "/nb/post/bread").await.is_none());
-    assert_eq!(visitors.at(&["nb".into()]).await, Ok(At::Front(tag("nb"))));
-    assert_eq!(visitors.at(&[]).await, Ok(At::Front(tag("en"))));
+    assert_eq!(visitors.at(&["nb".into()]).await, Ok(At::Newest(tag("nb"))));
+    assert_eq!(visitors.at(&[]).await, Ok(At::Newest(tag("en"))));
     assert_eq!(visitors.front(&tag("nb")).as_deref(), Some("/nb"));
 
     let (language, before) = componentor_core::content::language::find(storage, &tag("nb"))
@@ -2220,9 +2243,180 @@ pub async fn visitors_see_each_language_apart<S: Storage>(storage: &S) {
         .changes(|builder| builder.update(&before, hidden.write_into(before.clone())).map(drop));
     apply(storage, &hide).await;
     assert!(at(storage, "/nb/post/brød").await.is_none());
-    let visitors = Visitors::new(storage).await.unwrap().unwrap();
+    let visitors = Visitors::new(storage, Elements::built_in()).await.unwrap().unwrap();
     assert_eq!(visitors.at(&["nb".into()]).await, Err(Error::NotFound));
     assert!(visitors.versions(&english.post).await.unwrap().is_empty());
+}
+
+/// With a page chosen, each language shows its own version of it, and every link says so. Without it, visitors get the newest
+/// posts again, and never an error (record 0017).
+pub async fn a_page_can_be_the_front_page<S: Storage>(storage: &S) {
+    let office = Office::open(storage).await;
+    let content = office.content();
+    let (ada, eve) = (office.person("administrator").await, office.person("editor").await);
+    office.site.speak(&["nb", "fr"]).await;
+    let fronts = FrontPages::new(storage, office.world());
+    let visitors = async || Visitors::new(storage, Elements::built_in()).await.unwrap().unwrap();
+    let make = async |title: &str, original: Option<Id>, parent: Option<Id>| {
+        office.world().pass(1);
+        let new = NewEntry {
+            post_type: "page".into(),
+            title: title.into(),
+            language: original.map(|_| tag("nb")),
+            translation_of: original,
+            parent,
+            ..NewEntry::default()
+        };
+        content.create(&eve, &new).await.unwrap()
+    };
+    let publish = async |entry: &EntryView| {
+        let now = office.get(&eve, entry.id).await;
+        content.publish(&eve, entry.id, now.version).await.unwrap()
+    };
+    // What is at an address, and where visitors are sent from there.
+    let get = async |path: &str| {
+        let parts: Vec<String> = path
+            .split('/')
+            .filter(|part| !part.is_empty())
+            .map(str::to_owned)
+            .collect();
+        let visitors = visitors().await;
+        match visitors.at(&parts).await.unwrap() {
+            At::Newest(tag) => ("posts".to_owned(), visitors.posts(&tag).unwrap()),
+            At::Entry(shown) => (shown.post.title.clone(), shown.address),
+        }
+    };
+    let is = |what: &str, address: &str| (what.to_owned(), address.to_owned());
+
+    let post = office.post(&eve, "Rye", &["Dark."]).await;
+    publish(&post).await;
+    let welcome = make("Welcome", None, None).await;
+    let refused = fronts.change(&ada, 0, Some(welcome.id)).await;
+    assert!(matches!(refused, Err(Error::Invalid(_))), "a draft: {refused:?}");
+    let refused = fronts.change(&ada, 0, Some(post.id)).await;
+    assert!(matches!(refused, Err(Error::Invalid(_))), "a post: {refused:?}");
+    assert_eq!(
+        fronts.change(&ada, 0, Some(office.world().id())).await,
+        Err(Error::NotFound)
+    );
+    assert_eq!(visitors().await.to_offer().await.unwrap(), None, "no page is published");
+    let live = publish(&welcome).await;
+    let group = live.post.translation_group;
+    let offered = visitors().await.to_offer().await.unwrap();
+    assert_eq!(offered, Some((welcome.id, group, "Welcome".to_owned())));
+    assert_eq!(get("/").await, is("posts", "/"));
+    assert_eq!(get("/post").await, is("posts", "/"));
+    assert_eq!(get("/welcome").await, is("Welcome", "/welcome"));
+
+    // Whoever writes sees it, and only those who may change the settings choose.
+    assert!(matches!(
+        fronts.change(&eve, 0, Some(welcome.id)).await,
+        Err(Error::Refused(_))
+    ));
+    assert_eq!(fronts.get(&eve).await.unwrap().allowed, [Action::UseFrontPage]);
+    let subscriber = office.person("subscriber").await;
+    assert!(matches!(fronts.get(&subscriber).await, Err(Error::Refused(_))));
+
+    let chosen = fronts.change(&ada, 0, Some(welcome.id)).await.unwrap();
+    assert_eq!((chosen.version, chosen.page.as_ref().unwrap().id), (1, welcome.id));
+    let changes = storage.changes_after(Seq(0), 500).await.unwrap();
+    assert_eq!(fronts.news(&eve, &changes).await.unwrap().len(), 1);
+    assert!(fronts.news(&subscriber, &changes).await.unwrap().is_empty());
+    let late = fronts.change(&ada, 0, None).await;
+    assert!(matches!(late, Err(Error::ReadAgain(_))), "{late:?}");
+    let same = fronts.change(&ada, 1, Some(welcome.id)).await.unwrap();
+    assert_eq!(same.version, 1, "nothing was written");
+
+    let team = make("Team", None, Some(welcome.id)).await;
+    publish(&team).await;
+    assert_eq!(get("/").await, is("Welcome", "/"));
+    assert_eq!(get("/welcome").await, is("Welcome", "/"), "its own address leads there");
+    assert_eq!(get("/welcome/team").await, is("Team", "/welcome/team"));
+    assert_eq!(get("/post").await, is("posts", "/post"));
+    assert_eq!(get("/post/rye").await, is("Rye", "/post/rye"));
+    // Not translated yet.
+    assert_eq!(get("/nb").await, is("posts", "/nb"));
+    assert_eq!(get("/nb/post").await, is("posts", "/nb"));
+    let velkommen = make("Velkommen", Some(welcome.id), None).await;
+    assert_eq!(get("/nb").await, is("posts", "/nb"), "a draft");
+    publish(&velkommen).await;
+    assert_eq!(get("/nb").await, is("Velkommen", "/nb"));
+    assert_eq!(get("/nb/velkommen").await, is("Velkommen", "/nb"));
+    assert_eq!(get("/nb/post").await, is("posts", "/nb/post"));
+    let now = visitors().await;
+    assert_eq!(now.versions(&live.post).await.unwrap(), [(tag("nb"), "/nb".to_owned())]);
+    assert_eq!(now.address(&live.post).await.unwrap().as_deref(), Some("/"));
+    assert_eq!(now.own_address(&live.post).await.unwrap().as_deref(), Some("/welcome"));
+    assert_eq!(header(&now, "en").await, [is("Welcome", "/")]);
+    let posts = async |language: &str| now.trees(&tag(language), None).await.unwrap().posts;
+    assert_eq!(posts("en").await.as_deref(), Some("/post"));
+    assert_eq!((posts("nb").await, posts("fr").await), (None, None), "it has no posts");
+    let view = fronts.get(&eve).await.unwrap();
+    let seen: Vec<_> = view
+        .languages
+        .iter()
+        .map(|one| {
+            (
+                one.address.as_str(),
+                one.page.as_ref().map(|page| page.title.as_str()),
+                one.posts.as_str(),
+            )
+        })
+        .collect();
+    let expected = [
+        ("/", Some("Welcome"), "/post"),
+        ("/fr", None, "/fr"),
+        ("/nb", Some("Velkommen"), "/nb/post"),
+    ];
+    let mut sorted = seen.clone();
+    sorted.sort_unstable();
+    assert_eq!(sorted, expected);
+
+    // It's only a translation that goes, and then all of it.
+    content.unpublish(&eve, welcome.id).await.unwrap();
+    assert_eq!(get("/").await, is("posts", "/"));
+    assert_eq!(get("/post").await, is("posts", "/"));
+    assert_eq!(get("/nb").await, is("Velkommen", "/nb"));
+    content.trash(&eve, velkommen.id).await.unwrap();
+    assert_eq!(get("/nb").await, is("posts", "/nb"));
+    let waits = fronts.get(&ada).await.unwrap();
+    assert_eq!((waits.version, waits.page.unwrap().status.is_live()), (1, false));
+    publish(&welcome).await;
+    assert_eq!(get("/").await, is("Welcome", "/"), "it's chosen still");
+    content.delete(&ada, velkommen.id).await.unwrap();
+
+    // Another page, and the newest posts, which aren't the same as that nobody has chosen.
+    let about = make("About", None, None).await;
+    publish(&about).await;
+    let titles: Vec<_> = fronts
+        .choices(&ada)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|page| page.title)
+        .collect();
+    assert_eq!(titles, ["About", "Team", "Welcome"]);
+    fronts.change(&ada, 1, Some(about.id)).await.unwrap();
+    assert_eq!(
+        (get("/").await, get("/welcome").await),
+        (is("About", "/"), is("Welcome", "/welcome"))
+    );
+    for id in [about.id, team.id, welcome.id] {
+        content.trash(&eve, id).await.unwrap();
+    }
+    content.delete(&ada, about.id).await.unwrap();
+    let gone = fronts.get(&ada).await.unwrap();
+    assert_eq!((gone.version, gone.page), (2, None));
+    assert_eq!(get("/").await, is("posts", "/"));
+    fronts.change(&ada, 2, None).await.unwrap();
+    content.restore(&eve, welcome.id).await.unwrap();
+    publish(&welcome).await;
+    assert_eq!(
+        visitors().await.to_offer().await.unwrap(),
+        None,
+        "somebody has chosen the posts"
+    );
+    assert_eq!(get("/").await, is("posts", "/"));
 }
 
 /// A content type is made with its fields, and the built-in roles can work with it at once. Only someone who may
@@ -2341,9 +2535,11 @@ pub async fn a_content_type_takes_no_name_that_means_something<S: Storage>(stora
 
 /// Name and address of what is in the header.
 async fn header<S: Storage>(visitors: &Visitors<'_, S>, language: &str) -> Vec<(String, String)> {
-    let links = visitors.menus(&tag(language), None).await.unwrap().remove("header");
+    let links = crate::menus::seen(visitors, language, None, &Viewer::Visitor)
+        .await
+        .remove("header");
     let links = links.unwrap_or_default().into_iter();
     links
-        .map(|link| (link.name.unwrap_or_default(), link.address))
+        .map(|link| (link.name.unwrap_or_default(), link.to.unwrap().address))
         .collect()
 }

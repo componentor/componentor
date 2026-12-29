@@ -3,36 +3,146 @@
 //! What an item leads to is looked up each time. So a link always has the title and the address that the page has now,
 //! and there is none to a page that isn't there.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{Spot, Visitors};
-use crate::content::menu::{Goes, LOCATIONS, Location, MenuItem, Placement, Shows, Usual, entries};
-use crate::content::{Menu, PostStatus, all, all_with_ids};
-use crate::page::is_link;
+use crate::content::icon_set::{OwnIcon, icons_with_ids, own_icon};
+use crate::content::menu::{
+    Goes, LOCATIONS, Location, MenuItem, Opens, Placement, SeenBy, Shows, Usual, Viewer, entries, places,
+};
+use crate::content::{Menu, PostStatus, all, all_with_ids, media};
+use crate::icons::{self, Icon};
+use crate::page::{Pictures, is_link};
 use crate::ports::Storage;
-use crate::query::{Filter, Query, Target};
+use crate::query::{Filter, Query, Target as Column};
 use crate::record::{Kind, Scalar};
 use crate::{Id, LanguageTag, Result};
 
-/// A link in a menu, as visitors get it.
+/// An item of a menu, as visitors get it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Link {
     /// What it's called. `None` for the front page without a name of its own, which has one in each language.
     pub name: Option<String>,
-    /// Where it leads: on the site, not encoded, or somewhere else as it was written.
+    /// Where it leads. `None` for a heading, which always has something under it.
+    pub to: Option<Target>,
+    /// A short text about it.
+    pub about: Option<String>,
+    /// A picture of the media library. It can be gone.
+    pub picture: Option<Id>,
+    /// Its icon. One that is gone isn't there.
+    pub icon: Option<Icon<'static>>,
+    /// Whether the icon is shown without the name.
+    pub icon_only: bool,
+    /// Whether what is under it opens as a panel.
+    pub is_panel: bool,
+    /// Those under it.
+    pub links: Vec<Self>,
+}
+
+/// Where a link leads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Target {
+    /// On the site, not encoded, or somewhere else as it was written.
     pub address: String,
     /// Whether the address is of something on this site, and still has to be encoded.
     pub is_ours: bool,
-    /// Those under it.
-    pub links: Vec<Self>,
+    /// Whether it opens in a new tab.
+    pub new_tab: bool,
 }
 
 /// The entries that items lead to in one language, by their translation groups: title and address.
 type Found = BTreeMap<Id, (String, String)>;
 
+/// What each location shows, before anyone looks at it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Trees {
+    trees: BTreeMap<&'static str, Vec<MenuItem>>,
+    /// Those that no one chose a menu for.
+    usual: BTreeMap<&'static str, Vec<Link>>,
+    /// The address of the newest posts, for the end of a menu that no one chose, when nothing else leads there.
+    pub posts: Option<String>,
+}
+
+impl Trees {
+    /// Whether not everyone sees the same. Only then does it matter who looks.
+    #[must_use]
+    pub fn differ(&self) -> bool {
+        let mut all = self.trees.values().flat_map(|tree| places(tree));
+        all.any(|place| place.item.extras.seen_by != SeenBy::Everyone)
+    }
+}
+
+/// Only what `viewer` sees. What is under a hidden item is hidden with it.
+fn seen_by(viewer: &Viewer, items: Vec<MenuItem>) -> Vec<MenuItem> {
+    let seen = items.into_iter().filter(|item| item.extras.seen_by.is_for(viewer));
+    seen.map(|item| MenuItem {
+        items: seen_by(viewer, item.items),
+        ..item
+    })
+    .collect()
+}
+
+/// The pictures of the panels among these links.
+fn pictures(links: &[Link]) -> BTreeSet<Id> {
+    fn add(links: &[Link], found: &mut BTreeSet<Id>) {
+        for link in links {
+            found.extend(link.picture);
+            add(&link.links, found);
+        }
+    }
+    let mut found = BTreeSet::new();
+    for link in links.iter().filter(|link| link.is_panel) {
+        add(&link.links, &mut found);
+    }
+    found
+}
+
 impl<S: Storage> Visitors<'_, S> {
-    /// The menu of each location, by its name. One that shows nothing isn't there. `instead` is a draft that somebody
-    /// previews at a location.
+    /// What each location shows. `instead` is a draft that somebody previews at a location.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when storage fails.
+    pub async fn trees(&self, tag: &LanguageTag, instead: Option<(&str, &[MenuItem])>) -> Result<Trees> {
+        let mut found = Trees::default();
+        for (location, tree) in self.chosen(tag).await? {
+            let tree = match (instead, tree) {
+                (Some((name, draft)), _) if name == location.name => draft.to_vec(),
+                (_, Tree::Menu(menu)) => menu.live,
+                (_, Tree::Nothing) => continue,
+                (_, Tree::Usual) => {
+                    if let Usual::Pages(limit) = location.usual {
+                        let pages = self.pages(tag, limit).await?.into_iter();
+                        let link = |(name, address)| Link {
+                            name: Some(name),
+                            to: Some(Target {
+                                address,
+                                is_ours: true,
+                                new_tab: false,
+                            }),
+                            about: None,
+                            picture: None,
+                            icon: None,
+                            icon_only: false,
+                            is_panel: false,
+                            links: Vec::new(),
+                        };
+                        found.usual.insert(location.name, pages.map(link).collect());
+                        if self.fronts.contains_key(tag) && self.has_posts(tag).await? {
+                            found.posts = self.posts(tag);
+                        }
+                    }
+                    continue;
+                }
+            };
+            found.trees.insert(location.name, tree);
+        }
+        Ok(found)
+    }
+
+    /// The menu of each location, by its name, as `viewer` sees it, with the pictures of its panels. One that shows
+    /// nothing isn't there.
     ///
     /// # Errors
     ///
@@ -40,41 +150,31 @@ impl<S: Storage> Visitors<'_, S> {
     pub async fn menus(
         &self,
         tag: &LanguageTag,
-        instead: Option<(&str, &[MenuItem])>,
-    ) -> Result<BTreeMap<&'static str, Vec<Link>>> {
-        let chosen = self.chosen(tag).await?;
-        let mut trees: BTreeMap<&'static str, &[MenuItem]> = BTreeMap::new();
-        let mut menus = BTreeMap::new();
-        for (location, tree) in &chosen {
-            let tree = match (instead, tree) {
-                (Some((name, draft)), _) if name == location.name => Some(draft),
-                (_, Tree::Menu(menu)) => Some(menu.live.as_slice()),
-                (_, Tree::Nothing) => None,
-                (_, Tree::Usual) => {
-                    if let Usual::Pages(limit) = location.usual {
-                        let pages = self.pages(tag, limit).await?.into_iter();
-                        let link = |(name, address)| Link {
-                            name: Some(name),
-                            address,
-                            is_ours: true,
-                            links: Vec::new(),
-                        };
-                        menus.insert(location.name, pages.map(link).collect());
-                    }
-                    None
-                }
-            };
-            if let Some(tree) = tree {
-                trees.insert(location.name, tree);
-            }
-        }
+        shown: Trees,
+        viewer: &Viewer,
+    ) -> Result<(BTreeMap<&'static str, Vec<Link>>, Pictures)> {
+        let trees: BTreeMap<_, _> = shown
+            .trees
+            .into_iter()
+            .map(|(name, tree)| (name, seen_by(viewer, tree)))
+            .collect();
         let groups: BTreeSet<Id> = trees.values().flat_map(|tree| entries(tree)).collect();
         let found = self.found(groups, tag).await?;
+        let icons = trees.values().flat_map(|tree| places(tree));
+        let icons = icons.filter_map(|place| own_icon(place.item.extras.icon.as_deref()?));
+        let icons = icons_with_ids(self.storage, icons).await?;
+        let mut menus = shown.usual;
         for (name, tree) in trees {
-            menus.insert(name, self.links(tree, tag, &found));
+            menus.insert(name, self.links(&tree, tag, &found, &icons));
         }
-        menus.retain(|_, links: &mut Vec<Link>| !links.is_empty());
-        Ok(menus)
+        menus.retain(|_, links| !links.is_empty());
+        let used: BTreeSet<Id> = menus.values().flat_map(|links| pictures(links)).collect();
+        let used = if used.is_empty() {
+            Pictures::default()
+        } else {
+            media::with_ids(self.storage, used).await?
+        };
+        Ok((menus, used))
     }
 
     /// What was chosen for each location. A menu that visitors can't see doesn't count, as if nobody had chosen it.
@@ -119,7 +219,7 @@ impl<S: Storage> Visitors<'_, S> {
         }
         let query = Query::new(Kind::Post)
             .filter(Filter::In {
-                target: Target::Column("translation_group".into()),
+                target: Column::Column("translation_group".into()),
                 values: groups.iter().copied().map(Scalar::Id).collect(),
             })
             .column_eq("status", Scalar::Text(PostStatus::Publish.as_str().into()))
@@ -136,41 +236,69 @@ impl<S: Storage> Visitors<'_, S> {
         Ok(found)
     }
 
-    fn links(&self, items: &[MenuItem], tag: &LanguageTag, found: &Found) -> Vec<Link> {
+    fn links(&self, items: &[MenuItem], tag: &LanguageTag, found: &Found, icons: &BTreeMap<Id, OwnIcon>) -> Vec<Link> {
         let mut links = Vec::new();
         for item in items {
-            let under = self.links(&item.items, tag, found);
+            let under = self.links(&item.items, tag, found, icons);
+            let extras = &item.extras;
             let own = item.names.get(tag).cloned();
+            // What has no title to fall back on is called what it is in another language.
+            let other = || {
+                let names = &item.names;
+                names.get(&self.main).or_else(|| names.values().next()).cloned()
+            };
+            let target = |address: &String, is_ours| {
+                Some(Target {
+                    address: address.clone(),
+                    is_ours,
+                    new_tab: extras.new_tab,
+                })
+            };
             let link = match &item.to {
-                Goes::Entry(group) => found.get(group).map(|(title, address)| {
-                    let name = own.unwrap_or_else(|| title.clone());
-                    (Some(name), address.clone(), true)
-                }),
-                Goes::Front => self.front(tag).map(|address| (own, address, true)),
+                Goes::Entry(group) => found
+                    .get(group)
+                    .map(|(title, address)| (own.or_else(|| Some(title.clone())), target(address, true))),
+                Goes::Front => self.front(tag).map(|address| (own, target(&address, true))),
                 // It was checked when it was written here. What came with a restore or an import wasn't.
                 Goes::Address(address) if !is_link(address) => None,
                 Goes::Address(address) => {
-                    let other = || {
-                        item.names
-                            .get(&self.main)
-                            .or_else(|| item.names.values().next())
-                            .cloned()
-                    };
-                    Some((own.or_else(other), address.clone(), false))
+                    let address = self.sent_on(address).unwrap_or_else(|| address.clone());
+                    Some((own.or_else(other), target(&address, false)))
                 }
+                Goes::Heading if under.is_empty() => continue,
+                Goes::Heading => Some((own.or_else(other), None)),
             };
             match link {
-                Some((name, address, is_ours)) => links.push(Link {
-                    name,
-                    address,
-                    is_ours,
-                    links: under,
-                }),
+                Some((name, to)) => {
+                    let icon = extras.icon.as_deref().and_then(|icon| drawn(icon, icons));
+                    links.push(Link {
+                        icon_only: extras.icon_only && icon.is_some(),
+                        name,
+                        to,
+                        about: extras.about.get(tag).cloned(),
+                        picture: extras.picture,
+                        icon,
+                        is_panel: extras.opens == Opens::Panel && !under.is_empty(),
+                        links: under,
+                    });
+                }
                 // The pages under it are still there.
                 None => links.extend(under),
             }
         }
         links
+    }
+}
+
+/// How an icon looks. `None` when it's gone, and then the item has only its name.
+fn drawn(icon: &str, own: &BTreeMap<Id, OwnIcon>) -> Option<Icon<'static>> {
+    match own_icon(icon) {
+        Some(id) => own
+            .get(&id)?
+            .drawing
+            .clone()
+            .map(|drawing| Icon::Own(Cow::Owned(drawing))),
+        None => icons::find(icon).map(Icon::Ours),
     }
 }
 

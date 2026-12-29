@@ -1,5 +1,5 @@
-//! The tools, exactly those in record 0006, Decision 15, in record 0009 for pictures and in record 0013 for
-//! menus. Each is a name, what an AI reads about it, and an
+//! The tools, exactly those in record 0006, Decision 15, in record 0009 for pictures, in record 0013 for menus, in record
+//! 0014 for icon sets and in record 0005 for building pages. Each is a name, what an AI reads about it, and an
 //! operation of the core.
 
 use std::sync::Arc;
@@ -8,21 +8,26 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use componentor_core::access::roles::MANAGE_OPTIONS;
 use componentor_core::access::users::Standing;
+use componentor_core::content::post;
 use componentor_core::operations::{
-    Content, EntryEdit, EntryView, Find, HistoryItem, NewEntry, NewType, Sort, Version,
+    Changes, Content, EditedEntry, EntryEdit, EntryView, Find, FrontPages, HistoryItem, Host as _, NewEntry, NewType,
+    Sort, Version,
 };
-use componentor_core::{Actor, ActorKind, Error, Id, LanguageTag, Result};
+use componentor_core::page::Elements;
+use componentor_core::visitors::Visitors;
+use componentor_core::{Error, Id, LanguageTag, Result};
 use componentor_store_laravel::LaravelStore;
 use fluent_bundle::FluentArgs;
 use serde_json::{Map, Value as Json, json};
 
 use super::Server;
+use super::building;
 use super::menus::{Board, preview_link};
 use super::pictures::Desk;
 use super::schemas::{input, members_of, part, status, text, yes_no};
+use super::using::{IN_THE_BROWSER, Using};
 use crate::address;
-use crate::api;
-use crate::connections::Connection;
+use crate::api::{self, ServerHost};
 use crate::connections::addresses::Site;
 use crate::languages::Language;
 use crate::limits::Counted;
@@ -36,7 +41,7 @@ pub struct Tool {
     title: &'static str,
     description: &'static str,
     effect: Effect,
-    does: Does,
+    pub(super) does: Does,
 }
 
 /// What a tool does to the site, for the program that asks its person before it calls one. Only a hint: the core
@@ -55,12 +60,16 @@ enum Effect {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Does {
+pub(super) enum Does {
     Site,
     Find,
     Get,
     Create,
     Edit,
+    Write,
+    Check,
+    Elements,
+    Design,
     Trash,
     History,
     Undo,
@@ -76,11 +85,14 @@ enum Does {
     GetMenus,
     SaveMenu,
     PlaceMenu,
+    FrontPage,
+    GetIcons,
+    SaveIconSet,
 }
 
 /// Every tool, in the order that an AI sees them. It's the same for everyone: a tool that a connection may not use
 /// says so, and who can change that.
-pub const TOOLS: [Tool; 20] = [
+pub const TOOLS: [Tool; 27] = [
     Tool {
         name: "get_site",
         title: "Look at the site",
@@ -93,10 +105,10 @@ pub const TOOLS: [Tool; 20] = [
         name: "find_content",
         title: "Find content",
         description: "List or search the entries of one content type, such as `page` or `post`, the last changed \
-                      first. `search` finds one word or phrase, exactly as written, in titles, addresses, the text of the \
-                      pages and what describes their pictures, not in fields. `found_in` then has the ids of up to 5 \
-                      parts with the text around it, and `places` says how many there are. Send `next` back as `after` \
-                      for more, also after a short answer. Gives ids and titles, not the content.",
+                      first. `search` finds a word or phrase, exactly as written, in titles, addresses, texts and \
+                      what describes pictures, not in fields. `found_in` has the ids of up to 5 places with the text \
+                      around, and `places` how many there are. Gives ids and titles, not the content. Send `next` \
+                      back as `after` for more, also after a short answer.",
         effect: Effect::Reads,
         does: Does::Find,
     },
@@ -104,9 +116,9 @@ pub const TOOLS: [Tool; 20] = [
         name: "get_content",
         title: "Read content",
         description: "Read one entry, with the draft if there is one. `view` \"outline\" (the usual) gives the id, type \
-                      and start of the text of each element, which is enough to choose what to change. \"page\" gives \
-                      everything, with whole texts, marks and pictures. \"live\" gives the same of what visitors see now, \
-                      without the draft. Keep `version`: edit_content and publish_content need it.",
+                      and start of the text of each element: enough to choose what to change. \"text\" gives the page \
+                      as text, as write_page takes it. \"page\" gives everything as JSON. \"live\" gives what visitors \
+                      see now, without the draft. Keep `version`: whatever changes the entry needs it.",
         effect: Effect::Reads,
         does: Does::Get,
     },
@@ -121,21 +133,58 @@ pub const TOOLS: [Tool; 20] = [
     Tool {
         name: "edit_content",
         title: "Change a draft",
-        description: "Change the draft of an entry. What visitors see stays as it is until someone publishes. All edits \
-                      are made, or none. Send only what should change, by the ids from get_content, and never the whole \
-                      page again. To put a picture in, insert a `core/picture` with the id from find_pictures. Say what it \
-                      shows in `description`, in the language of the page, because nothing is copied from the library. \
-                      The main picture of a page or post is the field `main_picture`. `version` is the one you read. If someone changed the same part since, nothing \
-                      happens and you get both texts: read the entry again, and ask the person if it isn't clear which \
-                      should win.",
+        description: "Change the draft of an entry. Visitors see it when someone publishes. All edits are made, or \
+                      none. Send only what should change, by the ids from get_content. For a picture, insert a \
+                      `core/picture` with an id from find_pictures, and say in `description` what it shows, in the \
+                      page's language. The main picture is the field `main_picture`. If someone changed the same part \
+                      since `version`, nothing happens and you get both texts: read again, and ask the person when \
+                      it isn't clear which should win.",
         effect: Effect::Changes,
         does: Does::Edit,
+    },
+    Tool {
+        name: "write_page",
+        title: "Write a page as text",
+        description: "Change the draft of a page by sending all of it as text, as get_content with `view` \"text\" gives it. The \
+                      best way to build or rebuild a page. Keep the `id` of each element that stays, so that its history and \
+                      what others do to it follow it. What isn't in the text is removed. Read list_elements and get_design \
+                      first. A mistake is said with its line, and then nothing has changed. If someone changed the same part \
+                      since `version`, nothing happens and you get both texts.",
+        effect: Effect::Changes,
+        does: Does::Write,
+    },
+    Tool {
+        name: "check_page",
+        title: "Check a page",
+        description: "See what could be better on the draft of an entry: headings that skip a level, texts that are hard to read \
+                      on their background, what lacks a name or a description, empty elements, and what is wider than a phone. \
+                      Call it after building a page, and mend what it says before the person looks.",
+        effect: Effect::Reads,
+        does: Does::Check,
+    },
+    Tool {
+        name: "list_elements",
+        title: "See what pages are made of",
+        description: "The elements that a page can have, and how a page is written as text. With `element`, such as `button`, \
+                      everything about that one: its settings, what its `style` can say, and an example.",
+        effect: Effect::Reads,
+        does: Does::Elements,
+    },
+    Tool {
+        name: "get_design",
+        title: "Look at the design",
+        description: "The design of the site: the tokens for colors, letters, sizes, room and corners, its named styles, and the \
+                      sections that are made already. With `section`, the text of one of those, for write_page. Use these, so \
+                      that a page looks like the rest of the site. You can't change the design.",
+        effect: Effect::Reads,
+        does: Does::Design,
     },
     Tool {
         name: "trash_content",
         title: "Move to the trash",
         description: "Move an entry or a menu to the trash. If it's published, it's taken off the site. undo_changes brings it \
-                      back. Nothing is deleted for good. Only when the person asks for it.",
+                      back. Nothing is deleted for good. Only when the person asks for it. The front page takes `sure` too: \
+                      tell the person first that visitors then get the newest posts.",
         effect: Effect::Changes,
         does: Does::Trash,
     },
@@ -151,13 +200,11 @@ pub const TOOLS: [Tool; 20] = [
     Tool {
         name: "undo_changes",
         title: "Undo changes",
-        description: "Undo a change of yours, by its `change` from list_changes. With `sitting`, everything you did \
-                      around the same time is undone, on every entry: all changes without 30 quiet minutes in between. \
-                      Pictures and menus are undone one change at a time. Undoing that you made an entry or a menu or \
-                      uploaded a picture moves it to the trash. That works even if you may not move anything else there, \
-                      as long as nobody else has changed or used it, and it was never published. \
-                      Nothing is lost: undoing is a change too. If someone else changed the same part since, nothing \
-                      happens and you get both texts.",
+        description: "Undo a change of yours, by its `change` from list_changes. With `sitting`, also all you did \
+                      around the same time, on every entry, without 30 quiet minutes in between. Undoing that you \
+                      made an entry or a menu, or uploaded a picture, moves it to the trash, if nobody else has \
+                      changed or used it. Nothing is lost: undoing is a change too. If someone else changed the same \
+                      part since, nothing happens and you get both texts.",
         effect: Effect::Changes,
         does: Does::Undo,
     },
@@ -172,8 +219,9 @@ pub const TOOLS: [Tool; 20] = [
     Tool {
         name: "publish_content",
         title: "Publish",
-        description: "Publish the draft of an entry or a menu, so that all visitors see it. Only when the person asks for it. \
-                      `version` is the one you last read or got back.",
+        description: "Publish the draft of an entry or a menu, so that all visitors see it. Only when the person asks \
+                      for it. `version` is the one you last read or got back. `reminders` says what is missing for \
+                      people who listen to the page: tell the person.",
         effect: Effect::Publishes,
         does: Does::Publish,
     },
@@ -181,10 +229,10 @@ pub const TOOLS: [Tool; 20] = [
         name: "create_content_type",
         title: "Make a content type",
         description: "Make another kind of content, such as recipes or events, with fields of its own. Every entry \
-                      has a title and a page of text already. Visitors see an entry's title, pictures and text at its own \
-                      address, but not its fields, and there's no page that lists the entries yet. So put what visitors \
-                      need in the text too, and tell the person this before you make one. get_site shows the types there \
-                      are. It can't be undone here, so ask first.",
+                      has a title and a page of text already. Visitors see an entry's title, pictures and text at its \
+                      own address, but not its fields, and no page lists the entries yet. So put what visitors need \
+                      in the text too, and tell the person this first. get_site shows the types there are. It can't \
+                      be undone here, so ask first.",
         effect: Effect::Adds,
         does: Does::CreateType,
     },
@@ -218,11 +266,11 @@ pub const TOOLS: [Tool; 20] = [
     Tool {
         name: "upload_picture",
         title: "Upload a picture",
-        description: "Add a picture to the library: JPEG, PNG, WebP, GIF or SVG. Send a small one as base64 in `file`, \
-                      SVG code as it is in `drawing`, or its public https address in `web_address`, and the site \
-                      fetches it. For a larger file, call \
-                      get_upload_address. Only pictures that the person asked for and may use. No visitor sees it before it's on a published \
-                      page. Describe it with change_picture. `already` says that the library had it.",
+        description: "Add a picture to the library: JPEG, PNG, WebP, GIF or SVG. Send a small one as base64 in \
+                      `file`, SVG code in `drawing`, or its public https address in `web_address`, and the site \
+                      fetches it. For a larger file, call get_upload_address if you have it. Only pictures that the \
+                      person asked for and may use. Visitors see it when it's on a published page. Describe it with \
+                      change_picture. `already` says that the library had it.",
         effect: Effect::Fetches,
         does: Does::Upload,
     },
@@ -248,20 +296,19 @@ pub const TOOLS: [Tool; 20] = [
         title: "Look at the menus",
         description: "Without `id`: the site's menus, and the places that show one, such as the header. A place whose \
                       `shows` is `usual` has what `usual` says: the site's pages, or nothing. With `id`: that menu's \
-                      draft, with all items. `left_out` says why visitors don't see one. Keep `version`: save_menu and \
-                      publish_content need it.",
+                      draft, with all items. `left_out` says why visitors don't see one, `seen_by` who does, and \
+                      `gone_roles` which roles are gone. Keep `version`: save_menu and publish_content need it.",
         effect: Effect::Reads,
         does: Does::GetMenus,
     },
     Tool {
         name: "save_menu",
         title: "Make or change a menu",
-        description: "Without `id`: make a menu, empty, from `items`, or from the site's pages with `from_pages`. With \
-                      `id` and `version`: change its draft. Then `items` is the whole menu as it should be: send every \
-                      item to keep with its `id`, in the new order and under the right one, and those you leave out are \
-                      removed. An item needs nothing more than its `id` to stay as it is, with those under it. Link to \
-                      pages with `entry`, never with their address. What others did to other items stays. Visitors see \
-                      it after publish_content, and place_menu if it has no place.",
+        description: "Without `id`: make a menu. With `id` and `version`: change its draft. `items` is the whole menu: send \
+                      every item to keep with its `id`, in the new order. An item stays as it is with only its `id`, and \
+                      those you leave out are removed. Link to pages with `entry`, not their address. An item that \
+                      only groups others is a `heading`. For wide panels, set `opens`. To copy items, send them \
+                      without ids. Visitors see it after publish_content, and place_menu if it has no place.",
         effect: Effect::Changes,
         does: Does::SaveMenu,
     },
@@ -273,15 +320,39 @@ pub const TOOLS: [Tool; 20] = [
         effect: Effect::Publishes,
         does: Does::PlaceMenu,
     },
+    Tool {
+        name: "choose_front_page",
+        title: "Choose the front page",
+        description: "Choose what visitors get first: a published page, or the newest posts, which are at `/post` when it's a \
+                      page. All visitors see it at once, so only when the person asks for it. get_site has what it is now, \
+                      under `front_page`, with the `version` to send.",
+        effect: Effect::Publishes,
+        does: Does::FrontPage,
+    },
+    Tool {
+        name: "get_icons",
+        title: "Find icons",
+        description: "Find icons for pages and menus: the built-in ones by name, and those in the site's own sets with an \
+                      id. Use either as `icon`. `find` looks for the beginnings of words. Without it, you get the names of all built-in icons \
+                      and a list of the sets. With `set` too: only the icons of that set.",
+        effect: Effect::Reads,
+        does: Does::GetIcons,
+    },
+    Tool {
+        name: "save_icon_set",
+        title: "Add icons",
+        description: "Add icons to the site as SVG, in a new set called `name`, or in the set `id`. Only shapes and their \
+                      colors are read. `left_out` says which can't be icons, and why. An icon that is there already can't \
+                      be replaced or deleted by you. With `id` and `name`: give the set that name. Only when the person \
+                      asks for icons of their own.",
+        effect: Effect::Adds,
+        does: Does::SaveIconSet,
+    },
 ];
 
-/// Whether something was done over this connection.
-pub(super) fn own(by: &Actor, connection: &Connection) -> bool {
-    by.kind == ActorKind::McpClient && by.id.as_ref() == Some(&connection.id.to_string())
-}
-
 impl Tool {
-    fn input(&self) -> Json {
+    fn input(&self, elements: &Elements) -> Json {
+        let input = |members: &[(&str, Json)]| input(elements, members);
         let id = || ("id", text("The id of the entry."));
         let menu = || ("id", text("The id of the entry or menu."));
         let version = || ("version", text("The version of the entry that you saw."));
@@ -290,6 +361,12 @@ impl Tool {
         let limit = || {
             let limit = json!({ "type": "integer", "minimum": 1, "maximum": 100, "description": "Otherwise 20." });
             ("limit?", limit)
+        };
+        let only_try = || {
+            (
+                "try?",
+                yes_no("Only say what would come of it, or what is wrong. Nothing changes."),
+            )
         };
         let after = || ("after?", text("The `next` of the answer before."));
         match self.does {
@@ -310,11 +387,18 @@ impl Tool {
                 id(),
                 (
                     "view?",
-                    json!({ "type": "string", "enum": ["outline", "page", "live"], "description": "Otherwise `outline`." }),
+                    json!({ "type": "string", "enum": ["outline", "text", "page", "live"], "description": "Otherwise `outline`." }),
                 ),
             ]),
             Does::Create => {
-                let rest = members_of("NewEntry");
+                let mut rest = members_of("NewEntry");
+                // Every element is described once: an AI reads all the tools at the same time.
+                if let Some((_, content)) = rest.iter_mut().find(|(name, _)| name == "content?") {
+                    content["properties"]["root"]["items"] = json!({
+                        "type": "object",
+                        "description": "An element, as the `block` of an `insert` in edit_content.",
+                    });
+                }
                 let mut members = vec![("type", text("The name of a content type from get_site."))];
                 members.extend(rest.iter().map(|(name, schema)| (name.as_str(), schema.clone())));
                 input(&members)
@@ -325,9 +409,14 @@ impl Tool {
                     .into_iter()
                     .find(|(name, _)| name == "edits")
                     .map(|(_, schema)| schema);
-                input(&[id(), version(), ("edits", edits.unwrap_or_default())])
+                input(&[id(), version(), ("edits", edits.unwrap_or_default()), only_try()])
             }
-            Does::Trash | Does::Preview => input(&[menu()]),
+            Does::Write => input(&[id(), version(), ("text", text("The whole page.")), only_try()]),
+            Does::Check => input(&[id()]),
+            Does::Elements => input(&[("element?", text("The name of one, such as `button`."))]),
+            Does::Design => input(&[("section?", text("The name of one of `ready_sections`."))]),
+            Does::Trash => input(&[menu(), ("sure?", yes_no("Also when it's the front page of the site."))]),
+            Does::Preview => input(&[menu()]),
             Does::History => input(&[
                 either(),
                 ("change?", text("Only this change of an entry, and what it did.")),
@@ -392,24 +481,47 @@ impl Tool {
                     ("from_pages?", yes_no(from_pages)),
                 ])
             }
-            Does::PlaceMenu => {
-                let members = members_of("MenuPlacing");
+            Does::PlaceMenu | Does::FrontPage => {
+                let members = members_of(if self.does == Does::PlaceMenu {
+                    "MenuPlacing"
+                } else {
+                    "FrontPageEdit"
+                });
                 let members: Vec<_> = members
                     .iter()
                     .map(|(name, schema)| (name.as_str(), schema.clone()))
                     .collect();
                 input(&members)
             }
+            Does::GetIcons => input(&[
+                ("find?", text("Words to look for, such as `arrow`.")),
+                ("set?", text("The id of a set of the site.")),
+            ]),
+            Does::SaveIconSet => {
+                let icon = api::object(&[
+                    ("name", text("What people find it by, such as `arrow left`.")),
+                    ("svg", text("SVG code.")),
+                ]);
+                input(&[
+                    ("id?", text("The set to change. Otherwise a new one is made.")),
+                    ("name?", text("What the set is called. A new one needs it.")),
+                    ("icons?", json!({ "type": "array", "items": icon })),
+                ])
+            }
         }
     }
 
-    fn describe(&self) -> Json {
+    pub(super) const fn reads(&self) -> bool {
+        matches!(self.effect, Effect::Reads)
+    }
+
+    pub(super) fn describe(&self, elements: &Elements) -> Json {
         let effect = self.effect;
         json!({
             "name": self.name,
             "title": self.title,
             "description": self.description,
-            "inputSchema": self.input(),
+            "inputSchema": self.input(elements),
             "annotations": {
                 "title": self.title,
                 "readOnlyHint": effect == Effect::Reads,
@@ -423,8 +535,8 @@ impl Tool {
 }
 
 /// Every tool, as an AI gets to see it.
-pub fn described() -> Json {
-    TOOLS.iter().map(Tool::describe).collect()
+pub fn described(elements: &Elements) -> Json {
+    TOOLS.iter().map(|tool| tool.describe(elements)).collect()
 }
 
 /// What came along with a call.
@@ -435,13 +547,14 @@ pub(super) struct Arguments {
 impl Arguments {
     /// Everything unknown is refused, so that a typing error isn't ignored, and everything needed must be there.
     /// The core checks what is inside.
-    fn read(tool: &Tool, json: Option<&Json>) -> Result<Self> {
+    pub(super) fn read(tool: &Tool, json: Option<&Json>) -> Result<Self> {
         let all = match json {
             None | Some(Json::Null) => Map::new(),
             Some(Json::Object(all)) => all.clone(),
             Some(_) => return Err(Error::Invalid("the arguments must be an object".into())),
         };
-        let schema = tool.input();
+        // Only which there are and must be: that doesn't depend on the elements.
+        let schema = tool.input(&Elements::none());
         let known: Vec<&String> = schema["properties"]
             .as_object()
             .into_iter()
@@ -497,7 +610,7 @@ impl Arguments {
         }
     }
 
-    fn id(&self, name: &str, what: &str) -> Result<Id> {
+    pub(super) fn id(&self, name: &str, what: &str) -> Result<Id> {
         let id = self.text(name)?.and_then(|text| text.parse().ok());
         id.ok_or_else(|| Error::Invalid(format!("`{name}` must be {what}")))
     }
@@ -525,11 +638,11 @@ impl Arguments {
         limit.map(Some).ok_or_else(says)
     }
 
-    fn entry(&self) -> Result<Id> {
+    pub(super) fn entry(&self) -> Result<Id> {
         self.id("id", "the id of an entry, from find_content")
     }
 
-    fn version(&self) -> Result<Version> {
+    pub(super) fn version(&self) -> Result<Version> {
         self.text("version")?.unwrap_or_default().parse()
     }
 
@@ -550,13 +663,26 @@ impl Arguments {
     }
 }
 
+/// What came of a change. When it was only tried, there's no such version to go on from.
+fn edited_json(edited: EditedEntry, only_try: bool) -> Json {
+    let mut json = edited.to_json();
+    json["entry"] = edited.entry.to_outline_json();
+    if only_try {
+        json["only_tried"] = "it can be done like this. Nothing has changed".into();
+        if let Some(entry) = json["entry"].as_object_mut() {
+            entry.remove("version");
+        }
+    }
+    json
+}
+
 /// What a tool says.
 pub(super) struct Said {
     pub json: Json,
     /// Something to look at: what it is, and the file.
     pub image: Option<(&'static str, Vec<u8>)>,
     /// Whether it says what went wrong.
-    failed: bool,
+    pub is_failed: bool,
 }
 
 impl From<Json> for Said {
@@ -564,7 +690,7 @@ impl From<Json> for Said {
         Self {
             json,
             image: None,
-            failed: false,
+            is_failed: false,
         }
     }
 }
@@ -574,35 +700,20 @@ impl Said {
         Self {
             json: json!({ "error": error }),
             image: None,
-            failed: true,
+            is_failed: true,
         }
     }
 }
 
-/// Call a tool. What goes wrong is a result too, because the AI can do something about it.
+/// Call a tool, for one that is connected.
 pub async fn call(
     server: &Server,
     site: &Site,
-    connection: &Connection,
+    using: &Using<'_>,
     tool: &Tool,
     arguments: Option<&Json>,
 ) -> laravel::Result<Json> {
-    let done = match Arguments::read(tool, arguments) {
-        Ok(arguments) => perform(server, site, connection, tool.does, &arguments).await,
-        Err(error) => Err(error.into()),
-    };
-    let said = match done {
-        Ok(said) => said,
-        Err(error) => {
-            // What isn't from the core is the server's own trouble, and nothing about it leaves the server.
-            let error = match error.downcast_ref::<Error>() {
-                Some(error) => error.clone(),
-                None => return Err(error),
-            };
-            api::log(tool.name, &error).await;
-            Said::failed(api::describe(&error).1)
-        }
-    };
+    let said = said(server, site, using, tool, arguments).await?;
     let mut content = vec![json!({ "type": "text", "text": said.json.to_string() })];
     if let Some((mime, file)) = &said.image {
         content.push(json!({ "type": "image", "data": STANDARD.encode(file), "mimeType": mime }));
@@ -610,8 +721,34 @@ pub async fn call(
     Ok(json!({
         "content": content,
         "structuredContent": said.json,
-        "isError": said.failed,
+        "isError": said.is_failed,
     }))
+}
+
+/// What a tool says when it's called. What goes wrong is a result too, because the AI can do something about it.
+pub(super) async fn said(
+    server: &Server,
+    site: &Site,
+    using: &Using<'_>,
+    tool: &Tool,
+    arguments: Option<&Json>,
+) -> laravel::Result<Said> {
+    let done = match Arguments::read(tool, arguments) {
+        Ok(arguments) => perform(server, site, using, tool.does, &arguments).await,
+        Err(error) => Err(error.into()),
+    };
+    match done {
+        Ok(said) => Ok(said),
+        Err(error) => {
+            // What isn't from the core is the server's own trouble, and nothing about it leaves the server.
+            let error = match error.downcast_ref::<Error>() {
+                Some(error) => error.clone(),
+                None => return Err(error),
+            };
+            api::log(tool.name, &error).await;
+            Ok(Said::failed(api::describe(&error).1))
+        }
+    }
 }
 
 /// Goes along with a new content type, because people expect more of it than there is.
@@ -619,11 +756,24 @@ const TYPE_NOTE: &str = "Visitors see the title, pictures and text of each entry
                          fields, and no page lists the entries yet. Put what visitors need in the text too, and tell the \
                          person.";
 
+/// Said once before the front page goes to the trash, so that nobody is surprised.
+const FRONT_PAGE_FIRST: &str = "this is the front page of the site, and visitors would get the newest posts instead. Tell the \
+                                person that, and send `sure` if they still want it";
+
+/// Whether visitors get this entry as the front page now.
+async fn is_front(storage: &Counted, host: &ServerHost, id: Id) -> Result<bool> {
+    let Some((post, _)) = post::load(storage, id).await? else {
+        return Ok(false);
+    };
+    let visitors = Visitors::new(storage, host.elements()).await?;
+    Ok(visitors.is_some_and(|visitors| visitors.is_front(&post)))
+}
+
 /// What the person can do in the dashboard, with the names that they see there, and what nobody can do yet.
 /// Which version the site runs, and whether another one waits, for a person who may change the site's settings. No tool can
 /// start anything (record 0012, Decision 19).
-async fn version(connection: &Connection) -> laravel::Result<Option<Json>> {
-    let standing = Standing::of(&LaravelStore::new(), connection.caller().user).await?;
+async fn version(using: &Using<'_>) -> laravel::Result<Option<Json>> {
+    let standing = Standing::of(&LaravelStore::new(), using.caller.user).await?;
     if !standing.has(MANAGE_OPTIONS) {
         return Ok(None);
     }
@@ -640,8 +790,12 @@ async fn version(connection: &Connection) -> laravel::Result<Option<Json>> {
     })))
 }
 
-async fn note(connection: &Connection, main_language: &LanguageTag) -> laravel::Result<String> {
-    let person = people::find(connection.person_id).await?;
+/// The same for a tool in the browser, which nobody has given anything.
+const IN_THE_BROWSER_NOTE: &str = "You work in the dashboard of the person who is signed in, as they see it, and may do what they \
+                                   may. They are asked before anything is published or moved to the trash.";
+
+async fn note(using: &Using<'_>, main_language: &LanguageTag) -> laravel::Result<String> {
+    let person = people::find(using.person).await?;
     let chosen = person.and_then(|person| person.language);
     // Without a choice it follows their browser, and the language of the site is the best guess.
     let language = Language::of(chosen.as_deref(), Some(main_language.as_str()));
@@ -658,7 +812,7 @@ async fn note(connection: &Connection, main_language: &LanguageTag) -> laravel::
 async fn perform(
     server: &Server,
     site: &Site,
-    connection: &Connection,
+    using: &Using<'_>,
     does: Does,
     arguments: &Arguments,
 ) -> laravel::Result<Said> {
@@ -670,14 +824,14 @@ async fn perform(
         outside: Arc::clone(&server.outside),
         storage: &storage,
         site,
-        connection,
+        using,
     };
     let menus = Board {
         host: &server.host,
         storage: &storage,
-        connection,
+        using,
     };
-    let caller = &connection.caller();
+    let caller = &using.caller;
     let outline = |entry: EntryView| entry.to_outline_json();
     let json = match does {
         Does::Site => {
@@ -685,17 +839,25 @@ async fn perform(
             let mut json = view.to_json();
             json["title"] = crate::site::title().await?.into();
             json["address"] = site.name().into();
-            if let Some(version) = version(connection).await? {
+            if let Some(version) = version(using).await? {
                 json["version"] = version;
             }
             if let Some(places) = menus.places().await? {
                 json["menu_places"] = places;
             }
-            json["connection"] = json!({
-                "tool": connection.tool,
-                "ends": connection.renew_by.to_string(),
-                "note": note(connection, &view.main_language).await?,
-            });
+            match FrontPages::new(&storage, &*server.host).get(caller).await {
+                Ok(front) => json["front_page"] = front.to_json(),
+                Err(Error::Refused(_)) => {}
+                Err(error) => return Err(error.into()),
+            }
+            json["connection"] = match using.connection {
+                Some(connection) => json!({
+                    "tool": connection.tool,
+                    "ends": connection.renew_by.to_string(),
+                    "note": note(using, &view.main_language).await?,
+                }),
+                None => json!({ "tool": IN_THE_BROWSER, "note": IN_THE_BROWSER_NOTE }),
+            };
             json
         }
         Does::Find => content.list(caller, &arguments.find()?).await?.to_json(),
@@ -703,9 +865,12 @@ async fn perform(
             let id = arguments.entry()?;
             match arguments.text("view")? {
                 None | Some("outline") => outline(content.get(caller, id).await?),
+                Some("text") => content.get(caller, id).await?.to_text_json(),
                 Some("page") => content.get(caller, id).await?.to_json(),
                 Some("live") => content.live(caller, id).await?.to_json(),
-                Some(_) => return Err(Error::Invalid("`view` must be `outline`, `page` or `live`".into()).into()),
+                Some(_) => {
+                    return Err(Error::Invalid("`view` must be `outline`, `text`, `page` or `live`".into()).into());
+                }
             }
         }
         Does::Create => {
@@ -717,16 +882,28 @@ async fn perform(
         }
         Does::Edit => {
             let edits = EntryEdit::list_from_json(arguments.all.get("edits").unwrap_or(&Json::Null))?;
-            let edited = content
-                .edit(caller, arguments.entry()?, arguments.version()?, &edits)
-                .await?;
-            let mut json = edited.to_json();
-            json["entry"] = outline(edited.entry);
-            json
+            let only_try = arguments.yes("try")?;
+            let edited = building::change(&content, caller, arguments, Changes::Edits(&edits), only_try).await?;
+            edited_json(edited, only_try)
         }
+        Does::Write => {
+            let text = arguments.text("text")?.unwrap_or_default();
+            let only_try = arguments.yes("try")?;
+            let edited = building::change(&content, caller, arguments, Changes::Text(text), only_try).await?;
+            edited_json(edited, only_try)
+        }
+        Does::Check => building::check(&storage, &content.get(caller, arguments.entry()?).await?).await?,
+        Does::Elements => building::elements(&server.host, &server.host.elements(), arguments.text("element")?)?,
+        Does::Design => building::design_of(&storage, &server.host, caller, arguments.text("section")?).await?,
         Does::Trash => match menus.trash(arguments.entry()?).await? {
             Some(menu) => menu,
-            None => outline(content.trash(caller, arguments.entry()?).await?),
+            None => {
+                let id = arguments.entry()?;
+                if !arguments.yes("sure")? && is_front(&storage, &server.host, id).await? {
+                    return Err(Error::Invalid(FRONT_PAGE_FIRST.into()).into());
+                }
+                outline(content.trash(caller, id).await?)
+            }
         },
         Does::History => {
             let id = arguments.id("id", "the id of an entry, a picture or a menu")?;
@@ -744,7 +921,7 @@ async fn perform(
             }
             let with_yours = |item: &HistoryItem| {
                 let mut json = item.to_json();
-                json["yours"] = own(&item.by, connection).into();
+                json["yours"] = using.did(&item.by).into();
                 json
             };
             if one {
@@ -785,7 +962,7 @@ async fn perform(
                 return Ok(link.into());
             }
             let preview = content.preview(caller, entry).await?;
-            let mut json = preview_link(connection, entry).await?;
+            let mut json = preview_link(using, entry).await?;
             json["title"] = preview.title.into();
             json
         }
@@ -811,12 +988,21 @@ async fn perform(
         Does::GetMenus => menus.get(arguments).await?,
         Does::SaveMenu => menus.save(arguments).await?,
         Does::PlaceMenu => menus.place(arguments).await?,
+        Does::FrontPage => {
+            let part = |name| arguments.all.get(name).unwrap_or(&Json::Null);
+            let (seen, page) = api::front_page_change([part("version"), part("page")])?;
+            let pages = FrontPages::new(&storage, &*server.host);
+            pages.change(caller, seen, page).await?.to_json()
+        }
+        Does::GetIcons => super::icons::get(&server.host, &storage, using, arguments).await?,
+        Does::SaveIconSet => super::icons::save(&server.host, &storage, using, arguments).await?,
     };
     Ok(json.into())
 }
 
 #[cfg(test)]
 mod tests {
+    use componentor_core::page::Elements;
     use serde_json::{Value as Json, json};
 
     use super::{Arguments, TOOLS, described};
@@ -838,7 +1024,7 @@ mod tests {
 
     #[test]
     fn every_schema_is_strict_and_whole() {
-        let tools = described();
+        let tools = described(&Elements::built_in());
         for tool in tools.as_array().unwrap() {
             let name = tool["name"].as_str().unwrap();
             let schema = &tool["inputSchema"];
@@ -852,13 +1038,32 @@ mod tests {
             }
         }
         // An AI has all of this in front of it in every conversation.
-        assert!(tools.to_string().len() < 40_000, "{}", tools.to_string().len());
+        assert!(tools.to_string().len() < 44_000, "{}", tools.to_string().len());
+    }
+
+    /// What browsers advise for the tools of a page, which are these too (record 0005, decision 39a).
+    #[test]
+    fn a_tool_is_told_about_in_few_words() {
+        for tool in described(&Elements::built_in()).as_array().unwrap() {
+            let name = tool["name"].as_str().unwrap();
+            let long = |text: &Json| text.as_str().unwrap_or_default().chars().count();
+            assert!(name.len() <= 30, "{name}");
+            assert!(
+                long(&tool["description"]) <= 500,
+                "{name}: {}",
+                long(&tool["description"])
+            );
+            for (setting, says) in tool["inputSchema"]["properties"].as_object().unwrap() {
+                let long = long(&says["description"]);
+                assert!(long <= 150, "{name}, {setting}: {long}");
+            }
+        }
     }
 
     /// Programs decide by these whether to ask the person first.
     #[test]
     fn only_what_reads_says_that_it_reads() {
-        let reads: Vec<Json> = described()
+        let reads: Vec<Json> = described(&Elements::built_in())
             .as_array()
             .unwrap()
             .iter()
@@ -871,10 +1076,14 @@ mod tests {
                 "get_site",
                 "find_content",
                 "get_content",
+                "check_page",
+                "list_elements",
+                "get_design",
                 "list_changes",
                 "find_pictures",
                 "get_picture",
-                "get_menus"
+                "get_menus",
+                "get_icons"
             ]
         );
     }

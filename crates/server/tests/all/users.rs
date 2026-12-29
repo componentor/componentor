@@ -94,6 +94,12 @@ async fn an_invitation_ends_when_its_sender_may_not_give_the_role(app: Applicati
     cy.post("/dashboard/invitation", &[("name", "Cy"), ("reply", &reply)])
         .await
         .assert_status(410);
+    // The page says why, and isn't only shown again.
+    let answer = cy.ask("/dashboard/invitation/passkey", &[("name", "Cy")]).await;
+    assert!(
+        answer["problem"].as_str().unwrap().contains("Ask for a new one"),
+        "{answer}"
+    );
     assert_eq!(count("users").await, 2);
 }
 

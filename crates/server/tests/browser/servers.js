@@ -33,6 +33,12 @@ export const serverEnv = (port) => ({
   SIGN_IN_SITE: '',
 });
 
+/** Where each browser has a site of its own, for the tests that change the design of all of it. */
+export const designPort = ({ config, project }) => (process.env.BROWSER_TEST_URL ? PORT : PORT + 13 + config.projects.findIndex(({ name }) => name === project.name));
+
+/** The same for the tests that choose a front page, which begin with a site without any page. */
+export const frontPort = ({ config, project }) => (process.env.BROWSER_TEST_URL ? PORT : PORT + 16 + config.projects.findIndex(({ name }) => name === project.name));
+
 /** For a site that is signed in to from componentor.com, which from-there.spec.js plays. */
 export const SITE_THERE = '018f0000-0000-7000-8000-00000000000a';
 export const thereEnv = (index) => ({ SIGN_IN_FROM: `http://127.0.0.1:${PORT + 7 + index}`, SIGN_IN_SITE: SITE_THERE });

@@ -17,15 +17,22 @@
 //! | `entry` | loads an entry, and writes it back |
 //! | `past` | an entry as it was at any version |
 //! | `library` | [`Library`]: the same for pictures (record 0009) |
+//! | `icons` | [`Icons`]: the same for icon sets (record 0014) |
 //! | `matches` | where a search is found |
 //! | `menus` | [`Menus`]: the same for menus (record 0013) |
+//! | `design` | [`Designs`]: the design of the site (record 0005) |
+//! | `front_page` | [`FrontPages`]: what the front page shows (record 0017) |
+//! | `saving` | a save that is done once, however often it's sent |
 //! | `edit`, `lifecycle`, `undo`, `marks`, `news`, `find`, `history`, `site` | the operations |
 
 mod body;
+mod design;
 mod edit;
 mod entry;
 mod find;
+mod front_page;
 mod history;
+pub mod icons;
 mod input;
 pub mod library;
 mod lifecycle;
@@ -34,15 +41,20 @@ mod matches;
 pub mod menus;
 mod news;
 mod past;
+mod saving;
 mod site;
 mod states;
 mod undo;
+mod uses;
 
 pub use body::{Clash, Overtaken, Part};
-pub use edit::{EditedEntry, MAX_EDITS};
+pub use design::{DesignView, Designs};
+pub use edit::{Changes, EditedEntry, MAX_EDITS};
 pub use entry::{EntryView, Preview, Version};
 pub use find::{Find, Found, FoundEntry, Sort};
+pub use front_page::{FrontPageView, FrontPages, ShownPage};
 pub use history::HistoryItem;
+pub use icons::Icons;
 pub use input::{EntryEdit, NewEntry, NewType};
 pub use library::Library;
 pub use marks::{KEEP, Mark, Marks, Place, Unmarked};
@@ -50,13 +62,15 @@ pub use matches::{Found as FoundIn, FoundPlace};
 pub use menus::Menus;
 pub use news::{Called, News};
 pub use past::{MOST_BEHIND, MOST_BEHIND_FOR_AI};
+pub use saving::Save;
 pub use site::{SiteView, TypeView};
 pub use undo::{QUIET_MINUTES, UndoneSession};
+pub use uses::{EntryUse, Uses};
 
 use std::sync::Arc;
 
 use crate::access::{Access, Caller};
-use crate::page::Effort;
+use crate::page::{Effort, Elements};
 use crate::ports::{Clock, Rng, Storage};
 use crate::{Error, Hlc, Result};
 
@@ -75,6 +89,12 @@ pub trait Host: Clock + Rng {
 
     /// Where changes are made, such as `server` or a device's name.
     fn origin(&self) -> &str;
+
+    /// The elements that the site has right now. Whoever starts something takes them once and keeps them to the end, so
+    /// nothing is done with two sets (record 0001, decision 86).
+    fn elements(&self) -> Elements {
+        Elements::built_in()
+    }
 }
 
 /// The operations on posts, pages and every other post type.
@@ -82,6 +102,8 @@ pub trait Host: Clock + Rng {
 pub struct Content<'a, S, H> {
     storage: &'a S,
     host: &'a H,
+    /// The elements that there were when this began.
+    elements: Elements,
     /// What is left of the work of comparing texts, for everything that is asked of this.
     effort: Arc<Effort>,
 }
@@ -91,13 +113,19 @@ impl<'a, S: Storage, H: Host> Content<'a, S, H> {
     /// so much work.
     #[must_use]
     pub fn new(storage: &'a S, host: &'a H) -> Self {
-        Self::within(storage, host, Arc::default())
+        Self::within(storage, host, host.elements(), Arc::default())
     }
 
-    /// The same, for a request that makes several of these. They share what may be spent.
+    /// The same, for a request that makes several of these. They share the elements that there were when it began, and what
+    /// may be spent.
     #[must_use]
-    pub const fn within(storage: &'a S, host: &'a H, effort: Arc<Effort>) -> Self {
-        Self { storage, host, effort }
+    pub const fn within(storage: &'a S, host: &'a H, elements: Elements, effort: Arc<Effort>) -> Self {
+        Self {
+            storage,
+            host,
+            elements,
+            effort,
+        }
     }
 
     async fn access(&self, caller: &Caller) -> Result<Access> {

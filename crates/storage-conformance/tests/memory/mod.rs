@@ -10,7 +10,7 @@ use componentor_core::ports::{Applied, ChangeQuery, Seq, Storage, StoredChange, 
 use componentor_core::record::Scalar;
 use componentor_core::{
     ChangeSet, Comparison, Error, Filter, Id, Kind, Operation, Page, Query, Record, Result, Revision, RevisionInfo,
-    Row, Target, Timestamp,
+    Row, Saved, Target, Timestamp,
 };
 
 #[derive(Default)]
@@ -260,6 +260,10 @@ impl Storage for Memory {
         let applied = next.apply(changes)?;
         *self.0.borrow_mut() = next;
         Ok(applied)
+    }
+
+    async fn last_save(&self, _: Id) -> Result<Option<Saved>> {
+        unimplemented!()
     }
 
     async fn changes_after(&self, _: Seq, _: u32) -> Result<Vec<StoredChange>> {

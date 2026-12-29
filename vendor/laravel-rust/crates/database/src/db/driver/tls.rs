@@ -18,9 +18,11 @@ pub(crate) fn client_config(
     client_cert: Option<&Path>,
     client_key: Option<&Path>,
 ) -> Result<ClientConfig, DatabaseError> {
-    crate::tls::install_crypto_provider();
+    let provider = crate::tls::crypto_provider();
 
-    let builder = ClientConfig::builder();
+    let builder = ClientConfig::builder_with_provider(Arc::clone(&provider))
+        .with_safe_default_protocol_versions()
+        .map_err(|error| DatabaseError::Tls(format!("failed to set up TLS: {error}")))?;
 
     let wants_auth = match mode {
         SslMode::Disable => {
@@ -31,7 +33,7 @@ pub(crate) fn client_config(
             .with_custom_certificate_verifier(Arc::new(NoCertificateVerification)),
         SslMode::VerifyCa => {
             let roots = load_roots(root_cert)?;
-            let inner = rustls::client::WebPkiServerVerifier::builder(Arc::new(roots))
+            let inner = rustls::client::WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider)
                 .build()
                 .map_err(|error| DatabaseError::Tls(format!("failed to build TLS verifier: {error}")))?;
             builder

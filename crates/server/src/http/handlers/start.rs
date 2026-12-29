@@ -24,12 +24,15 @@ pub async fn style() -> Response {
 }
 
 pub async fn font() -> Response {
-    // A changed font gets a new file name.
-    file(
+    // A changed font gets a new file name. The page that somebody builds is in a frame that counts as another site, and gets
+    // it too: it's anybody's to use.
+    let font = file(
         include_bytes!("../../../public/fonts/instrument-sans.woff2"),
         "font/woff2",
         "public, max-age=31536000, immutable",
-    )
+    );
+    font.with_headers([("access-control-allow-origin", "*")])
+        .into_response()
 }
 
 /// The font's license has to travel with it.

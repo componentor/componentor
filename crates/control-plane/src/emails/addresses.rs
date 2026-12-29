@@ -96,8 +96,8 @@ pub(super) async fn is_used(address: &str) -> laravel::Result<bool> {
     Ok(false)
 }
 
-/// An email to this address didn't arrive and never will. Needs the person's lock.
-pub(super) async fn cannot_be_reached(person: Uuid, address: &str) -> laravel::Result<()> {
+/// An email to this address didn't arrive and never will, or whoever forwards it says so. Needs the person's lock.
+pub(crate) async fn cannot_be_reached(person: Uuid, address: &str) -> laravel::Result<()> {
     unreachable()
         .insert_or_ignore(values! { person_id: person, address: address, since: now() })
         .await?;
@@ -124,13 +124,22 @@ pub async fn works_again(person: Uuid) -> laravel::Result<()> {
         let Some(address) = unreachable_contact(person).await? else {
             return Ok(());
         };
-        unreachable()
-            .filter(col("person_id").eq(person) & col("address").eq(&address))
-            .delete()
-            .await?;
-        outbox::unblock(person, &address).await
+        can_be_reached(person, &address).await
     })
     .await
+}
+
+/// Write to this address again, if we had stopped. Needs the person's lock.
+pub(crate) async fn can_be_reached(person: Uuid, address: &str) -> laravel::Result<()> {
+    let was_marked = unreachable()
+        .filter(col("person_id").eq(person) & col("address").eq(address))
+        .delete()
+        .await?
+        > 0;
+    if was_marked {
+        outbox::unblock(person, address).await?;
+    }
+    Ok(())
 }
 
 pub(super) async fn delete(person: Uuid) -> laravel::Result<()> {

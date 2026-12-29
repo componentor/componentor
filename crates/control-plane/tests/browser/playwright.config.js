@@ -6,8 +6,8 @@
 //
 // It builds and starts the control plane by itself, on ports and databases of its own, so it
 // can run next to `componentor dev --control-plane`. It starts it three times: as on the live site today,
-// where nobody can sign in, with an ID for Google Analytics, with stand-ins for Google and GitHub,
-// without that ID, and like that with sites that we run.
+// where nobody can sign in, with an ID for Google Analytics, with stand-ins for Google, GitHub and
+// Apple, without that ID, and like that with sites that we run.
 import { randomBytes } from 'node:crypto';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -35,6 +35,10 @@ const serve = (command, port, env) => ({
     LOG_LEVEL: 'warn',
     DB_CONNECTION: 'default',
     // The app also reads a developer's own .env, and these settings may be in it.
+    APPLE_TEAM_ID: '',
+    APPLE_CLIENT_ID: '',
+    APPLE_KEY_ID: '',
+    APPLE_PRIVATE_KEY: '',
     GITHUB_CLIENT_ID: '',
     GITHUB_CLIENT_SECRET: '',
     GOOGLE_CLIENT_ID: '',
@@ -44,6 +48,7 @@ const serve = (command, port, env) => ({
     EMAIL_SUPPLIER: '',
     COUNTING_WORDS_FROM: '',
     UPDATE_WORDS_FROM: '',
+    APPLE_WORDS_FROM: '',
     GUIDE_OPEN: 'false',
     GOOGLE_ANALYTICS_ID: '',
     HOSTING_KEY: '',
@@ -84,6 +89,7 @@ export default defineConfig({
       TRUSTED_PROXIES: '127.0.0.1,::1',
       COUNTING_WORDS_FROM: '2026-12-24',
       UPDATE_WORDS_FROM: '2026-12-25',
+      APPLE_WORDS_FROM: '2026-12-26',
       INSTALLATIONS_OPEN: 'true',
       NEWEST_VERSION: '0.3.0',
       GUIDE_OPEN: 'true',

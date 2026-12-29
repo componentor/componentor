@@ -95,7 +95,7 @@ pub struct WithPassword {
 
 /// The answer never says whether the address is known, and neither does the time it takes.
 pub async fn with_password(session: Session, request: Request) -> laravel::Result<Response> {
-    let visit = Visit::begin(session, request).await?;
+    let mut visit = Visit::begin(session, request).await?;
     let form: WithPassword = visit.request.parse()?;
     let next = Next { next: form.next };
     let email = form.email.unwrap_or_default();
@@ -121,7 +121,7 @@ pub async fn ask(session: Session, request: Request) -> laravel::Result<Response
 }
 
 pub async fn with_passkey(session: Session, request: Request) -> laravel::Result<Response> {
-    let visit = Visit::begin(session, request).await?;
+    let mut visit = Visit::begin(session, request).await?;
     match passkey::check(&visit, Purpose::SignIn).await? {
         Used::By(entry, next) => {
             visit.signed_in(entry.person, entry.round, passkeys::KEY).await?;
@@ -147,7 +147,7 @@ pub struct WithCode {
 
 /// A recovery code for someone who has lost their passkey, or forgotten their password. The answer never says whether the address is known.
 pub async fn with_code(session: Session, request: Request) -> laravel::Result<Response> {
-    let visit = Visit::begin(session, request).await?;
+    let mut visit = Visit::begin(session, request).await?;
     let form: WithCode = visit.request.parse()?;
     let person = match address(form.email.as_deref().unwrap_or_default()) {
         Some(email) => with_email(&email).await?,
@@ -202,7 +202,7 @@ pub async fn link(session: Session, request: Request) -> laravel::Result<Respons
 }
 
 pub async fn with_link(session: Session, request: Request) -> laravel::Result<Response> {
-    let visit = Visit::begin(session, request).await?;
+    let mut visit = Visit::begin(session, request).await?;
     let used = match opened(&visit).await? {
         Some((link, person)) if links::use_up(links::Purpose::SignIn, link.id).await? => Some(person),
         _ => None,

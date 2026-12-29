@@ -6,10 +6,11 @@
 import {
   at, copyOf, describe, inOrder, insertPage, insertText, isCaret, joinAfter, joinBefore, remove, removeLine, setLink, split, toggleMark,
 } from './actions.js';
-import { merge } from './changes.js';
+import { Built } from './built.js';
+import { merge, without } from './changes.js';
 import { fromTransfer, toTransfer } from './paste.js';
 import { isEmpty, isText, isUnfinished, lengthOf, newLine, samePage, tidy, treeOf } from './page.js';
-import { carry, clean, isAddress, lookAt, runsOf, splice } from './text.js';
+import { carry, carryCursor, clean, isAddress, isBesideWord, isGlued, isInWord, lookAt, runsOf, splice } from './text.js';
 
 const EMPTY = { lines: [], ordered: {} };
 const TAGS = { quote: 'blockquote', item: 'li', paragraph: 'p', picture: 'figure', raw: 'div' };
@@ -19,18 +20,24 @@ const idOf = ({ dataset }) => dataset.block ?? dataset.raw ?? dataset.picture;
 
 export class Surface {
   /** `changed` is called after every change by the person, `looked` when the selection or the page is another, and
-   * `shown` when the elements on the screen may be others. `pictures` makes the elements of pictures, shows what they
+   * `clashed` when something can't be undone, and `shown` when the elements on the screen may be others. `pictures` makes the elements of pictures, shows what they
    * say, and gets the files that are pasted. */
-  constructor(root, { unknown, pictures, changed, looked, shown }) {
-    Object.assign(this, { root, unknown, pictures, changed, looked, shown });
+  constructor(root, { say, pictures, changed, looked, shown, clashed = () => {} }) {
+    Object.assign(this, { root, pictures, changed, looked, shown, clashed });
+    this.built = new Built({
+      say,
+      write: (id, words, text) => this.describe(id, words, `words ${text}`),
+      leave: (id) => this.leave(id, 1),
+      pressed: (event) => this.pressed(event),
+    });
     this.boxes = new Map();
     this.past = [];
     this.future = [];
     this.page = EMPTY;
     this.isComposing = false;
     this.observer = new MutationObserver((records) => this.absorb(records));
-    // What happens in the fields of a picture is theirs.
-    const isOurs = ({ target }) => !target.closest?.('[data-picture]');
+    // What happens in the fields of a picture or a part is theirs.
+    const isOurs = ({ target }) => !target.closest?.('[data-picture], [data-raw] textarea');
     for (const name of ['beforeinput', 'input', 'keydown', 'compositionstart', 'compositionend', 'dragstart', 'dragend', 'drop', 'blur', 'pointerdown']) {
       root.addEventListener(name, (event) => isOurs(event) && this[name](event));
     }
@@ -51,16 +58,37 @@ export class Surface {
     // A browser says a little later that someone has clicked somewhere else.
     if (document.activeElement === this.root && !this.isComposing) this.selection = this.read() ?? this.selection;
     // With the words they were at, when others changed the text around them.
+    const move = this.selection && isCaret(this.selection) ? carryCursor : carry;
     const carried = ({ id, offset }) => {
       const [before, after] = [this.page, page].map(({ lines }) => lines.find((line) => line.id === id));
-      return { id, offset: before && after ? carry(before.text, after.text, offset) : offset };
+      return { id, offset: before && after ? move(before.text, after.text, offset) : offset };
     };
-    if (this.selection) this.selection = { anchor: carried(this.selection.anchor), focus: carried(this.selection.focus) };
+    if (this.selection) {
+      const { focus } = this.selection;
+      this.selection = { anchor: carried(this.selection.anchor), focus: carried(focus) };
+      const [before, after] = [this.page, page].map(({ lines }) => lines.find(({ id }) => id === focus.id)?.text);
+      const at = this.selection.focus;
+      const isStill = this.beside && samePoint(this.beside, focus) && isInWord(after?.[at.offset]);
+      const isNew = before !== undefined && after !== undefined && isBesideWord(before, after, focus.offset, at.offset);
+      /** Where the word after the cursor is somebody else's, and came while the cursor stood there. */
+      this.beside = isCaret(this.selection) && (isStill || isNew) ? at : null;
+    }
     this.page = page.lines.length ? page : { ...page, lines: [newLine()] };
     this.selection ??= at(this.page.lines[0].id);
     // An input method would lose what it's writing. It's shown when that is done.
     if (this.isComposing) return;
     this.render();
+    this.looked();
+  }
+
+  /** Show a page that something made here for the person, such as a tool. It's one step to undo, and they stay where they are. */
+  put(page) {
+    this.sync();
+    const { page: before, selection: from } = this;
+    this.show(page);
+    if (samePage(before, this.page)) return;
+    this.past.push({ before, after: this.page, from, selection: this.selection, kind: null });
+    this.future = [];
     this.looked();
   }
 
@@ -75,7 +103,8 @@ export class Surface {
       boxes.set(id, box);
       if (node.type === 'item') this.write(box.firstChild, node.line);
       else if (node.type === 'picture') this.pictures.show(box, node.line);
-      else if (node.line && node.type !== 'raw') this.write(box, node.line);
+      else if (node.type === 'raw') this.built.show(box, node.line);
+      else if (node.line) this.write(box, node.line);
       if (['item', 'list', 'quote'].includes(node.type)) {
         fill(box, [...(node.type === 'item' ? [box.firstChild] : []), ...node.inside.map(build)]);
       }
@@ -96,17 +125,13 @@ export class Surface {
 
   box({ id, type }, tag) {
     if (type === 'picture') return this.pictures.make(id);
+    if (type === 'raw') return this.built.make(id);
     const box = document.createElement(tag);
     if (type === 'item') {
       box.dataset.item = id;
       const words = document.createElement('div');
       words.dataset.block = id;
       box.append(words);
-    } else if (type === 'raw') {
-      box.className = 'unknown';
-      box.contentEditable = 'false';
-      box.dataset.raw = id;
-      box.textContent = this.unknown;
     } else if (type !== 'list' && type !== 'quote') {
       box.dataset.block = id;
     }
@@ -231,6 +256,7 @@ export class Surface {
     if (!selection) return;
     if (this.look && !(isCaret(selection) && samePoint(selection.focus, this.look.at))) this.look = null;
     this.selection = selection;
+    if (this.beside && !(isCaret(selection) && samePoint(selection.focus, this.beside))) this.beside = null;
     this.index = this.page.lines.findIndex(({ id }) => id === selection.focus.id);
     if (this.chosenPicture()) this.go();
     this.looked();
@@ -250,7 +276,7 @@ export class Surface {
     this.sync();
     const isHere = this.root.contains(document.activeElement);
     const { page, selection } = action(this.page, this.selection, ...more);
-    const step = this.commit(page, selection);
+    const step = this.commit(this.apart(page, selection), selection);
     this.render();
     if (isHere) this.go();
     this.looked();
@@ -314,13 +340,14 @@ export class Surface {
     this.go();
   }
 
-  /** Take back the last step, and nothing that others did since. */
+  /** Take back the last step, and nothing that others did since. Gives false when there's nothing, or when others have changed the same
+   * thing: then the step is forgotten, and `clashed` is called. */
   undo() {
-    return this.turn(this.past, this.future, ({ before, after, from }) => [merge(after, before, this.page), from]);
+    return this.turn(this.past, this.future, ({ before, after, from }) => [without(before, after, this.page), from]);
   }
 
   redo() {
-    return this.turn(this.future, this.past, ({ before, after, selection }) => [merge(before, after, this.page), selection]);
+    return this.turn(this.future, this.past, ({ before, after, selection }) => [without(after, before, this.page), selection]);
   }
 
   turn(steps, others, back) {
@@ -328,8 +355,13 @@ export class Surface {
     const step = steps.pop();
     if (!step) return false;
     const isHere = this.root.contains(document.activeElement);
-    others.push({ ...step, kind: null });
     const [page, selection] = back(step);
+    if (!page) {
+      this.looked();
+      this.clashed();
+      return false;
+    }
+    others.push({ ...step, kind: null });
     this.page = page.lines.length ? page : { ...page, lines: [newLine()] };
     this.selection = selection;
     this.render();
@@ -389,9 +421,28 @@ export class Surface {
       page = { ...page, lines: page.lines.with(index, { ...line, ...splice(line, from, to, added ? [{ text: added, bold, italic, href }] : []) }) };
       if (added) this.look = null;
     }
-    if (page !== this.page) this.commit(page, this.read() ?? this.selection, kind);
+    if (page !== this.page) {
+      const selection = this.read() ?? this.selection;
+      this.commit(this.apart(page, selection), selection, kind);
+    }
     if (this.isComposing) this.looked();
     else this.refresh();
+  }
+
+  /** The page, with a space between what was typed right before somebody else's word and that word. Otherwise both would go on writing
+   * in one word. While an input method is at work, nothing moves. */
+  apart(page, selection) {
+    const { beside } = this;
+    const { id, offset } = selection.focus;
+    if (!beside || this.isComposing || id !== beside.id || offset <= beside.offset) return page;
+    const index = page.lines.findIndex((line) => line.id === id);
+    const line = page.lines[index];
+    this.beside = null;
+    if (!line || !isCaret(selection)) return page;
+    if (isGlued(line.text, offset)) return { ...page, lines: page.lines.with(index, { ...line, ...splice(line, offset, offset, [{ text: ' ' }]) }) };
+    // A space or a quote, and the word is still to come.
+    this.beside = selection.focus;
+    return page;
   }
 
   refresh() {
@@ -494,6 +545,7 @@ export class Surface {
   compositionend() {
     this.isComposing = false;
     this.sync();
+    this.commit(this.apart(this.page, this.selection), this.selection, 'typing');
     this.refresh();
     this.composed?.();
   }

@@ -6,7 +6,8 @@
    place has nothing in `above`. Everyone else, and someone who is blocked, gets a card with one thing to do, which
    is wider with `wide`.
 
-   Only the terms and the policy give a `lang`. They're in Norwegian too. #}
+   Only the terms and the policy give a `lang`. They're in Norwegian too. Those that apply now give a `seo`, and are the
+   only ones that search engines may list. #}
 {% from "design::frame" import app, topbar %}
 {% set norwegian = lang is defined and lang == "nb" %}
 <!doctype html>
@@ -15,8 +16,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}{% endblock %} | Componentor</title>
-<meta name="robots" content="noindex">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+{% if seo %}<meta name="description" content="{{ seo.about }}">
+<link rel="canonical" href="https://componentor.com{{ seo.address }}">
+<link rel="alternate" hreflang="en" href="https://componentor.com{{ seo.english }}">
+<link rel="alternate" hreflang="nb" href="https://componentor.com{{ seo.norwegian }}">
+<link rel="alternate" hreflang="x-default" href="https://componentor.com{{ seo.english }}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Componentor">
+<meta property="og:title" content="{{ self.title() }} | Componentor">
+<meta property="og:description" content="{{ seo.about }}">
+<meta property="og:url" content="https://componentor.com{{ seo.address }}">
+<meta property="og:image" content="https://componentor.com/social.png">
+{% else %}<meta name="robots" content="noindex">
+{% endif %}<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="{% if me %}#ffffff{% else %}#f4f5f7{% endif %}" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="{% if me %}#1f2428{% else %}#14171a{% endif %}" media="(prefers-color-scheme: dark)">
 <link rel="preload" href="{{ assets.font }}" as="font" type="font/woff2" crossorigin>

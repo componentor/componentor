@@ -1,20 +1,22 @@
 //! The cases about menus (record 0013): the draft and what visitors get, who may do what, several people at once, the
 //! trash, and taking things back.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use componentor_core::access::{Action, Caller, Permissions, roles};
 use componentor_core::content::Menu;
-use componentor_core::content::menu::{Goes, MenuItem, Shows, Step};
-use componentor_core::operations::menus::{LeftOut, MenuDetails, MenuEdit, NewMenu, Summary};
-use componentor_core::operations::{EntryView, Menus, NewEntry};
+use componentor_core::content::menu::{Goes, MenuItem, Opens, Shows, Step, Viewer, Where, places};
+use componentor_core::operations::menus::{ItemEdit, LeftOut, MenuDetails, MenuEdit, NewMenu, Summary};
+use componentor_core::operations::{EntryView, Library, Menus, NewEntry};
+use componentor_core::page::Elements;
 use componentor_core::ports::{ChangeQuery, Storage};
 use componentor_core::visitors::{Link, Visitors};
 use componentor_core::{Error, Id, Kind, Query, Record, Result, Scalar};
 use serde_json::{Value as Json, json};
 
 use crate::languages::tag;
-use crate::library::is_refused;
+use crate::library::{Rooms, is_refused};
 use crate::operations::{EVERYTHING, Meanwhile, Office, ai};
 use crate::{World, apply, stored};
 
@@ -80,14 +82,39 @@ impl<'a, S: Storage> Kitchen<'a, S> {
     }
 
     async fn at(&self, location: &str, language: &str) -> String {
-        let visitors = Visitors::new(self.storage).await.unwrap().expect("there's a language");
-        let menus = visitors.menus(&tag(language), None).await.unwrap();
-        menus.get(location).map(|links| shown(links)).unwrap_or_default()
+        let visitors = Visitors::new(self.storage, Elements::built_in())
+            .await
+            .unwrap()
+            .expect("there's a language");
+        let links = seen(&visitors, language, None, &Viewer::Visitor).await.remove(location);
+        links.map(|links| shown(&links)).unwrap_or_default()
+    }
+
+    /// The header for somebody who is signed in with a role.
+    async fn header_for(&self, role: &str) -> String {
+        let visitors = Visitors::new(self.storage, Elements::built_in())
+            .await
+            .unwrap()
+            .expect("there's a language");
+        let viewer = Viewer::User([role.to_owned()].into());
+        let links = seen(&visitors, "en", None, &viewer).await.remove("header");
+        links.map(|links| shown(&links)).unwrap_or_default()
     }
 
     async fn last(&self, by: &Caller, id: Id) -> Id {
         self.menus().history(by, id).await.expect("it has a history")[0].change
     }
+}
+
+/// What each location shows.
+pub(crate) async fn seen<S: Storage>(
+    visitors: &Visitors<'_, S>,
+    language: &str,
+    instead: Option<(&str, &[MenuItem])>,
+    viewer: &Viewer,
+) -> BTreeMap<&'static str, Vec<Link>> {
+    let trees = visitors.trees(&tag(language), instead).await.unwrap();
+    visitors.menus(&tag(language), trees, viewer).await.unwrap().0
 }
 
 fn shown(links: &[Link]) -> String {
@@ -102,6 +129,10 @@ fn shown(links: &[Link]) -> String {
         }
     }
     text
+}
+
+fn address(link: &Link) -> &str {
+    link.to.as_ref().map(|to| to.address.as_str()).unwrap_or_default()
 }
 
 /// A plain item that leads somewhere else.
@@ -168,11 +199,9 @@ pub async fn a_menu_is_seen_when_it_is_published_and_placed<S: Storage>(storage:
     let changed = kitchen.save(&ada, &menu, items).await.unwrap();
     assert_eq!(changed.view.state(), "changed");
     assert_eq!(kitchen.header("en").await, "~ Write to us(Map)");
-    let visitors = Visitors::new(storage).await.unwrap().unwrap();
-    let preview = visitors
-        .menus(&tag("en"), Some(("header", &changed.view.menu.items)))
-        .await
-        .unwrap();
+    let visitors = Visitors::new(storage, Elements::built_in()).await.unwrap().unwrap();
+    let draft = Some(("header", &changed.view.menu.items[..]));
+    let preview = seen(&visitors, "en", draft, &Viewer::Visitor).await;
     assert_eq!(shown(&preview["header"]), "About");
 
     let back = menus.discard(&ada, id, changed.view.version).await.unwrap();
@@ -225,10 +254,10 @@ pub async fn a_menu_follows_its_pages<S: Storage>(storage: &S) {
     let edits = json!([{ "do": "set_title", "title": "About us" }, { "do": "set_slug", "slug": "about-us" }]);
     let edited = kitchen.office.edit(&ada, &about, edits).await.unwrap().entry;
     let about = content.publish(&ada, about.id, edited.version).await.unwrap();
-    let visitors = Visitors::new(storage).await.unwrap().unwrap();
-    let links = visitors.menus(&tag("en"), None).await.unwrap();
+    let visitors = Visitors::new(storage, Elements::built_in()).await.unwrap().unwrap();
+    let links = seen(&visitors, "en", None, &Viewer::Visitor).await;
     assert_eq!(links["header"][0].name.as_deref(), Some("About us"));
-    assert_eq!(links["header"][0].address, "/about-us");
+    assert_eq!(address(&links["header"][0]), "/about-us");
 
     let left_out = async || {
         let details = menus.get(&ada, id).await.unwrap();
@@ -390,6 +419,180 @@ pub async fn several_people_change_a_menu<S: Storage>(storage: &S) {
             .await,
     );
     invalid(menus.create(&ada, &NewMenu::default()).await);
+}
+
+/// Something new and a copy come where they should, whatever somebody else does right before the write.
+pub async fn something_is_put_in_its_place<S: Storage>(storage: &S) {
+    let kitchen = Kitchen::open(storage).await;
+    let menus = kitchen.menus();
+    let ada = kitchen.office.person("editor").await;
+    let mut a = there("A");
+    a["items"] = json!([there("B")]);
+    let menu = kitchen.make(&ada, "Main", json!([a, there("C")])).await.unwrap();
+    kitchen.publish(&ada, &menu).await;
+    let id = menu.view.menu.id;
+    let [a, c] = [0, 1].map(|place| menu.view.menu.items[place].id);
+    let new = |name: &str| ItemEdit {
+        to: Some(Goes::Address("/new".into())),
+        names: [(tag("en"), name.to_owned())].into(),
+        ..ItemEdit::default()
+    };
+    let meanwhile = Meanwhile::new(storage, async {
+        menus.step(&ada, id, c, Step::Up).await.unwrap();
+    });
+    let racing = Menus::new(&meanwhile, kitchen.office.world());
+    let (now, _) = racing.add(&ada, id, Where::Below(c), &new("N")).await.unwrap();
+    assert_eq!(draft(&now), "C N A(B)");
+
+    let (now, copy) = menus.copy_item(&ada, id, a).await.unwrap();
+    assert_eq!(draft(&now), "C N A(B) A(B)");
+    assert_ne!(copy, a);
+    // Taking it back is about that change, and not about what came after it.
+    let change = menus.change_to(&ada, id, now.view.version).await.unwrap();
+    menus.add(&ada, id, Where::First, &new("M")).await.unwrap();
+    let undone = menus.undo(&ada, id, change).await.unwrap();
+    assert_eq!(draft(&undone), "M C N A(B)");
+    read_again(menus.add(&ada, id, Where::Under(copy), &new("O")).await);
+    read_again(menus.copy_item(&ada, id, copy).await);
+
+    let copied = menus.copy(&ada, id, "Another").await.unwrap();
+    assert_eq!((draft(&copied).as_str(), copied.view.state()), ("M C N A(B)", "draft"));
+    assert!(copied.view.shown_in.is_empty());
+    let ids = |menu: &MenuDetails| -> BTreeSet<Id> {
+        places(&menu.view.menu.items)
+            .iter()
+            .map(|place| place.item.id)
+            .collect()
+    };
+    assert!(ids(&copied).is_disjoint(&ids(&undone)));
+    let author = kitchen.office.person("author").await;
+    is_refused(menus.copy(&author, id, "Mine").await, Action::UseMenu);
+}
+
+/// A heading leads nowhere, a panel has pictures and descriptions, and all of it is there again after an undo.
+pub async fn an_item_is_more_than_a_link<S: Storage>(storage: &S) {
+    let rooms = Rooms::open(storage).await;
+    let ada = rooms.person("editor").await;
+    let picture = rooms.upload(&ada, "loaf.jpg", 7).await.picture.id;
+    let kitchen = Kitchen {
+        office: rooms.office,
+        storage,
+    };
+    let (menus, library) = (kitchen.menus(), Library::new(storage, kitchen.office.world()));
+    let items = json!([
+        { "heading": true, "names": { "en": "Bread" }, "opens": "panel", "icon": "bread", "items": [
+            { "address": "/rye", "names": { "en": "Rye" }, "about": { "en": "Dark" }, "picture": picture.to_string() },
+            { "heading": true, "names": { "en": "Nothing under it" } },
+        ] },
+        { "address": "https://example.com", "names": { "en": "There" }, "new_tab": true, "icon": "globe", "icon_only": true },
+        { "front": true, "opens": "panel", "picture": picture.to_string() },
+    ]);
+    let menu = kitchen.make(&ada, "Main", items).await.unwrap();
+    let id = menu.view.menu.id;
+    assert!(menu.pictures.get(picture).is_some());
+    let uses = library.used_in(&ada, &[picture]).await.unwrap();
+    assert_eq!((uses.menus, uses.others), (vec![(id, "Main".to_owned())], 0));
+    let menu = kitchen.publish(&ada, &menu).await;
+    menus.place(&ada, "header", None, Shows::Menu(id)).await.unwrap();
+
+    let visitors = Visitors::new(storage, Elements::built_in()).await.unwrap().unwrap();
+    let trees = visitors.trees(&tag("en"), None).await.unwrap();
+    assert!(!trees.differ());
+    let (found, pictures) = visitors.menus(&tag("en"), trees, &Viewer::Visitor).await.unwrap();
+    let links = &found["header"];
+    assert_eq!(shown(links), "Bread(Rye) There ~");
+    assert!(links[0].to.is_none() && links[0].is_panel && links[0].icon.is_some());
+    let rye = &links[0].links[0];
+    assert_eq!((rye.about.as_deref(), rye.picture), (Some("Dark"), Some(picture)));
+    assert!(pictures.get(picture).is_some());
+    assert!(links[1].icon_only && links[1].to.as_ref().unwrap().new_tab);
+    assert!(!links[2].is_panel, "nothing is under it");
+
+    // A tool that may not publish can't take away what visitors see.
+    let tool = ai(&ada, "connection-1", NO_PUBLISHING);
+    is_refused(library.trash(&tool, picture).await, Action::TrashPicture);
+
+    // An item stays as it was where nothing is said, and one thing is changed at a time.
+    let heading = menu.view.menu.items[0].id;
+    let edit = json!([
+        { "id": heading.to_string(), "opens": "list", "icon": null },
+        keep(&menu.view.menu.items[1]),
+        keep(&menu.view.menu.items[2]),
+    ]);
+    let changed = kitchen.save(&ada, &menu, edit).await.unwrap();
+    let extras = &changed.view.menu.items[0].extras;
+    assert_eq!((extras.opens, extras.icon.as_deref()), (Opens::List, None));
+    let undone = menus.undo(&ada, id, kitchen.last(&ada, id).await).await.unwrap();
+    assert_eq!(undone.view.menu.items, menu.view.menu.items);
+    // What is read can be sent back.
+    let same = kitchen
+        .save(&ada, &undone, undone.to_json()["items"].clone())
+        .await
+        .unwrap();
+    assert_eq!(same.view.version, undone.view.version);
+
+    let none = json!([{ "front": true, "picture": id.to_string() }]);
+    invalid(kitchen.make(&ada, "No picture", none).await);
+    invalid(kitchen.make(&ada, "No name", json!([{ "heading": true }])).await);
+}
+
+/// Who may see an item is decided before anything of it is looked up, and what is under it goes with it.
+pub async fn an_item_is_for_who_was_chosen<S: Storage>(storage: &S) {
+    let kitchen = Kitchen::open(storage).await;
+    let (menus, ada, world) = (
+        kitchen.menus(),
+        kitchen.office.person("administrator").await,
+        kitchen.office.world(),
+    );
+    let role = world.id();
+    let member = Record::new(Kind::Role, role)
+        .with("name", Scalar::Text("member".into()))
+        .with("label", Scalar::Text("Member".into()));
+    apply(
+        storage,
+        &world.changes(|builder| builder.insert(member.clone()).map(|_| ())),
+    )
+    .await;
+    let only = |name: &str, seen_by: Json, items: Json| json!({ "address": format!("/{name}"), "names": { "en": name }, "seen_by": seen_by, "items": items });
+    let items = json!([
+        there("All"),
+        only("In", json!("signed_in"), json!([there("Inside")])),
+        only("Out", json!("signed_out"), json!([])),
+        only("Members", json!({ "roles": ["member", "editor"] }), json!([])),
+        { "heading": true, "names": { "en": "Empty" }, "items": [only("Secret", json!({ "roles": ["member"] }), json!([]))] },
+    ]);
+    let menu = kitchen.make(&ada, "Main", items).await.unwrap();
+    let id = menu.view.menu.id;
+    assert!(menu.gone_roles.is_empty());
+    kitchen.publish(&ada, &menu).await;
+    menus.place(&ada, "header", None, Shows::Menu(id)).await.unwrap();
+    let visitors = Visitors::new(storage, Elements::built_in()).await.unwrap().unwrap();
+    assert!(visitors.trees(&tag("en"), None).await.unwrap().differ());
+    assert_eq!(kitchen.header("en").await, "All Out");
+    assert_eq!(kitchen.header_for("author").await, "All In(Inside)");
+    assert_eq!(kitchen.header_for("editor").await, "All In(Inside) Members");
+    assert_eq!(
+        kitchen.header_for("member").await,
+        "All In(Inside) Members Empty(Secret)"
+    );
+
+    let nobody = json!([only("A", json!({ "roles": ["guest"] }), json!([]))]);
+    invalid(kitchen.make(&ada, "No such role", nobody).await);
+
+    // Nobody has a role that is deleted. The menu says so, and can still be changed.
+    let before = stored(storage, Kind::Role, role).await;
+    apply(storage, &world.changes(|builder| builder.delete(&before).map(|_| ()))).await;
+    let now = menus.get(&ada, id).await.unwrap();
+    assert_eq!(now.gone_roles, ["member".to_owned()].into());
+    let json = now.to_json();
+    assert_eq!(json["items"][3]["gone_roles"], json!(["member"]));
+    assert_eq!(json["items"][3]["seen_by"], json!({ "roles": ["editor", "member"] }));
+    let edit = ItemEdit {
+        id: Some(now.view.menu.items[3].id),
+        names: [(tag("en"), "Editors".to_owned())].into(),
+        ..ItemEdit::default()
+    };
+    menus.change_item(&ada, id, now.view.version, &edit).await.unwrap();
 }
 
 /// The first choice of two people at the same moment is one row, and the last one counts.
@@ -603,10 +806,10 @@ pub async fn a_long_menu_takes_few_queries<S: Storage>(storage: &S) {
         menus.place(&ada, place, None, Shows::Menu(id)).await.unwrap();
     }
     let counting = Meanwhile::new(storage, async {});
-    let visitors = Visitors::new(&counting).await.unwrap().unwrap();
+    let visitors = Visitors::new(&counting, Elements::built_in()).await.unwrap().unwrap();
     counting.queries();
     counting.whole_posts();
-    let found = visitors.menus(&tag("en"), None).await.unwrap();
+    let found = seen(&visitors, "en", None, &Viewer::Visitor).await;
     assert_eq!((found["header"].len(), found["footer"].len()), (12, 12));
     assert_eq!((counting.queries(), counting.whole_posts()), (3, 0));
 }
@@ -636,7 +839,7 @@ pub async fn a_long_menu_of_subpages_takes_few_queries<S: Storage>(storage: &S) 
     let link = |id: Id| json!({ "entry": id.to_string() });
     let mut items: Vec<_> = above.iter().copied().map(link).collect();
     let counting = Meanwhile::new(storage, async {});
-    let visitors = Visitors::new(&counting).await.unwrap().unwrap();
+    let visitors = Visitors::new(&counting, Elements::built_in()).await.unwrap().unwrap();
     let mut costs = Vec::new();
     let mut version = None;
     for round in 0..2 {
@@ -662,12 +865,12 @@ pub async fn a_long_menu_of_subpages_takes_few_queries<S: Storage>(storage: &S) 
             .await
             .unwrap();
         counting.queries();
-        let found = visitors.menus(&tag("en"), None).await.unwrap();
+        let found = seen(&visitors, "en", None, &Viewer::Visitor).await;
         assert_eq!(found["header"].len(), items.len());
         assert!(
             found["header"]
                 .iter()
-                .any(|link| link.address.matches('/').count() == 5)
+                .any(|link| address(link).matches('/').count() == 5)
         );
         let menu = counting.queries();
         let deep = ["level-0", "level-1", "level-2", "level-3"].map(str::to_owned);
@@ -806,8 +1009,8 @@ pub async fn a_stored_address_is_checked_too<S: Storage>(storage: &S) {
             .changes(|builder| builder.update(&record, after).map(|_| ())),
     )
     .await;
-    let visitors = Visitors::new(storage).await.unwrap().unwrap();
-    let links = visitors.menus(&tag("en"), None).await.unwrap_or_default();
+    let visitors = Visitors::new(storage, Elements::built_in()).await.unwrap().unwrap();
+    let links = seen(&visitors, "en", None, &Viewer::Visitor).await;
     let names: Vec<_> = links["header"].iter().map(|link| link.name.as_deref()).collect();
     assert_eq!(names, [Some("B")]);
 }
@@ -849,13 +1052,13 @@ pub async fn an_address_has_an_end<S: Storage>(storage: &S) {
     let id = kitchen.publish(&ada, &menu).await.view.menu.id;
     menus.place(&ada, "header", None, Shows::Menu(id)).await.unwrap();
     let counting = Meanwhile::new(storage, async {});
-    let visitors = Visitors::new(&counting).await.unwrap().unwrap();
+    let visitors = Visitors::new(&counting, Elements::built_in()).await.unwrap().unwrap();
     counting.queries();
-    let links = visitors.menus(&tag("en"), None).await.unwrap();
+    let links = seen(&visitors, "en", None, &Viewer::Visitor).await;
     let queries = counting.queries();
     let depths: Vec<_> = links["header"]
         .iter()
-        .map(|link| link.address.matches('/').count())
+        .map(|link| address(link).matches('/').count())
         .collect();
     assert_eq!(depths, [19, 20, 1], "{:?}", links["header"]);
     assert!(queries <= 3 + 19, "{queries}");

@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use serde_json::{Value as Json, json};
 
 use super::callers::Callers;
-use super::endpoints::{Endpoint, Method, OnMenus, Operation};
+use super::endpoints::{Endpoint, Method, OnIcons, OnMenus, Operation};
 use super::host::ServerHost;
 use super::perform::{Asked, perform};
 use super::pictures;
@@ -23,6 +23,14 @@ pub(super) async fn to(
     let Some(caller) = callers.caller(&request).await? else {
         return Ok(signed_out());
     };
+    // A window that stays open while somebody else signs in still has the words of the person before. Nothing that it
+    // sends is done in another name.
+    let is_for = request.header("x-person");
+    if is_for.is_some_and(|person| person != caller.user.to_string()) {
+        let error =
+            json!({ "code": "other_person", "message": "somebody else is signed in now, and nothing was done" });
+        return Ok(respond(StatusCode::CONFLICT, Some(&json!({ "error": error }))));
+    }
     if endpoint.method != Method::Get && !is_json(&request) {
         // A page of another site can't send this type without asking the browser first, so it can't make the
         // browser of someone who is signed in do something here.
@@ -61,6 +69,9 @@ pub(super) async fn to(
             }
         });
     }
+    // What can't be read can be one.
+    let is_save = matches!(endpoint.operation, Operation::Edit)
+        && asked.as_ref().map_or(true, |asked| asked.body.get("save").is_some());
     let result = match asked {
         Ok(asked) => perform(&Counted::new(), host, &caller, endpoint.operation, &asked).await,
         Err(error) => Err(error),
@@ -69,7 +80,7 @@ pub(super) async fn to(
         Ok(Some(json))
             if matches!(
                 endpoint.operation,
-                Operation::Create | Operation::Menus(OnMenus::Create)
+                Operation::Create | Operation::Menus(OnMenus::Create) | Operation::Icons(OnIcons::Add)
             ) =>
         {
             respond(StatusCode::CREATED, Some(&json))
@@ -78,7 +89,7 @@ pub(super) async fn to(
         Ok(None) => respond(StatusCode::NO_CONTENT, None),
         Err(error) => {
             log(endpoint.name, &error).await;
-            refused(&error)
+            refused_save(&error, is_save)
         }
     })
 }
@@ -89,7 +100,16 @@ pub(super) fn signed_out() -> Response {
 }
 
 fn refused(error: &Error) -> Response {
-    let (status, json) = describe(error);
+    refused_save(error, false)
+}
+
+/// `is_save` is said in the answer. A window that saves can meet another version of this program while a site is updated, which
+/// knows nothing of saves and refuses the request as it is. Only an answer that says this is about what somebody wrote.
+fn refused_save(error: &Error, is_save: bool) -> Response {
+    let (status, mut json) = describe(error);
+    if is_save {
+        json["is_save"] = true.into();
+    }
     let wait = match error {
         Error::TooMuch { wait } => Some(*wait),
         _ => None,
@@ -106,7 +126,7 @@ pub(super) fn wrong(status: StatusCode, error: &Json, wait: Option<u64>) -> Resp
     }
 }
 
-fn is_json(request: &Request) -> bool {
+pub(crate) fn is_json(request: &Request) -> bool {
     let ty = request.header("content-type").unwrap_or_default();
     let ty = ty.split(';').next().unwrap_or_default().trim();
     ty.eq_ignore_ascii_case("application/json")
@@ -142,6 +162,9 @@ pub fn describe(error: &Error) -> (StatusCode, Json) {
         Error::Duplicate { .. } | Error::SlugTaken { .. } => (StatusCode::CONFLICT, "taken"),
         Error::Fields(_) => (StatusCode::UNPROCESSABLE_ENTITY, "fields"),
         Error::Invalid(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid"),
+        Error::NeedsTitle => (StatusCode::UNPROCESSABLE_ENTITY, "needs_title"),
+        Error::AboveUnpublished => (StatusCode::UNPROCESSABLE_ENTITY, "above_unpublished"),
+        Error::InTrash => (StatusCode::UNPROCESSABLE_ENTITY, "in_trash"),
         Error::TooMuch { .. } => (StatusCode::TOO_MANY_REQUESTS, "too_much"),
         Error::NoRoom { .. } => (StatusCode::INSUFFICIENT_STORAGE, "no_room"),
         _ => {

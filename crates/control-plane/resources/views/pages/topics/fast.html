@@ -1,0 +1,76 @@
+{# The sizes and the memory are measured on 0.3.1, and say so. Measure again before changing the number. #}
+{% extends "site::layouts.topic" %}
+{% from "site::partials.ui" import icon, state, cursor %}
+{% set crumb = "Light and fast" %}
+{% set built = "test" if facts else "done" %}
+{% block title %}A fast, lightweight CMS in one program | Componentor{% endblock %}
+{% block description %}The server, the dashboard and the database in one program. How big it is, how much memory it takes, what visitors get, and where it runs.{% endblock %}
+{% set faq = [
+  ("Do I need a caching plugin?", "No, and there isn’t one. A page is made in Rust when somebody asks for it, and sent finished."),
+  ("How many visitors can it take?", "That depends on the server and on your pages. We’ve measured it on earlier versions only, so we don’t give a number before we’ve measured one that you can download."),
+  ("What does it need?", "A Mac with macOS 11 or newer, or Linux from about 2020 or newer, on a processor from Intel, AMD, Apple or ARM. We’ve run it in 512 MB of memory. On Windows it runs through Docker."),
+  ("Can a whole site run in the browser?", "That’s the plan, on the same core, so that you could try one without installing anything. Today only the core can be built for browsers, and there’s nothing to try yet.")
+] %}
+{% block parts %}
+<section class="hero wrap hero-topic">
+  <div class="glow" data-loop aria-hidden="true"><i class="glow-ai"></i><i class="glow-you" data-follow></i></div>
+  <h1><span class="line">A whole CMS</span> <span class="line">in one program</span></h1>
+  <div class="hero-side">
+    <p class="lead">Download it, start it, and your site is there. There’s no database to set up first, no caching add-on, and there are no scripts in the pages that visitors get.</p>
+    <p class="hero-links"><a class="button button-solid" href="{% if facts %}/guide/install{% else %}/download{% endif %}">{% if facts %}How to install it{% else %}See the download plan{% endif %}</a> <a class="link" href="#size">How small it is</a></p>
+  </div>
+  <figure class="show">
+    <div class="whole" role="img" aria-label="Drawing: a terminal starts one program, componentor-server. Inside it are the web server, the dashboard, a database, the picture library, the connection for AI tools, and updates.">
+      <div class="ui"><p class="ui-top"><b>Terminal</b></p><div class="term-lines"><p class="term-ask">./componentor-server</p><p class="term-say">Open this link to set up your site:</p><p class="term-say">http://localhost:8000/…</p></div></div>
+      <div class="ui whole-box"><p class="ui-top"><b>componentor-server</b><span>One program</span></p><ul>{% for id, name, text in [("server","Web server","Sends your pages"),("dashboard","Dashboard","In your browser"),("database","Database","SQLite, one file"),("media","Pictures","Fits them to each screen"),("chat","AI tools","Through MCP"),("download","Updates","Checks and installs them")] %}<li>{{ icon(id) }}<b>{{ name }}</b><span>{{ text }}</span></li>{% endfor %}</ul></div>
+    </div>
+  </figure>
+</section>
+
+<section class="topic wrap" id="size">
+  <div class="words words-wide"><h2>Small enough to draw to scale</h2><p>We measured version 0.3.1 on Linux, in a container with 512 MB of memory and one processor. The site was new, and idle.</p>{{ state(built) }}</div>
+  <div class="scale in" role="img" aria-label="Drawing to scale: a bar for 512 MB of memory, and in it a small part for the 15 MB that an idle site uses.">
+    <p class="scale-bar"><i></i></p><p class="scale-words"><b>15 MB</b><span>what the site uses</span></p><p class="scale-all"><b>512 MB</b><span>what the server has</span></p>
+  </div>
+  <dl class="sizes">
+    <div class="in in-rise"><dt>28 MB</dt><dd>to download for Linux on ARM</dd></div>
+    <div class="in in-rise"><dt>29 MB</dt><dd>for Linux on Intel and AMD</dd></div>
+    <div class="in in-rise"><dt>58 MB</dt><dd>for a Mac, with the programs for both kinds of processor in it</dd></div>
+  </dl>
+</section>
+
+<section class="topic wrap" id="pages">
+  <div class="block split">
+    <div class="words"><h2>Visitors get a finished page</h2><p>The page is whole when it arrives: the words, one small stylesheet and one font. Nothing has to be put together in the visitor’s browser, and it can be read before everything else is there.</p><p>Each picture is there in up to six widths. The browser takes the one that fits, and the rest is never sent.</p>{{ state(built) }}</div>
+    <div class="ui arrive" role="img" aria-label="Drawing of what a browser gets for a page: the page itself, one stylesheet, one font, and a picture that fits the screen. Scripts: none.">
+      <p class="ui-top"><b>Visit us</b><span>What the browser gets</span></p>
+      {% for id, name, text in [("pages","The page","Whole, with all its words"),("themes","One stylesheet","The look"),("text","One font","Kept for next time"),("media","The picture","In the width that fits")] %}<p class="in in-left">{{ icon(id) }}<b>{{ name }}</b><span>{{ text }}</span></p>{% endfor %}
+      <p class="is-none">{{ icon("code") }}<b>Scripts</b><span>None</span></p>
+    </div>
+  </div>
+</section>
+
+<section class="topic wrap" id="search">
+  <div class="split split-flip">
+    <div class="words"><h2>Easy to find, without an add-on</h2><p>Each post and page has a title, a description, a clean address, and tags for when somebody shares it. In more than one language, the pages name each other, so a search engine shows the right one.</p><p>A sitemap and structured data are planned. They aren’t there yet.</p>{{ state(built) }}</div>
+    <div class="found" role="img" aria-label="Drawing: a search for a bakery by the harbour finds the page Our bread, with its address and description. Next to it is the same page as a card in a message.">
+      <div class="ui found-list in in-left"><p class="found-ask">{{ icon("search") }}slow bread by the harbour</p><div><p class="found-address">bakery.example › our-bread</p><p class="found-title">Our bread</p><p>Rye, wheat, spelt and the dark one with seeds. Baked from four in the morning.</p><u></u><u></u></div></div>
+      <div class="ui found-card in in-right"><svg viewBox="0 0 400 180" preserveAspectRatio="xMidYMid slice"><rect width="400" height="180" class="sky"/><circle cx="308" cy="62" r="26" class="sun"/><path class="far" d="M0 138 70 84l52 44 66-74 88 84 48-38 76 54v62H0Z"/><path class="near" d="M0 160c80-40 150-32 214-10s120 12 186-16v46H0Z"/></svg><p><b>Our bread</b><span>bakery.example</span></p></div>
+    </div>
+  </div>
+</section>
+
+<section class="topic wrap" id="where">
+  <div class="words words-wide"><h2>The database you like, where you like</h2><p>SQLite is in the program, and is enough for most. If you already run another database, use that. We test all four the same way.</p></div>
+  <div class="places">
+    <ul class="table">
+      {% for name, text, kind in [("SQLite", "Nothing to set up. The whole site can be backed up as one file.", built), ("PostgreSQL", "If you already have a server for it.", built), ("MySQL and MariaDB", "If that’s what your host offers.", built)] %}<li class="in in-tick">{{ icon("database") }}<b>{{ name }}</b><span>{{ text }}</span>{{ state(kind) }}</li>
+      {% endfor %}
+    </ul>
+    <ul class="table">
+      {% for id, name, text, kind in [("desktop", "Mac and Linux", "One file to unpack, and one to start.", built), ("box", "Docker", "For a server with its own address, and for Windows.", built), ("browser", "In a browser tab", "Only the core can be built for it today.", "next"), ("phone", "Desktop and phone apps", "To work without a connection, and sync later.", "next")] %}<li class="in in-tick">{{ icon(id) }}<b>{{ name }}</b><span>{{ text }}</span>{{ state(kind) }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+{% endblock %}

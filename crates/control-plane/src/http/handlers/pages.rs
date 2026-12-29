@@ -1,5 +1,6 @@
 //! The pages of the public website at componentor.com.
 
+use std::fmt::Write as _;
 use std::sync::Arc;
 
 use laravel::config::config;
@@ -8,7 +9,7 @@ use laravel::{prelude::*, resolve};
 use super::assets::ASSETS;
 use crate::config::analytics::Analytics;
 use crate::guide::{Facts, Page};
-use crate::sign_in::Providers;
+use crate::sign_in::{Providers, apple};
 
 /// Everything comes from this origin. Nothing else may load, frame the page or submit forms.
 const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; \
@@ -33,6 +34,21 @@ pub async fn home(facts: Option<Arc<Facts>>) -> laravel::Result<Response> {
     page("site::pages.home", Some("/"), StatusCode::OK, facts.as_deref(), None).await
 }
 
+/// The pages that each answer one question in depth, and their views. The front page tells all of it in short.
+/// `partials/topics.html` has their names, for the menus.
+pub const TOPICS: [(&str, &str); 6] = [
+    ("/why", "site::pages.topics.why"),
+    ("/ai", "site::pages.topics.ai"),
+    ("/website-builder", "site::pages.topics.website-builder"),
+    ("/plugins", "site::pages.topics.plugins"),
+    ("/security", "site::pages.topics.security"),
+    ("/fast", "site::pages.topics.fast"),
+];
+
+pub async fn topic(path: &'static str, view: &'static str, facts: Option<Arc<Facts>>) -> laravel::Result<Response> {
+    page(view, Some(path), StatusCode::OK, facts.as_deref(), None).await
+}
+
 pub async fn download(facts: Option<Arc<Facts>>) -> laravel::Result<Response> {
     let name = if facts.is_some() {
         "site::pages.download"
@@ -53,6 +69,23 @@ pub async fn guide(guide: Arc<Page>) -> laravel::Result<Response> {
     .await
 }
 
+/// The pages that search engines may list, by their addresses.
+pub async fn sitemap(addresses: Arc<[&'static str]>) -> Response {
+    let mut list = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n",
+    );
+    for address in &*addresses {
+        // They are our own, and have no characters that mean something in XML.
+        let _ = writeln!(list, "  <url><loc>https://componentor.com{address}</loc></url>");
+    }
+    list.push_str("</urlset>\n");
+    list.with_headers([
+        ("content-type", "application/xml; charset=utf-8"),
+        ("cache-control", "public, max-age=3600"),
+    ])
+    .into_response()
+}
+
 /// A real 404, so crawlers don't list it.
 pub async fn not_found() -> laravel::Result<Response> {
     page("site::pages.not-found", None, StatusCode::NOT_FOUND, None, None).await
@@ -67,7 +100,8 @@ async fn page(
     guide: Option<&Page>,
 ) -> laravel::Result<Response> {
     // The terms and the policy exist only when people can sign in, like in `routes::web`.
-    let has_terms = !resolve::<Providers>().await?.is_empty();
+    let providers = resolve::<Providers>().await?;
+    let (has_terms, has_apple) = (!providers.is_empty(), providers.has(apple::KEY));
     let analytics = config().section::<Analytics>().id.clone();
     let policy = if analytics.is_some() {
         WITH_ANALYTICS
@@ -76,7 +110,7 @@ async fn page(
     };
     let html = view(
         name,
-        data! { path, has_terms, analytics, assets => &*ASSETS, facts, guide },
+        data! { path, has_terms, has_apple, analytics, assets => &*ASSETS, facts, guide },
     )
     .render()?;
     let length = html.as_str().len().to_string();

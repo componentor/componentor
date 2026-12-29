@@ -49,11 +49,11 @@ function become(folder, version) {
   const migrations = join(folder, 'crates/server/database/migrations');
   const added = join(migrations, '2027_01_15_000000_create_only_in_two.rs');
   const list = readFileSync(join(repository, 'crates/server/database/migrations/mod.rs'), 'utf8');
-  if (version === '0.4.0') {
+  if (version === '0.5.0') {
     put(added, MIGRATION);
     const end = '],\n    }';
     if (!list.includes(end)) throw new Error('the list of migrations looks different now');
-    put(join(migrations, 'mod.rs'), list.replace(end, '],\n        "0.4.0" => ["2027_01_15_000000_create_only_in_two.rs"],\n    }'));
+    put(join(migrations, 'mod.rs'), list.replace(end, '],\n        "0.5.0" => ["2027_01_15_000000_create_only_in_two.rs"],\n    }'));
   } else {
     rmSync(added, { force: true });
     put(join(migrations, 'mod.rs'), list);
@@ -82,19 +82,19 @@ export default function build() {
     writeFileSync(join(work, 'secret'), execFileSync(signer, ['new-key', '1', join(keys, '1.pub')]), { mode: 0o600 });
   }
   if (wantsLinux) {
-    const image = 'FROM rust:1.100.1-slim-bookworm\nRUN apt-get update && apt-get install -y --no-install-recommends g++ make cmake\n';
+    const image = 'FROM rust:1.100.1-slim-bookworm\nRUN apt-get update && apt-get install -y --no-install-recommends g++ make cmake\nRUN rustup target add wasm32-unknown-unknown\n';
     run('docker', ['build', '--quiet', '--platform', 'linux/arm64', '--tag', `${NAME}-build`, '-'], { input: image, stdio: ['pipe', 'inherit', 'inherit'] });
   }
   const words = ['build', '-j', JOBS, '-p', 'componentor-server'];
   const folder = join(work, 'source');
   for (const version of VERSIONS) {
-    if (version === OLD || version === '0.3.1') extract(folder, version === OLD ? process.env.OLD : 'HEAD');
+    if (version === OLD || version === '0.4.0') extract(folder, version === OLD ? process.env.OLD : 'HEAD');
     become(folder, version);
     run('cargo', words, { cwd: folder, env: { ...process.env, ...PROFILE, COMPONENTOR_RELEASE_KEYS: join(work, 'keys'), CARGO_TARGET_DIR: join(work, 'target') } });
     pack(join(work, 'target/debug/componentor-server'), version, system);
   }
   for (const version of wantsLinux ? VERSIONS : []) {
-    if (version === OLD || version === '0.3.1') extract(folder, version === OLD ? process.env.OLD : 'HEAD');
+    if (version === OLD || version === '0.4.0') extract(folder, version === OLD ? process.env.OLD : 'HEAD');
     become(folder, version);
     // Sent to it: in a folder that both see, a file that has just changed can still have its old length there.
     const input = execFileSync('tar', ['-c', '-C', folder, '.'], { maxBuffer: 2e9, env: { ...process.env, COPYFILE_DISABLE: '1' } });

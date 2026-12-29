@@ -1,0 +1,94 @@
+{# What is said here about the connection is in docs/guide/ai-tools.md and record 0006. #}
+{% extends "site::layouts.topic" %}
+{% from "site::partials.ui" import icon, state, cursor %}
+{% set crumb = "AI tools" %}
+{% block title %}A CMS with an MCP server built in | Componentor{% endblock %}
+{% block description %}Connect an AI tool to your website through MCP. What it may do there, what it never can, how you undo it, and which tools we’ve tested so far.{% endblock %}
+{% set faq = [
+  ("What is MCP?", "The Model Context Protocol is an open standard for how AI tools work with other programs. A program with an MCP server says what can be done there, and the tool asks for it. On a Componentor site the server is a part of the CMS, at /mcp."),
+  ("Can words on a page trick the AI?", "They can try. A text that somebody pasted in can have orders for an AI in it, and no tool is safe from that. That’s why publishing and the trash are off from the start, why some things can’t be turned on at all, and why every change is marked and can be undone."),
+  ("Does Componentor send my texts to an AI company?", "Not by itself. There is no AI inside it. When you connect a tool, it reads what you let it read, and the terms of whoever makes that tool apply. Without a connection, everything still works by hand."),
+  ("Does my site have to be on the internet?", "Not for a tool on the same computer, such as Claude Code. Tools that run in a browser connect from their own servers, so for them the site needs an HTTPS address that everyone can reach.")
+] %}
+{% block parts %}
+<section class="hero wrap hero-topic">
+  <div class="glow" data-loop aria-hidden="true"><i class="glow-ai"></i><i class="glow-you" data-follow></i></div>
+  <h1><span class="line">A CMS with an</span> <span class="line"><span class="pick">MCP server{{ cursor("AI") }}</span></span> <span class="line">built in</span></h1>
+  <div class="hero-side">
+    <p class="lead">MCP is the open standard that AI tools use to work with other programs, and your site speaks it from the start. Connect a tool, choose what it may do, and undo what you don’t like.</p>
+    <p class="hero-links"><a class="button button-solid" href="#connect">How to connect one</a> <a class="link" href="#rights">What it may do</a></p>
+  </div>
+  <figure class="show">
+    <div class="calls" role="img" aria-label="Drawing: in a terminal, somebody asks an AI tool to close at 14 on Saturdays, and to publish it. The tool finds the page and changes the draft. The site refuses to publish, because that is off. On the page, the new hours are marked, with buttons to keep or undo them, and you publish.">
+      <div class="ui">
+        <p class="ui-top"><b>Your AI tool</b><span>my-site connected</span></p>
+        <div class="term-lines">
+          <p class="term-ask">On my-site: we close at 14 on Saturdays. Publish it, too.</p>
+          <p class="term-call"><b>find_content</b><span>“Saturday”, 1 page</span></p>
+          <p class="term-call"><b>get_content</b><span>Visit us</span></p>
+          <p class="term-call"><b>edit_content</b><span>1 paragraph changed</span></p>
+          <p class="term-call is-refused"><b>publish_content</b><span>Refused: publishing is off</span></p>
+          <p class="term-say">The new hours are in the draft. I’m not allowed to publish, so that part is yours.</p>
+        </div>
+      </div>
+      <div class="ui marked">
+        <p class="ui-top"><b>Visit us</b><span class="fake fake-solid">Publish{{ cursor("You") }}</span></p>
+        <div class="marked-page"><p class="doc-title">Visit us</p><p>The shop is on the corner by the square.</p>
+          <div class="marked-change"><p>On Saturdays we are open from 10 to <del>16</del> <ins>14</ins>.</p><p class="marked-end"><i class="by by-ai">AI</i><span>Your AI tool, just now</span><b class="fake">Keep</b><b class="fake">Undo</b></p></div>
+        </div>
+      </div>
+    </div>
+  </figure>
+</section>
+
+<section class="topic wrap" id="rights">
+  <div class="split">
+    <div class="words"><h2>You choose what it may do</h2><p>Each tool has switches of its own. This is how they are from the start. Try them, and see what the tool gets for an answer.</p><p>It never gets to do more than the person who connected it. If you lose a right, the tool loses it at once.</p>{{ state("test" if facts else "done") }}</div>
+    <fieldset class="ui rights">
+      <legend class="hide">Example: what an AI tool may do</legend>
+      {% for name, ask, on in [("Read, also drafts", "What do we say about parking?", true), ("Write in drafts", "Add a notice about Easter.", true), ("Upload pictures", "Put these four in the library.", false), ("Move to the trash", "Throw away the old prices.", false), ("Make new content types", "We need one for recipes.", false), ("Publish", "Put the notice out.", false)] %}<label><input type="checkbox" role="switch"{% if on %} checked{% endif %}><i class="switch"></i><span><b>{{ name }}</b> <q>{{ ask }}</q></span><em class="yes">{{ icon("check") }}Does it</em><em class="no">{{ icon("lock") }}Refused</em></label>
+      {% endfor %}
+    </fieldset>
+  </div>
+  <div class="never"><h3>What no switch turns on</h3><ul>{% for one in ["Delete something for good", "Change users, or how they sign in", "Give itself or another tool more rights", "Put scripts on a page"] %}<li class="in in-tick">{{ icon("lock") }}{{ one }}</li>{% endfor %}</ul></div>
+</section>
+
+<section class="topic wrap" id="log">
+  <div class="split split-flip">
+    <div class="words"><h2>It’s all written down</h2><p>The page shows what a tool changed, and who connected it. You keep or undo one change, or all from the same session. If somebody has edited the same paragraph since, you see both and choose.</p><p>The Event log has the rest, also what a tool tried and wasn’t allowed to.</p>{{ state("test" if facts else "done") }}</div>
+    <div class="ui log" role="img" aria-label="Drawing of the Event log. An AI tool made a draft, changed the hours, and was refused when it tried to publish. You published the page, and undid one change by the tool.">
+      <p class="ui-top"><b>Event log</b><span>Today</span></p>
+      {% for time, who, text, thing, kind in [("14:02", "AI", "Changed the draft of", "Visit us", ""), ("14:02", "AI", "Wasn’t allowed to publish", "Visit us", "is-refused"), ("14:05", "You", "Published", "Visit us", ""), ("14:31", "AI", "Wrote a description for", "bakery.jpg", "is-undone"), ("14:33", "You", "Undid a change by AI in", "bakery.jpg", "")] %}<p class="log-row in in-right {{ kind }}"><time>{{ time }}</time><i class="by by-{{ who|lower }}">{{ who }}</i><span>{{ text }} <b>{{ thing }}</b></span></p>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="topic wrap" id="connect">
+  <div class="block">
+    <div class="split">
+      <div class="words"><h2>Connected with two commands</h2><p>This is how it’s done with Claude Code, on a site that runs on the same computer. Your browser opens, you sign in to your own site and choose what the tool may do.</p>{{ state("test" if facts else "done") }}{% if facts %}<p class="further"><a class="link" href="/guide/ai-tools">The guide, step by step</a></p>{% endif %}</div>
+      <ol class="commands">
+        <li class="in in-rise"><b>Say where your site is</b><code>claude mcp add --scope user --transport http my-site http://localhost:8000/mcp</code></li>
+        <li class="in in-rise"><b>Sign in, and choose</b><code>claude mcp login my-site</code></li>
+        <li class="in in-rise"><b>Ask for something</b><q>On my-site, change the opening hours: we close at 14 on Saturdays.</q></li>
+      </ol>
+    </div>
+    <div class="ends">
+      <h3>And it ends by itself</h3>
+      <ul>
+        {% for size, time, text in [("a", "5 minutes", "The code that connects a tool works once, and only so long."), ("b", "15 minutes", "Then the tool’s pass has to be made anew."), ("c", "7 days", "A connection that nobody uses is closed."), ("d", "30 days", "At the latest, you say yes again.")] %}<li><i class="span span-{{ size }} in in-across"></i><b>{{ time }}</b><span>{{ text }}</span></li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="topic wrap" id="tools">
+  <div class="words words-wide"><h2>Which AI tools work with it</h2><p>Every tool that speaks MCP gets the same connection, and nothing is made for only one of them. But we say that a tool works only when we have tried it.</p></div>
+  <ul class="table">
+    {% for name, text, kind, word in [("Claude Code", "On the same computer as the site.", "done", "Tested"), ("Claude in the browser", "Needs a site with its own address.", "next", "Not tested yet"), ("ChatGPT", "Needs a site with its own address. What it takes depends on your plan with OpenAI.", "next", "Not tested yet"), ("Gemini", "For now, Google offers this only in the US and in English.", "next", "Not tested yet")] %}<li class="in in-tick"><b>{{ name }}</b><span>{{ text }}</span><em class="state state-{{ kind }}">{{ word }}</em></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}

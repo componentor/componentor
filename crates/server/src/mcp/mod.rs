@@ -9,20 +9,28 @@
 //! |---|---|
 //! | `protocol` | the envelopes of MCP, in two versions: 2026-07-28 and 2025-11-25 |
 //! | `tools` | the list of tools, and what each does |
+//! | `building` | the tools for building a page (record 0005, build step 5) |
+//! | `page` | the same tools for an AI in the browser, in an open page of the dashboard (record 0005, decision 39a) |
 //! | `pictures` | the tools for pictures, and the addresses that take a file (record 0009, build step 4) |
 //! | `schemas` | what goes into the tools |
+//! | `using` | who uses a tool: a connected one, or one in the browser of who is signed in |
 //!
 //! Every request carries its token and stands alone. There are no sessions, and nothing is kept in memory.
 
+mod building;
+mod icons;
 mod menus;
+pub mod page;
 mod pictures;
 mod protocol;
 mod schemas;
 mod tools;
+mod using;
 
 use std::sync::Arc;
 
 use componentor_accounts::rate_limits::{self, TooMany, Who};
+use componentor_core::operations::Host as _;
 use laravel::http::StatusCode;
 use laravel::http::middleware::{LimitBody, Timeout};
 use laravel::prelude::*;
@@ -35,6 +43,8 @@ use crate::media::Uploads;
 use crate::outside::Outside;
 use protocol::{Answer, Asked, code};
 pub use tools::TOOLS;
+use using::Using;
+pub use using::{IN_THE_BROWSER, in_the_browser_of};
 
 /// The same as for the API: a page takes 2 MiB at most, and what is around it a little more.
 const LARGEST_BODY: usize = 4 * 1024 * 1024;
@@ -138,7 +148,7 @@ async fn dispatch(
         "initialize" if !asked.is_modern() => Answer::Result(protocol::initialize(&crate::site::title().await?)),
         "ping" if !asked.is_modern() => Answer::Result(json!({})),
         "tools/list" => match asked.params.get("cursor") {
-            None | Some(Json::Null) => Answer::Result(protocol::tools(asked)),
+            None | Some(Json::Null) => Answer::Result(protocol::tools(asked, &server.host.elements())),
             Some(_) => Answer::Error(code::INVALID_PARAMS, "there is only one page of tools".into()),
         },
         "tools/call" => {
@@ -146,7 +156,16 @@ async fn dispatch(
             let Some(tool) = TOOLS.iter().find(|tool| tool.name == name) else {
                 return Ok(Some(Answer::Error(code::INVALID_PARAMS, unknown(name))));
             };
-            Answer::Result(tools::call(server, site, connection, tool, asked.params.get("arguments")).await?)
+            Answer::Result(
+                tools::call(
+                    server,
+                    site,
+                    &Using::over(connection),
+                    tool,
+                    asked.params.get("arguments"),
+                )
+                .await?,
+            )
         }
         _ => Answer::Error(code::METHOD_NOT_FOUND, "this server only has tools".into()),
     }))

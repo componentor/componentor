@@ -189,7 +189,7 @@ pub fn that_may_be_sent(schema: &Fields, values: &Map<String, Json>) -> (Map<Str
 /// Everything that is newly pointed at must exist, and be of the right post type or taxonomy.
 ///
 /// An entry can still be deleted at the same moment, just as it can be deleted later. A field then points at
-/// something that is gone, which [`relation::pointing_at`] finds. A picture can't: `builder` may only write while it's
+/// something that is gone, which [`relation::pointing_at`] finds, and so can an icon. A picture can't: `builder` may only write while it's
 /// there, or fails with `refused`. One in the trash is there, and leaves an empty place until it's restored.
 async fn check_targets<S: Storage, C: Clock, R: Rng>(
     storage: &S,
@@ -203,6 +203,7 @@ async fn check_targets<S: Storage, C: Clock, R: Rng>(
         (Kind::Term, Some("taxonomy")),
         (Kind::User, None),
         (Kind::Media, None),
+        (Kind::Icon, None),
     ] {
         let pointers: Vec<_> = pointers.iter().filter(|pointer| pointer.to == kind).collect();
         let found = super::all_with_ids(storage, kind, pointers.iter().map(|pointer| pointer.id)).await?;
@@ -211,6 +212,14 @@ async fn check_targets<S: Storage, C: Clock, R: Rng>(
                 break;
             }
             let message = match found.iter().find(|record| record.id == pointer.id) {
+                // One that is deleted leaves the words beside it, so it stops nobody from saving, publishing or bringing back
+                // what they had. One that never was is a mistake.
+                None if kind == Kind::Icon => {
+                    if !storage.history(kind, pointer.id).await?.is_empty() {
+                        continue;
+                    }
+                    format!("has the icon {}, which doesn't exist", pointer.id)
+                }
                 None if kind == Kind::Media => format!("has the picture {}, which doesn't exist", pointer.id),
                 None => format!("points at the {kind} {}, which doesn't exist", pointer.id),
                 Some(record) => {

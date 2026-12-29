@@ -15,9 +15,11 @@
 pub mod access;
 pub mod changeset;
 pub mod content;
+pub mod design;
 pub mod error;
 pub mod files;
 pub mod hlc;
+pub mod icons;
 pub mod id;
 pub mod language;
 pub mod operations;
@@ -30,7 +32,7 @@ pub mod time;
 pub mod visitors;
 
 pub use changeset::{
-    Actor, ActorKind, ChangeEvent, ChangeSet, ChangeSetBuilder, Guard, Operation, Revision, RevisionInfo, Write,
+    Actor, ActorKind, ChangeEvent, ChangeSet, ChangeSetBuilder, Guard, Operation, Revision, RevisionInfo, Saved, Write,
 };
 pub use error::{Error, Result};
 pub use hlc::{Hlc, HlcClock, NodeId};

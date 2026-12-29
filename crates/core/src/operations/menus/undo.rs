@@ -78,6 +78,18 @@ impl<S: Storage, H: Host> Menus<'_, S, H> {
         Ok(self.last_changes(id, 1).await?.pop())
     }
 
+    /// The change that a menu got its version `number` with, to [undo](Self::undo) it by.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Refused`] when the caller may not see menus, and [`Error::NotFound`] when there's none.
+    pub async fn change_to(&self, caller: &Caller, id: Id, number: u64) -> Result<Id> {
+        self.load_for(caller, id, Action::UseMenu).await?;
+        let infos = self.storage.history(Kind::Menu, id).await?;
+        let its = infos.into_iter().find(|info| info.number == number);
+        Ok(its.ok_or(Error::NotFound)?.operation_id)
+    }
+
     async fn last_changes(&self, id: Id, most: usize) -> Result<Vec<MenuChange>> {
         let mut infos = self.storage.history(Kind::Menu, id).await?;
         infos.reverse();

@@ -2,7 +2,8 @@
 
 use componentor_core::content::media::{CopyKind, Hidden, PictureCopy, PictureFormat};
 use componentor_core::content::{Picture, PictureFile};
-use componentor_core::operations::library::{PictureView, Uses};
+use componentor_core::operations::Uses;
+use componentor_core::operations::library::PictureView;
 use componentor_core::ports::Clock as _;
 use componentor_core::{Actor, Id, Timestamp};
 use serde::Serialize;
@@ -121,7 +122,7 @@ pub fn moves(file: &PictureFile) -> bool {
 }
 
 fn uploader(visit: &Visit, person: &Person, names: &Names, uploader: Option<Id>) -> laravel::Result<Who> {
-    let who = uploader.map(|uploader| names.who(person, &Actor::user(uploader)));
+    let who = uploader.map(|uploader| names.who(visit, person, &Actor::user(uploader)));
     Ok(match who {
         Some(who) if !who.name.is_empty() || who.mark == "you" => who,
         // The name goes when someone is taken off the site.
@@ -132,16 +133,17 @@ fn uploader(visit: &Visit, person: &Person, names: &Names, uploader: Option<Id>)
     })
 }
 
-/// An entry that uses a picture.
+/// An entry or a menu that uses a picture.
 #[derive(Debug, Serialize)]
 pub struct Page {
     pub title: String,
     /// Its page in the dashboard, for whoever may write in it.
     pub link: Option<String>,
-    pub state: &'static str,
+    /// Where an entry stands. `None` for a menu.
+    pub state: Option<&'static str>,
 }
 
-/// What uses a picture, or several.
+/// What uses a picture or an icon, or several.
 #[derive(Debug, Default, Serialize)]
 pub struct Used {
     pub pages: Vec<Page>,
@@ -163,9 +165,14 @@ impl Used {
                     used.title.clone()
                 },
                 link: may_edit.then(|| page_of_entry(used.entry)),
-                state: state(used.status, used.is_changed),
+                state: Some(state(used.status, used.is_changed)),
             });
         }
+        pages.extend(uses.menus.iter().map(|(id, name)| Page {
+            title: name.clone(),
+            link: Some(format!("/dashboard/menus/{id}")),
+            state: None,
+        }));
         Ok(Self {
             count: pages.len() + uses.others,
             others: uses.others,

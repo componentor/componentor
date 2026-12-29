@@ -8,6 +8,12 @@ pub fn describe(action: &str, login: &str) -> String {
     match () {
         () if what(Action::LoginConnected) => format!("{login} was connected"),
         () if what(Action::LoginRemoved) => format!("{login} was disconnected"),
+        () if what(Action::LoginGone) => {
+            format!("{login} was disconnected, because that account was deleted at {login}")
+        }
+        () if what(Action::NoWayIn) => {
+            "Nothing opens the account any more, so it will be deleted".to_owned()
+        }
         () if what(Action::PasskeyAdded) => "A passkey was added".to_owned(),
         () if what(Action::PasskeyRemoved) => "A passkey was removed".to_owned(),
         () if what(Action::PasskeyRefused) => "A passkey was refused, because it may have been copied".to_owned(),

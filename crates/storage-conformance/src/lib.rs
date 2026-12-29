@@ -36,6 +36,7 @@ pub mod operations;
 pub mod picture_tools;
 pub mod pictures;
 pub mod races;
+pub mod saves;
 pub mod terms;
 
 use std::sync::Mutex;
@@ -43,12 +44,20 @@ use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 
 use componentor_core::content::Post;
 use componentor_core::operations::Host;
-use componentor_core::page::Page;
+use componentor_core::page::{Elements, Page};
 use componentor_core::ports::{Applied, Clock, Rng, Storage};
 use componentor_core::{
     Actor, ChangeSet, ChangeSetBuilder, Hlc, HlcClock, Id, Kind, NodeId, Record, Result, Timestamp,
 };
 use serde_json::{Value as Json, json};
+
+/// How often a test starts over that does things in any order. The same things happen in every run, and which rules hold for
+/// them has nothing to do with the database. All the tests may ask MySQL at most a million things (`budget.rs` in
+/// `crates/migrations`), so there it's half. Fewer don't meet everything that can happen.
+pub(crate) fn rounds(usually: usize) -> usize {
+    let is_mysql = std::env::var("DATABASE_URL").is_ok_and(|url| url.starts_with("mysql"));
+    if is_mysql { usually.div_ceil(2) } else { usually }
+}
 
 /// Calls `$callback!(name)` for every case in [`cases`].
 #[macro_export]
@@ -142,6 +151,7 @@ macro_rules! for_each_access_case {
         $callback!(a_user_has_one_role_after_a_change);
         $callback!(the_last_administrator_stays);
         $callback!(nobody_gives_more_than_they_have);
+        $callback!(a_new_content_type_takes_nothing_from_whoever_gives_a_role);
         $callback!(whoever_wrote_something_leaves_only_a_name);
         $callback!(two_users_do_not_share_an_address);
         $callback!(a_change_waits_for_nobody_who_lost_the_right);
@@ -178,7 +188,21 @@ macro_rules! for_each_operation_case {
         $callback!(visitors_only_see_what_is_published);
         $callback!(an_address_belongs_to_one_thing);
         $callback!(visitors_see_each_language_apart);
+        $callback!(a_page_can_be_the_front_page);
         $callback!(a_menu_reads_no_content);
+    };
+}
+
+/// Calls `$callback!(name)` for every case in [`saves`].
+#[macro_export]
+macro_rules! for_each_save_case {
+    ($callback:ident) => {
+        $callback!(a_save_is_done_once);
+        $callback!(what_somebody_has_not_seen_is_told_however_it_was_saved);
+        $callback!(nobody_takes_away_what_they_have_not_seen);
+        $callback!(two_people_write_in_one_text);
+        $callback!(old_windows_are_forgotten);
+        $callback!(the_saves_of_an_entry_go_with_it);
     };
 }
 
@@ -277,6 +301,9 @@ macro_rules! for_each_menu_case {
         $callback!(the_last_change_is_read_without_the_rest);
         $callback!(only_who_may_publish_changes_what_visitors_see);
         $callback!(a_menu_is_placed_while_a_tool_throws_it_away);
+        $callback!(something_is_put_in_its_place);
+        $callback!(an_item_is_more_than_a_link);
+        $callback!(an_item_is_for_who_was_chosen);
         $callback!(a_stored_address_is_checked_too);
         $callback!(an_address_has_an_end);
     };
@@ -395,7 +422,9 @@ pub fn page_saying(text: &str) -> Json {
     let page = json!({ "format": 1, "root": [
         { "id": "paragraph1", "type": "core/paragraph", "version": 1, "props": { "text": text } },
     ] });
-    Page::from_json(&page).expect("it's a page").to_json()
+    Page::from_json(&page, &Elements::built_in())
+        .expect("it's a page")
+        .to_json()
 }
 
 /// Apply `changes`, which must succeed.

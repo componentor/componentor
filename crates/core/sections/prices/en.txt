@@ -1,0 +1,24 @@
+Prices
+<section>
+  <heading level="2" style="textAlign: center">Pick what suits you</heading>
+  <grid style="columns: 2; gap: space.6; marginBlockStart: space.4" style.phone="columns: 1">
+    <container style="borderColor: color.rule; borderWidth: 1px; gap: space.4; paddingBlock: space.8; paddingInline: space.8; radius: radius.l">
+      <heading level="3">The small one</heading>
+      <paragraph style="font: font.heading; fontSize: size.3xl; lineHeight: 1.1">Your price</paragraph>
+      <list>
+        <list-item>What’s included</list-item>
+        <list-item>One more thing</list-item>
+      </list>
+      <button look="second">Choose this</button>
+    </container>
+    <container style="background: color.surface; gap: space.4; paddingBlock: space.8; paddingInline: space.8; radius: radius.l">
+      <heading level="3">The big one</heading>
+      <paragraph style="font: font.heading; fontSize: size.3xl; lineHeight: 1.1">Your price</paragraph>
+      <list>
+        <list-item>Everything in the small one</list-item>
+        <list-item>And what makes it worth more</list-item>
+      </list>
+      <button>Choose this</button>
+    </container>
+  </grid>
+</section>

@@ -1,7 +1,7 @@
 // The guide for the first test version. It's closed on the live site, and open on the server with the stand-ins.
 // That its commands work is tested in crates/server/tests/browser/guide.
 import { ACCOUNTS } from './accounts.js';
-import { accessibilityProblems, cutOff, expect, inEveryLook, readThrough, test, WITH_MOTION } from './support.js';
+import { accessibilityProblems, cutOff, expect, inEveryLook, readThrough, test, TOPICS, WITH_MOTION } from './support.js';
 
 // The download page opens together with it, and the front page then says other things.
 const FRONT = '/';
@@ -21,7 +21,7 @@ test('it is closed on the site as it is today', async ({ page }) => {
 test.describe('when it is open', () => {
   test.use(ACCOUNTS);
 
-  for (const path of [FRONT, DOWNLOAD, ...GUIDE]) {
+  for (const path of [FRONT, DOWNLOAD, ...TOPICS, ...GUIDE]) {
     test(`${path} has no accessibility problems, in light and dark, on a phone and a desk`, async ({ page }, testInfo) => {
       test.slow();
       await page.goto(path);
@@ -67,7 +67,7 @@ test.describe('when it is open', () => {
 
   test('every link on the pages leads somewhere', async ({ page, baseURL }) => {
     const links = new Set();
-    for (const path of [DOWNLOAD, ...GUIDE]) {
+    for (const path of [DOWNLOAD, ...TOPICS, ...GUIDE]) {
       await page.goto(path);
       for (const link of await page.locator('main a').evaluateAll((all) => all.map(({ href }) => href))) links.add(link);
     }

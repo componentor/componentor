@@ -1,0 +1,21 @@
+Three reasons
+<section>
+  <heading level="2">Why people choose us</heading>
+  <grid style="columns: 3; gap: space.10; marginBlockStart: space.4" style.tablet="columns: 2" style.phone="columns: 1; gap: space.8">
+    <container style="gap: space.3">
+      <icon icon="heart" style="fontSize: size.2xl"/>
+      <heading level="3">Made with care</heading>
+      <paragraph style="color: color.soft">Say what you do better than others, in words a neighbour would use.</paragraph>
+    </container>
+    <container style="gap: space.3">
+      <icon icon="clock" style="fontSize: size.2xl"/>
+      <heading level="3">On time</heading>
+      <paragraph style="color: color.soft">Say what people can count on, such as how soon they get an answer.</paragraph>
+    </container>
+    <container style="gap: space.3">
+      <icon icon="leaf" style="fontSize: size.2xl"/>
+      <heading level="3">Close to home</heading>
+      <paragraph style="color: color.soft">Say what makes you who you are, or where you come from.</paragraph>
+    </container>
+  </grid>
+</section>

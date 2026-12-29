@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex};
 
 use app::api::ServerHost;
-use app::live::{Listener, MOST_AT_ONCE, Next, NotNow, Watch, Why};
+use app::live::{AT_ONCE, Listener, MOST_AT_ONCE, Next, NotNow, Watch, Why};
 use componentor_accounts::http::with_session;
 use componentor_accounts::testing::copies::with_two_copies;
 use componentor_core::ports::Seq;
@@ -269,6 +269,35 @@ async fn whoever_may_see_pictures_hears_about_them() {
     .await;
 }
 
+/// A page that is open looks as the site does, so whoever writes hears when that has changed.
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_writes_hears_that_the_design_has_changed() {
+    with_copies(async |one, _, opened| {
+        let mut ann = ann(one).await;
+        let mut bo = invited(&mut ann, BO, "contributor").await;
+        let mut kim = invited(&mut ann, ("Kim Example", "kim@example.com"), "subscriber").await;
+        let live = ann.write("post", "Shoes", "text").await;
+        let mut page = Page::open(&mut bo, opened, None).await;
+        let mut nothing = Page::open(&mut kim, opened, None).await;
+        page.here().await;
+        nothing.here().await;
+
+        let change = json!({ "version": 0, "change": { "radius": { "m": "0" } } });
+        ann.api("/design", change).await;
+        ann.act(&live, "publish").await;
+        let (_, news) = page.news().await;
+        assert_eq!(
+            (&news["design"], &news["by"]["kind"]),
+            (&json!(1), &json!("user")),
+            "{news}"
+        );
+        assert!(news.get("entry").is_none(), "{news}");
+        let (_, news) = nothing.news().await;
+        assert_eq!(news["entry"], live["id"], "the design is only for those who write");
+    })
+    .await;
+}
+
 /// Nobody hears about a draft they may not read, or anything after they have left or got another role.
 #[tokio::test(flavor = "multi_thread")]
 async fn nobody_hears_more_than_they_may_know() {
@@ -360,7 +389,9 @@ async fn many_streams_and_many_changes() {
 
         // Whoever comes back after hundreds of changes reads the page again instead.
         let mut now = entry.clone();
-        for number in 0..170 {
+        let mut number = 0;
+        while one.scope(async || count("changes").await).await <= u64::from(AT_ONCE) + 1 {
+            number += 1;
             // Each writes the entry, its working copy and more.
             now = ann.act(&now, "publish").await;
             now = ann

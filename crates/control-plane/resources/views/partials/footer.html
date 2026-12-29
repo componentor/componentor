@@ -1,3 +1,4 @@
+{% from "site::partials.topics" import topics %}
 <footer class="footer">
   <div class="wrap">
     <div class="footer-grid">
@@ -10,10 +11,15 @@
         <ul>
           <li><a href="/#how-it-works">How it works</a></li>
           <li><a href="/#languages">Languages</a></li>
-          <li><a href="/#plugins">Plugins</a></li>
-          <li><a href="/#security">Security</a></li>
           <li><a href="/#dashboard">The dashboard</a></li>
           <li><a href="/#ownership">Owning your site</a></li>
+        </ul>
+      </nav>
+      <nav aria-label="In depth">
+        <h2>In depth</h2>
+        <ul>
+          {% for topic in topics %}<li><a href="{{ topic.link[0] }}">{{ topic.link[1] }}</a></li>
+          {% endfor %}
         </ul>
       </nav>
       <nav aria-label="Status">

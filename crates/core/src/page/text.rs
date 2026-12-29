@@ -168,7 +168,7 @@ impl Text {
     }
 }
 
-fn mark_to_json(mark: &Mark) -> Json {
+pub(super) fn mark_to_json(mark: &Mark) -> Json {
     let mut json = json!({ "type": mark.kind.name(), "from": mark.from, "to": mark.to });
     if let MarkKind::Link(href) = &mark.kind {
         json["href"] = Json::String(href.clone());

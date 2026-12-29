@@ -1,4 +1,15 @@
 {# The built-in look of a site. `page.frame` is what is around the content of every page. #}
+{# What an item says: its icon, its name, and a sign that it opens in a new tab. #}
+{% macro says(link, icon) %}{% if icon %}{{ icon|safe }}{% endif %}{% if link.icon_only %}<span class="only-heard">{{ link.name }}</span>{% elif icon %}<span>{{ link.name }}</span>{% else %}{{ link.name }}{% endif %}{% if link.new_tab %}<svg class="new-tab" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h10v10M19 5 6 18"/></svg><span class="heard"> {{ t("site-new-tab") }}</span>{% endif %}{% endmacro %}
+{% macro leads(link) %}{% if link.href %}<a href="{{ link.href }}"{% if link.is_here %} aria-current="page"{% elif link.is_around %} class="is-around"{% endif %}{% if link.new_tab %} target="_blank" rel="noopener"{% endif %}{% if link.icon_only %} title="{{ link.name }}"{% endif %}>{{ says(link, link.icon) }}</a>{% else %}<span class="label{% if link.is_around %} is-around{% endif %}"{% if link.icon_only %} title="{{ link.name }}"{% endif %}>{{ says(link, link.icon) }}</span>{% endif %}{% endmacro %}
+{# An item in a panel, with the picture and the words about it that a list has no room for. #}
+{% macro entry(link) %}<div class="entry{% if link.picture %} has-picture{% endif %}">{{ link.picture|safe }}{{ leads(link) }}{% if link.about %}<p>{{ link.about }}</p>{% endif %}</div>{% endmacro %}
+{% macro entries(links) %}{% for link in links %}<li>{{ entry(link) }}</li>{% endfor %}{% endmacro %}
+{# The button that opens what is under an item. A heading leads nowhere, so there the button is all of it. #}
+{% macro opens(link) %}{% if link.href %}<button type="button" popovertarget="{{ link.id }}" aria-label="{{ t("site-more-under", name=link.name) }}">{% else %}<button class="is-label{% if link.is_around %} is-around{% endif %}" type="button" popovertarget="{{ link.id }}"{% if link.icon_only %} title="{{ link.name }}"{% endif %}>{{ says(link, link.icon) }}{% endif %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>{% endmacro %}
+{# The same in the phone's sheet, where it opens in its place. The list comes right after it, so that a wide screen can have it
+   without this around it. #}
+{% macro folds(link) %}<details class="fold{% if not link.href %} is-whole{% endif %}"{% if link.is_here or link.is_around %} open{% endif %}><summary{% if link.href %} aria-label="{{ t("site-more-under", name=link.name) }}"{% endif %}>{% if not link.href %}{{ says(link, link.icon_in_fold) }}{% endif %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary></details>{% endmacro %}
 <!doctype html>
 <html lang="{{ page.frame.language }}" dir="{{ page.frame.direction }}">
 <head>
@@ -6,27 +17,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}{{ page.frame.site }}{% endblock %}</title>
 {% block head %}{% endblock %}
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#14171a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="{{ page.frame.colors[0] }}" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="{{ page.frame.colors[1] }}" media="(prefers-color-scheme: dark)">
 <link rel="preload" href="/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="{{ page.frame.style }}">
+<style>{{ look|safe }}</style>
 </head>
-<body>
+<body{% if page.is_built %} class="is-built"{% endif %}>
 <a class="skip" href="#content">{{ t("site-skip") }}</a>
-{% if page.preview %}<aside class="preview" lang="{{ page.preview.language }}" dir="ltr"><span>{{ page.preview.note }}</span> <a href="{{ page.preview.href }}">{{ page.preview.text }}</a></aside>{% endif %}
+{% if page.preview and page.preview.note %}<aside class="preview" lang="{{ page.preview.language }}" dir="ltr"><span>{{ page.preview.note }}</span> <a href="{{ page.preview.href }}">{{ page.preview.text }}</a>{% if page.preview.viewers %}
+  <nav aria-labelledby="seen-by"><span id="seen-by">{{ page.preview.seen_by }}</span>{% for name, address, is_now in page.preview.viewers %} <a href="{{ address }}"{% if is_now %} aria-current="true"{% endif %}>{{ name }}</a>{% endfor %}</nav>{% endif %}</aside>{% endif %}
 <header{% if page.frame.header.is_long %} class="is-long"{% endif %}>
   {% if page.is_first %}<h1 class="name">{{ page.frame.site }}</h1>{% else %}<p class="name"><a href="{{ page.frame.home }}">{{ page.frame.site }}</a></p>{% endif %}
   {% if page.frame.header %}<button class="open-menu" type="button" popovertarget="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg>{{ t("site-open-menu") }}</button>
   <nav id="menu" popover aria-label="{{ t("site-menu") }}">
     <button class="close-menu" type="button" popovertarget="menu" popovertargetaction="hide" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>{{ t("site-close-menu") }}</button>
-    <ul>{% for link in page.frame.header.links recursive %}<li><a href="{{ link.href }}"{% if link.is_here %} aria-current="page"{% elif link.is_around %} class="is-around"{% endif %}>{{ link.name }}</a>{% if link.links %}{% if loop.depth == 1 %}<button type="button" popovertarget="{{ link.id }}" aria-label="{{ t("site-more-under", name=link.name) }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button><ul id="{{ link.id }}" popover>{% else %}<ul>{% endif %}{{ loop(link.links) }}</ul>{% endif %}</li>{% endfor %}</ul>
+    <ul>{% for link in page.frame.header.links recursive %}<li>{% if link.href or not (link.columns or link.links) or loop.depth > 1 %}{{ leads(link) }}{% endif %}{% if link.columns %}{{ opens(link) }}{{ folds(link) }}<ul id="{{ link.id }}" class="panel" popover>
+      {% for column in link.columns %}<li class="column{% if column.is_shared %} is-shared{% endif %}">{% if column.is_shared %}<ul>{{ entries(column.links) }}</ul>{% else %}{{ entry(column.links[0]) }}{% if column.links[0].links %}<ul>{{ entries(column.links[0].links) }}</ul>{% endif %}{% endif %}</li>{% endfor %}</ul>
+      {% elif link.links %}{% if loop.depth == 1 %}{{ opens(link) }}{{ folds(link) }}<ul id="{{ link.id }}" popover>{% else %}<ul>{% endif %}{{ loop(link.links) }}</ul>{% endif %}</li>{% endfor %}</ul>
   </nav>{% endif %}
 </header>
 <main id="content">
 {% block content %}{% endblock %}
 </main>
 {% if page.frame.footer %}<footer><nav aria-label="{{ t("site-footer-menu") }}"{% if page.frame.footer.has_levels %} class="has-levels"{% endif %}>
-  <ul>{% for link in page.frame.footer.links recursive %}<li><a href="{{ link.href }}"{% if link.is_here %} aria-current="page"{% endif %}>{{ link.name }}</a>{% if link.links %}<ul>{{ loop(link.links) }}</ul>{% endif %}</li>{% endfor %}</ul>
+  <ul>{% for link in page.frame.footer.links recursive %}<li>{{ leads(link) }}{% if link.links %}<ul>{{ loop(link.links) }}</ul>{% endif %}</li>{% endfor %}</ul>
 </nav></footer>{% endif %}
 </body>
 </html>

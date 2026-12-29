@@ -100,6 +100,11 @@ export class Dragging {
     };
     const move = (event) => {
       if (event.pointerId !== down.pointerId) return;
+      // It was let go where nobody could hear it.
+      if (!event.buttons) {
+        end(false);
+        return;
+      }
       at = event;
       if (!ghost) {
         if (Math.hypot(at.clientX - down.clientX, at.clientY - down.clientY) < NEAR) return;

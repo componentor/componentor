@@ -1,4 +1,4 @@
-//! A browser that signs in, and what Google and GitHub answer. The app runs all of its real code and
+//! A browser that signs in, and what Google, GitHub and Apple answer. The app runs all of its real code and
 //! Laravel's, against the providers' real addresses. Only the replies are made here.
 
 use std::net::IpAddr;
@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use super::sent_cookie;
-use super::stand_in::{CLIENT_ID, CLIENT_SECRET, id_token};
+use super::stand_in::{CLIENT_ID, CLIENT_SECRET, apple_keys, id_token};
 
 /// Someone with an account at a provider.
 #[derive(Debug, Clone, Copy)]
@@ -53,6 +53,17 @@ impl Trip {
 
     /// The claims in an honest ID token for this trip.
     pub fn claims(&self, someone: Someone) -> Value {
+        if self.provider == "apple" {
+            return json!({
+                "iss": "https://appleid.apple.com",
+                "aud": apple_keys::CLIENT_ID,
+                "sub": someone.id.to_string(),
+                "email": someone.email,
+                "email_verified": someone.verified.to_string(),
+                "nonce": self.get("nonce"),
+                "exp": laravel::now().timestamp().as_second() + 600,
+            });
+        }
         json!({
             "iss": "https://accounts.google.com",
             "aud": CLIENT_ID,
@@ -111,7 +122,45 @@ fn claims_of_bearer(request: &Request) -> Value {
     open(header.strip_prefix("Bearer ").unwrap_or_default())["claims"].clone()
 }
 
-/// Google and GitHub as they should be. Nothing else can be reached.
+/// Apple's token address. A code from [`Trip::code`] holds what it's worth.
+pub fn apple_exchange(request: &Request) -> client::FakeResponse {
+    let form = form_of(request);
+    let granted = open(form.get("code").map(String::as_str).unwrap_or_default());
+    if !apple_keys::is_ours(&form)
+        || form["grant_type"] != "authorization_code"
+        || form["redirect_uri"] != "http://localhost/auth/apple/callback"
+        || granted["claims"].is_null()
+    {
+        return client::response().status(400).json(json!({ "error": "invalid_grant" }));
+    }
+    client::response().json(json!({
+        "access_token": "an access token",
+        "refresh_token": format!("the refresh token of {}", granted["claims"]["sub"].as_str().unwrap_or_default()),
+        "token_type": "Bearer",
+        "expires_in": 3600,
+        "id_token": id_token(&granted["claims"]),
+    }))
+}
+
+fn apple_revoke(request: &Request) -> client::FakeResponse {
+    let is_ours = apple_keys::is_ours(&form_of(request));
+    client::response().status(if is_ours { 200 } else { 400 })
+}
+
+pub fn form_of(request: &Request) -> std::collections::HashMap<String, String> {
+    url::form_urlencoded::parse(request.body()).into_owned().collect()
+}
+
+/// The tokens that Apple was asked to cancel.
+pub fn revoked(http: &HttpFake) -> Vec<String> {
+    http.sent()
+        .iter()
+        .filter(|request| request.url().ends_with("/auth/revoke"))
+        .map(|request| form_of(request)["token"].clone())
+        .collect()
+}
+
+/// Google, GitHub and Apple as they should be. Nothing else can be reached.
 pub fn honest() -> HttpFake {
     client::fake()
         .with("https://oauth2.googleapis.com/token", exchange)
@@ -127,6 +176,11 @@ pub fn honest() -> HttpFake {
             let claims = claims_of_bearer(request);
             let id: u64 = claims["sub"].as_str().unwrap().parse().unwrap();
             client::response().json(json!({ "id": id, "login": "someone", "name": claims["name"], "email": null }))
+        })
+        .with("https://appleid.apple.com/auth/token", apple_exchange)
+        .with("https://appleid.apple.com/auth/revoke", apple_revoke)
+        .with("https://appleid.apple.com/auth/keys", |_: &Request| {
+            client::response().json(apple_keys::public())
         })
         .prevent_stray_requests()
 }
@@ -218,7 +272,27 @@ impl<'a> Browser<'a> {
 
     /// Come back from the provider with a query.
     pub async fn arrive(&mut self, provider: &str, query: &str) -> TestResponse {
+        if provider == "apple" {
+            self.post_back(query).await;
+            return self.get("/auth/apple/return").await;
+        }
         self.get(&format!("/auth/{provider}/callback?{query}")).await
+    }
+
+    /// Apple's own form, from Apple's own site. So the browser leaves the cookie out, and gets none.
+    pub async fn post_back(&self, form: &str) {
+        let form: Vec<(String, String)> = url::form_urlencoded::parse(form.as_bytes()).into_owned().collect();
+        let request = self
+            .app
+            .post("/auth/apple/callback")
+            .header("origin", "https://appleid.apple.com")
+            .header("sec-fetch-site", "cross-site")
+            .form(&form);
+        let answer = request.with_ip(self.ip).await;
+        answer
+            .assert_status(303)
+            .assert_redirect_to("/auth/apple/return")
+            .assert_header_missing("set-cookie");
     }
 
     /// To a provider and back, as someone.

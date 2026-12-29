@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 
 use componentor_core::content::PostStatus;
+use componentor_core::page::Elements;
 use componentor_core::schema::TYPES;
 use serde_json::{Map, Value as Json, json};
 
@@ -12,10 +13,16 @@ const THERE: &str = "#/components/schemas/";
 const HERE: &str = "#/$defs/";
 
 /// The members of what goes in. A name that ends in `?` may be left out.
-pub fn input(members: &[(&str, Json)]) -> Json {
+pub fn input(elements: &Elements, members: &[(&str, Json)]) -> Json {
     let mut schema = api::object(members);
-    let mut parts = api::schemas();
+    let mut parts = api::schemas(elements);
     parts["NewField"] = field();
+    // There are many, so their names are asked for.
+    parts["Icon"] = text("From get_icons: the name of a built-in one, or an id.");
+    parts["MenuItemEdit"]["properties"]["icon"] =
+        json!({ "type": ["string", "null"], "description": "From get_icons: the name of a built-in one, or an id." });
+    shorten(&mut parts["NewElement"]);
+    say_once(&mut parts);
     let mut found = Map::new();
     let mut waiting = Vec::new();
     move_refs(&mut schema, &mut waiting);
@@ -31,6 +38,42 @@ pub fn input(members: &[(&str, Json)]) -> Json {
         schema["$defs"] = found.into();
     }
     schema
+}
+
+/// What an AI is told about the elements is in front of it in every conversation, so it's only what it can't do without.
+/// Which version an element has is the site's business, and an element that doesn't take a style says which it takes.
+fn shorten(elements: &mut Json) {
+    for element in elements["oneOf"].as_array_mut().into_iter().flatten() {
+        let properties = &mut element["properties"];
+        if let Some(properties) = properties.as_object_mut() {
+            properties.remove("version");
+            properties.insert("id".into(), json!({ "type": "string" }));
+            properties.insert("style".into(), part("Style"));
+        }
+        if properties["props"]["properties"]["icon"].is_object() {
+            properties["props"]["properties"]["icon"] = part("Icon");
+        }
+    }
+}
+
+/// What several settings have alike is said once.
+fn say_once(parts: &mut Json) {
+    for (name, first) in [("Space", "gap"), ("Length", "borderWidth"), ("Color", "color")] {
+        let properties = &mut parts["StyleProperties"]["properties"];
+        let one = properties[first].clone();
+        for setting in properties.as_object_mut().into_iter().flat_map(Map::values_mut) {
+            if *setting == one {
+                *setting = part(name);
+            }
+        }
+        parts[name] = one;
+    }
+    parts["Block"] = text("The id of an element.");
+    for edit in parts["Edit"]["oneOf"].as_array_mut().into_iter().flatten() {
+        if edit["properties"]["block"]["type"] == "string" {
+            edit["properties"]["block"] = part("Block");
+        }
+    }
 }
 
 /// One of the parts that the API has, or `NewField`.
@@ -52,7 +95,7 @@ pub fn status(about: &str) -> Json {
 
 /// The members of one of the API's own objects.
 pub fn members_of(name: &str) -> Vec<(String, Json)> {
-    let schema = api::schemas()[name].take();
+    let schema = api::schemas(&Elements::none())[name].take();
     let required: BTreeSet<&str> = schema["required"]
         .as_array()
         .into_iter()

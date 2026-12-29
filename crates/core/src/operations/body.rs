@@ -8,7 +8,7 @@ use serde_json::{Map, Value as Json, json};
 use super::Version;
 use crate::content::fields::CONTENT;
 use crate::content::{Draft, Post};
-use crate::page::{BlockId, Page, Placed, What};
+use crate::page::{BlockId, Elements, Page, Placed, What};
 use crate::record::Kind;
 use crate::schema::{FieldType, Fields};
 use crate::{Actor, Error, Id, Result, Timestamp};
@@ -134,15 +134,21 @@ impl fmt::Display for Overtaken {
 }
 
 impl Body {
-    pub fn of_post(post: &Post) -> Result<Self> {
-        Self::new(&post.title, &post.slug, post.parent_id, &post.fields)
+    pub fn of_post(post: &Post, elements: &Elements) -> Result<Self> {
+        Self::new(&post.title, &post.slug, post.parent_id, &post.fields, elements)
     }
 
     /// `draft`, over what is live now. A draft holds a copy of everything, but only what someone changed in it
     /// counts. The rest may have changed since `base`, which it was made from, such as a price that is the same in
     /// every language. `None` when that is what is live now, or isn't kept: then everything in it counts.
     pub fn of_draft(draft: &Draft, base: Option<&Self>, live: &Self) -> Result<Self> {
-        let mut body = Self::new(&draft.title, &draft.slug, draft.parent_id, &draft.fields)?;
+        let mut body = Self::new(
+            &draft.title,
+            &draft.slug,
+            draft.parent_id,
+            &draft.fields,
+            live.page.set(),
+        )?;
         let Some(base) = base.filter(|base| *base != live) else {
             return Ok(body);
         };
@@ -157,10 +163,16 @@ impl Body {
         Ok(body)
     }
 
-    fn new(title: &str, slug: &str, parent: Option<Id>, fields: &Map<String, Json>) -> Result<Self> {
+    fn new(
+        title: &str,
+        slug: &str,
+        parent: Option<Id>,
+        fields: &Map<String, Json>,
+        elements: &Elements,
+    ) -> Result<Self> {
         let page = match fields.get(CONTENT) {
-            None => Page::default(),
-            Some(page) => Page::from_json(page)
+            None => Page::empty(elements.clone()),
+            Some(page) => Page::from_json(page, elements)
                 .map_err(|error| Error::Invalid(format!("the content of this entry can't be read: {error}")))?,
         };
         let others = fields.iter().filter(|(name, _)| *name != CONTENT);

@@ -216,6 +216,8 @@ test('a long address in a text of someone else fits on a phone without scripts',
   await button(plain, 'Save').click();
   await expect(plain.getByText('Someone else wrote:')).toBeVisible();
   await expect(plain.locator('[name=description]')).toHaveValue('Mine');
+  // The words can be there before the styles are, and then they're as wide as they like.
+  await plain.waitForLoadState();
   const room = await plain.locator('[data-about-picture] bdi').boundingBox();
   expect(room.x + room.width).toBeLessThanOrEqual(PHONE.width);
   await context.close();

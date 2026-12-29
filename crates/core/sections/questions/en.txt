@@ -1,0 +1,18 @@
+Questions
+<section width="text">
+  <heading level="2">What people ask</heading>
+  <container style="gap: space.2">
+    <heading level="3" style="fontSize: size.l">How long does it take?</heading>
+    <paragraph style="color: color.soft">Answer as you would on the phone: short, and with a number if there is one.</paragraph>
+  </container>
+  <divider/>
+  <container style="gap: space.2">
+    <heading level="3" style="fontSize: size.l">What does it cost?</heading>
+    <paragraph style="color: color.soft">If it depends, say what it depends on, and give an example.</paragraph>
+  </container>
+  <divider/>
+  <container style="gap: space.2">
+    <heading level="3" style="fontSize: size.l">Can I change my mind?</heading>
+    <paragraph style="color: color.soft">Say what happens then, and who to call.</paragraph>
+  </container>
+</section>

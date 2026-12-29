@@ -1,9 +1,10 @@
 // What to send to the API: the changes that turn one page into another, and what two people's changes make
 // together. Everything works from what a page says, never from what was pressed, so nothing depends on order.
+import { editsOf, textsIn } from './built.js';
 import {
-  changedSettings, finished, fromStoredPage, isEmpty, isText, sameKind, sameLine, sameMarks, samePage, samePlace, sameText, tidy, toStoredElement, treeOf,
+  changedSettings, finished, fromStoredPage, isEmpty, isText, sameKind, sameLine, sameMarks, samePage, samePlace, sameSettings, sameText, tidy, toStoredElement, treeOf,
 } from './page.js';
-import { toStored } from './text.js';
+import { together, toStored } from './text.js';
 
 /** The places in `list` that form the longest run of growing numbers: what can stay where it is. */
 function growing(list) {
@@ -69,7 +70,12 @@ function groups(from, to) {
 
   for (const [id, node] of next) {
     const was = old.get(id);
-    if (!was || id === null || others(id) || node.type === 'raw') continue;
+    if (!was || id === null || others(id)) continue;
+    if (node.type === 'raw') {
+      // The words are all that is written of it here.
+      for (const edit of editsOf(node.line.raw, node.line.settings, was.line.settings)) does(edit);
+      continue;
+    }
     if (node.type === 'list' && node.ordered !== was.ordered) does({ do: 'set', block: id, settings: { ordered: node.ordered } });
     if (node.type === 'heading' && node.line.level !== was.line.level) does({ do: 'set', block: id, settings: { level: node.line.level } });
     if (!node.line) continue;
@@ -105,7 +111,7 @@ export function plan(from, to, most = Infinity) {
  * server does. `isWhole` is whether no list or quote is empty. */
 export function apply(page, edits) {
   const tree = treeOf(page);
-  const build = (id) => toStoredElement(tree.get(id), []);
+  const build = (id) => structuredClone(toStoredElement(tree.get(id), []));
   const nodes = new Map([...tree].map(([id, { inside }]) => [id, { element: id && build(id), inside: [...inside] }]));
   const ownerOf = (id) => [...nodes].find(([, { inside }]) => inside.includes(id))[0];
   const detach = (id) => {
@@ -125,8 +131,10 @@ export function apply(page, edits) {
     nodes.get(id).inside.forEach(forget);
     nodes.delete(id);
   };
+  // Those that a part has in it are found there.
+  const elementOf = (id) => nodes.get(id)?.element ?? [...nodes.values()].filter(({ element }) => element).flatMap(({ element }) => textsIn(element)).find((one) => one.id === id);
   for (const edit of edits) {
-    const props = nodes.get(edit.block)?.element?.props;
+    const props = elementOf(edit.block)?.props;
     if (edit.do === 'insert') {
       nodes.set(edit.block.id, { element: structuredClone(edit.block), inside: [] });
       put(edit.block.id, edit.at);
@@ -140,7 +148,7 @@ export function apply(page, edits) {
       Object.assign(props, edit.settings);
     } else {
       if (edit.do === 'replace_text') props.text = edit.text;
-      props.marks = edit.marks;
+      if (edit.marks) props.marks = edit.marks;
     }
   }
   const store = (id) => {
@@ -187,6 +195,13 @@ export function merge(base, mine, theirs) {
   }
   const lines = ids.map((id) => {
     if (!my.has(id)) return their.get(id);
+    // What others made of a part, with the words that I wrote in it.
+    if (my.get(id).type === 'raw' && their.get(id)?.type === 'raw') {
+      const [here, there] = [my.get(id), their.get(id)];
+      const mine = Object.entries(changedSettings(here, was.get(id) ?? here)).filter(([text]) => text in there.settings);
+      const place = pick(id, samePlace);
+      return { ...there, quote: place.quote, lists: place.lists, settings: { ...there.settings, ...Object.fromEntries(mine) } };
+    }
     const [kind, place, text] = [pick(id, sameKind), pick(id, samePlace), pick(id, sameText)];
     const settings = kind.type === 'picture' && place.settings && settingsOf(was.get(id), my.get(id), their.get(id));
     if (kind === place && place === text && !settings) return kind;
@@ -198,23 +213,36 @@ export function merge(base, mine, theirs) {
   return tidy({ lines, ordered });
 }
 
-/** What is in `theirs` and not in `mine`, though both changed it since `seen`: in the form in which the API says what was written
- * over. It's for when the API can't. */
-export function writtenOver(seen, mine, theirs) {
-  const [was, my] = [byId(seen), byId(mine)];
-  return theirs.lines.flatMap((there) => {
-    const [before, here] = [was.get(there.id), my.get(there.id)];
-    // What is new there stays, also when it isn't here yet.
-    if (!before && !here) return [];
-    const isOver = (same) => !(before && same(there, before)) && !(here && (same(there, here) || (before && same(here, before))));
-    const clash = (what, theirs) => ({ part: 'block', block: there.id, what, theirs });
-    const found = isText(there) && isOver(sameText) ? [clash('text', { text: there.text, marks: toStored(there) })] : [];
-    if (there.level && isOver((one, other) => one.level === other.level)) found.push(clash('setting:level', there.level));
-    for (const [name, value] of Object.entries(there.settings ?? {})) {
-      if (isOver((one, other) => one.settings?.[name] === other.settings?.[name])) found.push(clash(`setting:${name}`, value));
+/** The page `now` without the step that made `before` into `after`, which others can have changed since. In a text, only the words of
+ * the step go. Null when somebody else has changed the same thing, so that nothing of theirs is taken away. */
+export function without(before, after, now) {
+  const [was, is, here] = [byId(before), byId(after), byId(now)];
+  const texts = new Map();
+  for (const id of new Set([...was.keys(), ...is.keys()])) {
+    const [old, made, there] = [was.get(id), is.get(id), here.get(id)];
+    if (old && made && sameLine(old, made)) continue;
+    if (!old) {
+      // The step made it, and it goes with everything in it.
+      if (there && !(sameText(there, made) && sameSettings(there, made) && sameSettings(made, there))) return null;
+      continue;
     }
-    return found;
-  });
+    if (!made) {
+      // The step took it away, and somebody has put it back already.
+      if (there && !sameLine(there, old)) return null;
+      continue;
+    }
+    if (!there) return null;
+    const isOthers = (same) => !same(old, made) && !same(there, made) && !same(there, old);
+    if (isOthers(sameKind) || isOthers(samePlace)) return null;
+    const settings = Object.keys({ ...changedSettings(old, made), ...changedSettings(made, old) });
+    if (settings.some((name) => ![old, made].some((one) => one.settings?.[name] === there.settings?.[name]))) return null;
+    if (!isOthers(sameText)) continue;
+    const text = together(made, old, there);
+    if (!text) return null;
+    texts.set(id, text);
+  }
+  const page = merge(after, before, now);
+  return texts.size ? { ...page, lines: page.lines.map((line) => (texts.has(line.id) ? { ...line, ...texts.get(line.id) } : line)) } : page;
 }
 
 /** What two people say about the same picture. Each thing is by itself, as in the API. */

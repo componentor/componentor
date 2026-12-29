@@ -11,7 +11,8 @@
   {{ notice_line(notice) }}
   <div class="as-is" data-live="content">{{ content }}</div>
   {% if live is not none %}<p class="hide" role="status" data-live-said="{{ t("live-said") }}"></p>{% endif %}
-</main>{% endif %}
+</main>
+<footer class="app-end">{% for place in places if place.link == "/dashboard/updates" %}<a href="{{ place.link }}">{{ t("version-end", version=version) }}{% if place.mark %} · {{ place.mark }}{% endif %}</a>{% else %}<span>{{ t("version-end", version=version) }}</span>{% endfor %}</footer>{% endif %}
 {% endcall %}
 {% if live is not none %}<template data-meanwhile data-title="{{ t("meanwhile") }}" data-empty="{{ t("meanwhile-empty") }}" data-gone="{{ t("meanwhile-gone") }}" data-gone-typed="{{ t("meanwhile-gone-typed") }}" data-yes="{{ t("value-yes") }}" data-no="{{ t("value-no") }}"><div class="notice" role="group" aria-label="{{ t("meanwhile") }}">{{ icon("alert") }}<div><b></b><p data-more></p><div class="theirs" data-theirs></div></div><p class="hide" role="alert" data-said></p></div>
 <div><p><bdi></bdi></p><div class="buttons"><button class="button button-line button-small" type="button" data-take>{{ t("meanwhile-take") }}</button><button class="button button-line button-small" type="button" data-keep>{{ t("meanwhile-keep") }}</button></div></div></template>{% endif %}

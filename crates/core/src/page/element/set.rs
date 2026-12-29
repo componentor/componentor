@@ -1,0 +1,156 @@
+//! The elements that a page can be made of, as one value that never changes.
+//!
+//! Whoever does something takes the set there is, and keeps it to the end: a [page](crate::page::Page) holds the one it
+//! was read with. When elements come, go or get a new version, somebody makes another set, looks whether it's right, and
+//! puts it in the place of the old one. Those who are busy with the old one aren't disturbed (record 0001, decision 86).
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, LazyLock};
+
+use super::{Definition, LANGUAGES};
+use crate::{Error, Result};
+
+/// The files of an element, as they are.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Folder {
+    /// `element.json`.
+    pub element: String,
+    /// `template.html`.
+    pub template: String,
+    /// `style.css`. Empty when it looks as the site's text does.
+    pub style: String,
+    /// The texts in each of [`LANGUAGES`].
+    pub languages: [String; LANGUAGES.len()],
+}
+
+/// A set of elements. A copy of it is the same set, and costs nothing.
+#[derive(Debug, Clone)]
+pub struct Elements(Arc<Set>);
+
+#[derive(Debug, Default)]
+struct Set {
+    /// In the order that people see them.
+    all: Vec<Arc<Definition>>,
+    /// The versions of each type, by its name.
+    by_name: BTreeMap<String, Vec<Arc<Definition>>>,
+}
+
+macro_rules! folders {
+    ($($name:literal $style:tt),+ $(,)?) => {
+        [$(Folder {
+            element: include_str!(concat!("../../../elements/", $name, "/element.json")).into(),
+            template: include_str!(concat!("../../../elements/", $name, "/template.html")).into(),
+            style: folders!(@style $name $style).into(),
+            languages: [
+                include_str!(concat!("../../../elements/", $name, "/languages/en.ftl")).into(),
+                include_str!(concat!("../../../elements/", $name, "/languages/nb.ftl")).into(),
+            ],
+        }),+]
+    };
+    (@style $name:literal styled) => { include_str!(concat!("../../../elements/", $name, "/style.css")) };
+    // It looks as the site's text does.
+    (@style $name:literal plain) => { "" };
+}
+
+impl Elements {
+    /// Our own elements, in the order that people see them.
+    #[must_use]
+    pub fn built_in() -> Self {
+        // This never changes. What a site has is this or a set made from it.
+        static BUILT_IN: LazyLock<Elements> = LazyLock::new(|| {
+            let folders = folders! {
+                "section" styled, "container" styled, "grid" styled, "spacer" styled, "divider" styled,
+                "heading" plain, "paragraph" plain, "list" plain, "list-item" plain, "quote" plain,
+                "button" styled, "link" styled, "icon" styled, "picture" plain, "video" styled,
+            };
+            // The files are built in, so a mistake in one is found by the first test.
+            Elements::none()
+                .with(&folders)
+                .unwrap_or_else(|error| panic!("{error}"))
+        });
+        BUILT_IN.clone()
+    }
+
+    /// No elements at all. A page read with it is only checked for its form: every element is one that nobody knows, and
+    /// is kept as it is.
+    #[must_use]
+    pub fn none() -> Self {
+        Self(Arc::default())
+    }
+
+    /// Another set, with these too. This one stays as it is.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] with what is wrong in which element, and there is no new set: also when one of this
+    /// type and version is there already.
+    pub fn with(&self, folders: &[Folder]) -> Result<Self> {
+        let mut set = Set {
+            all: self.0.all.clone(),
+            by_name: self.0.by_name.clone(),
+        };
+        for folder in folders {
+            let definition = Arc::new(Definition::read(folder).map_err(Error::Invalid)?);
+            let versions = set.by_name.entry(definition.name.clone()).or_default();
+            let place = versions.partition_point(|other| other.version < definition.version);
+            if versions
+                .get(place)
+                .is_some_and(|other| other.version == definition.version)
+            {
+                return Err(Error::Invalid(format!(
+                    "there are two elements `{}` with version {}",
+                    definition.name, definition.version
+                )));
+            }
+            versions.insert(place, Arc::clone(&definition));
+            set.all.push(definition);
+        }
+        Ok(Self(Arc::new(set)))
+    }
+
+    /// Another set, without the elements whose names start with `pack/`, as when a plugin is turned off.
+    #[must_use]
+    pub fn without(&self, pack: &str) -> Self {
+        let is_of = |name: &str| name.split_once('/').is_some_and(|(of, _)| of == pack);
+        let all = self.0.all.iter().filter(|one| !is_of(&one.name)).cloned();
+        let by_name = self.0.by_name.iter().filter(|(name, _)| !is_of(name));
+        Self(Arc::new(Set {
+            all: all.collect(),
+            by_name: by_name.map(|(name, all)| (name.clone(), all.clone())).collect(),
+        }))
+    }
+
+    /// The definition of an element type in the version that a page has.
+    pub(in crate::page) fn get(&self, name: &str, version: u32) -> Option<&Arc<Definition>> {
+        self.0.by_name.get(name)?.iter().find(|one| one.version == version)
+    }
+
+    /// The definition of an element type in the version that a new one gets.
+    pub(in crate::page) fn newest(&self, name: &str) -> Option<&Arc<Definition>> {
+        self.0.by_name.get(name)?.iter().rfind(|one| !one.only_read)
+    }
+
+    /// Each type in the version that a new one gets, in the order that people see them.
+    pub(in crate::page) fn all(&self) -> impl Iterator<Item = &Arc<Definition>> {
+        let is_newest = |one: &&Arc<Definition>| self.newest(&one.name).is_some_and(|newest| Arc::ptr_eq(newest, one));
+        self.0.all.iter().filter(is_newest)
+    }
+
+    /// The names of the types, for messages.
+    pub(in crate::page) fn names(&self) -> String {
+        let names: Vec<_> = self.all().map(|definition| format!("`{}`", definition.name)).collect();
+        names.join(", ")
+    }
+
+    /// The websites that visitors' browsers may ask for something because of an element.
+    pub fn outside(&self) -> impl Iterator<Item = &str> {
+        let all = self.0.all.iter();
+        all.flat_map(|definition| definition.outside.iter().map(String::as_str))
+    }
+}
+
+impl Default for Elements {
+    fn default() -> Self {
+        Self::built_in()
+    }
+}

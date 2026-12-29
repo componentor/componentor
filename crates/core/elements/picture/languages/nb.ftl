@@ -1,0 +1,11 @@
+name = Bilde
+description = Et bilde fra biblioteket, med bildetekst om du vil.
+setting-picture = Bilde
+setting-description = Beskrivelse
+setting-description-help = Hva bildet viser, for dem som ikke kan se det.
+setting-decorative = Bare pynt
+setting-decorative-help = For et bilde som ikke sier noe mer enn teksten. Skjermlesere hopper over det.
+setting-caption = Bildetekst
+setting-width = Bredde
+choice-width-text = Like bredt som teksten
+choice-width-wide = Bredere enn teksten

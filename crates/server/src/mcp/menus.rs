@@ -8,10 +8,10 @@ use componentor_core::operations::menus::{MenuDetails, MenuEdit, MenuView, NewMe
 use componentor_core::{Error, Id};
 use serde_json::{Value as Json, json};
 
-use super::tools::{Arguments, own};
+use super::tools::Arguments;
+use super::using::Using;
 use crate::api::{ServerHost, menus as api};
 use crate::changes;
-use crate::connections::Connection;
 use crate::limits::Counted;
 use crate::people::links::{self, About, Purpose};
 
@@ -21,7 +21,7 @@ const DRAFT: &str = "It's a draft. Visitors see it when it's published with publ
 pub(super) struct Board<'a> {
     pub host: &'a ServerHost,
     pub storage: &'a Counted,
-    pub connection: &'a Connection,
+    pub using: &'a Using<'a>,
 }
 
 fn with_text(mut json: Json) -> Json {
@@ -46,7 +46,7 @@ impl Board<'_> {
     }
 
     fn caller(&self) -> Caller {
-        self.connection.caller()
+        self.using.caller.clone()
     }
 
     async fn is_a_menu(&self, id: Id) -> laravel::Result<bool> {
@@ -113,7 +113,7 @@ impl Board<'_> {
             return Ok(None);
         }
         let menu = self.menus().preview(&self.caller(), id).await?;
-        let mut json = preview_link(self.connection, id).await?;
+        let mut json = preview_link(self.using, id).await?;
         json["title"] = menu.view.menu.name.into();
         Ok(Some(json))
     }
@@ -125,7 +125,7 @@ impl Board<'_> {
         let changes = self.menus().history(&self.caller(), id).await?;
         let changes = changes.iter().map(|change| {
             let mut json = change.to_json();
-            json["yours"] = own(&change.by, self.connection).into();
+            json["yours"] = self.using.did(&change.by).into();
             json
         });
         Ok(Some(json!({ "changes": changes.collect::<Json>() })))
@@ -153,11 +153,11 @@ impl Board<'_> {
 }
 
 /// A link that shows the draft of an entry or a menu.
-pub(super) async fn preview_link(connection: &Connection, id: Id) -> laravel::Result<Json> {
+pub(super) async fn preview_link(using: &Using<'_>, id: Id) -> laravel::Result<Json> {
     let about = About {
-        person: Some(connection.person_id),
+        person: Some(using.person),
         entry: Some(changes::uuid(id)),
-        connection: Some(connection.id),
+        connection: using.connection.map(|connection| connection.id),
         ..About::default()
     };
     let (_, link) = links::make(Purpose::Preview, about).await?;

@@ -3,6 +3,8 @@
 //! Nobody can type an address here, because we write only to addresses that somebody has verified (record 0007,
 //! Decision 4). They choose among the addresses that Google, GitHub and others have verified for their connected logins.
 
+use std::net::IpAddr;
+
 use laravel::db::{self, Builder, col, values};
 use laravel::str::Uuid;
 
@@ -104,7 +106,7 @@ pub async fn choose_contact(asker: Asker, address: &str) -> laravel::Result<Chos
         if let Err(too_many) = rate_limits::attempt(CONTACT, Who::Person(by.person)).await? {
             return Ok(Chosen::TooMany(too_many));
         }
-        change_contact(by, address).await?;
+        change_contact(by.person, Some(by.ip), address).await?;
         Ok(Chosen::Done)
     })
     .await;
@@ -120,27 +122,30 @@ pub async fn choose_contact(asker: Asker, address: &str) -> laravel::Result<Chos
 /// own, or to an address that the person has lost. If no other can be used, the old one stays, because
 /// there must be one.
 ///
-/// Needs the person's lock, in the same transaction.
-pub(crate) async fn keep_reachable(by: By) -> laravel::Result<()> {
-    let left = addresses(by.person).await?;
-    if contact(by.person).await?.is_some_and(|contact| left.contains(&contact)) {
+/// Without an address, the app did it by itself. Needs the person's lock, in the same transaction.
+pub(crate) async fn keep_reachable(person: Uuid, ip: Option<IpAddr>) -> laravel::Result<()> {
+    let left = addresses(person).await?;
+    if contact(person).await?.is_some_and(|contact| left.contains(&contact)) {
         return Ok(());
     }
     for address in left {
         let taken = db::table("people").filter(col("email").eq(&address)).count().await? > 0;
         if !taken {
-            return change_contact(by, &address).await;
+            return change_contact(person, ip, &address).await;
         }
     }
     Ok(())
 }
 
-async fn change_contact(by: By, address: &str) -> laravel::Result<()> {
-    let before = contact(by.person).await?.unwrap_or_default();
-    people_row(by.person).update(values! { email: address }).await?;
-    emails::addresses::may_have_left(by.person, &before).await?;
-    emails::contact_changed(by.person, &before, address).await?;
-    audit::record(by, Action::ContactChanged, None, None).await
+async fn change_contact(person: Uuid, ip: Option<IpAddr>, address: &str) -> laravel::Result<()> {
+    let before = contact(person).await?.unwrap_or_default();
+    people_row(person).update(values! { email: address }).await?;
+    emails::addresses::may_have_left(person, &before).await?;
+    emails::contact_changed(person, &before, address).await?;
+    match ip {
+        Some(ip) => audit::record(By { person, ip }, Action::ContactChanged, None, None).await,
+        None => audit::record_by_app(person, Action::ContactChanged).await,
+    }
 }
 
 async fn contact(person: Uuid) -> laravel::Result<Option<String>> {

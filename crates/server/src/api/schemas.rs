@@ -1,13 +1,16 @@
 //! What the documents that go in and out look like, as JSON Schema. The tests check every request they send and
 //! every answer they get against these.
 
+mod design;
+mod front_page;
+mod icons;
 mod menus;
 
 use componentor_core::access::Action;
 use componentor_core::content::PostStatus;
 use componentor_core::content::media::PictureFormat;
 use componentor_core::operations::MAX_EDITS;
-use componentor_core::page::element_schemas;
+use componentor_core::page::{Elements, style_schemas};
 use serde_json::{Map, Value as Json, json};
 
 /// An object with exactly these members. A name that ends in `?` may be left out.
@@ -127,6 +130,65 @@ fn pictures_used() -> Json {
     )
 }
 
+/// What uses a picture, or an icon.
+fn uses() -> Json {
+    object(&[
+        (
+            "entries",
+            about(
+                list(&object(&[
+                    ("id", text()),
+                    ("type", text()),
+                    ("title", text()),
+                    ("status", statuses()),
+                    ("unpublished_changes", yes_no()),
+                ])),
+                "The first entries that the caller may read.",
+            ),
+        ),
+        (
+            "menus",
+            about(
+                list(&object(&[("id", text()), ("name", text())])),
+                "The menus with it, for whoever may see menus.",
+            ),
+        ),
+        (
+            "others",
+            about(
+                whole(),
+                "How many more there are, also those that the caller may not read.",
+            ),
+        ),
+    ])
+}
+
+/// The icons of the site's own in an entry, for whoever shows it.
+fn icons_used() -> Json {
+    about(
+        list(&object(&[
+            ("id", about(text(), "The `icon` in an element.")),
+            (
+                "state",
+                about(
+                    json!({ "type": "string", "enum": ["there", "gone"] }),
+                    "Of one that is gone, only the words beside it are shown.",
+                ),
+            ),
+            ("name?", about(text(), "For those who may see the working copy.")),
+            (
+                "svg?",
+                about(text(), "How it looks, as a file. With the whole page only."),
+            ),
+            (
+                "drawing?",
+                json!({ "type": "object", "description": "What it's made of, for the builder." }),
+            ),
+        ])),
+        "The icons on the page that are in a set of the site, as they are now. The built-in ones aren't here.",
+    )
+}
+
 fn picture_file() -> Json {
     let hidden = json!({ "type": "string", "enum": ["place", "camera"] });
     object(&[
@@ -224,6 +286,18 @@ fn entry(with: (&str, Json)) -> Json {
             about(list(&text()), "Fields with a value that can't be sent yet."),
         ),
         ("pictures", pictures_used()),
+        ("icons", icons_used()),
+        (
+            "reminders",
+            about(
+                list(&object(&[
+                    ("element", text()),
+                    ("lacks", json!({ "enum": ["name", "description"] })),
+                    ("says", about(text(), "What is missing, and what to do about it.")),
+                ])),
+                "What people who listen to the page would miss. It can be published anyway.",
+            ),
+        ),
         ("allowed", actions()),
         with,
     ])
@@ -242,7 +316,13 @@ fn edits() -> Json {
         edit("replace_text", &[block(), ("text", text()), marks("marks?")]),
         edit("set_marks", &[block(), marks("marks")]),
         edit("set", &[block(), ("settings", json!({ "type": "object" }))]),
+        edit("set_style", &[block(), ("style", refer("Style"))]),
         edit("move", &[block(), ("at", refer("Place"))]),
+        edit("duplicate", &[block(), ("as?", about(text(), "The id of the copy. Otherwise it gets one."))]),
+        edit("wrap", &[
+            ("blocks", about(list(&text()), "Elements that stand next to each other.")),
+            ("in", about(refer("NewElement"), "What they are put in, with nothing inside yet.")),
+        ]),
         edit("remove", &[block()]),
         edit("set_title", &[("title", text())]),
         edit("set_slug", &[("slug", text())]),
@@ -251,8 +331,8 @@ fn edits() -> Json {
     ] })
 }
 
-/// Every schema, by its name.
-pub fn schemas() -> Json {
+/// Every schema, by its name, on a site with these elements.
+pub fn schemas(elements: &Elements) -> Json {
     let part = |more: &[(&str, Json)]| {
         let kinds = ["live", "title", "slug", "parent", "field", "block"];
         let mut members = vec![
@@ -269,6 +349,7 @@ pub fn schemas() -> Json {
             "code",
             json!({ "type": "string", "enum": [
                 "signed_out", "not_json", "not_a_file", "not_found", "refused", "overtaken", "read_again", "busy", "taken", "fields", "invalid",
+                "needs_title", "above_unpublished", "in_trash",
                 "too_much", "no_place", "no_room", "disk_full", "paused", "broken", "picture", "failed",
             ] }),
         ),
@@ -278,7 +359,18 @@ pub fn schemas() -> Json {
         ),
         ("action?", text()),
         ("reason?", text()),
-        ("allowed?", may(&[&Action::ALL[..], &Action::PICTURES].concat())),
+        (
+            "allowed?",
+            may(&[
+                &Action::ALL[..],
+                &Action::PICTURES,
+                &Action::MENUS,
+                &Action::ICONS,
+                &Action::DESIGN,
+                &Action::FRONT_PAGE,
+            ]
+            .concat()),
+        ),
         ("free?", about(text(), "An address like it that is free, with `taken`.")),
         (
             "wait?",
@@ -297,6 +389,13 @@ pub fn schemas() -> Json {
         ("picture?", refer("RefusedPicture")),
         ("version?", text()),
         ("clashes?", list(&refer("Clash"))),
+        (
+            "is_save?",
+            about(
+                json!({ "type": "boolean" }),
+                "Yes when the request had a `save`, or can't be read, and nothing was done.",
+            ),
+        ),
         (
             "fields?",
             list(&object(&[("field", text()), ("label", text()), ("message", text())])),
@@ -365,6 +464,7 @@ pub fn schemas() -> Json {
             ("text", about(text(), "The start of its text.")),
             ("length", about(json!({ "type": "integer" }), "How many characters the whole text has.")),
             ("level?", json!({ "type": "integer" })),
+            ("missing?", about(yes_no(), "Whether the site has no such element now. What is in it is kept.")),
         ])))),
         "EntryList": object(&[
             ("entries", list(&object(&[
@@ -407,7 +507,7 @@ pub fn schemas() -> Json {
         ]),
         "Page": object(&[("format", json!({ "const": 1 })), ("root", list(&refer("Element")))]),
         "Element": element,
-        "NewElement": { "oneOf": element_schemas() },
+        "NewElement": { "oneOf": elements.schemas() },
         "Mark": object(&[
             ("type", json!({ "type": "string", "enum": ["bold", "italic", "link"] })),
             ("from", about(json!({ "type": "integer" }), "The first character it's on, counted in Unicode code points.")),
@@ -423,13 +523,33 @@ pub fn schemas() -> Json {
         "Edits": object(&[
             ("version", about(text(), "The version of the entry that the edits were made on.")),
             ("edits", json!({ "type": "array", "items": refer("Edit"), "minItems": 1, "maxItems": MAX_EDITS })),
+            ("save?", refer("Save")),
         ]),
+        "Save": about(object(&[
+            ("window", about(text(), "A UUID that the window makes up when it opens.")),
+            ("number", about(whole(), "Which save of that window it is, from 1. Each is higher than the one before.")),
+            ("by_ai?", json!({
+                "type": "boolean",
+                "description": "Yes when an AI tool in the browser made the change, in the window of this person. Then it's done \
+                                by the rules for AI tools, and the history says so.",
+            })),
+            ("seen", about(object(&[
+                ("title?", anything("The title.")),
+                ("slug?", anything("The slug.")),
+                ("parent?", anything("The parent.")),
+                ("fields?", json!({ "type": "object" })),
+                ("elements?", json!({ "type": "array", "items": { "type": "object" } })),
+            ]), "What that person had on the screen of the parts that this changes, before they changed them. The elements are \
+                without what is inside them. Of what is taken away, every element in it is here.")),
+        ]), "For a window that somebody writes in. The same save is done once: when it comes again because its answer got \
+            lost, it gets the same answer, with the entry as it is now. What others wrote elsewhere in the same text since it was `seen` \
+            is kept. `overwritten` has what else differs from what was `seen`."),
         "Edit": edits(),
         "Seen": object(&[("version", about(text(), "The version of the entry that the caller looked at."))]),
         "Change": object(&[("change", about(text(), "The id of a change, from the history."))]),
         "EditedEntry": object(&[
             ("entry", refer("Entry")),
-            ("inserted", about(list(&text()), "The ids of the new elements, one for each `insert`.")),
+            ("inserted", about(list(&text()), "The ids of the new elements, one for each `insert`, `duplicate` and `wrap`.")),
             ("overwritten", about(
                 list(&refer("Clash")),
                 "Parts that were changed since that version, and that this changed again. `theirs` is in the \
@@ -447,12 +567,14 @@ pub fn schemas() -> Json {
             ("kind", about(text(), "`user` for a person, and `mcp_client` for an AI tool.")),
             ("user", about(text_or_null(), "The person, or the one an AI tool acts for.")),
             ("tool", about(text_or_null(), "What it was done through, such as `dashboard` or `Claude`.")),
+            ("name?", about(text_or_null(), "What the person is called. Only in the answer to a save in the dashboard.")),
         ]),
         "Preview": object(&[
             ("version", text()),
             ("language", text()),
             ("title", about(text(), "Text, not HTML.")),
             ("html", about(text(), "Safe HTML. Each element has its id in `data-block`.")),
+            ("css", about(text(), "What the elements on it look like, on top of the design of the site.")),
             ("text", text()),
         ]),
         "History": object(&[("changes", list(&object(&[
@@ -537,16 +659,7 @@ pub fn schemas() -> Json {
                 ("gone_at", about(time(), "When it's deleted, in milliseconds since 1970.")),
             ])), "The files it had before, newest first. Empty for whoever may not replace it.")),
         ]),
-        "PictureUses": object(&[
-            ("entries", about(list(&object(&[
-                ("id", text()),
-                ("type", text()),
-                ("title", text()),
-                ("status", statuses()),
-                ("unpublished_changes", yes_no()),
-            ])), "The first entries that the caller may read.")),
-            ("others", about(whole(), "How many more there are, also those that the caller may not read.")),
-        ]),
+        "PictureUses": uses(),
         "PictureSpace": object(&[
             ("used", about(whole(), "How many bytes all pictures take, with their copies, earlier files and the trash.")),
             ("most", about(json!({ "type": ["integer", "null"] }), "How many they may take. `null` without a limit.")),
@@ -580,7 +693,15 @@ pub fn schemas() -> Json {
         "Error": object(&[("error", error)]),
         "Unreadable": about(object(&[("message", text())]), "What is answered before anyone looks at who is calling."),
     });
-    for (name, schema) in menus::schemas() {
+    let [style, properties] = style_schemas();
+    all["Style"] = style;
+    all["StyleProperties"] = properties;
+    for (name, schema) in design::schemas()
+        .into_iter()
+        .chain(menus::schemas())
+        .chain(icons::schemas())
+        .chain(front_page::schemas())
+    {
         all[name] = schema;
     }
     all

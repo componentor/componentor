@@ -1,0 +1,110 @@
+{# What protects a site is in records 0006 (sign-in), 0009 (pictures) and 0012 (updates). #}
+{% extends "site::layouts.topic" %}
+{% from "site::partials.ui" import icon, state, cursor %}
+{% set crumb = "Security" %}
+{% block title %}A secure CMS in Rust, and what protects it | Componentor{% endblock %}
+{% block description %}Safe Rust, passkeys, limits on guessing, a program of its own for each picture and updates signed twice. What each one stops, and what isn’t covered.{% endblock %}
+{% set built = "test" if facts else "done" %}
+{# They came with 0.2.0. #}
+{% set updates = "now" if facts and not facts.updates_itself else built %}
+{% set faq = [
+  ("Can Componentor be hacked?", "Yes, like every program. What we can do is to have fewer ways in, make each of them harder, and limit what somebody gets if they come through. This page says how, so that you can judge it yourself."),
+  ("How do I report a security hole?", "Write to post@siglar.no with “Security” first in the subject" ~ (", or use “Report a vulnerability” on GitHub" if facts and facts.source else "") ~ ". A person reads it and answers. Please don’t tell others before it’s fixed, and only try things on a site of your own."),
+  ("Which versions get security fixes?", "Only the newest test version. On a Mac and on Linux, small updates with fixes install themselves. With Docker, you change to the new image."),
+  ("Is it secure enough for a real website?", "Not yet. It’s an early test version, and we say so on the download page. Use it to look around, with nothing important in it.")
+] %}
+{% block parts %}
+<section class="hero wrap hero-topic">
+  <div class="glow" data-loop aria-hidden="true"><i class="glow-ai"></i><i class="glow-you" data-follow></i></div>
+  <h1><span class="line">Made to be hard</span> <span class="line">to break into</span></h1>
+  <div class="hero-side">
+    <p class="lead">No program is safe from everything. So here is what somebody would try, what they’d meet, and what we don’t cover.</p>
+    {{ state(built) }}
+  </div>
+  <figure class="show">
+    <div class="ui tries">
+      <p class="ui-top"><b>What somebody tries</b><b>What they meet</b></p>
+      <ul>
+        {% for id, attempt, meets in [
+          ("key", "Guess a password", "After 20 wrong ones in 10 minutes, that address has to wait."),
+          ("chat", "Steal an AI tool’s pass", "It works for 15 minutes at most, and only for what you let the tool do."),
+          ("media", "Hide something in a picture", "It’s opened in a program of its own, without the database and the keys."),
+          ("code", "Put a script on a page", "Pages for visitors run no scripts, whoever wrote them."),
+          ("download", "Offer you a false update", "It needs two signatures that only we can make.")
+        ] %}<li>{{ icon(id) }}<b>{{ attempt }}</b><i></i><span>{{ meets }}</span></li>
+        {% endfor %}
+      </ul>
+    </div>
+  </figure>
+</section>
+
+<section class="topic wrap" id="rust">
+  <div class="split">
+    <div class="words"><h2>Why Rust makes a difference</h2><p>Many serious holes in programs are mistakes with memory: something is used after it was thrown away, or read past its end. Safe Rust rules those out. A program with such a mistake is never made, because the compiler says no.</p><p>The core of Componentor allows nothing but safe Rust. A few places close to the operating system need more, and are kept small. Two things we build on are in C: SQLite, and the part that writes WebP pictures.</p></div>
+    <div class="ui refuse in in-rise" role="img" aria-label="Drawing: four lines of Rust. A picture is given away to be stored, and then used once more. The compiler refuses, and says that the picture was already moved.">
+      <p class="ui-top"><b>Before there is a program</b><span>rustc</span></p>
+      <pre><span>let picture = read(file);</span>
+<span>store(picture);</span>
+<span>show(<ins>picture</ins>);</span></pre>
+      <p class="refuse-end">{{ icon("close") }}<span><b>error[E0382]: use of moved value: `picture`</b>So the mistake never reaches your site.</span></p>
+    </div>
+  </div>
+</section>
+
+<section class="topic wrap" id="sign-in">
+  <div class="words words-wide"><h2>Nothing to steal beats something to remember</h2><p>Your device keeps the passkey, and uses it only on the real address. So it can’t be guessed, reused or typed into a false page.</p></div>
+  <div class="two-doors">
+    <article class="ui in in-left"><p class="ui-top"><b>On a site of your own</b></p><div>
+      <ul class="ticks">{% for one in ["Your face, your fingerprint or your device’s PIN", "A password of at least 12 characters, if your device has no passkeys", "Ten recovery codes, for the day you lose the device", "Invitations that work once, for 7 days", "Signed out after 24 hours without use, and after 14 days at most", "The big things ask who you are again"] %}<li>{{ icon("check") }}{{ one }}</li>{% endfor %}</ul>
+      <p class="not-yet"><b>Not there yet</b>A second step, and Google, GitHub and Apple</p>{{ state(built) }}</div></article>
+    <article class="ui in in-right"><p class="ui-top"><b>On componentor.com</b></p><div>
+      <ul class="ticks">{% for one in ["Google, GitHub or Apple, and no password at all" if has_apple else "Google or GitHub, and no password at all", "A passkey, once you have an account", "An app with codes as a second step", "Recovery codes here too", "7 days to undo it, if a thief adds a passkey first"] %}<li>{{ icon("check") }}{{ one }}</li>{% endfor %}</ul>
+      {% if not has_apple %}<p class="not-yet"><b>Not there yet</b>Apple</p>{% endif %}{{ state("live" if has_terms else "done") }}</div></article>
+  </div>
+</section>
+
+<section class="night" id="pictures">
+  <div class="wrap">
+    <div class="words words-wide"><h2>Pictures are opened at arm’s length</h2><p>Programs that open pictures have often been the way in, because the file decides what they do. So here each one is opened somewhere with nothing to find, by code in Rust. Visitors only get the new copies. The original is kept for those who may edit it.</p>{{ state(built) }}</div>
+    <div class="clean" role="img" aria-label="Drawing: a photo called holiday.jpg arrives, with a place, a time and something unknown hidden in it. It’s opened in a program of its own, without the database, the keys and the network, which then ends. Out come new copies with only the picture in them.">
+      <div class="in in-left"><p><b>holiday.jpg</b>What was sent</p><ul><li>{{ icon("media") }}The picture</li><li class="is-bad">{{ icon("pin") }}Where it was taken</li><li class="is-bad">{{ icon("clock") }}When</li><li class="is-bad">{{ icon("code") }}Something else</li></ul></div>
+      <div class="clean-room in in-rise"><p><b>A program of its own</b>It ends when it’s done</p><ul><li>{{ icon("lock") }}No database</li><li>{{ icon("lock") }}No keys</li><li>{{ icon("lock") }}No way out</li></ul></div>
+      <div class="in in-right"><p><b>New copies</b>What visitors get</p><ul><li>{{ icon("media") }}The picture</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="topic wrap" id="updates">
+  <div class="split split-flip">
+    <div class="words"><h2>An update needs two signatures</h2><p>One is a classic signature, and one is made to hold against quantum computers. Your site checks both before it installs anything, and somebody who gets into the place we send updates from still can’t make them.</p><p>Fixes install themselves at a quiet time. If a new version doesn’t work, the site goes back by itself, and you can go back too: the last three are kept.</p>{{ state(updates) }}{% if facts %}<p class="further"><a class="link" href="/guide/update">How updates work</a></p>{% endif %}</div>
+    <div class="ui parcel" role="img" aria-label="Drawing: a new version arrives with two signatures, Ed25519 and ML-DSA-65. Both are right, so it’s installed. Below are the versions that are kept, with a way back to the one before.">
+      <p class="parcel-top">{{ icon("box") }}<span><b>A new version</b>Checked before it’s opened</span></p>
+      <p class="seal in in-tick">{{ icon("check") }}<b>Ed25519</b><span>Classic</span></p>
+      <p class="seal in in-tick">{{ icon("check") }}<b>ML-DSA-65</b><span>Post-quantum</span></p>
+      <ul>{% for name, text in [("The new one", "In use"), ("The one before", "Go back"), ("And one more", "Go back")] %}<li{% if loop.first %} class="is-here"{% endif %}><b>{{ name }}</b><span>{{ text }}</span></li>{% endfor %}</ul>
+    </div>
+  </div>
+</section>
+
+<section class="topic wrap" id="quantum">
+  <div class="words words-wide"><h2>What a quantum computer couldn’t open, and what it could</h2><p>Nobody has shown one that can do this. But what is recorded today can be kept until somebody does, so it matters which parts are ready.</p></div>
+  <div class="covered">
+    <div><h3>{{ icon("shield") }}Covered</h3><ul>
+      {% for name, text, kind in [
+        ("Your connection to componentor.com", "X25519 and ML-KEM-768 together, when your browser supports it.", "live"),
+        ("Updates of Componentor", "Signed with Ed25519 and ML-DSA-65. Both have to be right.", updates),
+        ("What your site encrypts itself", "AES with a key of 256 bits, which is long enough as far as anyone knows.", built),
+        ("Plugins", "Ours get the same two signatures as updates.", "now")
+      ] %}<li class="in in-tick"><b>{{ name }}</b><span>{{ text }}</span>{{ state(kind) }}</li>
+      {% endfor %}</ul></div>
+    <div class="is-open"><h3>{{ icon("clock") }}Not covered</h3><ul>
+      {% for name, text in [
+        ("Passkeys", "They use classic signatures. Devices and browsers have to change first, and then we can."),
+        ("Signing in with Google, GitHub or Apple" if has_apple else "Signing in with Google or GitHub", "It rests on their cryptography, and not on ours."),
+        ("The connection to a site you run yourself", "HTTPS is made by the server in front of your site. Some have the new key exchange, and some don’t."),
+        ("What isn’t locked at all", "Your posts and pages are in your database as they are. Whoever gets the disk can read them.")
+      ] %}<li class="in in-tick"><b>{{ name }}</b><span>{{ text }}</span></li>
+      {% endfor %}</ul></div>
+  </div>
+</section>
+{% endblock %}

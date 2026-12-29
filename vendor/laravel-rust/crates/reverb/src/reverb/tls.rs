@@ -28,7 +28,6 @@ const BACKLOG: usize = 1024;
 pub(super) fn config(tls: &Tls, base: &Path) -> crate::Result<Arc<ServerConfig>> {
     use crate::ErrorContext as _;
 
-    crate::tls::install_crypto_provider();
     let certificate = base.join(&tls.certificate);
     let chain = CertificateDer::pem_file_iter(&certificate)
         .and_then(Iterator::collect::<Result<Vec<_>, _>>)
@@ -53,7 +52,9 @@ pub(super) fn config(tls: &Tls, base: &Path) -> crate::Result<Arc<ServerConfig>>
         })?,
     };
 
-    let mut config = ServerConfig::builder()
+    let mut config = ServerConfig::builder_with_provider(crate::tls::crypto_provider())
+        .with_safe_default_protocol_versions()
+        .context("TLS can't be set up")?
         .with_no_client_auth()
         .with_single_cert(chain, key)
         .context("the TLS certificate and private key don't belong together")?;

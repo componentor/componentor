@@ -6,6 +6,7 @@
   "new": "Are you new here?",
   "known": "You already have an account",
   "unverified": "Verify your email address first",
+  "nothing-opens-it": "An account with this address waits to be deleted",
   "connect": "Connect this login?",
   "empty": "Move this login?",
   "blocked": "This login is blocked",
@@ -34,13 +35,16 @@
   {{ passkey("join") }}
 </section>
 {% elif page.situation == "known" %}
-<p>There’s already an account with this email address. Sign in with {{ page.known|join(" or ") }}, then connect {{ page.login }}.</p>
+<p>There’s already an account with this email address. Sign in with {{ page.known|join(" or ") or "your passkey" }}, then connect {{ page.login }}.</p>
 <p>We never connect logins by themselves, because an email address can change hands.</p>
 <div class="buttons">
   {% for provider in providers if provider.name in page.known %}{{ go_to(provider, "Continue with " ~ provider.name, "join") }}
   {% endfor %}
 </div>
 {{ passkey("join") }}
+{% elif page.situation == "nothing-opens-it" %}
+<p>There’s already an account with this email address, but the only login that opened it was deleted. Nobody can get in to it any more, so it will be deleted on {{ moment(page.gone_at) }}. After that, you can create a new one with this login.</p>
+<p>If that account is yours and you need something from it, write to the address at the bottom of this page.</p>
 {% elif page.situation == "unverified" %}
 <p>{{ page.login }} hasn’t confirmed that this email address is yours, and we need one that works to reach you. Verify your address in your settings at {{ page.login }}, then sign in here again.</p>
 <section class="group">

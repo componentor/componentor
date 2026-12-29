@@ -1,0 +1,11 @@
+{# Before an icon or a set is deleted for good: where it's used. #}
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.media.parts" import used %}
+{% set here = "/dashboard/media" %}{% set trail = [(t("menu-media"), "/dashboard/media"), (t("icons"), page.list), (page.set_name, page.back), (t("delete"), "#")] %}
+{% set title = t("icons-delete-title", name=page.name) %}
+{% block title %}{{ title }}{% endblock %}
+{% block scripts %}<link rel="stylesheet" href="/dashboard/media.css"><link rel="stylesheet" href="/dashboard/icons.css">{% endblock %}
+{% block content %}<div class="page"><h1>{{ title }}</h1>{% if page.icon %}<p class="icons-one">{{ page.icon.drawn|safe }}</p>{% endif %}
+<p>{% if page.is_set %}{{ t("icons-delete-set-text", count=page.count) }}{% else %}{{ t("icons-delete-text") }}{% endif %}</p>
+{% if page.used.count %}<p><b>{{ t("icons-used") }}</b></p>{{ used(page.used.pages, page.used.others) }}<p>{{ t("icons-used-text") }}</p>{% endif %}
+<form class="form" method="post" action="{{ page.base }}">{% if page.used.count %}<input type="hidden" name="also_used" value="yes">{% endif %}<div class="form-end"><button class="button button-danger">{{ t("delete") }}</button><a class="button button-line" href="{{ page.back }}">{{ t("cancel") }}</a></div></form></div>{% endblock %}

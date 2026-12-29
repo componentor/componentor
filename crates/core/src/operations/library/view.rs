@@ -2,19 +2,16 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::trash::points_at;
+use super::trash::menus_with;
 use super::{Library, Loaded, PictureChange, kept_until};
 use crate::access::{Access, Action, Caller, PictureSubject};
 use crate::content::media::{CopyKind, ORIGINAL};
-use crate::content::{Picture, PictureFile, PostStatus, all_with_ids};
+use crate::content::{Picture, PictureFile, all_with_ids};
 use crate::files::FilePath;
-use crate::operations::{Content, Host};
+use crate::operations::{Host, Uses};
 use crate::ports::Storage;
 use crate::record::{Kind, Record};
 use crate::{Actor, Error, Id, Result, Timestamp};
-
-/// How many of the entries that use a picture are named.
-const MOST_NAMED: usize = 20;
 
 /// A picture in the library.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,31 +53,6 @@ pub struct PictureCalled {
     pub name: String,
     /// Whether it still exists. In the trash counts.
     pub is_there: bool,
-}
-
-/// An entry that uses a picture.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PictureUse {
-    /// The entry.
-    pub entry: Id,
-    /// Its type, such as `page`.
-    pub post_type: String,
-    /// Its title. The newest there is.
-    pub title: String,
-    /// Where it stands.
-    pub status: PostStatus,
-    /// Whether it has changes that aren't published. Always `false` when the caller may not see that.
-    pub is_changed: bool,
-}
-
-/// What uses a picture.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Uses {
-    /// The first entries that the caller may read.
-    pub entries: Vec<PictureUse>,
-    /// How many more there are: those after the first, and those that the caller may not read. Above 1,000 it says
-    /// 1,000.
-    pub others: usize,
 }
 
 /// A file that a picture had before, and can get again.
@@ -197,35 +169,9 @@ impl<S: Storage, H: Host> Library<'_, S, H> {
     }
 
     async fn uses(&self, access: &Access, pictures: &[Id]) -> Result<Uses> {
-        let rows = self
-            .storage
-            .rows(&points_at(pictures), &["from_kind", "from_id"])
-            .await?;
-        // An entry and its working copy have the same id, and count once.
-        let users: BTreeSet<Id> = rows.iter().filter_map(|row| row.id_in("from_id")).collect();
-        let entries = rows.iter().filter(|row| {
-            let kind = row.text("from_kind").unwrap_or_default();
-            kind == Kind::Post.as_str() || kind == Kind::Draft.as_str()
-        });
-        let entries: BTreeSet<Id> = entries.filter_map(|row| row.id_in("from_id")).collect();
-        let content = Content::new(self.storage, self.host);
-        let mut named = Vec::new();
-        for entry in entries.into_iter().take(MOST_NAMED) {
-            let known = content.known(access, entry).await?;
-            if let Some((known, version)) = known.and_then(|known| known.version.map(|version| (known, version))) {
-                named.push(PictureUse {
-                    entry,
-                    status: known.status,
-                    is_changed: version.has_draft(),
-                    post_type: known.post_type,
-                    title: known.title,
-                });
-            }
-        }
-        Ok(Uses {
-            others: users.len() - named.len(),
-            entries: named,
-        })
+        let menus = menus_with(self.storage, pictures).await?.into_iter();
+        let menus = menus.map(|menu| (menu.id, menu.name)).collect();
+        Uses::of(self.storage, self.host, access, (Kind::Media, pictures), menus).await
     }
 
     /// Where the original is, and what to call it when it's saved. `earlier` is the one of an earlier file.

@@ -1,0 +1,1 @@
+<span role="{% if icon.drawn %}{% if description %}img{% end %}{% end %}" aria-label="{% if icon.drawn %}{{ description }}{% end %}" aria-hidden="{% if not description %}true{% end %}">{% if icon.drawn %}{{ icon }}{% else %}<span>{{ description }}</span>{% end %}</span>

@@ -14,10 +14,10 @@ use crate::audit::{self, Action, By};
 use crate::bans::{self, blocked_logins};
 use crate::roles::Role;
 use crate::session::{self, Proof, now};
-use crate::sign_in::Identity;
+use crate::sign_in::{Identity, apple};
 use crate::{
-    deleted, details, emails, fair_names, hosting, leaving, notices, organizations, passkeys, safety, second_step,
-    site_names, staff, terms,
+    deleted, details, emails, fair_names, hosting, leaving, no_way_in, notices, organizations, passkeys, safety,
+    second_step, site_names, staff, terms,
 };
 
 pub(crate) const PERSONAL: &str = "personal";
@@ -36,6 +36,16 @@ pub struct Person {
 #[derive(Debug, Clone, db::FromRow)]
 pub struct Login {
     pub id: Uuid,
+    pub provider: String,
+    pub email: Option<String>,
+    pub connected_at: Timestamp,
+}
+
+/// A login, with whose it is.
+#[derive(Debug, Clone, db::FromRow)]
+pub(crate) struct LoginAt {
+    pub id: Uuid,
+    pub person_id: Uuid,
     pub provider: String,
     pub email: Option<String>,
     pub connected_at: Timestamp,
@@ -70,6 +80,16 @@ pub async fn login_of(person: Uuid, identity: &Identity) -> laravel::Result<Opti
         .use_write_connection()
         .select(LOGIN)
         .filter(col("person_id").eq(person))
+        .first()
+        .await
+}
+
+/// The login of whoever has this ID at a provider, if it opens an account.
+pub(crate) async fn login_at(provider: &str, user_id: &str) -> laravel::Result<Option<LoginAt>> {
+    identities()
+        .use_write_connection()
+        .select(["id", "person_id", "provider", "email", "connected_at"])
+        .filter(col("provider").eq(provider) & col("provider_user_id").eq(user_id))
         .first()
         .await
 }
@@ -346,6 +366,7 @@ pub async fn delete(person: Uuid) -> laravel::Result<()> {
     passkeys::delete(person).await?;
     terms::delete(person).await?;
     notices::delete(person).await?;
+    apple::delete_notices(person).await?;
     identities().filter(col("person_id").eq(person)).delete().await?;
     let account = personal_account(person).await?;
     if let Some(account) = account.clone().value("id").await? {
@@ -458,12 +479,27 @@ pub async fn remove_login(asker: Asker, id: Uuid, on: &[&str], proof: Proof) -> 
         if let Some(address) = verified_address {
             emails::addresses::may_have_left(by.person, &address).await?;
         }
-        details::keep_reachable(by).await?;
+        details::keep_reachable(by.person, Some(by.ip)).await?;
         start_new_round(asker).await?;
         audit::record(by, Action::LoginRemoved, Some(id), Some(&login.provider)).await?;
         Ok(Removed::Done(login.provider.clone()))
     })
     .await
+}
+
+/// A provider says that this login was deleted there (Decision 40). Unlike [`remove_login`], it can be the last one: it
+/// opens nothing any more, whatever we do. Needs the person's lock, in the same transaction.
+pub(crate) async fn login_is_gone(login: &LoginAt) -> laravel::Result<()> {
+    let person = login.person_id;
+    let address = verified_address(login.id).await?;
+    identities().filter(col("id").eq(login.id)).delete().await?;
+    if let Some(address) = address {
+        emails::addresses::may_have_left(person, &address).await?;
+    }
+    details::keep_reachable(person, None).await?;
+    session::end_started_with(person, &login.provider, now()).await?;
+    audit::record_by_app_to(person, Action::LoginGone, login.id, &login.provider).await?;
+    no_way_in::begins_if_so(person).await
 }
 
 async fn verified_address(login: Uuid) -> laravel::Result<Option<String>> {

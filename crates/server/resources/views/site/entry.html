@@ -18,7 +18,7 @@
 {% endfor %}{% endif %}{% endif %}{% endblock %}
 {% block content %}<article>
   {% if page.picture %}<figure class="main-picture">{{ page.picture|safe }}</figure>{% endif %}
-  <h1>{{ page.title or t("no-title") }}</h1>
+  {% if not page.has_title %}<h1>{{ page.title or t("no-title") }}</h1>{% endif %}
   {% if page.date %}<p class="date"><time datetime="{{ page.date[0] }}">{{ page.date[1] }}</time></p>{% endif %}
   {% if page.versions %}<ul class="versions">{% for other in page.versions %}<li><a href="{{ other.href }}" hreflang="{{ other.tag }}" lang="{{ other.tag }}">{{ other.name }}</a></li>{% endfor %}</ul>{% endif %}
   <div class="text">{{ page.html|safe }}</div>

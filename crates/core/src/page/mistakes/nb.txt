@@ -1,0 +1,317 @@
+# What can be wrong in a page, first as the core says it and then in Norwegian. {a} is something from the page, and stays as it
+# is. {A} is one of these messages again, or a part of one. The first that fits counts, so what fits more comes further down.
+
+line {a}: {B}
+linje {a}: {B}
+
+the element {a}: {B}
+elementet {a}: {B}
+
+a page takes at most {a} bytes as text, and this one takes {b}. Divide it into several pages
+en side kan ha høyst {a} byte som tekst, og denne har {b}. Del den i flere sider
+
+a page takes at most {a} bytes, and this one takes {b}. Divide it into several pages
+en side kan ha høyst {a} byte, og denne har {b}. Del den i flere sider
+
+a page has at most {a} elements. Divide it into several pages
+en side har høyst {a} elementer. Del den i flere sider
+
+elements can be inside each other at most {a} levels deep
+elementer kan ligge inni hverandre i høyst {a} nivåer
+
+there's no element `<{a}>`. {B}
+det finnes ikke noe element som heter `<{a}>`. {B}
+
+This site has `{a}`
+Dette nettstedet har `{a}`
+
+a `<{a}>` has no `<slot>`. Put what is inside right in it
+en `<{a}>` har ingen `<slot>`. Legg innholdet rett i den
+
+this element has version {a}, and keeps it. Leave out `version`, or `id` for a new element
+dette elementet har versjon {a} og beholder den. Utelat `version`, eller `id` hvis det skal være et nytt element
+
+`<{a}>` has no end. It ends with `{b}`
+`<{a}>` mangler slutt. Den slutter med `{b}`
+
+`<{a}>` has no end before `{b}`
+`<{a}>` mangler slutt før `{b}`
+
+a tag at the end of something looks like `</section>`
+en tagg som avslutter noe, ser slik ut: `</section>`
+
+`{a}` ends something that never began
+`{a}` avslutter noe som aldri begynte
+
+notes such as `<!-- … -->` can't be kept in a page, so take it out
+notater som `<!-- … -->` kan ikke være med på en side, så ta det bort
+
+a `<` begins a tag. In a text it's written as `&lt;`
+en `<` begynner en tagg. I en tekst skrives den som `&lt;`
+
+the text of a `<{a}>` comes before the elements in it
+teksten i en `<{a}>` kommer før elementene i den
+
+a `<{a}>` has no text of its own. Put it in a `<paragraph>` in it
+en `<{a}>` har ingen egen tekst. Legg teksten i en `<paragraph>` inni den
+
+a text is always in something. Put it in a `<paragraph>`
+en tekst er alltid i noe. Legg den i en `<paragraph>`
+
+`&{a};` isn't a character here. Write the character itself, or `&amp;` for an &
+`&{a};` er ikke et tegn her. Skriv selve tegnet, eller `&amp;` for en &
+
+a `<{a}>` says nothing more
+en `<{a}>` kan ikke si noe mer
+
+a link looks like `<a href="/about">About us</a>`, with nothing more
+en lenke ser slik ut, uten noe mer: `<a href="/about">Om oss</a>`
+
+this is in a `<{a}>` already
+dette er allerede i en `<{a}>`
+
+a slot looks like `<slot name="aside">`
+en slot ser slik ut: `<slot name="aside">`
+
+a `version` is a whole number from 1
+en `version` er et helt tall fra 1 og oppover
+
+an `id` is ten lowercase letters and digits, in quotes
+en `id` er ti små bokstaver og tall, i anførselstegn
+
+{a} can't be the id of an element: it's ten lowercase letters and digits
+{a} kan ikke være id-en til et element: den er ti små bokstaver og tall
+
+two elements have the id {a}. Leave the id out of a copy, and it gets one of its own
+to elementer har id-en {a}. Utelat den i en kopi, så får kopien sin egen
+
+{a} isn't a type of element. This site has {b}
+{a} er ikke en type element. Dette nettstedet har {b}
+
+this site has no element `{a}` in version {b}. It has {c}
+dette nettstedet har ikke elementet `{a}` i versjon {b}. Det har {c}
+
+this site doesn't have `<{a}>` in version {b}, so one can only be copied as it is, moved or removed. Keep its `id`
+dette nettstedet har ikke `<{a}>` i versjon {b}, så elementet kan bare kopieres som det er, flyttes eller slettes. Behold `id`-en
+
+this site doesn't have the element `{a}` in this version, so {b} can only be copied, moved or removed
+dette nettstedet har ikke elementet `{a}` i denne versjonen, så {b} kan bare kopieres, flyttes eller slettes
+
+the slot `{a}` gets something new when all that was in it has gone. Save the new first, and then move the rest
+sloten `{a}` får noe nytt når alt som var i den, er borte. Lagre det nye først, og flytt resten etterpå
+
+the `{a}` {b} has no slot `{c}`. What is inside goes in `{d}`
+`{a}` {b} har ingen slot som heter `{c}`. Innholdet legges i `{d}`
+
+the slot `{a}` of the element {b} must be a list of elements
+sloten `{a}` i elementet {b} må være en liste med elementer
+
+the `{a}` {b} has no text of its own
+`{a}` {b} har ingen egen tekst
+
+`{a}` of the element {b} must be an object, not {C}
+`{a}` i elementet {b} må være et objekt, ikke {C}
+
+an element ended up inside itself
+et element havnet inni seg selv
+
+the element {a} can't be inside itself
+elementet {a} kan ikke være inni seg selv
+
+there is no element {a} on the page. Someone may have removed it: read the page again
+det finnes ikke noe element {a} på siden. Noen kan ha slettet det
+
+there is an element {a} already. Leave out `as`, and the copy gets an id of its own
+det finnes allerede et element {a}
+
+this tag has no end: a `>` is missing
+denne taggen mangler slutt: det trengs en `>`
+
+a tag looks like `<heading level="2">`. This isn't part of one: {a}
+en tagg ser slik ut: `<heading level="2">`. Dette hører ikke hjemme i en: {a}
+
+`{a}` is there twice
+`{a}` er der to ganger
+
+the value of `{a}` has no end: a {b} is missing
+verdien av `{a}` mangler slutt: det trengs en {b}
+
+between { and }, the value of `{a}` is JSON, and this isn't
+mellom { og } er verdien av `{a}` JSON, og det er ikke dette
+
+put the value of `{a}` in quotes: `{b}`
+sett verdien av `{a}` i anførselstegn: `{b}`
+
+a style looks like `style="gap: space.4; columns: 3"`
+en stil ser slik ut: `style="gap: space.4; columns: 3"`
+
+a style looks like `gap: space.4; columns: 3`, and {a} has no `:`
+en stil ser slik ut: `gap: space.4; columns: 3`, og {a} mangler `:`
+
+a style looks like `gap: space.4; columns: 3`
+en stil ser slik ut: `gap: space.4; columns: 3`
+
+`more.settings` is an object in JSON, between { and }
+`more.settings` er et objekt i JSON, mellom { og }
+
+there's no `{a}`. For narrower screens there are `style.tablet` and `style.phone`
+det finnes ikke noe som heter `{a}`. For smalere skjermer er det `style.tablet` og `style.phone`
+
+the text is between the tags: `{a}`
+teksten står mellom taggene: `{a}`
+
+the design of this site has no `{a}`. Read the design to see what it has
+designet til nettstedet har ikke `{a}`
+
+this site has no named style `{a}` for a `{b}`. {C}
+dette nettstedet har ingen navngitt stil `{a}` for en `{b}`. {C}
+
+It has none for it yet
+Det har ingen for den ennå
+
+nothing can be inside a `{a}`, so not a `{b}`
+ingenting kan ligge i en `{a}`, og derfor heller ikke en `{b}`
+
+a `{a}` holds only `{b}`, not a `{c}`
+en `{a}` kan bare inneholde `{b}`, ikke en `{c}`
+
+a `{a}` can only be in a `{b}`
+en `{a}` kan bare være i en `{b}`
+
+a `{a}` has no setting `{b}`. {C}
+en `{a}` har ingen innstilling som heter `{b}`. {C}
+
+It has none
+Den har ingen
+
+It has `{a}`
+Den har `{a}`
+
+the text of a `{a}` has no marks. All of it looks the same
+teksten i en `{a}` kan ikke ha markeringer. Hele teksten ser lik ut
+
+`{a}` of a `{b}` must be text of at most {c} characters
+`{a}` i en `{b}` må være tekst på høyst {c} tegn
+
+`{a}` of a `{b}` must be {C}, not {D}
+`{a}` i en `{b}` må være {C}, ikke {D}
+
+`{a}` of a `style` must be an object with properties, not {B}
+`{a}` i en `style` må være et objekt med egenskaper, ikke {B}
+
+a `style` has no `{a}`. It has `base` for every width, `tablet` below 1024 pixels, `phone` below 768, `called` and `named`
+en `style` har ingen `{a}`. Den har `base` for alle bredder, `tablet` under 1024 piksler, `phone` under 768, `called` og `named`
+
+the style of a `{a}` has no `{b}`. It has `{c}`
+stilen til en `{a}` har ingen `{b}`. Den har `{c}`
+
+`called` is what people call the element, in at most {a} characters
+`called` er det folk kaller elementet, med høyst {a} tegn
+
+`named` is the short name of one of the site's named styles, such as `primary-button`
+`named` er kortnavnet på en av de navngitte stilene til nettstedet, for eksempel `primary-button`
+
+`{a}` in a style must be {B}, not {c}
+`{a}` i en stil må være {B}, ikke {c}
+
+`text` must be text, not {A}
+`text` må være tekst, ikke {A}
+
+the text of one element holds at most {a} characters, not {b}. Divide it into paragraphs
+teksten i ett element kan ha høyst {a} tegn, ikke {b}. Del den i avsnitt
+
+a text can't hold the control character {a}. Line breaks are written as \n
+en tekst kan ikke ha kontrolltegnet {a}. Linjeskift skrives som `<br>`
+
+the text of one element has at most {a} marks, not {b}
+teksten i ett element kan ha høyst {a} markeringer, ikke {b}
+
+a link can't go to {a}: {B}. It can be an address with https://, http://, mailto: or tel:, or start with / or # for something on this site
+en lenke kan ikke gå til {a}: {B}. Den kan være en adresse med https://, http://, mailto: eller tel:, eller begynne med / eller # for noe på dette nettstedet
+
+it is too long
+den er for lang
+
+it has a space, a control character or a backslash
+den har et mellomrom, et kontrolltegn eller en omvendt skråstrek
+
+it leaves out https:
+den mangler https:
+
+it has no beginning that says what it is
+den mangler en begynnelse som sier hva den er
+
+// is missing after the colon
+det mangler // etter kolonet
+
+it names no website
+den sier ikke hvilket nettsted
+
+it has a user name, which can hide where it goes
+den har et brukernavn, og det kan skjule hvor den går
+
+nothing follows the colon
+det står ingenting etter kolonet
+
+that kind of address isn't allowed
+den typen adresse er ikke tillatt
+
+a whole number from {a} to {b}
+et helt tall fra {a} til {b}
+
+a number from {a} to {b}
+et tall fra {a} til {b}
+
+the id of a picture
+id-en til et bilde
+
+an address
+en adresse
+
+the id of one of the site's own icons, or the name of an icon: `{a}`
+id-en til et av nettstedets egne ikoner, eller navnet på et ikon: `{a}`
+
+the address of a video at YouTube or Vimeo
+adressen til en video på YouTube eller Vimeo
+
+a color of the design (`{a}`), one such as `#7a4a1f`, or `transparent`
+en farge fra designet (`{a}`), en som `#7a4a1f`, eller `transparent`
+
+one of the design (`{a}`), or {B}
+en fra designet (`{a}`), eller {B}
+
+one of the design: `{a}`
+en fra designet: `{a}`
+
+a length such as `12px`, `1.5rem` or `50%`, also below 0
+en lengde som `12px`, `1.5rem` eller `50%`, også under 0
+
+a length such as `12px`, `1.5rem` or `50%`
+en lengde som `12px`, `1.5rem` eller `50%`
+
+true, or left out
+true, eller utelatt
+
+true or false
+true eller false
+
+missing
+tomt
+
+nothing
+ingenting
+
+a number
+et tall
+
+text
+tekst
+
+a list
+en liste
+
+an object
+et objekt
+
+`{a}`
+`{a}`

@@ -149,7 +149,7 @@ fn largest() -> u64 {
 }
 
 /// What is `sent` until it has more than `most` bytes, and then an error.
-fn up_to(sent: &media::Sent, most: u64, is_over: Arc<AtomicBool>) -> Body {
+pub fn up_to(sent: &media::Sent, most: u64, is_over: Arc<AtomicBool>) -> Body {
     let body = Box::pin(fast_enough(sent.pieces()).map(|piece| match piece {
         Ok(piece) => piece.map_err(laravel::Error::from),
         Err(TooSlow) => Err(laravel::Error::msg("the files arrive too slowly")),

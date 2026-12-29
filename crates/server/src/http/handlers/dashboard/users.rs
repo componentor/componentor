@@ -111,7 +111,7 @@ async fn choices(visit: &Visit, access: &Standing) -> laravel::Result<Vec<impl S
     let roles: Vec<Role> = roles::list(&LaravelStore::new()).await?;
     Ok(roles
         .iter()
-        .filter(|role| access.covers(role))
+        .filter(|role| access.covers(role, &roles))
         .map(|role| {
             data! {
                 key => role.name, name => visit.role(role),
@@ -215,7 +215,7 @@ pub async fn show(Params(user): Params<Uuid>, session: Session, request: Request
     let covered = roles
         .iter()
         .filter(|role| theirs.roles.contains(&role.name))
-        .all(|role| person.access.covers(role));
+        .all(|role| person.access.covers(role, &roles));
     let may_change = covered && person.access.has(PROMOTE_USERS);
     let may_remove = covered && person.access.has(DELETE_USERS) && user != person.id;
     if (may_change || may_remove) && !visit.is_fresh().await? {

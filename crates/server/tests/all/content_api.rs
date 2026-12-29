@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use app::api::{Callers, ENDPOINTS, Method, Operation, document};
+use app::api::{Callers, ENDPOINTS, Endpoint, Method, OnMenus, Operation, document};
 use async_trait::async_trait;
 use componentor_core::access::{Caller, Permissions};
 use componentor_core::ports::{Seq, Storage as _};
@@ -22,6 +22,7 @@ use laravel::prelude::Request;
 use laravel::testing::prelude::*;
 use serde_json::Value as Json;
 
+use crate::icons::{gradient, line, svg};
 use crate::photos::photo;
 
 /// Knows who is calling because the test says so.
@@ -191,6 +192,12 @@ fn check(document: &Json, schema: &Json, value: &Json) -> Result<(), String> {
                     return wrong("isn't of the type");
                 }
             }
+            "anyOf" => {
+                let all = rule.as_array().unwrap();
+                if !all.iter().any(|one| check(document, one, value).is_ok()) {
+                    return wrong("fits none of");
+                }
+            }
             "oneOf" => {
                 let results: Vec<_> = rule
                     .as_array()
@@ -349,6 +356,98 @@ async fn a_link_that_goes_somewhere_else_is_said(app: Application) {
     let path = format!("/compare?from={}&to={}", version(&made), version(&edited["entry"]));
     let compared = client.ok("get", &at(&path), json!({})).await;
     assert_eq!(compared["blocks"][0]["links"], expected, "{compared:#}");
+}
+
+/// A window that lost an answer asks again. And one that somebody else is signed in beside does nothing in their name.
+#[laravel::test]
+async fn a_window_saves_once_and_for_one_person(app: Application) {
+    let storage = LaravelStore::new();
+    let office = Office::open(&storage).await;
+    let (ada, ben) = (office.person("editor").await, office.person("editor").await);
+    let client = Client::new(app.clone());
+    client.sign_in(&ada);
+    let page = json!({ "root": [{ "type": "core/paragraph", "props": { "text": "one" } }] });
+    let new = json!({ "title": "Bread", "content": page });
+    let made = client.ok("post", "/content/post", new).await;
+    let first = &made["content"]["root"][0];
+    let path = format!("/entries/{}/edits", made["id"].as_str().unwrap());
+    let save = |number: u64| {
+        json!({
+            "version": made["version"],
+            "edits": [
+                { "do": "replace_text", "block": first["id"], "text": "two" },
+                { "do": "insert", "at": { "end_of": null }, "block": { "type": "core/paragraph", "props": { "text": "new" } } },
+            ],
+            "save": {
+                "window": "0f1e2d3c-4b5a-4978-8a6b-5c4d3e2f1a0b", "number": number, "seen": { "title": "Bread", "elements": [first] },
+            },
+        })
+    };
+    let once = client.ok("post", &path, save(1)).await;
+    let again = client.ok("post", &path, save(1)).await;
+    assert_eq!(once, again);
+    assert_eq!(again["entry"]["content"]["root"].as_array().unwrap().len(), 2);
+
+    for (who, expected) in [(&ben, 409), (&ada, 200)] {
+        client.sign_in(who);
+        let url = format!("/api/v1{path}");
+        let answer = app
+            .post(&url)
+            .header("x-person", ada.user.to_string())
+            .json(save(2))
+            .await;
+        assert_eq!(answer.status().as_u16(), expected);
+        if expected == 409 {
+            let says: Json = answer.json();
+            assert_eq!(says["error"]["code"], "other_person");
+        }
+    }
+    let wrong =
+        json!({ "version": made["version"], "edits": save(3)["edits"], "save": { "window": "x", "number": 0 } });
+    client.refused("post", &path, wrong, (422, "invalid")).await;
+}
+
+/// Each thing that stands in the way of publishing has a code of its own, and the dashboard says it in words.
+#[laravel::test]
+async fn publishing_says_what_stands_in_the_way(app: Application) {
+    let mut ann = crate::support::ann(&app).await;
+    let mut make = async |ty: &str, fields: Json| ann.api(&format!("/content/{ty}"), fields).await;
+    let nameless = make("post", json!({ "title": "" })).await;
+    let above = make("page", json!({ "title": "Above" })).await;
+    let below = make("page", json!({ "title": "Below", "parent": above["id"] })).await;
+    let gone = make("post", json!({ "title": "Gone" })).await;
+    let trash = format!("/entries/{}/trash", gone["id"].as_str().unwrap());
+    let gone = ann.api(&trash, json!({})).await;
+    for (entry, code, says) in [
+        (&nameless, "needs_title", "It needs a title"),
+        (&below, "above_unpublished", "Publish that one first."),
+        (&gone, "in_trash", "Restore it first."),
+    ] {
+        let id = entry["id"].as_str().unwrap();
+        let version = entry["version"].as_str().unwrap();
+        let (status, answer) = ann
+            .try_api(&format!("/entries/{id}/publish"), json!({ "version": version }))
+            .await;
+        assert_eq!(
+            (status, answer["error"]["code"].as_str()),
+            (422, Some(code)),
+            "{answer}"
+        );
+        let form = [("version", version)];
+        let sent = ann.post(&format!("/dashboard/entries/{id}/publish"), &form).await;
+        let mut page = ann.get(sent.header("location").unwrap()).await;
+        // A page is shown in the builder.
+        if let Some(there) = page.header("location").map(str::to_owned) {
+            page = ann.get(&there).await;
+        }
+        page.assert_see(says);
+        // The cursor is where the title goes.
+        let html = page.text();
+        let is_there = html
+            .split('<')
+            .any(|tag| tag.starts_with("textarea") && tag.contains(" autofocus"));
+        assert_eq!(is_there, code == "needs_title", "{html}");
+    }
 }
 
 /// Every endpoint, from making an entry to deleting it for good.
@@ -566,9 +665,39 @@ async fn an_entry_lives_its_whole_life_over_the_api(app: Application) -> laravel
         (&json!(1), &json!("trash"))
     );
 
-    let all = ENDPOINTS
-        .iter()
-        .filter(|one| !matches!(one.operation, Operation::Pictures(_) | Operation::Menus(_)));
+    let design = client.ok("get", "/design", json!({})).await;
+    let change = json!({ "space": { "8": "3rem" }, "color": { "brand": { "light": "#7a4a1f", "dark": "#e0b184" } } });
+    let change = json!({ "version": design["version"], "change": change });
+    client
+        .refused("post", "/design", change.clone(), (403, "refused"))
+        .await;
+    client.sign_in(&office.person("administrator").await);
+    client.ok("post", "/design", change.clone()).await;
+    client.refused("post", "/design", change, (409, "read_again")).await;
+    client.ok("get", "/elements?language=nb", json!({})).await;
+
+    let front = client.ok("get", "/front-page", json!({})).await;
+    assert_eq!((&front["version"], &front["page"]), (&json!(0), &json!(null)));
+    let new = json!({ "title": "Welcome" });
+    let page = client.ok("post", "/content/page", new).await;
+    let choice = |version: i64, page: &Json| json!({ "version": version, "page": page });
+    let draft = choice(0, &page["id"]);
+    client
+        .refused("post", "/front-page", draft.clone(), (422, "invalid"))
+        .await;
+    let to = format!("/entries/{}/publish", page["id"].as_str().unwrap());
+    client.ok("post", &to, json!({ "version": page["version"] })).await;
+    let front = client.ok("post", "/front-page", draft.clone()).await;
+    assert_eq!((&front["page"]["id"], &front["version"]), (&page["id"], &json!(1)));
+    client.refused("post", "/front-page", draft, (409, "read_again")).await;
+    for wrong in [json!({ "version": 1 }), choice(1, &json!("x")), choice(1, &json!(5))] {
+        client.refused("post", "/front-page", wrong, (422, "invalid")).await;
+    }
+    let front = client.ok("post", "/front-page", choice(1, &json!(null))).await;
+    assert_eq!(front["languages"][0]["address"], "/");
+
+    let elsewhere = |of| matches!(of, Operation::Pictures(_) | Operation::Menus(_) | Operation::Icons(_));
+    let all = ENDPOINTS.iter().filter(|one| !elsewhere(one.operation));
     let all: BTreeSet<_> = all.map(|endpoint| endpoint.name).collect();
     assert_eq!(*client.called.lock().unwrap(), all, "every endpoint is tried");
     Ok(())
@@ -763,6 +892,93 @@ async fn a_menu_lives_its_whole_life_over_the_api(app: Application) {
         .iter()
         .filter(|one| matches!(one.operation, Operation::Menus(_)));
     let all: BTreeSet<_> = all.map(|endpoint| endpoint.name).collect();
+    assert_eq!(*client.called.lock().unwrap(), all, "every endpoint is tried");
+}
+
+/// Every endpoint for icon sets, and what is wrong in each way.
+#[laravel::test]
+async fn an_icon_set_lives_its_whole_life_over_the_api(app: Application) {
+    let storage = LaravelStore::new();
+    let office = Office::open(&storage).await;
+    let ada = office.person("editor").await;
+    let client = Client::new(app);
+    client.sign_in(&ada);
+    let icons = json!([
+        { "name": "bell", "svg": line() },
+        { "name": "bad", "svg": svg("<script>x</script>") },
+        { "name": "bell", "svg": gradient() },
+    ]);
+    let (status, made) = client
+        .call("post", "/icon-sets", json!({ "name": "Signs", "icons": icons }))
+        .await;
+    assert_eq!((status, &made["set"]["count"]), (201, &json!(1)));
+    let left_out = json!([{ "name": "bad", "why": "unsafe" }, { "name": "bell", "why": "same_name" }]);
+    assert_eq!(made["left_out"], left_out);
+    let id = made["set"]["id"].as_str().unwrap().to_owned();
+    let at = |rest: &str| format!("/icon-sets/{id}{rest}");
+    let more =
+        json!({ "set": id, "icons": [{ "name": "bell", "svg": gradient() }, { "name": "Loaf", "svg": line() }] });
+    let more = client.ok("post", "/icon-sets", more).await;
+    assert_eq!((&more["changed"], &more["new"][0]["name"]), (&json!(1), &json!("Loaf")));
+    let renamed = client.ok("post", &at("/rename"), json!({ "name": "Shop" })).await;
+    let sets = client.ok("get", "/icon-sets", json!({})).await;
+    assert_eq!(sets["sets"], json!([renamed]));
+    let found = client.ok("get", &at("?find=be"), json!({})).await;
+    assert_eq!(found["icons"].as_array().unwrap().len(), 1);
+    let bell = found["icons"][0]["id"].clone();
+    let items = json!([{ "address": "/a", "names": { "en": "A" }, "icon": bell }]);
+    let menu = client
+        .ok("post", "/menus", json!({ "name": "Main", "items": items }))
+        .await;
+    let uses = client.ok("get", &at("/uses"), json!({})).await;
+    assert_eq!(
+        uses,
+        json!({ "entries": [], "menus": [{ "id": menu["id"], "name": "Main" }], "others": 0 })
+    );
+
+    for (method, path, body) in [
+        ("post", "/icon-sets".to_owned(), json!({ "name": "x" })),
+        ("post", "/icon-sets".to_owned(), json!({ "icons": [] })),
+        (
+            "post",
+            "/icon-sets".to_owned(),
+            json!({ "name": "x", "set": id, "icons": [] }),
+        ),
+        (
+            "post",
+            "/icon-sets".to_owned(),
+            json!({ "name": "x", "icons": [{ "name": "a" }] }),
+        ),
+        (
+            "post",
+            "/icon-sets".to_owned(),
+            json!({ "name": "x", "icons": [{ "name": "a", "svg": "no" }] }),
+        ),
+        (
+            "post",
+            "/icon-sets".to_owned(),
+            json!({ "name": "x", "icons": [], "more": 1 }),
+        ),
+        ("post", at("/rename"), json!({ "name": " " })),
+        ("delete", at(""), json!({})),
+        ("delete", at("?also_used=yes"), json!({})),
+    ] {
+        client.refused(method, &path, body, (422, "invalid")).await;
+    }
+    client.sign_in(&office.person("author").await);
+    client.ok("get", &at(""), json!({})).await;
+    client
+        .refused("post", &at("/rename"), json!({ "name": "Mine" }), (403, "refused"))
+        .await;
+    client
+        .refused("delete", &at("?also_used=true"), json!({}), (403, "refused"))
+        .await;
+    client.sign_in(&ada);
+    client.ok("delete", &at("?also_used=true"), json!({})).await;
+    client.refused("get", &at(""), json!({}), (404, "not_found")).await;
+
+    let is_ours = |one: &&Endpoint| matches!(one.operation, Operation::Icons(_) | Operation::Menus(OnMenus::Create));
+    let all: BTreeSet<_> = ENDPOINTS.iter().filter(is_ours).map(|endpoint| endpoint.name).collect();
     assert_eq!(*client.called.lock().unwrap(), all, "every endpoint is tried");
 }
 

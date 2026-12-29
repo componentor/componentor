@@ -22,7 +22,9 @@ ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo PATH=/usr/local/ca
 WORKDIR /src
 COPY . .
 # The toolchain that is there, without the parts of rust-toolchain.toml that only developers need.
+# The core is built for browsers too, and is inside the program.
 RUN export RUSTUP_TOOLCHAIN="$(ls /usr/local/rustup/toolchains)" \
+ && rustup target add wasm32-unknown-unknown \
  && cargo build --release --locked -p componentor-server \
  && install -D target/release/componentor-server /out/componentor-server \
  && /usr/libexec/platform-python -I release/notices.py /out/licenses "$(uname -m)-unknown-linux-gnu"

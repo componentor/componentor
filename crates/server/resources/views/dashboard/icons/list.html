@@ -1,0 +1,14 @@
+{# The icon sets of the site, and the built-in ones. #}
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.parts" import icon, toasts %}
+{% from "server::dashboard.icons.parts" import bring %}
+{% set here = "/dashboard/media" %}{% set trail = [(t("menu-media"), "/dashboard/media"), (t("icons"), page.base)] %}
+{% block title %}{{ t("icons") }}{% endblock %}
+{% block scripts %}<link rel="stylesheet" href="/dashboard/media.css"><link rel="stylesheet" href="/dashboard/icons.css"><script type="module" src="/dashboard/icons.js"></script>{% endblock %}
+{% block content %}<div class="page"><h1 tabindex="-1">{{ t("icons") }}</h1><p>{{ t("icons-text") }}</p>
+{% if page.may_add %}<section class="group" aria-label="{{ t("icons-add") }}">{{ bring(first=not page.sets) }}</section>{% endif %}
+{% if page.sets %}<section class="group" aria-labelledby="sets"><h2 id="sets">{{ t("icons-sets") }}</h2>
+  <ul class="card things">{% for set in page.sets %}<li data-key="{{ set.id }}"><div><b><a class="link" href="{{ page.base }}/{{ set.id }}">{{ set.name }}</a></b><small>{{ t("icons-count", count=set.count) }}</small></div><span class="icons-some" aria-hidden="true">{% for one in set.icons %}{{ one.drawn|safe }}{% endfor %}</span></li>{% endfor %}</ul></section>{% endif %}
+<section class="group" aria-labelledby="ours"><h2 id="ours">{{ t("icons-ours") }}</h2>
+  <ul class="card things"><li><div><b>{{ t("icons-count", count=page.ours_count) }}</b><small>{{ t("icons-ours-text") }}</small></div><span class="icons-some" aria-hidden="true">{% for one in page.ours %}{{ one|safe }}{% endfor %}</span></li></ul></section>
+</div>{{ toasts() }}{% endblock %}

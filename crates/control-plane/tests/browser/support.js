@@ -3,8 +3,11 @@ import { test as base, expect } from '@playwright/test';
 
 export { expect };
 
+/** The pages that are about one thing each. */
+export const TOPICS = ['/why', '/ai', '/website-builder', '/plugins', '/security', '/fast'];
+
 /** Every page of the site, with one that doesn't exist. */
-export const PAGES = ['/', '/download', '/no-such-page'];
+export const PAGES = ['/', '/download', ...TOPICS, '/no-such-page'];
 
 // Stands in for Google's tag: it sets the same cookies, and like the real one it saves up events
 // and sends them when the page closes.
@@ -64,7 +67,7 @@ const EXPECTED = /status of 404|View ?Transition|downloadable font: download fai
 
 /** `outside` lists every request to another site. A test also fails when a page logs an error. */
 export const test = base.extend({
-  /** Where the stand-ins for Google and GitHub are, for tests that need them. */
+  /** Where the stand-ins for the providers are, for tests that need them. */
   standIns: [undefined, { option: true }],
   watched: [async ({ context, baseURL, standIns }, use) => {
     const watched = await watch(context, [new URL(baseURL).origin, standIns]);

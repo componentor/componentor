@@ -470,6 +470,14 @@ async fn a_larger_version_waits_for_a_click_and_a_fresh_check(app: Application) 
     page.assert_see("Componentor 90.0.0 is out")
         .assert_see("Update to 90.0.0")
         .assert_see("Fixes a security problem");
+    // Everybody sees the version under every page. Only those who can update get a link there.
+    let end = format!("Version {}", env!("CARGO_PKG_VERSION"));
+    bo.get("/dashboard/profile")
+        .await
+        .assert_see(&format!("<span>{end}</span>"));
+    ann.get("/dashboard/profile")
+        .await
+        .assert_see(&format!("<a href=\"{PAGE}\">{end} · a new version is out</a>"));
     let html = page.text();
     assert!(!html.contains("<script>alert"), "notes are text");
     assert!(html.contains("a new version is out"), "the menu has a mark");

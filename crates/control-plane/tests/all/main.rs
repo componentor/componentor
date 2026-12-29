@@ -7,6 +7,10 @@
 //! name.
 extern crate componentor_control_plane as app;
 
+mod apple;
+mod apple_copies;
+mod apple_leaving;
+mod apple_notices;
 mod bans;
 mod bans_copies;
 mod dashboard;
@@ -34,6 +38,7 @@ mod other_browsers;
 mod passkeys;
 mod recovery_codes;
 mod safety_period;
+mod search_engines;
 mod sessions;
 mod sign_in;
 mod sign_in_copies;

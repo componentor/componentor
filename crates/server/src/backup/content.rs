@@ -38,7 +38,7 @@ use super::stored::has;
 use crate::migrations::SITE;
 
 /// The tables that aren't compared, and why nobody would miss what only an earlier one has in them.
-pub const LEFT_OUT: [(&str, &str); 22] = [
+pub const LEFT_OUT: [(&str, &str); 23] = [
     ("sessions", LOGIN),
     ("links", LOGIN),
     ("connections", LOGIN),
@@ -62,6 +62,10 @@ pub const LEFT_OUT: [(&str, &str); 22] = [
     (
         "unused_files",
         "files that wait to be deleted. The pictures themselves are compared",
+    ),
+    (
+        "saves",
+        "which save of a window was the last. What it saved is compared",
     ),
     ("contact", "about the place where a site runs, and not about the site"),
     ("updates", "about the place where a site runs, and not about the site"),
@@ -92,11 +96,13 @@ pub const PROOFS: [(&str, &str); 3] = [
 ];
 
 /// What people would miss even when it was deleted on purpose. Everything else belongs to one of these.
-const OF_ITS_OWN: [Kind; 10] = [
+const OF_ITS_OWN: [Kind; 12] = [
     Kind::User,
     Kind::Post,
     Kind::Media,
     Kind::Menu,
+    Kind::IconSet,
+    Kind::Icon,
     Kind::Term,
     Kind::Language,
     Kind::Role,
@@ -130,6 +136,8 @@ const fn names(kind: Kind) -> (&'static str, &'static str) {
         Kind::MediaFile => ("earlier file of a picture", "earlier files of pictures"),
         Kind::Menu => ("menu", "menus"),
         Kind::MenuLocation => ("choice of a menu for a place", "choices of menus for places"),
+        Kind::IconSet => ("icon set", "icon sets"),
+        Kind::Icon => ("icon", "icons"),
         _ => ("other thing", "other things"),
     }
 }

@@ -151,6 +151,74 @@ async fn a_sign_in_leaves_no_secret_in_the_log(app: Application) {
     }
 }
 
+/// What Apple sends, what we send it, and what others send in its name.
+#[laravel::test(app = support::apple::create)]
+async fn nothing_of_a_sign_in_with_apple_is_in_the_log(app: Application) {
+    let mut secrets = vec![ANN.email.to_owned(), "Annabella".to_owned(), "SECRET".to_owned()];
+    let said = logged(async || {
+        let http = honest();
+        let mut ann = Browser::new(&app);
+        let trip = ann.leave("apple", "sign-in").await;
+        let answer = format!("{}&user={{\"name\":{{\"firstName\":\"Annabella\"}}}}", trip.answer(ANN));
+        ann.arrive("apple", &answer).await;
+        ann.create().await;
+        let trips = [&trip, &ann.leave("apple", "sign-in").await];
+        for trip in trips {
+            secrets.extend([trip.get("state").to_owned(), trip.get("nonce").to_owned()]);
+            secrets.push(trip.code(&trip.claims(ANN)));
+        }
+        ann.arrive("apple", &format!("error=SECRET&state={}", trips[1].get("state")))
+            .await;
+        // An account with only this login goes in 7 days, and the permission now.
+        let trip = ann.leave_for("apple", &[("for", "delete")]).await;
+        ann.arrive("apple", &trip.answer(ANN)).await;
+        assert_eq!(support::providers::revoked(&http).len(), 1);
+        for request in http.sent() {
+            secrets.extend(support::providers::form_of(&request).remove("client_secret"));
+        }
+        secrets.push("the refresh token of".to_owned());
+        for claims in [
+            support::apple::notice("consent-revoked", "SECRET-1", ANN),
+            json!({ "iss": "SECRET", "aud": "x" }),
+        ] {
+            let signed = support::stand_in::apple_keys::signed("RS256", &claims);
+            support::apple::tell_signed(&app, &signed).await;
+            secrets.push(signed);
+        }
+    })
+    .await;
+    assert!(
+        said.contains("POST /auth/apple/notices 200"),
+        "it says too little to prove anything:\n{said}"
+    );
+    assert!(
+        said.contains("a sign-in failed: it sent an error instead of a code"),
+        "{said}"
+    );
+    for secret in secrets {
+        assert!(!said.contains(&secret), "{secret} is in the log:\n{said}");
+    }
+}
+
+/// Then it's an identifier of ours that we don't know about, or a mistake. Somebody must see which, and not whom it's about.
+#[laravel::test(app = support::apple::create)]
+async fn a_notice_for_somebody_else_leaves_its_audience_in_the_log(app: Application) {
+    let _http = honest();
+    let mut notice = support::apple::notice("account-deleted", "NOTICE-1", ANN);
+    notice["aud"] = json!("example.another.app");
+    notice["events"]["sub"] = json!("SOMEONE");
+    notice["events"]["email"] = json!(ANN.email);
+    let said = logged(async || {
+        assert_eq!(support::apple::tell(&app, &notice).await, 403);
+    })
+    .await;
+    let line = said.lines().find(|line| line.contains("isn't for APPLE_CLIENT_ID"));
+    assert!(line.is_some_and(|line| line.contains("example.another.app")), "{said}");
+    for secret in ["SOMEONE", "NOTICE-1", ANN.email] {
+        assert!(!said.contains(secret), "{secret} is in the log:\n{said}");
+    }
+}
+
 /// Anyone can send such a header, as often as they like and with anything in it.
 #[laravel::test(app = create)]
 async fn an_untrusted_proxy_is_said_once_without_what_it_sent(app: Application) {

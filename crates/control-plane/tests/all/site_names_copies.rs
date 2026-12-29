@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use crate::support::copies::with_two_copies;
+use crate::support::copies::{delete_account, with_two_copies};
 use crate::support::providers::{ANN, BO, Browser, Someone, honest};
 use crate::support::staff::{CY, id_of, staff};
 use crate::support::stand_in::SETTINGS;
@@ -366,7 +366,7 @@ async fn an_account_that_gets_a_name_is_not_deleted_as_empty() -> laravel::Resul
             }
             // Bo as a stranger again.
             one.scope(async || {
-                people::delete(bo.asker.by.person).await.unwrap();
+                delete_account(bo.asker.by.person).await;
                 db::table("identities")
                     .filter(col("provider_user_id").eq(BO.id.to_string()))
                     .delete()

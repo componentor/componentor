@@ -44,6 +44,17 @@ In the dashboard, go to **Settings** and **AI connections**. There you find the 
 
 We have connected Claude Code ourselves, and not the other three yet. For now, Google offers this for Gemini only in the US and in English.
 
+## An AI in the browser itself
+
+Browsers are beginning to let an AI in them use the page that you have open. Where yours has that, the dashboard offers it the same things as above. There is nothing to connect: it works as you, on the page that you see, and only as long as you are signed in there.
+
+- **It works on the page that is open.** You see each change at once, and **Undo** takes it back. What you are writing yourself stays.
+- **What it did is marked** as made by a tool in the browser, and it's in the **Event log**.
+- **Our page asks you first** when it wants to publish, move something to the trash, or do anything else that isn't only in a draft. Publishing must be on for the site too.
+- **It can't get to** users, connections, passkeys, settings, updates or backups.
+
+This is new, and few browsers have it. Chrome is trying it out, and asks for a token for the address of your site. Get one from Chrome under [Origin trials](https://developer.chrome.com/origintrials/), for “WebMCP”, and give it to your site as `BROWSER_TOOLS_TOKEN`, in the same way as `APP_URL` in [the long line](install.md). It's only sent with the pages of the dashboard. Without it, everything works as before.
+
 ## See what it did
 
 Open the page. What the tool changed is marked, and you can choose **Keep** or **Undo** for each change. Visitors see nothing before you publish.

@@ -12,8 +12,8 @@ use componentor_core::{ChangeSet, Id, Kind, Query, Record, Scalar};
 use componentor_storage_conformance::{
     World, access, ai_tools, cases, fields, for_each_access_case, for_each_ai_tool_case, for_each_case,
     for_each_field_case, for_each_language_case, for_each_library_case, for_each_mark_case, for_each_menu_case,
-    for_each_operation_case, for_each_picture_case, for_each_picture_tool_case, for_each_term_case, languages, library,
-    marks, menus, operations, picture_tools, pictures, terms,
+    for_each_operation_case, for_each_picture_case, for_each_picture_tool_case, for_each_save_case, for_each_term_case,
+    languages, library, marks, menus, operations, picture_tools, pictures, saves, terms,
 };
 use componentor_store_laravel::LaravelStore;
 use futures_util::future::join_all;
@@ -97,6 +97,34 @@ macro_rules! operation_conformance {
 }
 
 for_each_operation_case!(operation_conformance);
+
+macro_rules! save_conformance {
+    ($case:ident) => {
+        #[laravel::test]
+        async fn $case(_app: Application) {
+            saves::$case(&LaravelStore::new()).await;
+        }
+    };
+}
+
+for_each_save_case!(save_conformance);
+
+/// A slow connection and a second try can come to the site together.
+#[laravel::test]
+async fn copies_of_a_save_at_the_same_moment_are_one(_app: Application) {
+    let storage = LaravelStore::new();
+    let office = operations::Office::open(&storage).await;
+    let ada = office.person("editor").await;
+    let start = office.post(&ada, "Bread", &["one"]).await;
+    let mut window = saves::Window::open(&office, &ada, start.id).await;
+    let save = window.next(&[]);
+    let new = serde_json::json!([{ "do": "insert", "at": { "end_of": null }, "block": { "type": "core/paragraph" } }]);
+    let answers = join_all((0..4).map(|_| window.send(&office, &new, &save))).await;
+    let answers: Vec<_> = answers.into_iter().map(Result::unwrap).collect();
+    assert!(answers.iter().all(|one| one["inserted"] == answers[0]["inserted"]));
+    let now = office.content().get(&ada, start.id).await.unwrap();
+    assert_eq!(now.page.root().len(), 2);
+}
 
 macro_rules! mark_conformance {
     ($case:ident) => {

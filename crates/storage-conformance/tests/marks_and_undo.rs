@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use componentor_core::access::{Caller, Permissions};
 use componentor_core::operations::{Content, EntryEdit, EntryView};
-use componentor_core::page::Effort;
+use componentor_core::page::{Effort, Elements};
 use componentor_storage_conformance::World;
 use componentor_storage_conformance::operations::{Office, ai};
 use memory::{Memory, run};
@@ -81,7 +81,12 @@ struct History<'a> {
 impl History<'_> {
     /// A request, with one of many amounts of work that it may do.
     fn content(&self, steps: usize) -> Content<'_, Memory, World> {
-        Content::within(self.storage, self.office.world(), Arc::new(Effort::with_only(steps)))
+        Content::within(
+            self.storage,
+            self.office.world(),
+            Elements::built_in(),
+            Arc::new(Effort::with_only(steps)),
+        )
     }
 
     fn steps(&self) -> usize {

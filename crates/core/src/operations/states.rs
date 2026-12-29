@@ -10,6 +10,7 @@ use super::body::Body;
 use super::entry::State;
 use crate::changeset::conflict;
 use crate::content::{Draft, Post};
+use crate::page::Elements;
 use crate::ports::Storage;
 use crate::record::{Kind, Record};
 use crate::{Id, Result};
@@ -28,9 +29,9 @@ pub(super) struct Live {
 }
 
 impl Live {
-    pub fn read(snapshot: &Json) -> Result<Self> {
+    pub fn read(snapshot: &Json, elements: &Elements) -> Result<Self> {
         let post = Post::from_record(&Record::from_snapshot(snapshot)?)?;
-        let body = Body::of_post(&post)?;
+        let body = Body::of_post(&post, elements)?;
         Ok(Self {
             post: post.into(),
             body,
@@ -42,6 +43,7 @@ impl Live {
 /// number at a time, whichever way it goes through them, and only those.
 pub(super) struct States<'a, S> {
     storage: &'a S,
+    elements: &'a Elements,
     id: Id,
     /// The versions that are still to come.
     to_come: VecDeque<Version>,
@@ -57,9 +59,10 @@ pub(super) struct States<'a, S> {
 }
 
 impl<'a, S: Storage> States<'a, S> {
-    pub fn new(storage: &'a S, id: Id, versions: impl IntoIterator<Item = Version>) -> Self {
+    pub fn new(storage: &'a S, elements: &'a Elements, id: Id, versions: impl IntoIterator<Item = Version>) -> Self {
         Self {
             storage,
+            elements,
             id,
             to_come: versions.into_iter().collect(),
             ahead: BTreeMap::new(),
@@ -116,7 +119,7 @@ impl<'a, S: Storage> States<'a, S> {
         let live = match known.and_then(|index| self.live.remove(index)) {
             Some((_, live)) => live,
             None => match self.snapshot(Kind::Post, number).await? {
-                Some(snapshot) => Some(Arc::new(Live::read(&snapshot)?)),
+                Some(snapshot) => Some(Arc::new(Live::read(&snapshot, self.elements)?)),
                 None => None,
             },
         };

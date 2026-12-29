@@ -1,0 +1,6 @@
+What a customer says
+<section width="text" style="align: center; textAlign: center">
+  <icon icon="quote" style="color: color.faint; fontSize: size.2xl"/>
+  <paragraph style="font: font.heading; fontSize: size.2xl; lineHeight: 1.35">Put the kindest true thing a customer has said about you here.</paragraph>
+  <paragraph style="color: color.soft">Their name, and where they’re from</paragraph>
+</section>

@@ -22,16 +22,37 @@ Your site is ready when you see **Dashboard** at the top, and a welcome with you
 
 1. Choose **New page**.
 
+<!-- before 0.4.0 -->
 2. Write a title where it says **Title**, such as “Opening hours”, and then some text below it, where it says **Write here**. There's no button to save with. It happens by itself, and **Saved** at the top tells you when.
 
 3. If you like, add a picture: drag one into the text, or choose the button **Picture** above it. Write a **Description** of what it shows, for those who can't see it.
 
 4. Choose **Publish**. You see **It’s published.**
+<!-- from 0.4.0 -->
+2. Write a title where it says **Title**, such as “Opening hours”.
+
+3. Choose one of the sections that the page offers, such as **Welcome**, or **Begin with an empty section**. Under **Add** at the side are texts, pictures, buttons and more sections. Drag what you want to where you want it, or press it.
+
+4. Press a text on the page twice, and write. There's no button to save with. It happens by itself, and **Saved** at the top tells you when.
+
+5. If you like, add a picture. Write a **Description** of what it shows, for those who can't see it.
+
+6. A button leads to what you choose under **Goes to**. Write a part of a title to find a page or a post, or any address. A link in a text works the same way.
+
+7. Choose **Publish**. You see **It’s published.** If something is missing, such as a title, the page says what.
+<!-- always -->
 
 Your page now has an address made from its title, such as `http://localhost:8000/opening-hours`. The front page of your site, `http://localhost:8000`, has it in its menu.
 
 <!-- from 0.3.0 -->
 You can also [choose what the menu has](menus.md).
+<!-- from 0.4.0 -->
+
+## Settings of the page
+
+When nothing on the page is chosen, the side has **About this page**: its address, the page that it's under, and the picture that people see where somebody shares a link to it. The button with the same name at the top leads there too.
+
+A page that you made with an older version opens in the same way, and looks as it did until you change it. Posts are written as before.
 <!-- always -->
 
 ## Change it afterwards

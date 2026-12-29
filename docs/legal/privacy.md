@@ -8,7 +8,7 @@ This policy covers the website componentor.com and accounts there, and what the 
 
 **In short**
 
-- You sign in with Google or GitHub. We store your name, your email address and what we need to keep your account safe.
+- You sign in with Google, GitHub or Apple. We store your name, your email address and what we need to keep your account safe.
 - We don't sell your data, and we show no ads.
 - Google Analytics runs only if you say yes, and never on the sign-in and account pages.
 - You can download your data or delete your account yourself, at any time. Deleting it can take 7 days.
@@ -26,7 +26,7 @@ The Componentor software is separate from this service. If you run it on your ow
 
 Once a day, the software tells us that the installation is there, so that we can count how many there are and how many have an old version. It sends a random number made only for this, and its version. It gets back the number of the newest version. You choose this when you set up the site, where it's on until you turn it off. Nothing is sent before that. You can change it at any time in the settings, or for the whole server with `COMPONENTOR_CONTACT=off`.
 
-About four times a day, the software asks GitHub for a signed list of our versions, to find out whether there is a new one. The request says nothing about you or your site. When it downloads a new version, the address it asks for has the number of that version and the platform of the server, such as Linux on ARM. Like every site you connect to, GitHub sees the server's IP address. GitHub belongs to Microsoft and handles this under [its own privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement). We don't get to see who has asked, only how many times each file was downloaded. Nothing is asked before the site is set up. You can turn it off in the dashboard under Updates, or for the whole server with `COMPONENTOR_UPDATES=off`. Then you won't hear about security fixes either.
+About four times a day, the software asks GitHub for a signed list of our versions, to find out whether there is a new one. The request says nothing about you or your site. When it downloads a new version, the address it asks for has the number of that version and the platform of the server, such as Linux on ARM. Like every site you connect to, GitHub sees the server's IP address. GitHub belongs to Microsoft and handles this under [its own privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement), [Apple](https://www.apple.com/legal/privacy/). We don't get to see who has asked, only how many times each file was downloaded. Nothing is asked before the site is set up. You can turn it off in the dashboard under Updates, or for the whole server with `COMPONENTOR_UPDATES=off`. Then you won't hear about security fixes either.
 
 ## What we store, why, and for how long
 
@@ -40,16 +40,17 @@ Like all websites, ours receives your IP address when your browser asks for a pa
 
 | What | Why | How long |
 |---|---|---|
-| Your name, as Google or GitHub gives it, or as you have corrected it. If they give no name, we use your GitHub username or the first part of your email address | To show whose account it is | Until the account is deleted |
+| Your name, as Google, GitHub or Apple gives it, or as you have corrected it. If they give no name, we use your GitHub username or the first part of your email address | To show whose account it is | Until the account is deleted |
 | Your email address. The one you signed up with is your contact address until you change it | To reach you, and to avoid two accounts for one person | Until the account is deleted |
-| For each login you connect: Google or GitHub, your permanent ID there, the email address there, whether they have verified it, and when you connected it | To recognize you when you sign in | Until you disconnect it or the account is deleted |
+| For each login you connect: Google, GitHub or Apple, your permanent ID there, the email address there, whether they have verified it, and when you connected it | To recognize you when you sign in | Until you disconnect it or the account is deleted |
 | When the account was made, when you last signed in, and how many times your other browsers were signed out | To run the account, to end old sessions, and to find accounts that nobody uses | Until the account is deleted |
+| If Apple tells us that the login you had there is deleted, and nothing else opens the account: since when | To delete the account 30 days later | Until you get another way in or the account is deleted |
 | If someone asks to delete the account: when it will be deleted | To give you 7 days to stop it, if it wasn't you | Until you keep the account or it is deleted |
 | Which version of the terms you accepted, and when | To show what we have agreed | Until the account is deleted |
 | Which of our notices you have closed, and when | So that we don't show them again | Until the account is deleted |
 | Your sessions: which login you used, the type of browser and system (such as "Firefox" and "Linux"), when the session started and was last used, and what the pages need to remember while you use them | To keep you signed in | A session ends after 24 hours without use, and after 14 days at the latest. It is then deleted, normally within about an hour |
 
-If you start signing in but don't create an account, we keep what Google or GitHub told us (your name, email address and ID there) in the same kind of session, encrypted. It is deleted in the same way.
+If you start signing in but don't create an account, we keep what Google, GitHub or Apple told us (your name, email address and ID there) in the same kind of session, encrypted. It is deleted in the same way. What Apple sends us on the way to that session is kept for up to 10 minutes, encrypted, and is then deleted, normally within about an hour.
 
 **Unused accounts:** if you haven't signed in for 24 months, we delete the account. We send you an email 30 days before. We don't do this while you are the only owner of an organization with other members.
 
@@ -160,18 +161,21 @@ Data protection law (the GDPR) requires a legal reason for each use of your data
 | Counting installations of the software | Our legitimate interest in knowing how many use the software and how many have an old version (article 6(1)(f)). You can object by turning it off |
 | Google Analytics | Your consent (article 6(1)(a)). You can take it back at any time |
 
-You don't have to give us any data. But without a login at Google or GitHub that has a verified email address, we can't make an account for you.
+You don't have to give us any data. But without a login at Google, GitHub or Apple that has a verified email address, we can't make an account for you.
 
-## Google and GitHub sign-in
+## Google, GitHub and Apple sign-in
 
-When you press "Continue with Google" or "Continue with GitHub", you go to their website. They learn that you are signing in to Componentor, and handle that under their own privacy policies: [Google](https://policies.google.com/privacy), [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+When you press "Continue with Google", "Continue with GitHub" or "Continue with Apple", you go to their website. They learn that you are signing in to Componentor, and handle that under their own privacy policies: [Google](https://policies.google.com/privacy), [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
 - **From Google** we ask for your basic profile and email address.
 - **From GitHub** we ask to read your email addresses, also those that aren't public. We also read your public profile, which needs no permission. We get no access to private code.
-- **We keep** only your ID there, your name, one email address and whether it's verified. We don't keep your picture, the rest of the profile, or the access key that Google or GitHub gives us during sign-in.
+- **From Apple** we ask for your name and email address. Apple gives us the name only the first time, and you can change it there. You can also hide your address. Then Apple makes one for us that forwards our emails to you.
+- **We keep** only your ID there, your name, one email address and whether it's verified. We don't keep your picture, the rest of the profile, or the access key that Google, GitHub or Apple gives us during sign-in.
 - **We use it** only to sign you in, run and protect your account, and contact you about it. We don't use it for ads, sell it or give it to others, except the suppliers named below.
 
-You can withdraw our access in your settings at Google or GitHub. That doesn't delete your Componentor account.
+You can withdraw our access in your settings at Google, GitHub or Apple. That doesn't delete your Componentor account.
+
+**Apple tells us** when you withdraw our access, when you stop or start the forwarding of a hidden address, and when you delete your Apple account. Then we sign you out where you signed in with Apple, stop or start writing to that address, or disconnect the login. If nothing else opens your Componentor account by then, we email its addresses and delete it after 30 days. We keep which of these messages came, and when, for 8 days, so that none counts twice. If you disconnect Apple or delete your account here, we offer to cancel our access at Apple too.
 
 ## Cookies and similar storage
 
@@ -192,10 +196,10 @@ If you say no, or if your browser sends the signal Global Privacy Control, nothi
 - **Domeneshop AS** in Norway, whose mail servers receive what you send to our contact address.
 - **Twilio Ireland Limited,** part of the American company Twilio, whose service SendGrid sends our emails to you. It gets your email address and what the email says. Twilio says that it keeps the text for up to 3 days, your address for up to 37 days, random samples of emails for 7 days, and records of what was sent for up to a year. It also uses some of this for purposes of its own, such as stopping misuse and improving its services. If an email to you can't be delivered, or you mark one as spam, it keeps your address on a list so that nothing more is sent there. All the websites we run share that list, and your address stays on it until we remove it. Write to us if you want that. We have turned off tracking of what you open and click.
 - **Google,** for Google Analytics, only if you said yes.
-- **Google or GitHub,** when you use them to sign in, as described above.
+- **Google, GitHub or Apple,** when you use them to sign in, as described above.
 - **Authorities,** if the law requires us to.
 
-**Outside the EEA:** Google and GitHub are American companies and may handle data in the USA. Both say that they are certified under the EU-U.S. Data Privacy Framework, which the European Commission has approved as adequate protection. Twilio is American too. Our agreement with it includes the EU's standard contractual clauses, which protect data that leaves the EEA. Our servers and backups are in the EEA.
+**Outside the EEA:** Google and GitHub are American companies and may handle data in the USA. Both say that they are certified under the EU-U.S. Data Privacy Framework, which the European Commission has approved as adequate protection. Apple is American too. Its company in Ireland is responsible for data about people in the EEA, and Apple says that the EU's standard contractual clauses protect what leaves the EEA. Twilio is American too. Our agreement with it includes the EU's standard contractual clauses, which protect data that leaves the EEA. Our servers and backups are in the EEA.
 
 ## How we protect your data
 
@@ -234,4 +238,4 @@ You must be at least 18 to have an account. You can visit the website, and run t
 
 ## Changes
 
-If we change this policy, we change it here, with a new date. If a change matters to you, we tell you at least 30 days before, by email and with a notice in your account. If we want to use data from Google or GitHub in a new way, we ask you first.
+If we change this policy, we change it here, with a new date. If a change matters to you, we tell you at least 30 days before, by email and with a notice in your account. If we want to use data from Google, GitHub or Apple in a new way, we ask you first.

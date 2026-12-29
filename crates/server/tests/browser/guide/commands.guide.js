@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { request as ask } from 'node:http';
 import { join } from 'node:path';
 import { expect, test as base } from '@playwright/test';
+import { bring } from '../building.js';
 import { photo } from '../pictures.js';
 import { device, heading, press, saveCodes } from '../support.js';
 import { connect } from '../tool.js';
@@ -177,20 +178,25 @@ test('the guide works, from nothing to an upgraded site', async ({ playwright, c
     let editor;
     await test.step('publish a page', async () => {
       await press(page, 'New page');
-      await expect(page.locator('c-editor[data-ready]')).toBeAttached();
+      const canvas = page.frameLocator('.build-frame');
+      const isStored = () => expect(page.locator('[data-save]')).toHaveText('Saved');
+      const isReady = () => expect(page.locator('c-builder[data-ready]')).toBeAttached();
+      const add = async (name) => {
+        await page.locator('#build-add').getByRole('button', { name, exact: true }).first().click();
+      };
+      await isReady();
       await look();
       await page.getByRole('textbox', { name: 'Title' }).fill(TITLE);
-      const text = page.getByRole('textbox', { name: 'Content' });
-      await text.click();
+      await press(page, 'Begin with an empty section');
+      await add('Text');
+      await expect(canvas.locator('[contenteditable]')).toBeFocused();
       await page.keyboard.type('We are open every day.');
-      await page.getByRole('button', { name: 'Picture', exact: true }).click();
-      await text.getByLabel('Choose a file').setInputFiles(photo('harbour.png'));
-      const placed = text.locator('figure[data-state="placed"]');
-      await placed.locator('img').click();
-      await placed.getByRole('button', { name: 'Description', exact: true }).click();
-      await look();
-      await placed.getByRole('textbox', { name: 'Description' }).fill('The harbour');
-      await expect(page.locator('[data-save]')).toHaveText('Saved');
+      await page.keyboard.press('Escape');
+      await add('Picture');
+      await bring(page, photo('harbour.png'));
+      await expect(canvas.locator('img')).toBeVisible();
+      await page.locator('.build-panel').getByRole('textbox', { name: 'Description' }).fill('The harbour');
+      await isStored();
       await look();
       await press(page, 'Publish');
       await expect(page.getByText('It’s published.')).toBeVisible();
@@ -202,15 +208,16 @@ test('the guide works, from nothing to an upgraded site', async ({ playwright, c
       await expect(page.getByRole('navigation').getByRole('link', { name: TITLE })).toBeVisible();
 
       await page.goto(editor);
-      await expect(page.locator('c-editor[data-ready]')).toBeAttached();
-      await text.getByText('We are open every day.').click();
-      await page.keyboard.press('End');
+      await isReady();
+      await canvas.getByText('We are open every day.').dblclick();
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End');
       await page.keyboard.type(' Welcome!');
-      await expect(page.locator('[data-save]')).toHaveText('Saved');
+      await expect(canvas.getByText('We are open every day. Welcome!')).toBeVisible();
+      await isStored();
       expect(await visit('/opening-hours')).not.toContain('Welcome!');
       await press(page, 'Publish changes');
       await expect.poll(() => visit('/opening-hours')).toContain('Welcome!');
-      await page.getByRole('button', { name: 'More', exact: true }).filter({ visible: true }).click();
+      await page.getByRole('button', { name: 'More about the page' }).click();
       await look();
       await page.getByRole('menuitem', { name: 'History' }).click();
       await heading(page, 'History');
@@ -300,7 +307,7 @@ test('the guide works, from nothing to an upgraded site', async ({ playwright, c
         expect(early.text).toContain('The site is running');
       }
       await page.goto(editor);
-      await expect(page.locator('c-editor[data-ready]')).toBeAttached();
+      await expect(page.locator('c-builder[data-ready]')).toBeAttached();
       await page.getByRole('textbox', { name: 'Title' }).fill('Closed');
       await expect(page.locator('[data-save]')).toHaveText('Saved');
       await press(page, 'Publish changes');

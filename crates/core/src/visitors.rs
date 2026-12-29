@@ -2,6 +2,8 @@
 //!
 //! - A page is at `/its-slug`, under its parents: `/about/history`.
 //! - An entry of every other type is at `/type/its-slug`, such as `/post/our-bread`.
+//! - The front page is at `/`. It shows the newest posts, or a page that somebody chose (record 0017). That page has no
+//!   other address, and the newest posts are at `/post` then.
 //! - In the site's other languages, the language's own part comes first: `/no/kontakt`. The main language
 //!   has none, so a site with one language never shows it.
 //!
@@ -9,7 +11,7 @@
 
 mod menus;
 
-pub use menus::Link;
+pub use menus::{Link, Target as LinkTarget, Trees};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,9 +19,12 @@ use serde_json::{Map, Value as Json};
 
 use crate::content::fields::{CONTENT, MAIN_PICTURE};
 use crate::content::media::{CopyKind, PictureCopy};
-use crate::content::{Language, Picture, Post, PostStatus, PostType, language, media, post_type};
+use crate::content::{
+    self, FrontPage, Language, Picture, Post, PostStatus, PostType, icon_set, language, media, post_type,
+};
+use crate::design::Design;
 use crate::files::{FileKey, FilePath};
-use crate::page::{Page, Pictures, Placed};
+use crate::page::{Elements, Icons, Page, Pictures, Placed};
 use crate::ports::Storage;
 use crate::query::{Cursor, Filter, MAX_LIMIT, Query, Target};
 use crate::record::{Kind, Scalar};
@@ -41,6 +46,9 @@ const OWN: [&str; 9] = [
 
 /// Those who show a link want at least 1,200 pixels, and refuse files that are large.
 const WIDEST_SHARED: u32 = 1280;
+/// The address of the newest posts when the front page is a page. Each post is under it, and no page can be there, because
+/// it's the name of a type.
+const POSTS: &str = "post";
 /// How deep pages can be under each other and still have an address.
 const DEEPEST: usize = 20;
 
@@ -77,6 +85,14 @@ pub fn main_picture(fields: &Map<String, Json>) -> Option<Placed<'_>> {
     fields.get(MAIN_PICTURE)?.as_object().and_then(Placed::read)
 }
 
+/// The main picture, when it's also at the top of the entry's own page. A picture that somebody chose where a page is built
+/// is only there for sharing.
+#[must_use]
+pub fn top_picture(fields: &Map<String, Json>) -> Option<Placed<'_>> {
+    let is_only_shared = fields.get(MAIN_PICTURE)?.get("only_shared") == Some(&Json::Bool(true));
+    main_picture(fields).filter(|_| !is_only_shared)
+}
+
 /// The picture that others show with a link to an entry: the address of a copy on the site, its width and height, and
 /// what it shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,6 +118,8 @@ pub struct Shown {
     pub address: String,
     /// The pictures that it shows, as they are now.
     pub pictures: Pictures,
+    /// The icons of the site's own that its page shows, as they are now.
+    pub icons: Icons,
 }
 
 impl Shown {
@@ -140,9 +158,9 @@ impl Shown {
 /// What is at an address.
 #[derive(Debug, Clone, PartialEq)]
 pub enum At {
-    /// The front page of the site in a language.
-    Front(LanguageTag),
-    /// An entry.
+    /// The newest posts in a language, at [`Visitors::posts`].
+    Newest(LanguageTag),
+    /// An entry, also when it's the front page.
     Entry(Box<Shown>),
 }
 
@@ -163,10 +181,19 @@ pub struct Visitors<'a, S> {
     /// The languages that visitors can see.
     languages: Vec<Language>,
     types: Vec<PostType>,
+    /// What somebody chose for the front page, and the published version of it in each language.
+    chosen: FrontPage,
+    fronts: BTreeMap<LanguageTag, Id>,
+    /// Where each of those was before, with where it is now. Links that somebody wrote then still say that.
+    before: BTreeMap<String, String>,
+    /// The design of the site, and its elements, as they were when this began. All of an answer is made with them.
+    design: Design,
+    elements: Elements,
 }
 
 /// What the address of an entry is made of.
 struct Spot {
+    id: Id,
     post_type: String,
     language: LanguageTag,
     slug: String,
@@ -178,6 +205,7 @@ impl Spot {
     fn of(row: &Row, language: LanguageTag) -> Self {
         let text = |column| row.text(column).unwrap_or_default().to_owned();
         Self {
+            id: row.id,
             post_type: text("type"),
             language,
             slug: text("slug"),
@@ -189,6 +217,7 @@ impl Spot {
 impl From<&Post> for Spot {
     fn from(post: &Post) -> Self {
         Self {
+            id: post.id,
             post_type: post.post_type.clone(),
             language: post.language.clone(),
             slug: post.slug.clone(),
@@ -198,28 +227,68 @@ impl From<&Post> for Spot {
 }
 
 impl<'a, S: Storage> Visitors<'a, S> {
-    /// Look at the site as a visitor. `None` when it has no language yet, before it's set up.
+    /// Look at the site as a visitor, with the elements that it has now. `None` when it has no language yet, before it's set up.
     ///
     /// # Errors
     ///
     /// Returns an error when storage fails.
-    pub async fn new(storage: &'a S) -> Result<Option<Self>> {
+    pub async fn new(storage: &'a S, elements: Elements) -> Result<Option<Self>> {
         let languages = language::list(storage).await?;
         if languages.is_empty() {
             return Ok(None);
         }
-        Ok(Some(Self {
+        let (main, design, chosen) = content::design::with_all(storage).await?;
+        let mut fronts = BTreeMap::new();
+        let mut spots = Vec::new();
+        if let Some(group) = chosen.page() {
+            for row in storage
+                .rows(&published_in(group), &["type", "language", "slug", "parent_id"])
+                .await?
+            {
+                if row.text("type") == Some("page") {
+                    let language: LanguageTag = row.text("language").unwrap_or_default().parse()?;
+                    fronts.insert(language.clone(), row.id);
+                    spots.push(Spot::of(&row, language));
+                }
+            }
+        }
+        let mut visitors = Self {
             storage,
-            main: language::main(storage).await?,
+            main,
+            design,
+            elements,
+            chosen,
+            fronts,
+            before: BTreeMap::new(),
             languages: languages.into_iter().filter(|language| language.visible).collect(),
             types: post_type::list(storage).await?,
-        }))
+        };
+        let fronts: Vec<_> = spots.iter().map(|spot| visitors.front(&spot.language)).collect();
+        let own = visitors.own_addresses(spots).await?;
+        visitors.before = own
+            .into_iter()
+            .zip(fronts)
+            .filter_map(|(own, front)| own.zip(front))
+            .collect();
+        Ok(Some(visitors))
     }
 
     /// The site's main language.
     #[must_use]
     pub const fn main(&self) -> &LanguageTag {
         &self.main
+    }
+
+    /// The design of the site.
+    #[must_use]
+    pub const fn design(&self) -> &Design {
+        &self.design
+    }
+
+    /// The elements that its pages are made of.
+    #[must_use]
+    pub const fn elements(&self) -> &Elements {
+        &self.elements
     }
 
     /// The address of the front page in a language, if visitors can see it.
@@ -230,6 +299,71 @@ impl<'a, S: Storage> Visitors<'a, S> {
         }
         let language = self.languages.iter().find(|language| language.tag == *tag)?;
         Some(format!("/{}", language.path))
+    }
+
+    /// The address of the newest posts in a language, if visitors can see it: the front page, unless that is a page.
+    #[must_use]
+    pub fn posts(&self, tag: &LanguageTag) -> Option<String> {
+        let front = self.front(tag)?;
+        Some(if self.fronts.contains_key(tag) {
+            format!("{}/{POSTS}", front.trim_end_matches('/'))
+        } else {
+            front
+        })
+    }
+
+    /// The languages that visitors can see.
+    #[must_use]
+    pub fn languages(&self) -> &[Language] {
+        &self.languages
+    }
+
+    /// What somebody chose for the front page.
+    #[must_use]
+    pub const fn front_choice(&self) -> FrontPage {
+        self.chosen
+    }
+
+    /// The page that is the front page in a language now. `None` when that is the newest posts.
+    #[must_use]
+    pub fn front_page(&self, tag: &LanguageTag) -> Option<Id> {
+        self.fronts.get(tag).copied()
+    }
+
+    /// Whether an entry is the front page in its language now.
+    #[must_use]
+    pub fn is_front(&self, post: &Post) -> bool {
+        self.front_page(&post.language) == Some(post.id)
+    }
+
+    /// The page to offer as the front page: the first one that is published, while nobody has chosen anything. Its id, its
+    /// translation group and its title.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when storage fails.
+    pub async fn to_offer(&self) -> Result<Option<(Id, Id, String)>> {
+        if self.chosen != FrontPage::Unchosen {
+            return Ok(None);
+        }
+        // One page has at most as many versions as there are languages. So with one more, there are two pages.
+        let most = u32::try_from(self.languages.len()).unwrap_or(MAX_LIMIT - 1) + 1;
+        let query = Query::new(Kind::Post)
+            .column_eq("type", Scalar::Text("page".into()))
+            .column_eq("status", Scalar::Text(PostStatus::Publish.as_str().into()))
+            .limit(most.min(MAX_LIMIT));
+        let columns = ["title", "language", "translation_group"];
+        let rows = self.storage.rows(&query, &columns).await?;
+        let group = |row: &Row| row.id_in("translation_group");
+        let first = rows
+            .iter()
+            .find(|row| row.text("language") == Some(self.main.as_str()))
+            .or(rows.first());
+        let is_only = rows.iter().all(|row| group(row) == group(&rows[0]));
+        Ok(first.filter(|_| is_only).and_then(|row| {
+            let title = row.text("title").unwrap_or_default().to_owned();
+            Some((row.id, group(row)?, title))
+        }))
     }
 
     /// The address an entry has when it's published. `None` when it can't have one: its type or language isn't
@@ -243,9 +377,32 @@ impl<'a, S: Storage> Visitors<'a, S> {
         Ok(found.into_iter().next().flatten())
     }
 
-    /// The address of each, as [`address`](Self::address) gives it. The pages above them are read level by level, so it
-    /// takes as many queries as there are levels, however many entries there are.
+    /// The address that an entry would have if it weren't the front page. The pages under it have theirs under this one.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when storage fails.
+    pub async fn own_address(&self, post: &Post) -> Result<Option<String>> {
+        let found = self.own_addresses(vec![Spot::from(post)]).await?;
+        Ok(found.into_iter().next().flatten())
+    }
+
+    /// The address of each, as [`address`](Self::address) gives it.
     async fn addresses(&self, spots: Vec<Spot>) -> Result<Vec<Option<String>>> {
+        let fronts: Vec<_> = spots
+            .iter()
+            .map(|spot| {
+                self.front(&spot.language)
+                    .filter(|_| self.fronts.get(&spot.language) == Some(&spot.id))
+            })
+            .collect();
+        let own = self.own_addresses(spots).await?;
+        Ok(fronts.into_iter().zip(own).map(|(front, own)| front.or(own)).collect())
+    }
+
+    /// The address of each, as [`own_address`](Self::own_address) gives it. The pages above them are read level by level, so it
+    /// takes as many queries as there are levels, however many entries there are.
+    async fn own_addresses(&self, spots: Vec<Spot>) -> Result<Vec<Option<String>>> {
         /// An address so far, from its end, and the page above that is still to come.
         struct Way {
             front: String,
@@ -307,7 +464,8 @@ impl<'a, S: Storage> Visitors<'a, S> {
         Ok(ways.into_iter().map(|way| way.and_then(address)).collect())
     }
 
-    /// What is at an address, given as its parts: `/about/history` is `["about", "history"]`, decoded.
+    /// What is at an address, given as its parts: `/about/history` is `["about", "history"]`, decoded. It can have another
+    /// address, which visitors should be sent to: [`Shown::address`], and [`posts`](Self::posts) for the newest posts.
     ///
     /// # Errors
     ///
@@ -319,8 +477,20 @@ impl<'a, S: Storage> Visitors<'a, S> {
         });
         let (tag, rest) = other.map_or((&self.main, parts), |language| (&language.tag, &parts[1..]));
         let Some(slug) = rest.last() else {
-            return Ok(At::Front(tag.clone()));
+            let Some(front) = self.fronts.get(tag) else {
+                return Ok(At::Newest(tag.clone()));
+            };
+            let query = published("page", tag).column_eq("id", Scalar::Id(*front)).limit(1);
+            let found = self.storage.query(&query).await?.records.pop();
+            return Ok(match (found, self.front(tag)) {
+                (Some(record), Some(address)) => self.entry(Post::from_record(&record)?, address).await?,
+                // It was taken off the site a moment ago.
+                _ => At::Newest(tag.clone()),
+            });
         };
+        if rest.len() == 1 && slug == POSTS {
+            return Ok(At::Newest(tag.clone()));
+        }
         // The columns of a slug and a type are this long. PostgreSQL can't even ask for some control characters.
         let can_be =
             |part: &String| !part.is_empty() && part.chars().count() <= 200 && !part.contains(char::is_control);
@@ -337,17 +507,36 @@ impl<'a, S: Storage> Visitors<'a, S> {
         let query = published(ty, tag).column_eq("slug", Scalar::Text(slug.clone()));
         let posts = crate::content::all(self.storage, query).await?;
         let posts: Vec<Post> = posts.iter().map(Post::from_record).collect::<Result<_>>()?;
-        let addresses = self.addresses(posts.iter().map(Spot::from).collect()).await?;
+        let addresses = self.own_addresses(posts.iter().map(Spot::from).collect()).await?;
         for (post, address) in posts.into_iter().zip(addresses) {
             if address.as_deref() == Some(&wanted) {
-                let mut shown = shown(post, wanted)?;
-                let main = main_picture(&shown.post.fields).map(|placed| placed.id);
-                let used: Vec<_> = shown.page.pictures().map(|placed| placed.id).chain(main).collect();
-                shown.pictures = media::with_ids(self.storage, used).await?;
-                return Ok(At::Entry(Box::new(shown)));
+                let front = self.front(tag).filter(|_| self.is_front(&post));
+                return self.entry(post, front.unwrap_or(wanted)).await;
             }
         }
         Err(Error::NotFound)
+    }
+
+    /// Where a link leads that somebody wrote before the page there became the front page. `None` for every other link.
+    #[must_use]
+    pub fn sent_on(&self, link: &str) -> Option<String> {
+        let end = link.find(['?', '#']).unwrap_or(link.len());
+        let (path, rest) = link.split_at(end);
+        let front = self.before.get(decoded(path)?.trim_end_matches('/'))?;
+        Some(format!("{front}{rest}"))
+    }
+
+    /// All that visitors get of an entry.
+    async fn entry(&self, post: Post, address: String) -> Result<At> {
+        let mut shown = shown(post, address, &self.elements)?;
+        if !self.before.is_empty() {
+            shown.page.send_links_on(&|link| self.sent_on(link));
+        }
+        let main = main_picture(&shown.post.fields).map(|placed| placed.id);
+        let used: Vec<_> = shown.page.pictures().map(|placed| placed.id).chain(main).collect();
+        shown.pictures = media::with_ids(self.storage, used).await?;
+        shown.icons = icon_set::shown_with(self.storage, shown.page.own_icons()).await?;
+        Ok(At::Entry(Box::new(shown)))
     }
 
     /// The newest posts in a language, after `after` from [`Newest::older`].
@@ -381,7 +570,7 @@ impl<'a, S: Storage> Visitors<'a, S> {
         let addresses = self.addresses(posts.iter().map(Spot::from).collect()).await?;
         for (post, address) in posts.into_iter().zip(addresses) {
             if let Some(address) = address {
-                newest.posts.push(shown(post, address)?);
+                newest.posts.push(shown(post, address, &self.elements)?);
             }
         }
         // In a list, only the main pictures are shown.
@@ -400,6 +589,29 @@ impl<'a, S: Storage> Visitors<'a, S> {
     /// Returns an error when storage fails.
     pub async fn has_pages(&self, tag: &LanguageTag) -> Result<bool> {
         Ok(!self.storage.rows(&top_pages(tag, 1), &[]).await?.is_empty())
+    }
+
+    /// Whether visitors can see any post.
+    async fn has_posts(&self, tag: &LanguageTag) -> Result<bool> {
+        let query = published("post", tag).limit(1);
+        Ok(!self.storage.rows(&query, &[]).await?.is_empty())
+    }
+
+    /// Whether visitors can see anything at all. Until then a site only shows the page that every new one has, without menus.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when storage fails.
+    pub async fn has_anything(&self) -> Result<bool> {
+        for language in &self.languages {
+            for ty in self.types.iter().filter(|ty| !ty.hidden) {
+                let one = published(&ty.name, &language.tag).limit(1);
+                if !self.storage.rows(&one, &[]).await?.is_empty() {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
     }
 
     /// The published pages that are under no other: title and address, in their order.
@@ -423,11 +635,7 @@ impl<'a, S: Storage> Visitors<'a, S> {
     ///
     /// Returns an error when storage fails.
     pub async fn versions(&self, post: &Post) -> Result<Vec<(LanguageTag, String)>> {
-        // One for each language at most.
-        let query = Query::new(Kind::Post)
-            .column_eq("translation_group", Scalar::Id(post.translation_group))
-            .column_eq("status", Scalar::Text(PostStatus::Publish.as_str().into()))
-            .limit(MAX_LIMIT);
+        let query = published_in(post.translation_group);
         let columns = ["type", "language", "slug", "parent_id"];
         let mut others = self.storage.rows(&query, &columns).await?;
         others.retain(|other| other.id != post.id);
@@ -448,6 +656,14 @@ pub(crate) fn top_pages(tag: &LanguageTag, limit: u32) -> Query {
         .limit(limit)
 }
 
+/// The published versions of what has this translation group: one for each language at most.
+fn published_in(group: Id) -> Query {
+    Query::new(Kind::Post)
+        .column_eq("translation_group", Scalar::Id(group))
+        .column_eq("status", Scalar::Text(PostStatus::Publish.as_str().into()))
+        .limit(MAX_LIMIT)
+}
+
 fn published(post_type: &str, tag: &LanguageTag) -> Query {
     Query::new(Kind::Post)
         .column_eq("type", Scalar::Text(post_type.to_owned()))
@@ -455,17 +671,31 @@ fn published(post_type: &str, tag: &LanguageTag) -> Query {
         .column_eq("language", Scalar::Text(tag.as_str().to_owned()))
 }
 
-fn shown(post: Post, address: String) -> Result<Shown> {
+fn shown(post: Post, address: String, elements: &Elements) -> Result<Shown> {
     let page = match post.fields.get(CONTENT) {
-        Some(page) => Page::from_json(page)?,
-        None => Page::default(),
+        Some(page) => Page::from_json(page, elements)?,
+        None => Page::empty(elements.clone()),
     };
     Ok(Shown {
         post,
         page,
         address,
         pictures: Pictures::default(),
+        icons: Icons::default(),
     })
+}
+
+/// A path without its `%C3%A6`. `None` when that is no text.
+fn decoded(path: &str) -> Option<String> {
+    let mut bytes = Vec::with_capacity(path.len());
+    let mut rest = path.as_bytes();
+    while let [first, after @ ..] = rest {
+        let code = after.get(..2).filter(|_| *first == b'%');
+        let code = code.and_then(|code| u8::from_str_radix(std::str::from_utf8(code).ok()?, 16).ok());
+        bytes.push(code.unwrap_or(*first));
+        rest = if code.is_some() { &after[2..] } else { after };
+    }
+    String::from_utf8(bytes).ok()
 }
 
 /// The first words of a text, on one line.

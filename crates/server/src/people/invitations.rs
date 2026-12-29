@@ -80,7 +80,7 @@ pub async fn list(access: &Standing) -> laravel::Result<Vec<Waiting>> {
     let roles = roles::list(&LaravelStore::new()).await?;
     let covers = |link: &Link| {
         let role = roles.iter().find(|role| Some(&role.name) == link.role.as_ref());
-        role.is_none_or(|role| access.covers(role))
+        role.is_none_or(|role| access.covers(role, &roles))
     };
     Ok(links::list(Purpose::Invitation)
         .await?

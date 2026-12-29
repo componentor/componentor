@@ -113,6 +113,16 @@ fn values_get_one_form() {
             json!({ "picture": ID, "description": "", "decorative": true }),
             json!({ "picture": ID, "decorative": true }),
         ),
+        (
+            json!({ "type": "image" }),
+            json!({ "picture": ID, "only_shared": true, "decorative": false }),
+            json!({ "picture": ID, "only_shared": true }),
+        ),
+        (
+            json!({ "type": "image" }),
+            json!({ "picture": ID, "only_shared": false }),
+            json!({ "picture": ID }),
+        ),
         (json!({ "type": "color" }), json!("#C0f"), json!("#cc00ff")),
         (json!({ "type": "color" }), json!("#C0392B80"), json!("#c0392b80")),
         (json!({ "type": "link" }), json!(" /about "), json!({ "url": "/about" })),
@@ -230,7 +240,7 @@ fn a_wrong_value_says_what_is_wrong() {
         (
             json!({ "type": "image" }),
             json!({ "picture": ID, "src": "/a" }),
-            "holds `picture`, `description` and `decorative`, which is true or false",
+            "holds `picture`, `description`, and `decorative` and `only_shared`, which are true or false",
         ),
         (
             json!({ "type": "color" }),

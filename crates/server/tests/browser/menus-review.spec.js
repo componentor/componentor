@@ -1,5 +1,5 @@
 // The second look at menus: what the window about other people's changes does at its edges.
-import { expect, forgetLostRequests, join, press, test } from './support.js';
+import { expect, forgetLostRequests, join, test } from './support.js';
 import { photo, put } from './pictures.js';
 
 const api = (page, method, path, body) => page.evaluate(async ([method, path, body]) => {
@@ -20,7 +20,7 @@ async function open(page, browserName) {
     const answer = await api(page, 'POST', `/menus/${menu.id}/change`, { version, items: items.map(({ id }, index) => ({ id, ...(index ? {} : first) })) });
     expect(answer.error).toBeUndefined();
   };
-  await press(page, 'Edit Bread');
+  await page.locator('.tree-open').first().click();
   const dialog = page.getByRole('dialog');
   return { menu, now, theirs, dialog, name: dialog.getByLabel('Name in the menu'), goes: dialog.locator('[name=address]'), notice: dialog.locator('.notice') };
 }
@@ -66,7 +66,7 @@ test('a second change while someone chooses is what they choose about', async ({
   await theirs({ names: { en: 'Third' } });
   await expect(notice).toContainText('Third');
   await button(dialog, 'Save').click();
-  await expect(page.locator('.toast')).toContainText('Someone has changed this');
+  await expect(dialog.getByRole('alert').filter({ hasText: 'Someone has changed this' })).toBeVisible();
   expect((await now()).items[0].names.en).toBe('Third');
   await button(notice, 'Use theirs').click();
   await expect(name).toHaveValue('Third');
@@ -160,4 +160,20 @@ test('a long address of someone else fits in the window on a phone', async ({ pa
   await theirs({ address: `https://example.com/${'x'.repeat(100)}` });
   await expect(notice).toContainText('https://example.com/');
   expect(await dialog.evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test('two people who let an item lead to something else choose too', async ({ page, browserName }) => {
+  const { theirs, name, notice, dialog, now } = await open(page, browserName);
+  const entry = await api(page, 'POST', '/content/page', { title: `Rolls ${crypto.randomUUID().slice(0, 8)}` });
+  await dialog.getByRole('link', { name: /^Change.*Leads to/ }).click();
+  await button(page.getByRole('dialog', { name: 'Leads to' }), 'Front page').click();
+  await expect(dialog.locator('.chosen').first()).toContainText('Front page');
+  await theirs({ entry: entry.id, names: { en: 'Bread' } });
+  await expect(notice).toContainText(`Leads to: Page · ${entry.title}`);
+  await button(notice, 'Use theirs').click();
+  await expect(dialog.locator('.chosen').first()).toContainText(entry.title);
+  await expect(name).toHaveValue('Bread');
+  await button(dialog, 'Save').click();
+  await expect(dialog).toHaveCount(0);
+  expect((await now()).items[0].entry).toBe(entry.id);
 });

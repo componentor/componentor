@@ -1,0 +1,27 @@
+Where to find you
+<section style="background: color.surface">
+  <grid style="align: start; columns: 2; gap: space.12" style.phone="columns: 1; gap: space.8">
+    <container>
+      <heading level="2">Come by, or say hello</heading>
+      <paragraph style="color: color.soft">Tell people how to find you, and when you’re there.</paragraph>
+    </container>
+    <container style="gap: space.4">
+      <container style="align: center; direction: row; gap: space.3">
+        <icon icon="clock"/>
+        <paragraph>Monday to Friday, 9 to 17</paragraph>
+      </container>
+      <container style="align: center; direction: row; gap: space.3">
+        <icon icon="place"/>
+        <paragraph>Your street and town</paragraph>
+      </container>
+      <container style="align: center; direction: row; gap: space.3">
+        <icon icon="phone"/>
+        <paragraph>Your phone number</paragraph>
+      </container>
+      <container style="align: center; direction: row; gap: space.3">
+        <icon icon="mail"/>
+        <paragraph>Your email address</paragraph>
+      </container>
+    </container>
+  </grid>
+</section>

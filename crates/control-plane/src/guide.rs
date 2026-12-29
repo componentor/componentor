@@ -50,7 +50,7 @@ impl File {
 }
 
 /// In the order that people read them.
-const FILES: [File; 6] = [
+const FILES: [File; 7] = [
     File {
         name: "install.md",
         address: "/guide/install",
@@ -77,6 +77,15 @@ const FILES: [File; 6] = [
         about: "How to make a menu for a Componentor site, put it in the header or the footer, and change it.",
         source: include_str!("../../../docs/guide/menus.md"),
         from: Some("0.3.0"),
+    },
+    File {
+        name: "icons.md",
+        address: "/guide/icons",
+        lang: ENGLISH,
+        who: "You",
+        about: "How to add your own SVG icons to a Componentor site, one by one or as a set, and use them in a menu.",
+        source: include_str!("../../../docs/guide/icons.md"),
+        from: Some("0.4.0"),
     },
     File {
         name: "ai-tools.md",
@@ -166,6 +175,8 @@ pub struct Facts {
     updates_itself: bool,
     /// Whether that version has menus, and a password for whoever has no passkey.
     has_menus: bool,
+    /// Whether that version has the website builder.
+    has_builder: bool,
     /// The folder with the files, without a slash at the end.
     downloads: String,
     image: String,
@@ -258,6 +269,7 @@ pub fn opened(config: &Config) -> Option<Opened> {
         newest,
         updates_itself: is_reached("0.2.0", newest),
         has_menus: is_reached("0.3.0", newest),
+        has_builder: is_reached("0.4.0", newest),
         downloads: settings.downloads.trim_end_matches('/').to_owned(),
         image: settings.image.clone(),
         source: source(&settings.downloads),
@@ -478,6 +490,7 @@ mod tests {
             newest: version.parse().unwrap(),
             updates_itself: true,
             has_menus: true,
+            has_builder: false,
             downloads: "https://downloads.example/files".into(),
             image: "images.example/componentor".into(),
             source: None,
@@ -541,6 +554,15 @@ mod tests {
     }
 
     #[test]
+    fn icons_are_in_the_guide_from_the_version_that_has_them() {
+        let (before, after) = (at("0.3.1"), at("0.4.0"));
+        assert_eq!((before.len(), after.len()), (6, 7));
+        assert!(before.iter().all(|page| !page.html.contains("/guide/icons")));
+        assert_eq!(after[3].address, "/guide/icons");
+        assert!(after[2].html.contains("/guide/icons"));
+    }
+
+    #[test]
     fn a_mark_holds_until_the_next_one() {
         let source = "a\n<!-- before 0.2.0 -->\nb\n<!-- from 0.2.0 -->\nc\n<!-- always -->\nd\n";
         assert_eq!(true_now(source, "0.1.9".parse().unwrap()), "a\nb\nd\n");
@@ -549,7 +571,7 @@ mod tests {
 
     #[test]
     fn every_link_leads_somewhere() {
-        for pages in [at("0.1.0"), at("0.2.0"), at("0.3.0")] {
+        for pages in [at("0.1.0"), at("0.2.0"), at("0.3.0"), at("0.4.0")] {
             lead_somewhere(&pages);
         }
     }
@@ -619,6 +641,7 @@ mod tests {
             newest: "0.1.0".parse().unwrap(),
             updates_itself: true,
             has_menus: true,
+            has_builder: false,
             downloads: String::new(),
             image: "<script>".into(),
             source: None,

@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::back::Arrangement;
 use super::flat::{Flat, MOST_LEVELS, Places, Slot, places, slots};
-use super::{BlockId, Element, Page};
+use super::{BlockId, Element, Elements, Page};
 
 /// Where an element is.
 #[derive(Debug, Clone)]
@@ -19,21 +19,25 @@ struct Stand {
 }
 
 /// Such a page. Every element in it is somewhere on the page, as on any other.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Gathered {
     /// Every element, without what is inside it.
     elements: BTreeMap<BlockId, Element>,
     stands: BTreeMap<BlockId, Stand>,
     /// The first and the last element of each place that has any.
     ends: BTreeMap<Slot, (BlockId, BlockId)>,
+    /// The set that the page was read with.
+    set: Elements,
 }
 
 impl Gathered {
     pub(crate) fn of(page: &Page) -> Self {
-        let Flat { elements, places } = Flat::new(page);
+        let Flat { elements, places, set } = Flat::new(page);
         let mut gathered = Self {
             elements,
-            ..Self::default()
+            stands: BTreeMap::new(),
+            ends: BTreeMap::new(),
+            set,
         };
         for (slot, inside) in places {
             for id in inside {
@@ -62,8 +66,9 @@ impl Gathered {
         let mut flat = Flat {
             elements: self.elements.clone(),
             places: self.places(),
+            set: self.set.clone(),
         };
-        Page { root: flat.take(&None) }
+        flat.take_page()
     }
 
     fn places(&self) -> Places {
@@ -283,7 +288,7 @@ mod tests {
     use super::Gathered;
     use crate::page::back::Arrangement;
     use crate::page::flat::{Flat, MOST_LEVELS, Places, place, places};
-    use crate::page::{BlockId, Element, Page};
+    use crate::page::{BlockId, Element, Known, Page};
 
     /// Numbers that look random, and are the same each time.
     struct Dice(Cell<u64>);
@@ -312,12 +317,13 @@ mod tests {
             props: [("text".to_owned(), Json::from(text))].into_iter().collect(),
             style: serde_json::Map::new(),
             slots: BTreeMap::new(),
+            known: Known::default(),
         }
     }
 
     /// Some of a few elements in any order, inside each other, as if everybody had moved them.
     fn any_page(dice: &Dice, of: usize) -> Page {
-        let mut flat = Flat::default();
+        let mut flat = Flat::new(&Page::default());
         flat.places.insert(None, Vec::new());
         let mut numbers: Vec<usize> = (0..of).collect();
         while !numbers.is_empty() {
@@ -338,7 +344,7 @@ mod tests {
             flat.elements
                 .insert(id(number), element(number, &dice.pick(99).to_string()));
         }
-        Page { root: flat.take(&None) }
+        flat.take_page()
     }
 
     /// Put each of `ids` next to its neighbour, one at a time, as it was done before pages were gathered.
@@ -378,7 +384,7 @@ mod tests {
             flat.elements.entry(element.id).or_insert_with(|| element.bare());
         }
         put_one_by_one(&mut flat.places, &here, &coming);
-        Page { root: flat.take(&None) }
+        flat.take_page()
     }
 
     fn some_of(dice: &Dice, page: &Page, one_in: usize) -> BTreeSet<BlockId> {
@@ -438,7 +444,10 @@ mod tests {
                 }
                 root = vec![around];
             }
-            Page { root }
+            Page {
+                root,
+                ..Page::default()
+            }
         };
         let mut page = inside_each_other(0..MOST_LEVELS - 2);
         let mut gathered = Gathered::of(&page);

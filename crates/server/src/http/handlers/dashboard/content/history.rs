@@ -3,8 +3,9 @@
 use std::collections::BTreeMap;
 
 use componentor_core::access::Action;
-use componentor_core::content::{fields, media};
+use componentor_core::content::{PostType, fields, media};
 use componentor_core::operations::{Overtaken, Part, Version};
+use componentor_core::page::Elements;
 use componentor_core::schema::{Fields, Location};
 use componentor_core::{Error, Id};
 use laravel::prelude::*;
@@ -132,7 +133,7 @@ async fn page(
     let people = people.chain(clashes.iter().filter_map(|clash| clash.by.as_ref()));
     let names = Names::of(people.filter_map(user_of)).await?;
     let said: Vec<&Json> = clashes.iter().flat_map(|clash| [&clash.theirs, &clash.yours]).collect();
-    let labels = Labels::of(desk, &ty.name).await?.with_pictures(desk, said).await?;
+    let labels = Labels::of(desk, ty).await?.with_pictures(desk, said).await?;
 
     let mut lines = Vec::new();
     for (index, item) in items.iter().enumerate().skip(skip).take(A_PAGE) {
@@ -144,7 +145,7 @@ async fn page(
         };
         lines.push(Line {
             change: item.change.to_string(),
-            who: names.who(person, &item.by),
+            who: names.who(visit, person, &item.by),
             did: did(visit, item.action.as_deref())?,
             when: When::new(visit, item.at),
             is_open,
@@ -172,7 +173,7 @@ async fn page(
                 name: labels.part(visit, &clash.part)?,
                 theirs: labels.text(visit, &clash.part, &clash.theirs)?,
                 yours: labels.text(visit, &clash.part, &clash.yours)?,
-                who: clash.by.as_ref().map(|actor| names.who(person, actor)),
+                who: clash.by.as_ref().map(|actor| names.who(visit, person, actor)),
                 when: clash.at.map(|at| When::new(visit, at)),
             })
         })
@@ -251,15 +252,19 @@ async fn changed(
 /// What the parts of an entry are called.
 #[derive(Clone)]
 struct Labels {
+    ty: PostType,
     fields: Fields,
+    elements: Elements,
     pictures: BTreeMap<String, String>,
 }
 
 impl Labels {
-    async fn of(desk: &Desk, ty: &str) -> laravel::Result<Self> {
-        let fields = fields::of(&desk.storage, &Location::PostType(ty.to_owned())).await?;
+    async fn of(desk: &Desk, ty: &PostType) -> laravel::Result<Self> {
+        let fields = fields::of(&desk.storage, &Location::PostType(ty.name.clone())).await?;
         Ok(Self {
+            ty: ty.clone(),
             fields,
+            elements: desk.elements().clone(),
             pictures: BTreeMap::new(),
         })
     }
@@ -309,6 +314,9 @@ impl Labels {
         if said["decorative"] == true {
             parts.push(visit.text("only-decoration")?);
         }
+        if said["only_shared"] == true {
+            parts.push(visit.text("picture-only-shared")?);
+        }
         Ok(parts.join("\n"))
     }
 
@@ -341,7 +349,7 @@ impl Labels {
     fn named(&self, visit: &Visit, part: &str, field: Option<&str>) -> laravel::Result<String> {
         Ok(match (part, field) {
             ("field", Some(name)) => match self.fields.get(name) {
-                Some(field) => label_of(visit, field)?,
+                Some(field) => label_of(visit, &self.ty, field)?,
                 None => name.to_owned(),
             },
             ("title", _) => visit.text("column-title")?,
@@ -424,8 +432,12 @@ impl Labels {
             Some(PICTURE) => "picture",
             _ => "part-block",
         };
+        let known = match name {
+            "part-block" => kind.and_then(|kind| self.elements.name_of(kind, visit.language.tag())),
+            _ => None,
+        };
         let mut changed = Changed {
-            name: visit.text(name)?,
+            name: known.map_or_else(|| visit.text(name), |name| Ok(name.to_owned()))?,
             did: None,
             words: Vec::new(),
             was: None,

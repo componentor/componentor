@@ -1,0 +1,100 @@
+{# What is true of the builder is in record 0005. It comes with 0.4.0, and this page then says so by itself. #}
+{% extends "site::layouts.topic" %}
+{% from "site::partials.ui" import icon, state, cursor %}
+{% set crumb = "Website builder" %}
+{% set is_out = facts and facts.has_builder %}
+{% set how_far = "test" if is_out else ("soon" if facts else "now") %}
+{% block title %}Drag-and-drop website builder with code and AI | Componentor{% endblock %}
+{% block description %}A website builder that is part of the CMS{% if not (facts and facts.has_builder) %}, coming in 0.4.0{% endif %}. Drag, write code or ask an AI tool: all three change the same page. What it has, and what comes after.{% endblock %}
+{% set faq = [
+  ("When can I use it?", "It’s in the test version, from 0.4.0 on." if facts and facts.has_builder else "It comes with version 0.4.0. " ~ (("The newest version you can download is " ~ facts.version ~ ", and it isn’t in there.") if facts else "There is no version to download yet.") ~ " We don’t promise a date."),
+  ("Do I have to know code?", "No. The code is there for those who like it, and shows the same page as the one you drag on. You never have to open it."),
+  ("Can I use it without a mouse?", "Yes. Everything that can be dragged can also be moved with buttons and with the keyboard, and it works with a finger. We’ve tested that in browsers on a computer, and not on real phones yet."),
+  ("Are posts made in it too?", "No. Pages are made in the builder. Posts, and content types of your own, have an editor that is made for writing."),
+  ("What happens to pages I already have?", "They open in the builder as they are. Nothing is converted, and nothing looks different before you change it.")
+] %}
+{% macro page(kind) %}<div class="mini mini-{{ kind }}"><b>Bread that takes its time</b><span>We bake on the corner by the harbour.</span>{% if kind == "after" %}<em>Order for tomorrow</em>{% endif %}<svg viewBox="0 0 400 120" preserveAspectRatio="xMidYMid slice"><rect width="400" height="120" class="sky"/><circle cx="308" cy="42" r="20" class="sun"/><path class="far" d="M0 92 70 52l52 34 66-58 88 66 48-30 76 44v42H0Z"/><path class="near" d="M0 112c80-34 150-26 214-8s120 10 186-14v30H0Z"/></svg></div>{% endmacro %}
+{% block parts %}
+<section class="hero wrap hero-topic">
+  <div class="glow" data-loop aria-hidden="true"><i class="glow-ai"></i><i class="glow-you" data-follow></i></div>
+  <h1><span class="line">A website builder</span> <span class="line">with <span class="pick pick-you">three ways in{{ cursor("You") }}</span></span></h1>
+  <div class="hero-side">
+    <p class="lead">Drag it, write it as code, or ask an AI tool. All three change the same page, with one draft and one undo. It’s part of the CMS, so there’s nothing to add.</p>
+    {{ state(how_far) }}
+  </div>
+  <figure class="show">
+    <div class="ui studio" role="img" aria-label="Drawing of the website builder. On the left is the page as a tree, in the middle the page itself, and on the right the settings of what is chosen. You drag a box with opening hours into the page, and a blue line shows where it lands.">
+      <div class="studio-top"><p><span>Pages</span> <i>/</i> <b>Our bread</b></p><p class="widths"><i>{{ icon("phone") }}</i><i class="is-on">{{ icon("desktop") }}</i></p><p class="studio-saved">{{ icon("check") }}Saved</p><p class="fake fake-solid">Publish</p></div>
+      <div class="studio-tree"><p class="studio-label">Page</p>{% for depth, id, name in [(0, "box", "Section"), (1, "text", "Heading"), (1, "text", "Text"), (0, "box", "Section"), (1, "media", "Picture"), (1, "text", "Text")] %}<p class="depth-{{ depth }}{% if name == "Heading" %} is-here{% endif %}">{{ icon(id) }}{{ name }}</p>{% endfor %}</div>
+      <div class="studio-canvas"><div class="studio-page">
+        <p class="studio-title">Bread that takes its time</p>
+        <p class="studio-text">We bake on the corner by the harbour, from four in the morning.</p>
+        <div class="dropping"><i class="drop"></i><p class="ui dragged">{{ icon("clock") }}<b>Opening hours</b>{{ cursor("You") }}</p></div>
+        <div class="studio-cols"><svg viewBox="0 0 400 200" preserveAspectRatio="xMidYMid slice"><rect width="400" height="200" class="sky"/><circle cx="300" cy="66" r="30" class="sun"/><path class="far" d="M0 150 70 92l52 44 66-78 88 90 48-40 76 58v72H0Z"/><path class="near" d="M0 176c80-44 150-34 214-10s120 12 186-16v50H0Z"/></svg><p><b>Four loaves, all of them slow</b><span>Rye, wheat, spelt and the dark one with seeds.</span></p></div>
+      </div></div>
+      <div class="studio-panel"><p class="studio-label">Heading</p><p class="set"><span>Words</span><b>Bread that takes its time</b></p><p class="set"><span>Size</span><b>Large</b></p><p class="set"><span>Color</span><i class="swatches"><i class="is-on"></i><i></i><i></i><i></i></i></p><p class="set"><span>Room below</span><i class="slide"></i></p></div>
+    </div>
+    <figcaption>A drawing, not a screenshot. The real one has more in it.</figcaption>
+  </figure>
+</section>
+
+<section class="topic wrap" id="three-ways">
+  <div class="words words-wide"><h2>One button, made three ways</h2><p>What you write as code becomes the same steps as dragging, and so does what an AI tool sends. So the draft, the rights and the history are the same, and nobody’s way is the second best.</p></div>
+  <div class="ways-in" role="img" aria-label="Drawing: a button called Order for tomorrow is dragged into a page, or written as one line of code, or asked for in a sentence. All three end as the same page with the same button.">
+    <div class="ui way in in-left"><p class="lane-top"><i class="by by-you">You</i>Drag it</p><div class="way-drag"><i></i><i></i><u></u><p class="ui"><b>Button</b>{{ cursor("You") }}</p><i></i></div></div>
+    <div class="ui way in in-rise"><p class="lane-top"><i class="by by-you">You</i>Write it</p><pre><span>&lt;paragraph&gt;We bake…</span>
+<ins class="mine">&lt;button link="/order"&gt;</ins>
+<ins class="mine">Order for tomorrow&lt;/button&gt;</ins></pre></div>
+    <div class="ui way in in-right"><p class="lane-top"><i class="by by-ai">AI</i>Ask for it</p><p class="said">Add a button that says “Order for tomorrow”.</p></div>
+    <svg class="join-three in in-down" viewBox="0 0 900 72" preserveAspectRatio="none"><path class="join-you" d="M150 0v18q0 18 18 18h264q18 0 18 18M450 0v54"/><path class="join-ai" d="M750 0v18q0 18-18 18H468q-18 0-18 18"/><path class="join-all" d="M450 54v18"/></svg>
+    <div class="ui way-end in in-pop">{{ page("after") }}</div>
+  </div>
+  <dl class="spec">
+    <div class="in in-rise"><dt>Mistakes in code change nothing</dt><dd>The line says what is wrong and what is allowed there. The page stays as it was until the text can be read.</dd></div>
+    <div class="in in-rise"><dt>Two people on one page</dt><dd>Changes to different things are both kept. If somebody writes over your words, you’re told, and get them back with one press.</dd></div>
+  </dl>
+</section>
+
+<section class="topic wrap" id="sections">
+  <div class="block">
+    <div class="words words-wide"><h2>Start from a section, not from an empty page</h2><p>Eight of them come with it. They take the colors and letters of your site, and are made of the same elements that you add yourself, so every part can be changed.</p></div>
+    <ul class="ready">
+      {% for name, art in [
+        ("Welcome", '<path class="s" d="M50 34h60M62 44h36"/><rect class="b" x="58" y="56" width="20" height="8" rx="4"/><rect class="l" x="82" y="56" width="20" height="8" rx="4"/>'),
+        ("Three reasons", '<circle class="b" cx="35" cy="34" r="5"/><circle class="b" cx="80" cy="34" r="5"/><circle class="b" cx="125" cy="34" r="5"/><path class="s" d="M22 48h26M67 48h26M112 48h26"/><path class="t" d="M22 56h22M67 56h24M112 56h20M22 62h26M67 62h18M112 62h24"/>'),
+        ("Three steps", '<path class="s" d="M28 28h14M28 48h14M28 68h14"/><path class="t" d="M54 28h74M54 48h60M54 68h68"/><path class="b" d="M34 34v8M34 54v8" stroke-width="1.5"/>'),
+        ("Prices", '<rect class="p" x="20" y="26" width="36" height="46" rx="4"/><rect class="b" x="62" y="22" width="36" height="54" rx="4"/><rect class="p" x="104" y="26" width="36" height="46" rx="4"/><path class="w" d="M70 32h20M70 40h14"/><path class="t" d="M28 34h20M28 42h14M112 34h20M112 42h14"/>'),
+        ("A quote", '<path class="b" d="M38 28c-6 2-8 6-8 12h8v-8M52 28c-6 2-8 6-8 12h8v-8" stroke-width="2"/><path class="s" d="M30 52h100M30 61h78"/><path class="t" d="M30 71h32"/>'),
+        ("Questions", '<path class="s" d="M26 30h62M26 48h74M26 66h54"/><path class="b" d="M126 27v6M123 30h6M126 45v6M123 48h6M126 63v6M123 66h6" stroke-width="1.5"/><path class="t" d="M26 39h108M26 57h108"/>'),
+        ("Where to find you", '<path class="s" d="M22 32h44M22 41h30"/><path class="t" d="M98 32h36M98 46h30M98 60h34"/><circle class="b" cx="88" cy="32" r="3.5"/><circle class="b" cx="88" cy="46" r="3.5"/><circle class="b" cx="88" cy="60" r="3.5"/>'),
+        ("A last word", '<rect class="b" x="14" y="20" width="132" height="56" rx="6"/><path class="w" d="M50 38h60M62 48h36"/><rect class="p" x="66" y="58" width="28" height="9" rx="4.5"/>')
+      ] %}<li class="in in-tile"><svg viewBox="0 0 160 96" aria-hidden="true">{{ art|safe }}</svg>{{ name }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+
+<section class="topic wrap" id="widths">
+  <div class="split split-flip">
+    <div class="words"><h2>One page, and every screen</h2><p>A choice counts for every screen until you make another one for phones. A dot shows what you’ve chosen for the width you’re looking at, and what comes from a wider one says so.</p>
+      <h3>It reminds you, and never stops you</h3><p>A picture without a description, a color that is hard to read, a heading that skips a level: you get a list before you publish, with a button to each. “Publish anyway” is always there.</p></div>
+    <div class="screens" role="img" aria-label="Drawing: the same page on a wide screen and on a phone. The room around the text is 24 on the wide one and 10 on the phone. A list before publishing says that a picture has no description, with the buttons Show me and Publish anyway.">
+      <div class="ui screen-wide in in-left">{{ page("after") }}</div>
+      <div class="ui screen-phone in in-right">{{ page("after") }}</div>
+      <div class="ui remind in in-rise"><p><i></i><span><b>Before you publish</b>The picture has no description</span></p><p class="remind-end"><b class="fake">Show me</b><b class="fake fake-solid">Publish anyway</b></p></div>
+    </div>
+  </div>
+</section>
+
+<section class="topic wrap" id="after">
+  <div class="words words-wide"><h2>What comes after</h2><p>The first version makes pages. What goes around them, and what fills itself in, follows on the same builder.</p></div>
+  <div class="split">
+    <div class="ui frame in in-rise" role="img" aria-label="Drawing of a page in three parts: a header at the top, the page itself in the middle, and a footer at the bottom. The page can be built first, and the header and the footer come after."><p class="frame-next">Header</p><p class="frame-page">The page</p><p class="frame-next">Footer</p></div>
+    <dl class="after">
+      <div class="in in-rise"><dt>The header and the footer</dt><dd>Made in the same builder as the pages, and shown on all of them.</dd><dd>{{ state("now") }}</dd></div>
+      <div class="in in-rise"><dt>Templates</dt><dd>One design for every post, or for every recipe, with places that their own fields fill in.</dd><dd>{{ state("next") }}</dd></div>
+      <div class="in in-rise"><dt>Lists of content</dt><dd>The newest posts or the next events, shown in a design of yours.</dd><dd>{{ state("next") }}</dd></div>
+    </dl>
+  </div>
+</section>
+{% endblock %}

@@ -40,7 +40,7 @@ fn with_analytics() -> Application {
 
 #[laravel::test(app = with_analytics)]
 async fn the_pages_ask_before_analytics_and_never_load_it_themselves(app: Application) {
-    for path in ["/", "/download", "/no-such-page"] {
+    for path in ["/", "/download", "/ai", "/no-such-page"] {
         app.get(path)
             .await
             .assert_header_contains(
@@ -59,7 +59,7 @@ async fn the_pages_ask_before_analytics_and_never_load_it_themselves(app: Applic
 /// Whoever runs this app without the setting must not report to our Google Analytics, or to anybody's.
 #[laravel::test]
 async fn without_an_id_there_is_no_analytics_no_question_and_no_way_to_google(app: Application) {
-    for path in ["/", "/download", "/no-such-page"] {
+    for path in ["/", "/download", "/ai", "/no-such-page"] {
         let page = app.get(path).await;
         let policy = page.header("content-security-policy").unwrap_or_default().to_owned();
         assert!(policy.starts_with("default-src 'none'"), "{policy}");
@@ -93,7 +93,8 @@ async fn the_policy_allows_no_inline_code(app: Application) {
     assert!(!policy.contains("unsafe"), "{policy}");
 }
 
-/// Nothing planned may look finished: the only thing marked as in use is the connection itself.
+/// Nothing planned may look finished: before there is something to download, the only thing marked as in use is the
+/// connection itself.
 #[laravel::test]
 async fn the_page_says_which_security_is_in_use_and_which_is_planned(app: Application) {
     let page = app.get("/").await.text();
@@ -120,7 +121,7 @@ async fn browsers_are_told_to_keep_to_https_only_in_production(local: Applicatio
             .create()
     };
     let live = with("production", "https://componentor.com");
-    for path in ["/", "/download", "/site.css", "/no-such-page"] {
+    for path in ["/", "/download", "/ai", "/site.css", "/no-such-page"] {
         let response = live.get(path).header("host", "componentor.com").await;
         response.assert_header(HEADER, "max-age=31536000");
     }

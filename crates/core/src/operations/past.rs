@@ -8,7 +8,7 @@ use super::body::{Body, Part};
 use super::states::{Live, States};
 use crate::access::Access;
 use crate::content::{Draft, Post};
-use crate::page::turn;
+use crate::page::{Elements, turn};
 use crate::ports::Storage;
 use crate::record::Kind;
 use crate::{Actor, Error, Id, Operation, Result, RevisionInfo, Timestamp};
@@ -33,6 +33,7 @@ fn check_near(since: usize, version: Version, is_ai: bool) -> Result<()> {
 /// The history of one entry.
 pub(super) struct Past<'a, S> {
     storage: &'a S,
+    elements: &'a Elements,
     id: Id,
     /// The kept revisions of the entry and its working copies, oldest first.
     pub infos: Vec<RevisionInfo>,
@@ -41,19 +42,25 @@ pub(super) struct Past<'a, S> {
 }
 
 /// `draft` over the live entry, which may have changed since the draft was made.
-pub(super) async fn rebased<S: Storage>(storage: &S, draft: &Draft, live: &Post, live_version: u64) -> Result<Body> {
-    let live = Body::of_post(live)?;
+pub(super) async fn rebased<S: Storage>(
+    storage: &S,
+    elements: &Elements,
+    draft: &Draft,
+    live: &Post,
+    live_version: u64,
+) -> Result<Body> {
+    let live = Body::of_post(live, elements)?;
     let mut base = None;
     if draft.base_version != live_version
         && let Some(revision) = storage.revision(Kind::Post, draft.id, draft.base_version).await?
     {
-        base = Some(Live::read(&revision.snapshot)?.body);
+        base = Some(Live::read(&revision.snapshot, elements)?.body);
     }
     Body::of_draft(draft, base.as_ref(), &live)
 }
 
 impl<'a, S: Storage> Past<'a, S> {
-    pub async fn load(storage: &'a S, id: Id) -> Result<Self> {
+    pub async fn load(storage: &'a S, elements: &'a Elements, id: Id) -> Result<Self> {
         let mut infos = storage.history(Kind::Post, id).await?;
         infos.extend(storage.history(Kind::Draft, id).await?);
         // One changeset writes the entry before its working copy.
@@ -76,6 +83,7 @@ impl<'a, S: Storage> Past<'a, S> {
         }
         Ok(Self {
             storage,
+            elements,
             id,
             infos,
             versions,
@@ -133,7 +141,7 @@ impl<'a, S: Storage> Past<'a, S> {
     /// Reads the entry as it was at `versions`, which come from [`version_after`](Self::version_after), in the order
     /// in which they are asked for.
     pub fn states(&self, versions: impl IntoIterator<Item = Version>) -> States<'a, S> {
-        States::new(self.storage, self.id, versions)
+        States::new(self.storage, self.elements, self.id, versions)
     }
 
     /// The same for what is after and before each of `runs`.

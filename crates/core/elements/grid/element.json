@@ -1,0 +1,20 @@
+{
+  "type": "core/grid",
+  "version": 1,
+  "group": "layout",
+  "icon": "M3.5 5.5h7v13h-7ZM13.5 5.5h7v13h-7Z",
+  "holds": "anything",
+  "styles": ["layout", "columns", "padding", "margin", "background", "border", "typography", "size", "place"],
+  "starts": {
+    "base": { "columns": 2, "gap": "space.8" },
+    "phone": { "columns": 1, "gap": "space.6" }
+  },
+  "example": {
+    "style": { "base": { "columns": 3 } },
+    "slots": { "default": [
+      { "type": "core/paragraph", "props": { "text": "One" } },
+      { "type": "core/paragraph", "props": { "text": "Two" } },
+      { "type": "core/paragraph", "props": { "text": "Three" } }
+    ] }
+  }
+}

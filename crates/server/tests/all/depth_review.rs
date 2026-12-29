@@ -236,7 +236,7 @@ async fn comparing_many_long_texts_answers(app: Application) {
     assert_eq!(compared.json()["blocks"].as_array().unwrap().len(), 500);
     let marks = ann.get(&format!("/api/v1/entries/{at}/marks")).await.json();
     assert_eq!(marks["marks"].as_array().unwrap().len(), 500);
-    ann.get(&format!("/dashboard/entries/{at}")).await.assert_ok();
+    ann.get(&format!("/dashboard/entries/{at}/build")).await.assert_ok();
     let history = ann
         .get(&format!("/dashboard/entries/{at}/history"))
         .await

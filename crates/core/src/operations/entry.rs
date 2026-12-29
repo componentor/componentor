@@ -10,8 +10,8 @@ use serde_json::{Map, Value as Json, json};
 use super::body::Body;
 use super::{Content, Host, past};
 use crate::access::{Access, Action, Caller, PictureSubject, Subject};
-use crate::content::{Draft, MayEdit, Post, PostStatus, Relation, draft, fields, media, post};
-use crate::page::{Look, Pictures};
+use crate::content::{Draft, MayEdit, Post, PostStatus, Relation, design, draft, fields, icon_set, media, post};
+use crate::page::{Icons, Look, Pictures};
 use crate::ports::Storage;
 use crate::query::{Filter, MAX_LIMIT, Query, Target};
 use crate::record::{Kind, Record, Scalar};
@@ -145,6 +145,8 @@ pub struct EntryView {
     pub page: crate::page::Page,
     /// The pictures on the page and in the fields, as they are now.
     pub pictures: Pictures,
+    /// The icons of the site's own on the page, as they are now.
+    pub icons: Icons,
     /// What the caller may do with the entry.
     pub allowed: Vec<Action>,
 }
@@ -154,6 +156,7 @@ impl EntryView {
     #[must_use]
     pub fn to_json(&self) -> Json {
         let mut json = self.head();
+        json["icons"] = self.icons.to_json(self.working_copy, true);
         json["content"] = self.page.to_json();
         json
     }
@@ -163,6 +166,14 @@ impl EntryView {
     pub fn to_outline_json(&self) -> Json {
         let mut json = self.head();
         json["outline"] = self.page.outline().iter().map(|item| item.to_json()).collect();
+        json
+    }
+
+    /// The entry as JSON, with its page as [text](crate::page::Page::to_text), which says the id of each element.
+    #[must_use]
+    pub fn to_text_json(&self) -> Json {
+        let mut json = self.head();
+        json["text"] = self.page.to_text(true).into();
         json
     }
 
@@ -184,6 +195,8 @@ impl EntryView {
             "fields": self.fields,
             "withheld_fields": self.withheld,
             "pictures": self.pictures.to_json(self.working_copy),
+            "icons": self.icons.to_json(self.working_copy, false),
+            "reminders": self.page.reminders().iter().map(crate::page::Reminder::to_json).collect::<Json>(),
             "allowed": self.allowed.iter().map(|action| action.as_str()).collect::<Json>(),
         })
     }
@@ -200,6 +213,8 @@ pub struct Preview {
     pub title: String,
     /// The page as safe HTML. Each element has its id in `data-block`.
     pub html: String,
+    /// What the elements on it look like, on top of the design of the site.
+    pub css: String,
     /// The page as plain text.
     pub text: String,
 }
@@ -213,6 +228,7 @@ impl Preview {
             "language": self.language,
             "title": self.title,
             "html": self.html,
+            "css": self.css,
             "text": self.text,
         })
     }
@@ -268,15 +284,22 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         let body = &loaded.state.body;
         let used = body.page.pictures().map(|placed| placed.id);
         let pictures = media::with_ids(self.storage, used).await?;
+        let icons = icon_set::shown_with(self.storage, body.page.own_icons()).await?;
+        let (design, _) = design::load(self.storage).await?;
         let look = Look {
             ids: true,
+            icons: &icons,
+            styles: design.styles(),
+            language: loaded.state.post.language.as_str(),
             ..Look::plain(&pictures)
         };
+        let rendered = body.page.render(&look);
         Ok(Preview {
             version: loaded.version,
             language: loaded.state.post.language.as_str().to_owned(),
             title: body.title.clone(),
-            html: body.page.to_html(&look),
+            html: rendered.html,
+            css: rendered.css,
             text: body.page.to_plain_text(),
         })
     }
@@ -302,10 +325,10 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
             return Ok(None);
         };
         let body = match &draft_record {
-            None => Body::of_post(&post)?,
+            None => Body::of_post(&post, &self.elements)?,
             Some(record) => {
                 let draft = Draft::from_record(record)?;
-                past::rebased(self.storage, &draft, &post, post_record.version).await?
+                past::rebased(self.storage, &self.elements, &draft, &post, post_record.version).await?
             }
         };
         Ok(Some(Loaded {
@@ -330,13 +353,14 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
     async fn view_of(&self, access: &Access, loaded: &Loaded, wanted: bool) -> Result<EntryView> {
         let subject = loaded.subject();
         let post = &loaded.state.post;
-        let live = Body::of_post(post)?;
+        let live = Body::of_post(post, &self.elements)?;
         let may_see_changes = access.check(Action::History, &subject).is_ok();
         let working_copy = wanted && may_see_changes;
         let body = if working_copy { &loaded.state.body } else { &live };
         let schema = fields::of(self.storage, &Location::PostType(post.post_type.clone())).await?;
         let (fields, withheld) = fields::that_may_be_sent(&schema, &body.fields);
         let pictures = media::with_ids(self.storage, body.pictures(&schema)).await?;
+        let icons = icon_set::shown_with(self.storage, body.page.own_icons()).await?;
         Ok(EntryView {
             id: post.id,
             version: Version {
@@ -353,6 +377,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
             withheld,
             page: body.page.clone(),
             pictures,
+            icons,
             allowed: access.allowed(&subject),
         })
     }
@@ -390,7 +415,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
             return Ok(before.clone());
         }
         builder.does(id, action);
-        let live_before = Body::of_post(&before.state.post)?;
+        let live_before = Body::of_post(&before.state.post, &self.elements)?;
         let mut saved = Arc::clone(&after.post);
         if after.post != before.state.post {
             // Every operation has checked its own permission, and languages have no permissions yet.
@@ -415,7 +440,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
             }
         };
 
-        let live = Body::of_post(&saved)?;
+        let live = Body::of_post(&saved, &self.elements)?;
         let mut body = after.body;
         // Restoring an entry can give it another slug, and then the working copy that had the old one follows.
         if saved.slug != after.post.slug && body.slug == after.post.slug {
@@ -464,7 +489,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
                 draft_record = Some(record);
             }
         }
-        self.check_pictures(access, builder, id).await?;
+        self.check_what_is_used(access, builder, id).await?;
         Ok(Loaded {
             version: Version {
                 live: post_record.version,
@@ -478,9 +503,9 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
 }
 
 impl<S: Storage, H: Host> Content<'_, S, H> {
-    /// Whoever puts a picture in an entry that didn't have it must be allowed to use pictures (record 0009, decision 9).
-    /// `builder` holds all that is written of the entry `id`.
-    pub(super) async fn check_pictures(
+    /// Whoever puts a picture in an entry that didn't have it must be allowed to use pictures (record 0009, decision 9), and
+    /// so with an icon of the site's own (record 0014, decision 9). `builder` holds all that is written of the entry `id`.
+    pub(super) async fn check_what_is_used(
         &self,
         access: &Access,
         builder: &ChangeSetBuilder<'_, H, H>,
@@ -490,40 +515,33 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         for write in builder.writes() {
             if write.record.kind == Kind::Relation && write.operation == Operation::Insert {
                 let relation = Relation::from_record(&write.record)?;
-                if relation.from_id == id && relation.to_kind == Kind::Media {
-                    new.insert(relation.to_id);
+                if relation.from_id == id && may_use(access, relation.to_kind, None).is_err() {
+                    new.insert((relation.to_kind, relation.to_id));
                 }
             }
         }
-        if new.is_empty()
-            || access
-                .check_picture(Action::UsePicture, PictureSubject::default())
-                .is_ok()
-        {
-            return Ok(());
+        for kind in [Kind::Media, Kind::Icon] {
+            let mut new: BTreeSet<Id> = new.iter().filter(|new| new.0 == kind).map(|new| new.1).collect();
+            if new.is_empty() {
+                continue;
+            }
+            // A working copy has the id of its entry. So this finds what either of them has.
+            let had = Query::new(Kind::Relation)
+                .column_eq("from_id", Scalar::Id(id))
+                .column_eq("to_kind", Scalar::Text(kind.as_str().into()))
+                .filter(Filter::In {
+                    target: Target::Column("to_id".into()),
+                    values: new.iter().copied().map(Scalar::Id).collect(),
+                })
+                .limit(MAX_LIMIT);
+            for row in self.storage.rows(&had, &["to_id"]).await? {
+                row.id_in("to_id").map(|had| new.remove(&had));
+            }
+            if let Some(new) = new.pop_first() {
+                may_use(access, kind, Some(new))?;
+            }
         }
-        // A working copy has the id of its entry. So this finds what either of them has.
-        let had = Query::new(Kind::Relation)
-            .column_eq("from_id", Scalar::Id(id))
-            .column_eq("to_kind", Scalar::Text(Kind::Media.as_str().into()))
-            .filter(Filter::In {
-                target: Target::Column("to_id".into()),
-                values: new.iter().copied().map(Scalar::Id).collect(),
-            })
-            .limit(MAX_LIMIT);
-        for row in self.storage.rows(&had, &["to_id"]).await? {
-            row.id_in("to_id").map(|had| new.remove(&had));
-        }
-        match new.pop_first() {
-            Some(new) => access.check_picture(
-                Action::UsePicture,
-                PictureSubject {
-                    id: Some(new),
-                    uploader: None,
-                },
-            ),
-            None => Ok(()),
-        }
+        Ok(())
     }
 
     /// `body` without the pictures that are gone for good. Nobody can bring those back, so nothing new points at them.
@@ -532,6 +550,15 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         let pictures = media::with_ids(self.storage, body.pictures(&schema)).await?;
         body.lose_pictures(&pictures.gone().collect(), &schema);
         Ok(body)
+    }
+}
+
+/// Whether the caller may put what is of `kind` in an entry, as far as that has rules of its own.
+fn may_use(access: &Access, kind: Kind, id: Option<Id>) -> Result<()> {
+    match kind {
+        Kind::Media => access.check_picture(Action::UsePicture, PictureSubject { id, uploader: None }),
+        Kind::Icon => access.check_icon(Action::UseIcon, id),
+        _ => Ok(()),
     }
 }
 

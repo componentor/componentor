@@ -41,11 +41,41 @@ pub async fn with_a_key_each(
     with_keys([&one, &two], configure, folder, test).await
 }
 
+/// Runs a test with the URL of a new database that has all migrations, and removes the database after it.
+pub async fn with_a_migrated_database(
+    configure: impl Fn() -> ApplicationBuilder,
+    folder: &'static str,
+    test: impl AsyncFnOnce(&str),
+) -> laravel::Result<()> {
+    let key = Encrypter::generate_key(Cipher::Aes256Gcm);
+    with_database([&key, &key], configure, folder, async |url, copy| {
+        copy(url, &key, &key).command("migrate").await.assert_successful();
+        test(url).await;
+    })
+    .await
+}
+
 async fn with_keys(
     [first, second]: [&str; 2],
     configure: impl Fn() -> ApplicationBuilder,
     folder: &'static str,
     test: impl AsyncFnOnce(&Application, &Application),
+) -> laravel::Result<()> {
+    with_database([first, second], configure, folder, async |url, copy| {
+        let (one, two) = (copy(url, first, second), copy(url, second, first));
+        // Also after a copy, if this test's app has more migrations than the first one.
+        one.command("migrate").await.assert_successful();
+        test(&one, &two).await;
+    })
+    .await
+}
+
+/// Gives the test the URL, and what makes a copy of the app from a URL, its key and the previous one.
+async fn with_database(
+    [first, second]: [&str; 2],
+    configure: impl Fn() -> ApplicationBuilder,
+    folder: &'static str,
+    test: impl AsyncFnOnce(&str, &dyn Fn(&str, &str, &str) -> Application),
 ) -> laravel::Result<()> {
     let server = std::env::var("DATABASE_URL").unwrap_or_else(|_| "sqlite::memory:".to_owned());
     let name = format!("copies_{}", uuid7().simple());
@@ -119,11 +149,7 @@ async fn with_keys(
         format!("sqlite://{}/database.sqlite?mode=rwc", own.display())
     };
 
-    let (one, two) = (copy(&url, first, second), copy(&url, second, first));
-    // Also after a copy, if this test's app has more migrations than the first one.
-    one.command("migrate").await.assert_successful();
-    test(&one, &two).await;
-    drop((one, two));
+    test(&url, &copy).await;
 
     if on_a_server {
         let force = if server.starts_with("postgres") {

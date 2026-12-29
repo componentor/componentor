@@ -1,0 +1,15 @@
+Nå kan du bygge sider: sett seksjoner, tekster, bilder og knapper der du vil ha dem, og se siden slik de besøkende ser den. Det er også blitt mye enklere å lage menyer.
+
+- Åpne en side og dra inn det du trenger, eller velg en av de ferdige seksjonene. Alt kan også gjøres med tastaturet, og som kode.
+- Se og endre hvordan siden ser ut på datamaskin, nettbrett og telefon.
+- Velg farger, bokstaver og avstander for hele nettstedet under Design. Når du endrer dem der, endres de på alle sidene.
+- Gi et utseende et navn, og bruk det igjen andre steder.
+- Alle sidene dine åpnes nå i sidebyggeren. Innlegg, og innholdstyper du har laget selv, åpnes fortsatt i skriveprogrammet.
+- Bruk en side du har bygget, som forside på nettstedet. Du får spørsmålet når du publiserer den første siden, og kan endre det i innstillingene. De nyeste innleggene får da en egen adresse.
+- Menyene er helt nye, også på telefonen: legg til punkter over, under eller inni andre, dra dem, lag kopier av dem, og velg hva hvert punkt fører til.
+- Et menypunkt kan ha et ikon, åpnes i en ny fane, være bare en overskrift, eller åpne et bredt panel med kolonner. Du velger hvem som ser det: alle, eller bare de som er logget inn eller har bestemte roller.
+- Bruk dine egne ikoner i menyer og på sider: importer SVG-filer eller en ZIP-fil. Filer som ikke er trygge, blir utelatt, og du får vite hvilke.
+- Når du velger hvor en knapp eller lenke skal føre, kan du finne siden ved å søke på tittelen.
+- Kontrollpanelet viser hvilken versjon du har, nederst på hver side.
+- KI-verktøy som du har koblet til, kan også bygge sider. En KI i din egen nettleser kan hjelpe til på siden du har åpen, hvis nettleseren støtter det. Endringene blir merket, du kan angre dem, og den spør deg før den publiserer noe eller legger det i papirkurven.
+- «Lagret» vises bare når det du ser, er det som er lagret. To personer kan skrive i samme tekst samtidig, og ordene til begge blir med. Hvis de endrer de samme ordene eller den samme innstillingen, gjelder den siste, som får vite hva som sto der. Det gjelder også deg i to vinduer.

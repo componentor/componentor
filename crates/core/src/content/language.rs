@@ -171,11 +171,18 @@ pub async fn main<S: Storage>(storage: &S) -> Result<LanguageTag> {
 
 async fn main_option<S: Storage>(storage: &S) -> Result<(LanguageTag, Record)> {
     let option = read_main(storage).await?;
+    let tag = main_in(option.as_ref())?;
+    let option = option.ok_or_else(|| Error::Invalid("the site has no main language yet".into()))?;
+    Ok((tag, option))
+}
+
+/// The main language that the setting says, if it's there.
+pub(super) fn main_in(option: Option<&Record>) -> Result<LanguageTag> {
     let option = option.ok_or_else(|| Error::Invalid("the site has no main language yet".into()))?;
     let Some(Scalar::Json(Json::String(tag))) = option.get("value") else {
         return Err(Error::Invalid(format!("the option `{MAIN}` must be a language tag")));
     };
-    Ok((tag.parse()?, option))
+    tag.parse()
 }
 
 async fn read_main<S: Storage>(storage: &S) -> Result<Option<Record>> {

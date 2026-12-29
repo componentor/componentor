@@ -11,7 +11,7 @@
 - Storage on PostgreSQL, MySQL, MariaDB and SQLite
 
 ## In use on componentor.com
-- Accounts with Google sign-in, an optional second step, passkeys, and organizations
+- Accounts with Google or GitHub sign-in, an optional second step, passkeys, and organizations
 - Reserving a site name
 - Connections use the hybrid post-quantum key exchange X25519MLKEM768 (X25519 with ML-KEM-768, FIPS 203) when the browser supports it, so that traffic recorded today is harder to open with a future quantum computer
 
@@ -23,7 +23,7 @@
 - Every dashboard action also available to AI tools
 - Translation built into the core: by AI, by hand, or by AI and then checked by a person, with outdated translations found automatically
 - Plugins that run in a sandbox and declare the permissions they need, signed with both Ed25519 and ML-DSA-65 (FIPS 204)
-- Sign-in to componentor.com with GitHub and Apple too. Sign-in with other services relies on the providers' and devices' own cryptography, which is outside Componentor's control
+- Sign-in to componentor.com with Apple too. Sign-in with other services relies on the providers' and devices' own cryptography, which is outside Componentor's control
 - Access for apps and AI tools that lasts 15 minutes at a time, and no token valid for more than 30 days
 - 256-bit keys for stored secrets, and algorithms that can be replaced when better ones arrive
 - A marketplace for plugins and element packs
@@ -32,4 +32,10 @@
 
 ## Pages
 - [Home](https://componentor.com/): what Componentor is, how it is meant to work, progress and questions
+- [Why Componentor](https://componentor.com/why): what an AI has to make again when it makes a website from nothing, and when a CMS is not needed
+- [AI tools](https://componentor.com/ai): connecting an AI tool through MCP, what it may do and never can, and which tools have been tested
+- [Website builder](https://componentor.com/website-builder): dragging, code and AI tools on the same page, and what comes after
+- [Plugins](https://componentor.com/plugins): filters, checks and actions, the sandbox, and updates without downtime
+- [Security](https://componentor.com/security): what protects a site, how updates are signed, and what is and is not covered against quantum computers
+- [Light and fast](https://componentor.com/fast): size, memory, databases, and where it runs
 - [Download](https://componentor.com/download): what will be available to download, and the state of each version

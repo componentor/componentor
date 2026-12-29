@@ -1,0 +1,3 @@
+.c-section { display: flex; flex-direction: column; padding-inline: max(var(--edge), (100% - var(--width-wide)) / 2); }
+.c-section.is-text { padding-inline: max(var(--edge), (100% - var(--width-text)) / 2); }
+.c-section.is-full { padding-inline: 0; }

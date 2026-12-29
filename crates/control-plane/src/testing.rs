@@ -23,6 +23,10 @@ pub fn prepare(app: ApplicationBuilder) -> ApplicationBuilder {
         app.with_env(format!("EMAIL_{}", setting.key.to_uppercase()), "")
     });
     app.with_envs([
+        ("APPLE_CLIENT_ID", ""),
+        ("APPLE_KEY_ID", ""),
+        ("APPLE_PRIVATE_KEY", ""),
+        ("APPLE_TEAM_ID", ""),
         ("DELETED_ACCOUNTS_DIR", ""),
         ("EMAIL_SUPPLIER", ""),
         ("GITHUB_CLIENT_ID", ""),

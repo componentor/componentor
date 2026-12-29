@@ -16,6 +16,9 @@ name = "componentor_control_plane"
 
 [dependencies]
 componentor-accounts.workspace = true
+# For Apple: our own signature, and theirs. The email plugin and TLS use it too.
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
+base64 = "0.23"
 componentor-design.workspace = true
 componentor-email = { path = "../../plugins/email" }
 componentor-hosting-wire.workspace = true
@@ -30,19 +33,18 @@ webauthn-rs-proto = "0.6.3"
 tokio = { version = "1", features = ["sync", "time"] }
 tower-http = { version = "0.7", features = ["compression-br", "compression-gzip"] }
 tracing = "0.1"
+url = "2"
 pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
 
 [dev-dependencies]
 async-trait = "0.1"
 componentor-accounts = { workspace = true, features = ["testing"] }
 # For the stand-in providers. Already part of laravel-rust too.
-base64 = "0.23"
 hmac = "0.13"
 # For the codes that an authenticator app shows.
 totp-rs = { version = "6", default-features = false, features = ["gen_secret", "otpauth", "std", "zeroize"] }
 tokio = { version = "1", features = ["macros", "net", "sync"] }
 tracing-subscriber = "0.3"
-url = "2"
 
 [lints]
 workspace = true

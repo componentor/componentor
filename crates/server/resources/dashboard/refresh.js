@@ -59,6 +59,8 @@ async function once() {
     }
     if (document.activeElement !== activeElement && activeElement.isConnected) activeElement.focus({ preventScroll: true });
   });
+  // The page was asked for a while ago. Whoever knows something newer about a part says so again.
+  if (isNew) document.dispatchEvent(new Event('refreshed'));
   return isNew;
 }
 

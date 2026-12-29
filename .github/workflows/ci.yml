@@ -64,10 +64,10 @@ jobs:
           key: core-${{ matrix.target }}
       - name: Test natively
         if: matrix.target == 'native'
-        run: cargo test -p componentor-core -p componentor-cli -p componentor-email -p componentor-pictures -p componentor-hosting-wire -p componentor-hosting-worker -p componentor-releases --features componentor-releases/sign
+        run: cargo test -p componentor-core -p componentor-platform-browser -p componentor-cli -p componentor-email -p componentor-pictures -p componentor-hosting-wire -p componentor-hosting-worker -p componentor-releases --features componentor-releases/sign
       - name: Build for ${{ matrix.target }}
         if: matrix.target == 'wasm32-unknown-unknown'
-        run: cargo build -p componentor-core --target ${{ matrix.target }}
+        run: cargo build -p componentor-core -p componentor-platform-browser --target ${{ matrix.target }}
       - name: Build for wasm64-unknown-unknown
         if: matrix.target == 'wasm64-unknown-unknown'
         # Rust ships no standard library for this target yet, so it's built here from source, which
@@ -198,6 +198,11 @@ jobs:
       - name: Test the dashboard in Chromium, Firefox and WebKit
         working-directory: crates/server/tests/browser
         run: npm test
+
+      # Record 0005, decisions 15 and 26: the same page from the server and from a browser, and dragging into a frame.
+      - name: Test what the builder stands on in Chromium, Firefox and WebKit
+        working-directory: crates/server/tests/browser
+        run: npm run test:builder
 
   coverage:
     # Decision 83: shows the lines that no test runs. It never blocks.

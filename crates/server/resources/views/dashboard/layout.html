@@ -12,9 +12,10 @@
 <link rel="stylesheet" href="/dashboard/content.css">
 {% if live is not none %}<script type="module" src="/dashboard/live.js"></script>
 {% endif %}<script type="module" src="/dashboard/parts.js"></script>
-{% block scripts %}{% endblock %}
+{% if tools %}<script type="module" src="/dashboard/ai/offer.js"></script>
+{% endif %}{% block scripts %}{% endblock %}
 </head>
-<body class="screen"{% if live is not none %} data-after="{{ live }}" data-me="{{ me.id }}"{% endif %}>
+<body class="screen"{% if live is not none %} data-after="{{ live }}" data-me="{{ me.id }}"{% endif %}{% if tools %} data-tools="{{ tools }}" data-person="{{ me.id }}"{% endif %}>
 {% include "design::icons" %}
 {% block body %}{% endblock %}
 </body>

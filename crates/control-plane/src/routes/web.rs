@@ -5,14 +5,17 @@ use laravel::prelude::*;
 
 use crate::guide::{self, Opened, Page};
 use crate::http::handlers::{
-    account, assets, blocked, cases, emails, fair_names, hosting, installations, invitations, legal, notices,
-    organizations, overview, pages, passkeys, safety, second_step, security, sign_in, site_names, staff,
-    staff_organizations, your_data,
+    account, apple, assets, blocked, cases, emails, fair_names, hosting, installations, invitations,
+    leaving_a_provider, legal, notices, organizations, overview, pages, passkeys, safety, second_step, security,
+    sign_in, site_names, staff, staff_organizations, your_data,
 };
 use crate::http::middleware::{account_page, for_staff, with_session};
 use crate::installations::LONGEST;
 use crate::legal::{PRIVACY, PRIVACY_IN_NORWEGIAN, TERMS, TERMS_IN_NORWEGIAN};
-use crate::sign_in::{Provider, Providers};
+use crate::sign_in::Providers;
+use crate::sign_in::apple::{KEY, LONGEST_REPLY};
+
+const LEGAL: [&str; 4] = [TERMS, PRIVACY, TERMS_IN_NORWEGIAN, PRIVACY_IN_NORWEGIAN];
 
 /// The public site is the same for everyone, so it has no session and no cookies, and is safe to
 /// cache. A route that needs a session asks for it with `http::middleware::with_session`.
@@ -28,13 +31,32 @@ pub fn routes(
     let the_same = facts.clone();
     route.get("/", move || pages::home(facts.clone()));
     route.get("/download", move || pages::download(the_same.clone()));
+    let mut listed = vec!["/", "/download"];
+    for (path, view) in pages::TOPICS {
+        let facts = opened.as_ref().map(|opened| Arc::clone(&opened.facts));
+        route.get(path, move || pages::topic(path, view, facts.clone()));
+        listed.push(path);
+    }
+    listed.extend(
+        opened
+            .iter()
+            .flat_map(|opened| opened.pages.iter().map(|page| page.address)),
+    );
+    if !providers.is_empty() {
+        listed.extend(LEGAL);
+    }
+    let listed: Arc<[&'static str]> = listed.into();
+    route.get("/sitemap.xml", move || pages::sitemap(Arc::clone(&listed)));
     for file in assets::files() {
-        match opened.as_ref().map(|opened| Arc::clone(&opened.facts)) {
-            Some(facts) if file.path == assets::FOR_AI_TOOLS => {
-                route.get(file.path, move || assets::for_ai_tools(Arc::clone(&facts)))
-            }
-            _ => route.get(file.path, assets::show),
-        };
+        let (facts, has_apple) = (
+            opened.as_ref().map(|opened| Arc::clone(&opened.facts)),
+            providers.has(KEY),
+        );
+        if file.path == assets::FOR_AI_TOOLS && (facts.is_some() || has_apple) {
+            route.get(file.path, move || assets::for_ai_tools(facts.clone(), has_apple));
+        } else {
+            route.get(file.path, assets::show);
+        }
     }
     // Without a way to sign in there are no such pages, and their addresses are like any other that
     // doesn't exist.
@@ -52,7 +74,7 @@ pub fn routes(
         }
         // Everyone sees the same here, so these have no session.
         route.middleware(account_page).group(|route| {
-            for address in [TERMS, PRIVACY, TERMS_IN_NORWEGIAN, PRIVACY_IN_NORWEGIAN] {
+            for address in LEGAL {
                 route.get(address, legal::show);
                 route.get(&format!("{address}/{{day}}"), legal::old);
             }
@@ -61,6 +83,15 @@ pub fn routes(
             .middleware(with_session())
             .group(|route| account_routes(route, providers, opened.is_some()));
         route.prefix(staff::STAFF).middleware(for_staff()).group(staff_routes);
+    }
+    // Apple posts to these from its own site, where our cookie stays out.
+    if providers.has(KEY) {
+        route
+            .post("/auth/apple/callback", apple::take_reply)
+            .middleware(LimitBody::bytes(LONGEST_REPLY));
+        route
+            .post(apple::NOTICES, apple::take_notice)
+            .middleware(LimitBody::bytes(apple::LONGEST_NOTICE));
     }
     // The supplier of our emails calls this, if it does such a thing and is set up.
     if !providers.is_empty() && hears_back {
@@ -105,12 +136,17 @@ fn guide_routes(route: &mut Router, guide: Vec<Arc<Page>>) {
 
 /// `has_downloads` says whether there is a Componentor to download.
 fn account_routes(route: &mut Router, providers: &Providers, has_downloads: bool) {
-    for key in providers.iter().map(Provider::key) {
+    for provider in providers.iter() {
+        let key = provider.key();
         route.post(&format!("/auth/{key}"), move |session: Session, request: Request| {
             sign_in::start(key, session, request)
         });
         route.get(
-            &format!("/auth/{key}/callback"),
+            &if provider.posts_back() {
+                format!("/auth/{key}/return")
+            } else {
+                format!("/auth/{key}/callback")
+            },
             move |session: Session, request: Request| sign_in::finish(key, session, request),
         );
     }
@@ -166,6 +202,10 @@ fn account_routes(route: &mut Router, providers: &Providers, has_downloads: bool
     route.get("/account/confirm", account::confirm);
     route.post("/account/confirm", account::confirm_with_code);
     route.post("/account/logins", account::connect_waiting);
+    route.get(
+        "/account/logins/{id}/disconnect",
+        leaving_a_provider::about_disconnecting,
+    );
     route.post("/account/logins/{id}/remove", account::remove_login);
     route.get("/account/passkeys/new", passkeys::new);
     route.post("/account/passkeys/ask", passkeys::ask_for_new);

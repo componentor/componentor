@@ -1,0 +1,13 @@
+{
+  "type": "core/video",
+  "version": 1,
+  "group": "media",
+  "icon": "M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM10 9.2v5.6l4.8-2.8Z",
+  "settings": [
+    { "name": "video", "type": "video", "required": true },
+    { "name": "title", "type": "text", "max": 200 }
+  ],
+  "styles": ["ratio", "size", "margin", "place"],
+  "outside": ["https://www.youtube-nocookie.com", "https://player.vimeo.com"],
+  "example": { "props": { "video": "https://vimeo.com/76979871", "title": "How we shape a loaf" } }
+}

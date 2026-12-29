@@ -70,11 +70,15 @@ pub enum Kind {
     Menu,
     /// Which menu a place on the public pages shows.
     MenuLocation,
+    /// A set of icons that people brought (record 0014).
+    IconSet,
+    /// One icon of such a set.
+    Icon,
 }
 
 impl Kind {
     /// Every kind, in a stable order.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 24] = [
         Self::Option,
         Self::User,
         Self::UserIdentity,
@@ -97,6 +101,8 @@ impl Kind {
         Self::MediaFile,
         Self::Menu,
         Self::MenuLocation,
+        Self::IconSet,
+        Self::Icon,
     ];
 
     /// The name stored in the change log and revisions, such as `post_type`.
@@ -125,6 +131,8 @@ impl Kind {
             Self::MediaFile => "media_file",
             Self::Menu => "menu",
             Self::MenuLocation => "menu_location",
+            Self::IconSet => "icon_set",
+            Self::Icon => "icon",
         }
     }
 
@@ -154,6 +162,8 @@ impl Kind {
             Self::MediaFile => "media_files",
             Self::Menu => "menus",
             Self::MenuLocation => "menu_locations",
+            Self::IconSet => "icon_sets",
+            Self::Icon => "icons",
         }
     }
 
@@ -183,6 +193,8 @@ impl Kind {
             Self::MediaFile => MEDIA_FILE_COLUMNS,
             Self::Menu => MENU_COLUMNS,
             Self::MenuLocation => MENU_LOCATION_COLUMNS,
+            Self::IconSet => ICON_SET_COLUMNS,
+            Self::Icon => ICON_COLUMNS,
         }
     }
 
@@ -477,6 +489,14 @@ const MENU_LOCATION_COLUMNS: &[Column] = &[
     Column::text("language", 35),
     Column::text("shows", 16),
     Column::nullable("menu_id", IdColumn),
+];
+
+const ICON_SET_COLUMNS: &[Column] = &[Column::text("name", 100), Column::new("icons", Int)];
+
+const ICON_COLUMNS: &[Column] = &[
+    Column::new("set_id", IdColumn),
+    Column::text("name", 100),
+    Column::new("drawing", JsonColumn),
 ];
 
 const MEDIA_FILE_COLUMNS: &[Column] = &[

@@ -2,6 +2,8 @@
 {% block title %}Your account is deleted{% endblock %}
 {% block content %}
 <p>Every browser is signed out, and your logins open nothing here any more.{% if page.was_blocked %} For the next 12 months they can’t open a new account either.{% endif %}</p>
-<p>Google and GitHub may still list Componentor among the apps you’ve used. You can remove it in your settings there.</p>
+{% if page.goodbye %}{% if page.goodbye.is_done %}<p>{{ page.goodbye.provider }} no longer shares anything with us.</p>
+{% else %}<p>{{ page.goodbye.provider }} still lists Componentor among the apps that you use it for. <a class="link" href="{{ page.goodbye.page }}">Remove it at {{ page.goodbye.provider }}</a>.</p>
+{% endif %}{% endif %}<p>Google and GitHub may still list Componentor among the apps you’ve used. You can remove it in your settings there.</p>
 <p><a class="link" href="/">Go to the front page</a></p>
 {% endblock %}

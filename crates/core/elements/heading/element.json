@@ -1,0 +1,12 @@
+{
+  "type": "core/heading",
+  "version": 1,
+  "group": "text",
+  "icon": "M6 5v14M18 5v14M6 12h12",
+  "settings": [
+    { "name": "level", "type": "number", "min": 1, "max": 6, "required": true },
+    { "name": "text", "type": "rich_text" }
+  ],
+  "styles": ["typography", "margin", "place"],
+  "example": { "props": { "level": 2, "text": "Our bread" } }
+}

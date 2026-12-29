@@ -7,9 +7,11 @@
 //   { id, type: 'paragraph' | 'heading' | 'item' | 'picture' | 'raw', level, text, marks, quote, lists }
 //
 // `quote` is the ID of the quote that it's in, or null. `lists` are the IDs of the lists that it's in, from the
-// outside. A `raw` line is an element that this editor doesn't know. It's kept as it is, in `raw`. A `picture` line
+// outside. A `raw` line is an element that this editor doesn't know, or one that others are in. It's kept as it is, in
+// `raw`, and `settings` has the texts in it, by the ID of the element that each is in. A `picture` line
 // has what is said about the picture in `settings`. While there is no picture in it yet, because it's on its way or not
 // chosen, `settings.picture` is null. Such a line is only here, and never sent to the site.
+import { shapeOf, withWords, wordsIn } from './built.js';
 import { fromRuns, fromStored, runsOf, toStored } from './text.js';
 
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -57,7 +59,9 @@ export const changedSettings = (one, other) => Object.fromEntries(Object.entries
 export const sameSettings = (one, other) => !Object.keys(changedSettings(one, other)).length;
 export const sameKind = (one, other) => one.type === other.type && one.level === other.level;
 export const samePlace = (one, other) => one.quote === other.quote && sameList(one.lists, other.lists);
-export const sameLine = (one, other) => one === other || (sameKind(one, other) && samePlace(one, other) && sameText(one, other) && sameSettings(one, other));
+/** Whether two parts that aren't written here are the same, apart from their texts. */
+const sameShape = ({ raw: one }, { raw: other }) => one === other || Boolean(one && other && shapeOf(one) === shapeOf(other));
+export const sameLine = (one, other) => one === other || (sameKind(one, other) && sameShape(one, other) && samePlace(one, other) && sameText(one, other) && sameSettings(one, other));
 
 /** Whether two pages say the same. */
 export function samePage(one, other) {
@@ -78,7 +82,7 @@ export function fromStoredPage({ root = [] } = {}) {
   const isList = (element) => known(element, 'core/list') && simple(element) 
     && inside(element).every((item) => known(item, 'core/list-item') && simple(item) && inside(item).every(isList));
   const words = ({ id, props, style }) => ({ id, text: props.text ?? '', marks: fromStored(props.text ?? '', props.marks), ...(style && { style }) });
-  const raw = (element, quote) => lines.push({ id: element.id, type: 'raw', text: '', marks: [], quote, lists: [], raw: element });
+  const raw = (element, quote) => lines.push({ id: element.id, type: 'raw', text: '', marks: [], quote, lists: [], raw: element, settings: wordsIn(element) });
   const list = (element, quote, lists) => {
     ordered[element.id] = Boolean(element.props.ordered);
     for (const item of inside(element)) {
@@ -164,7 +168,7 @@ export function treeOf({ lines, ordered }) {
 
 /** An element of the tree as the page format has it, with what is `inside` it. */
 export function toStoredElement(node, inside = []) {
-  if (node.type === 'raw') return node.line.raw;
+  if (node.type === 'raw') return withWords(node.line.raw, node.line.settings);
   const { type, line } = node;
   const element = { id: node.id, type: { item: 'core/list-item' }[type] ?? `core/${type}`, version: 1, props: {} };
   if (type === 'list') element.props.ordered = node.ordered;

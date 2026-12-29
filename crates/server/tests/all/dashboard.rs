@@ -299,6 +299,36 @@ async fn a_link_from_the_server_signs_in_once_and_for_15_minutes(app: Applicatio
     assert_eq!(late.who().await, None);
 }
 
+/// The message is in the language of the page around it, which is the person's and not the browser's.
+#[laravel::test]
+async fn signing_in_is_said_in_the_language_of_the_person(app: Application) {
+    let mut ann = ann_with_a_password(&app).await;
+    let user = id_of(&app, ANN.1).await;
+    for (language, says) in [
+        ("en", "You’re signed in. If you’ve forgotten your password"),
+        ("nb", "Du er logget inn"),
+    ] {
+        ann.post("/dashboard/profile/look", &[("language", language), ("theme", "dark")])
+            .await;
+        let about = About {
+            person: Some(user),
+            ..About::default()
+        };
+        let link = make(Purpose::SignIn, about).await.unwrap().1;
+        let mut browser = Browser::new(&app).await;
+        browser.open(&link).await;
+        // A browser in the other language.
+        let theirs = if language == "en" { "nb-NO,nb;q=0.9" } else { "en" };
+        let send = app.post("/dashboard/sign-in/link").header("accept-language", theirs);
+        let there = browser.send(send).await;
+        there.assert_redirect_to("/dashboard/profile/password");
+        let shown = app.get("/dashboard/profile/password").header("accept-language", theirs);
+        let page = browser.send(shown).await;
+        page.assert_see(says)
+            .assert_see_html(&format!("<html lang=\"{language}\""));
+    }
+}
+
 #[laravel::test]
 async fn the_login_command_makes_a_link_for_users_only(app: Application) {
     app.command("login").await.assert_failed();

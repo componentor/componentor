@@ -5,6 +5,7 @@ use std::net::IpAddr;
 
 use laravel::config::config;
 use laravel::prelude::*;
+use laravel::str::Uuid;
 use laravel::{resolve, task};
 
 use super::account::CONFIRMED;
@@ -13,7 +14,8 @@ use super::visitor::{
     TooLate, asker, by, confirm_first, current, go, go_too_late, is_fresh, page, say, say_what_the_address_asks,
     slow_down, warn,
 };
-use super::{blocked, invitations};
+use super::your_data::DELETE;
+use super::{blocked, invitations, leaving_a_provider};
 use crate::audit::{self, Action, By};
 use crate::bans::{self, blocked_logins};
 use crate::http::return_path;
@@ -21,8 +23,8 @@ use crate::legal::Edition;
 use crate::people::{self, Asker, Connected, Created, Entry, MOST_LOGINS};
 use crate::rate_limits::{self, SIGN_IN};
 use crate::session::{self, Proof};
-use crate::sign_in::{Attempt, Half, Identity, NewLogin, ProvedLogin, Providers, Purpose, Refused};
-use crate::{leaving, second_step, unused};
+use crate::sign_in::{Attempt, Half, Identity, NewLogin, Proved, ProvedLogin, Providers, Purpose, Refused};
+use crate::{leaving, no_way_in, second_step, unused};
 
 const ACCOUNT: &str = "/account";
 const SIGN_IN_PAGE: &str = "/sign-in";
@@ -39,6 +41,8 @@ pub struct Start {
     #[serde(rename = "for")]
     purpose: Purpose,
     next: Option<String>,
+    /// The login to disconnect.
+    login: Option<Uuid>,
 }
 
 /// Where to go afterwards.
@@ -76,7 +80,10 @@ pub async fn start(key: &'static str, session: Session, request: Request) -> lar
     let person = current(&session).await?;
     let next = form.next.as_deref().and_then(return_path);
     if let Some(person) = &person
-        && !matches!(form.purpose, Purpose::Confirm | Purpose::Undo)
+        && !matches!(
+            form.purpose,
+            Purpose::Confirm | Purpose::Undo | Purpose::Delete | Purpose::DeleteAtOnce
+        )
         && bans::is_blocked(person.id).await?
     {
         return go(blocked::PAGE);
@@ -86,7 +93,7 @@ pub async fn start(key: &'static str, session: Session, request: Request) -> lar
         // A login that someone left waiting here has nothing to do with this.
         Purpose::SignIn => NewLogin::forget(&session),
         Purpose::Join => {}
-        Purpose::Connect | Purpose::Confirm | Purpose::Undo if person.is_none() => return go(SIGN_IN_PAGE),
+        _ if person.is_none() => return go(SIGN_IN_PAGE),
         Purpose::Undo => {}
         Purpose::Connect | Purpose::Confirm => {
             let person = person.as_ref().expect("checked just above");
@@ -98,14 +105,24 @@ pub async fn start(key: &'static str, session: Session, request: Request) -> lar
                 return confirm_first(next.unwrap_or(ACCOUNT));
             }
         }
+        Purpose::Disconnect | Purpose::Delete | Purpose::DeleteAtOnce => {
+            let person = person.as_ref().expect("checked just above");
+            if !is_fresh(&session, person).await? {
+                let back = match form.purpose {
+                    Purpose::Disconnect => SECURITY,
+                    _ => DELETE,
+                };
+                return confirm_first(back);
+            }
+        }
     }
 
     let person = person.map(|person| person.id);
-    let attempt = Attempt::start(&session, key, form.purpose, next.map(str::to_owned), person);
+    let attempt = Attempt::start(&session, key, form.purpose, next.map(str::to_owned), person, form.login);
     let providers = resolve::<Providers>().await?;
     let provider = providers.get(key).or_abort(404)?;
     Ok(provider
-        .start(&attempt.nonce)
+        .start(&attempt.secrets)
         .await?
         .status(StatusCode::SEE_OTHER)
         .into_response())
@@ -122,12 +139,13 @@ pub async fn finish(key: &'static str, session: Session, request: Request) -> la
     };
     let providers = resolve::<Providers>().await?;
     let provider = providers.get(key).or_abort(404)?;
-    let answer = task::timeout(PATIENCE, provider.finish(&attempt.nonce)).await;
-    let identity = match answer.unwrap_or_else(|_| Err(Refused::Failed("it took too long".to_owned()))) {
-        Ok(identity) if identity.provider == key => identity,
-        Ok(_) => return Err(laravel::abort(500)),
-        Err(why) => return refused(&session, Some(attempt.purpose), provider.name(), &why).await,
-    };
+    let answer = task::timeout(PATIENCE, provider.finish(&attempt.secrets)).await;
+    let Proved { identity, permission } =
+        match answer.unwrap_or_else(|_| Err(Refused::Failed("it took too long".to_owned()))) {
+            Ok(proved) if proved.identity.provider == key => proved,
+            Ok(_) => return Err(laravel::abort(500)),
+            Err(why) => return refused(&session, Some(attempt.purpose), provider.name(), &why).await,
+        };
 
     match attempt.purpose {
         Purpose::SignIn | Purpose::Join => match people::entry(&identity).await? {
@@ -140,7 +158,7 @@ pub async fn finish(key: &'static str, session: Session, request: Request) -> la
                 go(NEW_LOGIN)
             }
         },
-        Purpose::Connect | Purpose::Confirm | Purpose::Undo => {
+        _ => {
             // Someone else may have signed in here in the meantime.
             let person = current(&session)
                 .await?
@@ -148,6 +166,15 @@ pub async fn finish(key: &'static str, session: Session, request: Request) -> la
             let Some(person) = person else {
                 return refused(&session, None, "", &Refused::Expired).await;
             };
+            if matches!(
+                attempt.purpose,
+                Purpose::Disconnect | Purpose::Delete | Purpose::DeleteAtOnce
+            ) {
+                return leaving_a_provider::finish(
+                    &session, &request, person, &attempt, &identity, provider, permission,
+                )
+                .await;
+            }
             let by = by(&person, &request);
             if attempt.purpose == Purpose::Connect {
                 // The fresh check was at the start, and may have ended while they were away.
@@ -280,8 +307,10 @@ pub async fn connected(session: &Session, name: &str) -> laravel::Result<Respons
 async fn refused(session: &Session, purpose: Option<Purpose>, name: &str, why: &Refused) -> laravel::Result<Response> {
     let next = if purpose == Some(Purpose::Join) && NewLogin::waiting(session).is_some() {
         NEW_LOGIN
-    } else if purpose == Some(Purpose::Connect) {
+    } else if matches!(purpose, Some(Purpose::Connect | Purpose::Disconnect)) {
         SECURITY
+    } else if matches!(purpose, Some(Purpose::Delete | Purpose::DeleteAtOnce)) {
+        DELETE
     } else {
         // The account page sends anyone who isn't signed in to the sign-in page, and the notice stays.
         ACCOUNT
@@ -310,6 +339,12 @@ pub async fn new_login(session: Session) -> laravel::Result<Response> {
     let owner = people::owner(&identity).await?;
     let blocked_until = blocked_logins::until(&identity).await?;
 
+    // Its owner lost the last way in, so nobody can sign in the way they usually do.
+    let gone_at = match identity.verified_email() {
+        Some(email) => no_way_in::of_address(email).await?,
+        None => None,
+    };
+
     let (situation, known) = match (&person, owner) {
         (Some(person), Some(owner)) if person.id == owner => return go(ACCOUNT),
         (Some(_), Some(owner)) if people::is_empty(owner).await? => ("empty", vec![]),
@@ -321,6 +356,7 @@ pub async fn new_login(session: Session) -> laravel::Result<Response> {
         (None, None) => match identity.verified_email() {
             None => ("unverified", vec![]),
             Some(email) => match people::providers_for(email).await? {
+                Some(_) if gone_at.is_some() => ("nothing-opens-it", vec![]),
                 Some(known) => ("known", known),
                 None => ("new", vec![]),
             },
@@ -330,7 +366,7 @@ pub async fn new_login(session: Session) -> laravel::Result<Response> {
     let login = providers.name(&identity.provider);
     let data = data! {
         situation, known, login, person => person.map(|person| person.name), name => identity.name, email => identity.email,
-        terms => Edition::now(&config()).version(), blocked_until,
+        terms => Edition::now(&config()).version(), blocked_until, gone_at,
     };
     page(&session, "new-login", data).await
 }

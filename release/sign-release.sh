@@ -43,6 +43,7 @@ fail() {
 # First of all. Between the moment when the keychain hands out the key and the moment when it's used, nothing is built:
 # that would run the code of every package that this uses.
 build_tool() {
+  echo "Building the program that signs. This can take some minutes..." >&2
   (cd "$repository" && cargo build --quiet --locked -p componentor-releases --features sign --bin componentor-sign) >&2
   cp "${CARGO_TARGET_DIR:-$repository/target}/debug/componentor-sign" "$work/componentor-sign"
 }
@@ -54,6 +55,7 @@ with_key() {
   key=$1
   shift
   # In a variable first: in a pipe, nobody would see that the keychain said no.
+  echo "Now the Mac asks for its password. Type it and choose \"Allow\"." >&2
   secret=$(security find-generic-password -s "$service" -a "$key" -w) || fail "The keychain didn't give out key $key."
   printf '%s\n' "$secret" | tool "$@"
   secret=
@@ -165,6 +167,7 @@ mkdir "$work/draft"
 is_draft=$(gh release view "v$version" --repo "$github" --json isDraft --jq .isDraft) ||
   fail "GitHub has no release v$version. Make the draft first: release/publish.sh --publish"
 [ "$is_draft" = true ] || echo "NOTE: v$version is out already. Sites hear about it when the list is there." >&2
+echo "Getting the files from GitHub..." >&2
 gh release download "v$version" --repo "$github" --dir "$work/draft"
 for file in SHA256SUMS "componentor-$version-mac.tar.gz" "componentor-$version-linux-x86_64.tar.gz" \
   "componentor-$version-linux-arm64.tar.gz"; do

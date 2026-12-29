@@ -1,0 +1,433 @@
+//! A page that somebody is working on. Whatever changes it, by dragging, in the panel or as text, goes the same way.
+//!
+//! | Question | Answer |
+//! |---|---|
+//! | `open`: `page`, `language`, `pictures`, `design`, `speaks` | What the page is, as below. `speaks` is the language of whoever works |
+//! | `know`: `icons` | Icons of the site's own, as they are now. Each `drawn`, by its id, and whether the page `is_different` with them |
+//! | `design`: `now`, `changes` | The `css`, `tokens` and `styles` of the site's design with these changes, which is what `show` uses then |
+//! | `wear`: `blocks`, `text`, `key`, `about` | The same as `edit`: these elements get the look of the first element in the text |
+//! | `edit`: `edits` as the API takes them, `key`, `about` | The same, and `inserted`. Nothing is done if one can't be |
+//! | `undo`, `redo` | The same, and `about`, or `clashed` when somebody else has changed it since |
+//! | `take`: `page`, `pictures` | The same. This is what the site has now, and nobody's step |
+//! | `show` | What to show again since the last time, with the id of each element in `data-block` |
+//! | `text`: `is_held` | The page as `text`, and the `lines` of each element. It's what `write` compares with when it's held |
+//! | `hold`: `page`, `text` | The page that a field shows from an earlier time, or that a `text` was begun from |
+//! | `write`: `text`, `key` | The page as somebody has written it, or `error` with its `line`. `held` is the text as the page has it, and `over` what they changed that others have changed since |
+//! | `read`: `text` | The elements in a text, as `blocks`, for one that is put on the page |
+//! | `steps`: `from`, `to`, `most` | The `edits` from one page to another, and the `page` after the first of them |
+//! | `merge`: `base`, `mine`, `theirs` | The `page` with what both did, and what isn't on it or is somewhere else, as below |
+//! | `put_back`: `from`, `blocks` | The same as `edit`: elements of the page `from` that somebody has taken away |
+//! | `sample`: `blocks` or `text` | How something looks that isn't on the page: its `html` and `css`, and the `blocks` |
+//! | `elements`: `language` | Everything a page can be made of, with names, and the `sections` that are made already |
+//!
+//! What the page is: `page` as it's stored, `reminders` of what people who listen to it would miss, `undo` and `redo` when
+//! there's something to do that to, and `is_text_old` when it's no longer what the text says that is held. What can't be done
+//! is answered with `error`, in the words of the server or in the `language` that it says.
+//!
+//! When two people's changes are put together, `left_out` has the elements whose change isn't on the page, because somebody
+//! took them away, and `elsewhere` those that are in something else than where they were put.
+
+use componentor_core::design::Design;
+use componentor_core::page::{
+    BlockId, Edit, Element, Elements, Icons, Lines, Look, Page, Pictures, Reminder, mistake_in, ready_sections,
+};
+use componentor_core::ports::Rng;
+use componentor_core::{Error, Result};
+use serde_json::{Map, Value as Json, json};
+
+use crate::history::{History, Turned};
+use crate::merge::{self, Merged};
+use crate::random::Browser;
+
+/// The most edits that go in one request to the site.
+const MOST_EDITS: usize = 500;
+
+/// The page, what is known about it, and what was done to it.
+#[derive(Debug, Default)]
+pub struct Builder {
+    page: Page,
+    language: String,
+    pictures: Pictures,
+    /// The icons of the site's own that anything here can show.
+    icons: Icons,
+    history: History,
+    /// The page that is on the screen, and its CSS.
+    shown: Option<(Page, String)>,
+    /// The page that the text says, for whoever has it open.
+    text: Page,
+    /// The design of the site, with what somebody is trying out.
+    design: Design,
+    /// The language of whoever works here, which can be another one than that of the page.
+    speaks: String,
+}
+
+impl Builder {
+    /// Do what `question` asks, and say what became of it.
+    pub fn answer(&mut self, question: &[u8]) -> Json {
+        let read = serde_json::from_slice(question).map_err(|_| Error::Invalid("this isn't JSON".into()));
+        read.and_then(|question: Json| self.act(&question, &Browser))
+            .unwrap_or_else(|error| explained(&error, &self.speaks))
+    }
+
+    pub(crate) fn act(&mut self, question: &Json, rng: &impl Rng) -> Result<Json> {
+        let words = |name: &str| question[name].as_str();
+        match words("do") {
+            Some("open") => {
+                let page = page_in(question, "page")?;
+                *self = Self {
+                    text: page.clone(),
+                    page,
+                    language: words("language").unwrap_or("en").to_owned(),
+                    pictures: Pictures::from_json(&question["pictures"]),
+                    design: Design::from_stored(&question["design"]),
+                    speaks: words("speaks").unwrap_or("en").to_owned(),
+                    ..Self::default()
+                };
+                Ok(self.now())
+            }
+            Some("know") => {
+                let icons = Icons::from_json(&question["icons"]);
+                let drawn: Map<_, _> = icons
+                    .drawn("choose")
+                    .map(|(id, html)| (id.to_string(), html.into()))
+                    .collect();
+                let new = self.icons.extend(icons);
+                let is_different = self.page.own_icons().any(|icon| new.contains(&icon));
+                if is_different {
+                    // What is on the screen was made without knowing this.
+                    self.shown = None;
+                }
+                Ok(json!({ "drawn": drawn, "is_different": is_different }))
+            }
+            Some("edit") => {
+                let edits = question["edits"].as_array().map(Vec::as_slice).unwrap_or_default();
+                let edits = edits.iter().map(read).collect::<Result<Vec<_>>>()?;
+                self.pictures.extend(Pictures::from_json(&question["pictures"]));
+                let edited = self.page.edited(&edits, rng)?;
+                self.become_mine(edited.page, question);
+                let mut now = self.now();
+                now["inserted"] = edited.inserted.iter().map(|id| id.as_str()).collect();
+                Ok(now)
+            }
+            Some("wear") => self.wear(question, rng),
+            Some("design") => {
+                let now = Design::from_stored(&question["now"]);
+                self.design = match &question["changes"] {
+                    Json::Null => now,
+                    changes => now.changed(changes)?,
+                };
+                Ok(json!({
+                    "css": self.design.to_css(), "tokens": self.design.tokens(), "styles": self.design.styles().to_json(),
+                    "changed": self.design.to_json(),
+                }))
+            }
+            Some("undo") => {
+                let turned = self.history.undo(&self.page)?;
+                Ok(self.turned(turned))
+            }
+            Some("redo") => {
+                let turned = self.history.redo(&self.page)?;
+                Ok(self.turned(turned))
+            }
+            Some("take") => {
+                self.pictures.extend(Pictures::from_json(&question["pictures"]));
+                self.page = page_in(question, "page")?;
+                Ok(self.now())
+            }
+            Some("show") => Ok(self.show(question["all"] == true)),
+            Some("text") => {
+                if question["is_held"] == true {
+                    self.text = self.page.clone();
+                }
+                let (text, lines) = self.page.to_text_and_lines();
+                Ok(json!({ "text": text, "lines": lines_to_json(&lines) }))
+            }
+            Some("hold") => {
+                self.text = page_in(question, "page")?;
+                let (text, lines) = self.text.to_text_and_lines();
+                Ok(json!({ "text": text, "lines": lines_to_json(&lines) }))
+            }
+            Some("write") => self.write(question, rng),
+            Some("read") => {
+                let page = Page::from_new_text(words("text").unwrap_or_default(), &Elements::built_in(), rng)?;
+                // It can be from another site, with other colors.
+                let page = page.for_design(&self.design);
+                Ok(json!({ "blocks": page.to_json()["root"] }))
+            }
+            Some("steps") => steps(question, rng),
+            Some("merge") => {
+                let [base, mine, theirs] = ["base", "mine", "theirs"].map(|name| page_in(question, name));
+                let merged = merged(&base?, &mine?, &theirs?, rng)?;
+                let mut answer = json!({ "page": merged.page.to_json() });
+                say_merged(&mut answer, &merged);
+                Ok(answer)
+            }
+            Some("put_back") => {
+                let from = page_in(question, "from")?;
+                let ids = question["blocks"].as_array().into_iter().flatten();
+                let ids = ids
+                    .filter_map(Json::as_str)
+                    .map(str::parse)
+                    .collect::<Result<Vec<_>>>()?;
+                let merged = merge::put_back(&self.page, &from, &ids, rng)?;
+                self.become_mine(merged.page.clone(), question);
+                let mut now = self.now();
+                say_merged(&mut now, &merged);
+                Ok(now)
+            }
+            Some("sample") => self.sample(question, rng),
+            Some("elements") => {
+                let language = words("language").unwrap_or("en");
+                let mut all = Elements::built_in().catalog(language);
+                all["sections"] = ready_sections(language);
+                Ok(all)
+            }
+            _ => Err(Error::Invalid("nobody knows this question".into())),
+        }
+    }
+
+    fn now(&self) -> Json {
+        let (undo, redo) = self.history.has();
+        let reminders = self.page.reminders();
+        json!({
+            "page": self.page.to_json(),
+            "reminders": reminders.iter().map(Reminder::to_json).collect::<Json>(),
+            "undo": undo,
+            "redo": redo,
+            "is_text_old": self.page != self.text,
+        })
+    }
+
+    fn sample(&self, question: &Json, rng: &impl Rng) -> Result<Json> {
+        let elements = Elements::built_in();
+        let page = match question["text"].as_str() {
+            Some(text) => Page::from_new_text(text, &elements, rng)?,
+            None => Page::from_new_json(&json!({ "root": question["blocks"] }), &elements, rng)?,
+        };
+        let shown = page.render(&Look {
+            language: &self.language,
+            stop: None,
+            icons: &self.icons,
+            styles: self.design.styles(),
+            ..Look::plain(&self.pictures)
+        });
+        Ok(json!({ "html": shown.html, "css": shown.css, "blocks": page.to_json()["root"] }))
+    }
+
+    /// Give elements the look of the first element in a text, as far as each of them can have it. What was chosen for
+    /// their own look goes, and what people call them stays.
+    fn wear(&mut self, question: &Json, rng: &impl Rng) -> Result<Json> {
+        let text = question["text"].as_str().unwrap_or_default();
+        let from = Page::from_new_text(text, &Elements::built_in(), rng)?.for_design(&self.design);
+        let ids = question["blocks"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Json::as_str);
+        let ids = ids.map(str::parse).collect::<Result<Vec<BlockId>>>()?;
+        let edits: Vec<Edit> = match from.root().first() {
+            Some(like) => ids
+                .into_iter()
+                .filter_map(|block| {
+                    let style = self.page.get(block)?.style_like(like);
+                    (!style.is_empty()).then_some(Edit::SetStyle { block, style })
+                })
+                .collect(),
+            None => Vec::new(),
+        };
+        let edited = self.page.edited(&edits, rng)?;
+        self.become_mine(edited.page, question);
+        Ok(self.now())
+    }
+
+    fn become_mine(&mut self, page: Page, question: &Json) {
+        let about = question["about"].as_array().into_iter().flatten();
+        let about = about.filter_map(Json::as_str).map(str::to_owned).collect();
+        self.history.add(&self.page, &page, question["key"].as_str(), about);
+        self.page = page;
+    }
+
+    fn turned(&mut self, turned: Turned) -> Json {
+        let more = match turned {
+            Turned::Nothing => ("clashed", Json::Bool(false)),
+            Turned::Clashed => ("clashed", Json::Bool(true)),
+            Turned::Page(page, about) => {
+                // The site's design can have lost something since, and then the site would refuse the page.
+                let page = match page.not_in_design(&self.page, &self.design) {
+                    Some(_) => page.for_design(&self.design),
+                    None => *page,
+                };
+                self.page = page;
+                ("about", json!(about))
+            }
+        };
+        let mut now = self.now();
+        now[more.0] = more.1;
+        now
+    }
+
+    /// What somebody has written since the text was made, or since they wrote something that could be read. Others can
+    /// have changed the page meanwhile, and that stays.
+    fn write(&mut self, question: &Json, rng: &impl Rng) -> Result<Json> {
+        let (edits, lines) = self
+            .text
+            .read_beside(question["text"].as_str().unwrap_or_default(), rng)?;
+        let text = self.text.edited(&edits, rng)?.page;
+        // The site would refuse it, and nothing after it would be saved.
+        if let Some((id, says)) = text.not_in_design(&self.text, &self.design) {
+            let line = lines.iter().find(|lines| lines.id == id).map_or(1, |lines| lines.first);
+            return Err(Error::Invalid(format!("line {line}: {says}")));
+        }
+        let merged = (self.page != self.text)
+            .then(|| merge::apply(&self.page, &edits, (&self.text, &text), rng))
+            .transpose()?;
+        let page = merged
+            .as_ref()
+            .map_or_else(|| text.clone(), |merged| merged.page.clone());
+        let over = self.written_over(&edits);
+        self.text = text;
+        self.become_mine(page, question);
+        let mut now = self.now();
+        now["lines"] = lines_to_json(&lines);
+        now["held"] = self.text.to_text(false).into();
+        now["over"] = over;
+        if let Some(merged) = &merged {
+            say_merged(&mut now, merged);
+            // What was left out can be read here, and only here.
+            if !merged.left_out.is_empty() {
+                now["mine"] = self.text.to_json();
+            }
+        }
+        Ok(now)
+    }
+
+    /// The elements that `edits` change, as the text said that they were, when they're something else on the page by now.
+    fn written_over(&self, edits: &[Edit]) -> Json {
+        let mut all = Vec::new();
+        for edit in edits {
+            match edit {
+                Edit::ReplaceText { block, .. }
+                | Edit::SetMarks { block, .. }
+                | Edit::Set { block, .. }
+                | Edit::SetStyle { block, .. } => all.extend(self.text.get(*block)),
+                Edit::Remove { block } => {
+                    if let Some(element) = self.text.get(*block) {
+                        each(element, &mut |element| all.push(element));
+                    }
+                }
+                _ => {}
+            }
+        }
+        let alone = |element: &Element| {
+            let mut json = element.to_json();
+            if let Some(json) = json.as_object_mut() {
+                json.remove("slots");
+            }
+            json
+        };
+        let is_old = |was: &Json| {
+            let id = was["id"].as_str().and_then(|id| id.parse().ok());
+            id.and_then(|id| self.page.get(id))
+                .is_some_and(|now| alone(now) != *was)
+        };
+        all.into_iter().map(alone).filter(is_old).collect()
+    }
+
+    fn show(&mut self, all: bool) -> Json {
+        let look = Look {
+            ids: true,
+            language: &self.language,
+            stop: None,
+            icons: &self.icons,
+            styles: self.design.styles(),
+            ..Look::plain(&self.pictures)
+        };
+        let shown = self.page.render(&look);
+        let was = self.shown.take().filter(|_| !all);
+        let patch = was.as_ref().and_then(|(was, _)| self.page.patch_from(was, &look));
+        let mut answer = match &patch {
+            Some(patch) => patch.to_json(),
+            None => json!({ "html": shown.html }),
+        };
+        // What is new on the screen, and what kind of element it is: that says what can be put in it.
+        let mut types = Map::new();
+        for element in self.page.root() {
+            each(element, &mut |element| {
+                types.insert(element.id().to_string(), element.ty().into());
+            });
+        }
+        answer["types"] = types.into();
+        if was.is_none_or(|(_, css)| css != shown.css) {
+            answer["css"] = shown.css.as_str().into();
+        }
+        answer["is_built"] = self.page.is_built().into();
+        answer["has_title"] = self.page.has_title().into();
+        self.shown = Some((self.page.clone(), shown.css));
+        answer
+    }
+}
+
+fn each<'a>(element: &'a Element, act: &mut impl FnMut(&'a Element)) {
+    act(element);
+    element.children().for_each(|child| each(child, act));
+}
+
+fn lines_to_json(lines: &[Lines]) -> Json {
+    let one = |lines: &Lines| json!([lines.id.as_str(), lines.first, lines.last]);
+    lines.iter().map(one).collect()
+}
+
+/// An error, with the line it's about when it is about a text. In the language of whoever works here, when that is known.
+fn explained(error: &Error, speaks: &str) -> Json {
+    let message = match error {
+        Error::Invalid(message) => message.clone(),
+        other => other.to_string(),
+    };
+    let line = message.strip_prefix("line ").and_then(|rest| rest.split_once(": "));
+    let line = line.and_then(|(line, says)| Some((line.parse::<usize>().ok()?, says)));
+    let (says, language) = mistake_in(speaks, line.map_or(message.as_str(), |(_, says)| says));
+    let mut answer = json!({ "error": says, "language": language });
+    if let Some((line, _)) = line {
+        answer["line"] = line.into();
+    }
+    answer
+}
+
+fn page_in(question: &Json, name: &str) -> Result<Page> {
+    Page::from_json(&question[name], &Elements::built_in())
+}
+
+fn read(edit: &Json) -> Result<Edit> {
+    let object = edit.as_object();
+    let object = object.ok_or_else(|| Error::Invalid("an edit is an object".into()))?;
+    Edit::from_json(object)?.ok_or_else(|| Error::Invalid("this isn't an edit of a page".into()))
+}
+
+/// What to send to a site that has one page, to make it another.
+fn steps(question: &Json, rng: &impl Rng) -> Result<Json> {
+    let (from, to) = (page_in(question, "from")?, page_in(question, "to")?);
+    let mut edits = from.edits_to(&to)?;
+    let most = question["most"].as_u64().and_then(|most| usize::try_from(most).ok());
+    edits.truncate(most.unwrap_or(MOST_EDITS));
+    let page = from.edited(&edits, rng)?.page;
+    let edits: Json = edits.iter().map(Edit::to_json).collect();
+    Ok(json!({ "edits": edits, "page": page.to_json() }))
+}
+
+fn merged(base: &Page, mine: &Page, theirs: &Page, rng: &impl Rng) -> Result<Merged> {
+    if theirs == base {
+        return merge::apply(mine, &[], (mine, mine), rng);
+    }
+    merge::apply(theirs, &base.edits_to(mine)?, (base, mine), rng)
+}
+
+/// Put what wasn't done as it was meant in an answer.
+fn say_merged(answer: &mut Json, merged: &Merged) {
+    for (name, ids) in [("left_out", &merged.left_out), ("elsewhere", &merged.elsewhere)] {
+        answer[name] = ids.iter().map(BlockId::as_str).collect();
+    }
+}
+
+#[cfg(test)]
+#[path = "tests.rs"]
+mod tests;

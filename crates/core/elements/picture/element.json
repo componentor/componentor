@@ -1,0 +1,15 @@
+{
+  "type": "core/picture",
+  "version": 1,
+  "group": "media",
+  "icon": "M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2ZM4 16.5l4.5-4.5 4 4 2.5-2.5 5 4.5M15.5 9h.01",
+  "settings": [
+    { "name": "picture", "type": "image", "required": true },
+    { "name": "description", "type": "text" },
+    { "name": "decorative", "type": "true_false" },
+    { "name": "caption", "type": "text" },
+    { "name": "width", "type": "select", "choices": ["text", "wide"] }
+  ],
+  "styles": ["picture", "margin", "size", "place"],
+  "example": { "props": { "picture": "018f0000-0000-7000-8000-000000000001", "description": "Loaves on a shelf" } }
+}

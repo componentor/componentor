@@ -5,6 +5,7 @@ use componentor_core::access::{Action, Caller, Permissions};
 use componentor_core::content::relation;
 use componentor_core::operations::library::Incoming;
 use componentor_core::operations::{Content, EditedEntry, EntryEdit, EntryView, Library, NewEntry, NewType};
+use componentor_core::page::Elements;
 use componentor_core::ports::{ChangeQuery, Storage};
 use componentor_core::visitors::{At, Shown, Visitors};
 use componentor_core::{Error, Id, Kind, Result};
@@ -37,11 +38,14 @@ async fn index<S: Storage>(storage: &S, kind: Kind, id: Id) -> Vec<(String, Id)>
 }
 
 async fn visit<S: Storage>(storage: &S, path: &[&str]) -> Shown {
-    let visitors = Visitors::new(storage).await.unwrap().expect("the site has a language");
+    let visitors = Visitors::new(storage, Elements::built_in())
+        .await
+        .unwrap()
+        .expect("the site has a language");
     let parts: Vec<String> = path.iter().map(|part| (*part).to_owned()).collect();
     match visitors.at(&parts).await.expect("something is there") {
         At::Entry(shown) => *shown,
-        At::Front(_) => panic!("it's the front page"),
+        At::Newest(_) => panic!("it's the front page"),
     }
 }
 
@@ -379,7 +383,7 @@ pub async fn an_entry_has_a_main_picture<S: Storage>(storage: &S) {
     }
     assert_eq!(library.get(&ada, id).await.unwrap().used_in.entries.len(), 3);
 
-    let visitors = Visitors::new(storage).await.unwrap().unwrap();
+    let visitors = Visitors::new(storage, Elements::built_in()).await.unwrap().unwrap();
     let list = visitors.newest(visitors.main(), None, 10).await.unwrap().posts;
     let placed = list[0].main_picture().unwrap();
     assert!(list[0].pictures.file(placed.id).is_some(), "lists show it too");

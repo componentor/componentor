@@ -10,6 +10,9 @@
 //! Whoever builds a [`Caller`] vouches for it. The core believes what it says about the user and the
 //! connection, so only sign-in may make one.
 
+pub mod design;
+mod front_page;
+mod icons;
 pub mod identities;
 pub mod menus;
 mod pictures;
@@ -99,6 +102,23 @@ pub enum Action {
     RestoreMenu,
     /// Delete a menu for good.
     DeleteMenu,
+    /// See the icon sets, and put icons in what one makes. This and the rest are about icons, so they are in
+    /// [`Action::ICONS`].
+    UseIcon,
+    /// Bring icons, in a new set or in one that is there.
+    AddIcon,
+    /// Give a set another name.
+    ChangeIcon,
+    /// Delete an icon or a set for good.
+    DeleteIcon,
+    /// See the design of the site, and use it. This and the next are in [`Action::DESIGN`].
+    UseDesign,
+    /// Change the design, which every page shows at once.
+    ChangeDesign,
+    /// See what the front page of the site shows. This and the next are in [`Action::FRONT_PAGE`].
+    UseFrontPage,
+    /// Choose what the front page shows, which visitors see at once.
+    ChangeFrontPage,
 }
 
 impl Action {
@@ -140,6 +160,14 @@ impl Action {
         Self::DeleteMenu,
     ];
 
+    /// Every action on icons.
+    pub const ICONS: [Self; 4] = [Self::UseIcon, Self::AddIcon, Self::ChangeIcon, Self::DeleteIcon];
+    /// Every action on the design.
+    pub const DESIGN: [Self; 2] = [Self::UseDesign, Self::ChangeDesign];
+
+    /// Every action on what the front page shows.
+    pub const FRONT_PAGE: [Self; 2] = [Self::UseFrontPage, Self::ChangeFrontPage];
+
     /// The name in history, errors and the API.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
@@ -171,6 +199,14 @@ impl Action {
             Self::TrashMenu => "trash_menu",
             Self::RestoreMenu => "restore_menu",
             Self::DeleteMenu => "delete_menu",
+            Self::UseIcon => "use_icon",
+            Self::AddIcon => "add_icon",
+            Self::ChangeIcon => "change_icon",
+            Self::DeleteIcon => "delete_icon",
+            Self::UseDesign => "use_design",
+            Self::ChangeDesign => "change_design",
+            Self::UseFrontPage => "use_front_page",
+            Self::ChangeFrontPage => "change_front_page",
         }
     }
 
@@ -188,6 +224,8 @@ impl Action {
                 | Self::DeletePicture
                 | Self::DiscardMenu
                 | Self::DeleteMenu
+                | Self::DeleteIcon
+                | Self::ChangeDesign
         )
     }
 }
@@ -236,13 +274,19 @@ impl Permissions {
     /// Everything that is done to an entry gives the entry back, so it takes the permission to read too.
     const fn missing(self, action: Action) -> Option<&'static str> {
         let (given, name) = match action {
-            Action::Find | Action::Read | Action::History | Action::Preview | Action::UsePicture | Action::UseMenu => {
-                (true, "")
-            }
+            Action::Find
+            | Action::Read
+            | Action::History
+            | Action::Preview
+            | Action::UsePicture
+            | Action::UseMenu
+            | Action::UseIcon
+            | Action::UseDesign
+            | Action::UseFrontPage => (true, ""),
             // The only two that give nothing back which the tool didn't send.
             Action::Create if self.write => return None,
             Action::CreateType if self.types => return None,
-            Action::Create | Action::Edit | Action::ChangePicture | Action::ChangeMenu => {
+            Action::Create | Action::Edit | Action::ChangePicture | Action::ChangeMenu | Action::ChangeIcon => {
                 (self.write, "write in drafts")
             }
             Action::CreateType => (false, "make content types"),
@@ -252,14 +296,18 @@ impl Permissions {
             | Action::RestorePicture
             | Action::TrashMenu
             | Action::RestoreMenu => (self.trash, "move things to the trash and back"),
-            Action::Publish | Action::Unpublish | Action::PublishMenu => (self.publish, "publish"),
-            Action::UploadPicture => (self.upload, "upload pictures"),
+            Action::Publish | Action::Unpublish | Action::PublishMenu | Action::ChangeFrontPage => {
+                (self.publish, "publish")
+            }
+            Action::UploadPicture | Action::AddIcon => (self.upload, "upload pictures"),
             Action::Discard
             | Action::Delete
             | Action::ReplacePicture
             | Action::DeletePicture
             | Action::DiscardMenu
-            | Action::DeleteMenu => (false, "do that"),
+            | Action::DeleteMenu
+            | Action::DeleteIcon
+            | Action::ChangeDesign => (false, "do that"),
         };
         match (given, self.read) {
             (false, _) => Some(name),
@@ -608,7 +656,8 @@ impl Access {
             }
             Action::Trash | Action::Restore | Action::Delete => with("delete"),
             Action::CreateType => vec![roles::MANAGE_OPTIONS.into()],
-            // Pictures and menus have rules of their own, in `pictures` and `menus`. As an entry's, nobody may do them.
+            // Pictures, menus, icons, the design and the front page have rules of their own, in the files called that. As
+            // an entry's, nobody may do them.
             Action::UsePicture
             | Action::UploadPicture
             | Action::ChangePicture
@@ -622,7 +671,15 @@ impl Access {
             | Action::PublishMenu
             | Action::TrashMenu
             | Action::RestoreMenu
-            | Action::DeleteMenu => vec![action.as_str().into()],
+            | Action::DeleteMenu
+            | Action::UseIcon
+            | Action::AddIcon
+            | Action::ChangeIcon
+            | Action::DeleteIcon
+            | Action::UseDesign
+            | Action::ChangeDesign
+            | Action::UseFrontPage
+            | Action::ChangeFrontPage => vec![action.as_str().into()],
         }
     }
 }

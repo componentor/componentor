@@ -21,6 +21,11 @@ impl io::Write for Bytes {
     }
 }
 
+/// The same of one element with what is in it.
+pub(super) fn of_one(element: &Element) -> usize {
+    of_element(element)
+}
+
 /// The length of the text of [`Page::to_json`].
 pub(super) fn of(page: &Page) -> usize {
     format!(r#"{{"format":{FORMAT},"root":}}"#).len() + of_list(&page.root)
@@ -87,7 +92,7 @@ mod tests {
             json!([paragraph("paragraph1", "one"), list, unknown]),
         ];
         for root in pages {
-            let page = Page::from_json(&json!({ "format": FORMAT, "root": root })).unwrap();
+            let page = super::super::tests::stored(&json!({ "format": FORMAT, "root": root })).unwrap();
             assert_eq!(of(&page), page.to_json().to_string().len(), "{root}");
         }
     }

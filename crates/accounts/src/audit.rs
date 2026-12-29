@@ -49,6 +49,10 @@ pub enum Action {
     SignedOutEverywhere,
     LoginConnected,
     LoginRemoved,
+    /// The provider says that it was deleted there. No person here did it, and the next one neither.
+    LoginGone,
+    /// That was the only way in, so the account is going to be deleted.
+    NoWayIn,
     /// The second step of a sign-in, after the login at a provider.
     SecondStepPassed,
     /// Someone got past a login, but not past the second step.
@@ -213,12 +217,14 @@ pub enum Action {
 /// What someone sees on their account page, because it changes how they get in or how we reach them, or is
 /// a reason to look (Decision 46). A site name that was released, and a site that was deleted,
 /// can come back for some days.
-const SHOWN: [Action; 20] = [
+const SHOWN: [Action; 22] = [
     Action::DeletionAsked,
     Action::AccountKept,
     Action::DeletionDropped,
     Action::LoginConnected,
     Action::LoginRemoved,
+    Action::LoginGone,
+    Action::NoWayIn,
     Action::PasskeyAdded,
     Action::PasskeyRemoved,
     Action::PasskeyRefused,
@@ -253,6 +259,8 @@ impl Action {
             Self::SignedOutEverywhere => "signed_out_everywhere",
             Self::LoginConnected => "login_connected",
             Self::LoginRemoved => "login_removed",
+            Self::LoginGone => "login_gone",
+            Self::NoWayIn => "no_way_in",
             Self::SecondStepPassed => "second_step_passed",
             Self::SecondStepFailed => "second_step_failed",
             Self::ConfirmFailed => "confirm_failed",
@@ -378,6 +386,11 @@ pub async fn record_by_app(person: Uuid, action: Action) -> laravel::Result<()> 
 /// The same with what it was done to.
 pub async fn record_by_app_about(person: Uuid, action: Action, target: Uuid) -> laravel::Result<()> {
     add(person, None, action, Some(target), None).await
+}
+
+/// The same with the provider that it's about.
+pub async fn record_by_app_to(person: Uuid, action: Action, target: Uuid, provider: &str) -> laravel::Result<()> {
+    add(person, None, action, Some(target), Some(provider)).await
 }
 
 /// The same with one more word about it, such as a version.

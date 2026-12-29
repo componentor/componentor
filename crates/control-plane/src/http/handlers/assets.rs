@@ -39,6 +39,8 @@ macro_rules! file {
 /// Small, and read before the first paint.
 static ENTER: File = file!("/enter.js", "text/javascript; charset=utf-8", FOREVER);
 static CSS: File = file!("/site.css", "text/css; charset=utf-8", FOREVER);
+/// For the pages of [`super::pages::TOPICS`], on top of the site's own.
+static TOPICS_CSS: File = file!("/topics.css", "text/css; charset=utf-8", FOREVER);
 static JS: File = file!("/site.js", "text/javascript; charset=utf-8", FOREVER);
 /// The colors and sizes of the sign-in and account pages, which are those of every Componentor app that people sign
 /// in to. These and the next aren't in `public/`, because they're served only when there's a way to sign in.
@@ -114,28 +116,36 @@ pub static GUIDE_JS: File = File {
 /// Google Analytics, for visitors who agree to it.
 static GA: File = file!("/ga.js", "text/javascript; charset=utf-8", FOREVER);
 static FONT: File = file!("/fonts/instrument-sans.woff2", "font/woff2", FOREVER);
-static OTHERS: [File; 6] = [
+static OTHERS: [File; 5] = [
     file!("/fonts/OFL.txt", "text/plain; charset=utf-8", AN_HOUR),
     file!("/favicon.svg", "image/svg+xml", AN_HOUR),
     file!("/social.png", "image/png", AN_HOUR),
     file!("/robots.txt", "text/plain; charset=utf-8", AN_HOUR),
-    file!("/sitemap.xml", "application/xml; charset=utf-8", AN_HOUR),
     file!("/llms.txt", "text/plain; charset=utf-8", AN_HOUR),
 ];
 
 pub fn files() -> impl Iterator<Item = &'static File> {
-    [&ENTER, &CSS, &JS, &GA, &FONT].into_iter().chain(&OTHERS)
+    [&ENTER, &CSS, &TOPICS_CSS, &JS, &GA, &FONT].into_iter().chain(&OTHERS)
 }
 
-/// In place of `/llms.txt` once there is something to download.
-pub async fn for_ai_tools(facts: Arc<Facts>) -> Response {
-    facts
-        .for_ai_tools()
-        .with_headers([
-            ("content-type", "text/plain; charset=utf-8"),
-            ("cache-control", AN_HOUR),
-        ])
-        .into_response()
+/// In place of `/llms.txt` once there is something to download, or people can sign in with Apple.
+pub async fn for_ai_tools(facts: Option<Arc<Facts>>, has_apple: bool) -> Response {
+    let text = match facts {
+        Some(facts) => facts.for_ai_tools(),
+        None => include_str!("../../../public/llms.txt").to_owned(),
+    };
+    let text = if has_apple { with_apple(&text) } else { text };
+    text.with_headers([
+        ("content-type", "text/plain; charset=utf-8"),
+        ("cache-control", AN_HOUR),
+    ])
+    .into_response()
+}
+
+/// The same once people can sign in to componentor.com with Apple.
+fn with_apple(text: &str) -> String {
+    text.replace("Google or GitHub sign-in", "Google, GitHub or Apple sign-in")
+        .replace("Sign-in to componentor.com with Apple too. ", "")
 }
 
 pub async fn show(request: Request) -> laravel::Result<Response> {
@@ -173,6 +183,7 @@ pub async fn show(request: Request) -> laravel::Result<Response> {
 pub struct Assets {
     enter: String,
     css: String,
+    topics_css: String,
     tokens_css: String,
     parts_css: String,
     frame_js: String,
@@ -191,6 +202,7 @@ pub struct Assets {
 pub static ASSETS: LazyLock<Assets> = LazyLock::new(|| Assets {
     enter: versioned(&ENTER),
     css: versioned(&CSS),
+    topics_css: versioned(&TOPICS_CSS),
     tokens_css: versioned(&TOKENS_CSS),
     parts_css: versioned(&PARTS_CSS),
     frame_js: versioned(&FRAME_JS),

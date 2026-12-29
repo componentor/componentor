@@ -1,0 +1,6 @@
+Det en kunde sier
+<section width="text" style="align: center; textAlign: center">
+  <icon icon="quote" style="color: color.faint; fontSize: size.2xl"/>
+  <paragraph style="font: font.heading; fontSize: size.2xl; lineHeight: 1.35">Skriv det fineste en kunde har sagt om dere, og som er sant, her.</paragraph>
+  <paragraph style="color: color.soft">Navnet, og hvor kunden kommer fra</paragraph>
+</section>

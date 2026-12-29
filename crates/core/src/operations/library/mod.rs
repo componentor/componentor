@@ -35,7 +35,7 @@ pub use news::PictureNews;
 pub use trash::{Emptied, ThrownAway};
 pub use undo::PictureChange;
 pub use upload::{Incoming, Saved};
-pub use view::{EarlierView, PictureCalled, PictureDetails, PictureUse, PictureView, Uses};
+pub use view::{EarlierView, PictureCalled, PictureDetails, PictureView};
 
 use super::Host;
 use crate::access::{Access, Action, Caller, PictureSubject};

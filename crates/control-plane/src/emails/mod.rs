@@ -51,9 +51,11 @@ struct Event {
 
 /// What is worth an email to every address of the account (Decision 9), and no more. A changed contact address has
 /// [`contact_changed`].
-const TOLD: [Action; 17] = [
+const TOLD: [Action; 19] = [
     Action::LoginConnected,
     Action::LoginRemoved,
+    Action::LoginGone,
+    Action::NoWayIn,
     Action::PasskeyAdded,
     Action::PasskeyRemoved,
     Action::AppAdded,
@@ -102,7 +104,7 @@ pub(crate) async fn contact_changed(person: Uuid, before: &str, after: &str) -> 
 async fn tell(person: Uuid, to: Vec<String>, kind: Kind, action: Action, login: Option<String>) -> laravel::Result<()> {
     let goes = matches!(
         action,
-        Action::DeletionAsked | Action::AccountDeleted | Action::UnusedAccountDeleted
+        Action::DeletionAsked | Action::NoWayIn | Action::AccountDeleted | Action::UnusedAccountDeleted
     );
     let event = Event {
         sites: if goes {

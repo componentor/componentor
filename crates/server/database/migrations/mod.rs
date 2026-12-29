@@ -49,5 +49,10 @@ componentor_migrations::sequence! {
             "2026_12_27_090000_mark_sittings_in_changes.rs",
             "2026_12_27_100000_create_passwords_table.rs",
         ],
+        "0.4.0" => [
+            "2026_12_27_100000_create_saves_table.rs",
+            "2026_12_28_100000_create_icon_tables.rs",
+            "2026_12_28_100100_set_history_of_icons_aside.rs",
+        ],
     }
 }

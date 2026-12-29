@@ -265,6 +265,31 @@ pub async fn nobody_gives_more_than_they_have<S: Storage>(storage: &S) {
     }
 }
 
+/// A content type is made right after it was read what somebody may do. They still may give what they have.
+pub async fn a_new_content_type_takes_nothing_from_whoever_gives_a_role<S: Storage>(storage: &S) {
+    let team = Team::start(storage).await;
+    let (admin, other) = (team.join(ADMINISTRATOR).await, team.join(ADMINISTRATOR).await);
+    let (editor, author) = (team.join("editor").await, team.join("author").await);
+    let (admins, editors) = (team.access(admin).await, team.access(editor).await);
+    for role in [ADMINISTRATOR, "editor"] {
+        let row = Record::new(Kind::RoleCapability, team.world.id())
+            .with("role_id", Scalar::Id(team.role(role).await.id))
+            .with("capability", Scalar::Text("edit_trips".into()));
+        team.world.insert(storage, row).await;
+    }
+    for role in [ADMINISTRATOR, "editor", "author"] {
+        assert_eq!(may_give(storage, &admins, role).await.unwrap().name, role);
+    }
+    let mut builder = team.world.builder_for(Actor::user(admin));
+    change_role(storage, &mut builder, &admins, author, "editor")
+        .await
+        .unwrap();
+    users::remove(storage, &mut builder, &admins, other).await.unwrap();
+    // It gives nobody more than their own roles do.
+    let refused = may_give(storage, &editors, ADMINISTRATOR).await.err();
+    assert!(matches!(refused, Some(Error::NotAllowed(_))), "{refused:?}");
+}
+
 /// What people wrote keeps its author, and their address can be used again.
 pub async fn whoever_wrote_something_leaves_only_a_name<S: Storage>(storage: &S) {
     let team = Team::start(storage).await;

@@ -1126,7 +1126,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
     pub async fn marks(&self, caller: &Caller, id: Id) -> Result<Marks> {
         until_written!(async {
             let (_, loaded) = self.load_for(caller, id, Action::History).await?;
-            let past = Past::load(self.storage, id).await?;
+            let past = Past::load(self.storage, &self.elements, id).await?;
             let (kept, _) = kept::load(self.storage, id).await?;
             let walk = Walk::through(&past, &kept, past.infos.len(), &self.effort).await?;
             self.marks_of(&loaded, &past, walk, &self.effort).await
@@ -1172,7 +1172,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
             let why = "only a person can keep what an AI tool changed".to_owned();
             return Err(access.refuse(Action::Edit, &loaded.subject(), why));
         }
-        let past = Past::load(self.storage, id).await?;
+        let past = Past::load(self.storage, &self.elements, id).await?;
         let (before, record) = kept::load(self.storage, id).await?;
         let end = past.position(seen)?;
         let last = past.infos[..end].last().map(|info| info.hlc).ok_or(Error::NotFound)?;
@@ -1242,7 +1242,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         places: Option<&[Place]>,
     ) -> Result<Unmarked> {
         let (access, before) = self.load_for(caller, id, Action::History).await?;
-        let past = Past::load(self.storage, id).await?;
+        let past = Past::load(self.storage, &self.elements, id).await?;
         let (kept_before, kept_record) = kept::load(self.storage, id).await?;
         let seen = past.position(seen)?;
         let Some(walk) = Walk::through(&past, &kept_before, past.infos.len(), &self.effort).await? else {

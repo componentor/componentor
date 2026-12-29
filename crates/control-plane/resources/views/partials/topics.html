@@ -1,0 +1,9 @@
+{# The pages of `TOPICS` in src/http/handlers/pages.rs. `in_bar` is for those in the bar at the top. #}
+{% set topics = [
+  {"link": ("/why", "Why Componentor"), "in_bar": false, "icon": "check", "about": "What an AI has to make again when it starts from nothing, and when you don’t need a CMS."},
+  {"link": ("/ai", "AI tools"), "in_bar": false, "icon": "chat", "about": "How to connect one, what it may do, and what it never can."},
+  {"link": ("/website-builder", "Website builder"), "in_bar": false, "icon": "dashboard", "about": "Dragging, code and AI on the same page."},
+  {"link": ("/plugins", "Plugins"), "in_bar": true, "icon": "plugins", "about": "Filters, checks and actions, each plugin in a program of its own."},
+  {"link": ("/security", "Security"), "in_bar": true, "icon": "shield", "about": "What stops an attacker, and what isn’t covered."},
+  {"link": ("/fast", "Light and fast"), "in_bar": false, "icon": "bolt", "about": "One program: how big it is, and where it runs."}
+] %}

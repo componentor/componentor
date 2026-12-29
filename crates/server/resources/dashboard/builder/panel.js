@@ -1,0 +1,432 @@
+// The panel beside the page: what the chosen element says, how it looks, and where it is. It's made from what the core knows
+// about the element, so a new kind of element or setting is here without anything new in this file.
+import { moveMarks } from './marks.js';
+import { clean, toAddress } from '../editor/text.js';
+import { drawing } from './add.js';
+import { color, icon, length, link, make, newId, number, picture, segments, rename, select, text, whole, yes } from './controls.js';
+import { MOST, PENCIL } from './tree.js';
+
+/** What isn't about the look itself, but about where something is and how much room it has. */
+const ADVANCED = ['margin', 'size', 'height', 'place', 'hiding'];
+/** The kinds of values that need no more than half of the panel. */
+const HALF = ['length', 'token', 'number', 'color'];
+const WEIGHTS = [300, 400, 500, 600, 700, 800];
+/** From the narrowest: the first that says something counts. */
+const FROM = { base: ['base'], tablet: ['tablet', 'base'], phone: ['phone', 'tablet', 'base'] };
+
+export class Panel {
+  /** `edit` does something to the page and says whether it could, `write` puts words in an element, `pictures` knows the library,
+   * and `waiting` keeps what isn't on the page. `named` has the named styles, `name` gives an element another name, and `hide`
+   * says whether it's seen. `kinds` knows what a text can become, and `become` makes it that. `act` does what the keys do.
+   * `leftOut` offers to bring something back that was let go. */
+  constructor(root, { book, catalog, say, edit, write, pictures, choose, waiting, named, name, hide, leftOut, kinds, become, act }) {
+    Object.assign(this, { root, book, catalog, say, edit, write, pictures, choose, waiting, named, name, hide, leftOut, kinds, become, act });
+    /** What the choices here are for. It's another thing than the width that somebody looks at the page on. */
+    this.width = 'base';
+    this.tab = 'content';
+    this.controls = [];
+    this.turn = 0;
+    this.body = root.querySelector('[data-fields]');
+    this.top = root.querySelector('[data-about]');
+    this.tabs = [...root.querySelectorAll('[role="tab"]')];
+    for (const tab of this.tabs) tab.addEventListener('click', () => this.go(tab.dataset.tab));
+    this.body.addEventListener('input', ({ target }) => 'late' in target.dataset && this.typing(true));
+    for (const name of ['change', 'focusout']) this.body.addEventListener(name, () => this.typing(false));
+    root.querySelector('[role="tablist"]').addEventListener('keydown', (event) => {
+      const by = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+      if (!by) return;
+      event.preventDefault();
+      const all = this.tabs.filter(({ hidden }) => !hidden);
+      const next = all[(all.findIndex(({ dataset }) => dataset.tab === this.tab) + by + all.length) % all.length];
+      this.go(next.dataset.tab);
+      next.focus();
+    });
+  }
+
+  /** Something is being typed that is only right as a whole. */
+  typing(isOn) {
+    if (isOn) this.waiting.set('typing', { isShort: true });
+    else this.waiting.drop('typing');
+  }
+
+  go(tab) {
+    this.tab = tab;
+    this.build();
+  }
+
+  as(width) {
+    this.width = width;
+    // What was typed for another width stays with that one.
+    this.build();
+    this.body.querySelector(`[data-for="${width}"]`)?.focus();
+  }
+
+  /** What the choices are for: every screen, or only the smaller ones. */
+  widthPicker() {
+    const choices = this.catalog.widths.map(({ name }) => {
+      const input = make('input', { type: 'radio', name: 'build-for', value: name, 'data-for': name, checked: name === this.width });
+      input.addEventListener('change', () => this.as(name));
+      return make('label', {}, input, make('span', {}, this.widthName(name)));
+    });
+    return make('fieldset', { className: 'build-for' }, make('legend', {}, this.say('looks-on')), make('div', { className: 'segments' }, ...choices), make('p', { className: 'help' }, this.say(`looks-on-${this.width}`)));
+  }
+
+  widthName(width) {
+    return width === 'base' ? this.say('all-screens') : this.catalog.widths.find(({ name }) => name === width).label;
+  }
+
+  /** Show another element, or null for none. */
+  open(id) {
+    if (this.id === id && this.type === this.book.find(id)?.type) {
+      this.show();
+      return;
+    }
+    this.id = id;
+    this.type = this.book.find(id)?.type;
+    this.build();
+  }
+
+  // What is in it.
+
+  build() {
+    const element = this.book.find(this.id);
+    const kind = element && this.catalog.kind(element.type);
+    this.controls = [];
+    this.root.toggleAttribute('data-none', !element);
+    if (!element) return;
+    const parts = { content: kind?.settings ?? [], style: this.groups(kind, false), advanced: this.groups(kind, true) };
+    if (!parts[this.tab].length) this.tab = ['content', 'style', 'advanced'].find((name) => parts[name].length) ?? 'content';
+    for (const tab of this.tabs) {
+      const isHere = tab.dataset.tab === this.tab;
+      tab.hidden = !parts[tab.dataset.tab].length;
+      tab.setAttribute('aria-selected', String(isHere));
+      tab.tabIndex = isHere ? 0 : -1;
+      if (isHere) this.body.setAttribute('aria-labelledby', tab.id);
+    }
+    if (!kind) {
+      this.body.replaceChildren(make('p', { className: 'help' }, this.say('unknown-help')));
+      this.show();
+      return;
+    }
+    if (this.tab === 'content') this.body.replaceChildren(...parts.content.map((setting) => this.setting(setting)), ...this.kindOf());
+    else {
+      const fields = parts[this.tab].map((group) => this.group(group));
+      const named = this.tab === 'style' ? [this.named.part(this.id)] : [];
+      this.controls.push(...named);
+      this.body.replaceChildren(...named.map(({ place }) => place), this.widthPicker(), ...fields);
+    }
+    this.show();
+  }
+
+  /** What it is: what it's in, its name, and whether everybody sees it. */
+  about() {
+    const element = this.book.find(this.id);
+    const { catalog } = this;
+    const hidden = catalog.hiddenOn(element);
+    const key = JSON.stringify([element.id, element.type, element.style?.called, hidden, this.book.above(element.id).slice(-3).map((id) => catalog.nameOf(this.book.find(id)))]);
+    if (this.aboutKey === key || this.isNaming) return;
+    this.aboutKey = key;
+    const { called } = element.style ?? {};
+    const button = make('button', { type: 'button', className: 'build-back', title: this.say('rename'), 'aria-label': this.say('rename') }, drawing(PENCIL));
+    button.addEventListener('click', () => this.rename());
+    const seen = make('button', { type: 'button', className: 'link' }, this.say('show'));
+    seen.addEventListener('click', () => this.hide(this.id, false));
+    const where = hidden.map((name) => catalog.widths.find((width) => width.name === name).label).join(', ');
+    this.top.replaceChildren(
+      ...this.path(element),
+      make('div', { className: 'build-label' }, make('h2', {}, drawing(catalog.iconOf(element.type)), make('span', {}, catalog.nameOf(element))), ...(catalog.kind(element.type) ? [button] : [])),
+      ...(called ? [make('p', { className: 'help' }, catalog.label(element.type))] : []),
+      ...(hidden.length ? [make('p', { className: 'build-reminder' }, hidden.length === catalog.widths.length ? this.say('hidden-help') : this.say('hidden-on', { where }), ' ', seen)] : []),
+    );
+  }
+
+  /** Give it another name, right where the name is. */
+  rename() {
+    const { id } = this;
+    const element = this.book.find(id);
+    if (!element || this.isNaming) return;
+    this.isNaming = true;
+    const field = rename({
+      value: element.style?.called ?? '',
+      says: this.say('name-of', { name: this.catalog.label(element.type) }),
+      most: MOST,
+      done: (name, isByKeys) => {
+        this.isNaming = false;
+        if (name !== null && name !== (element.style?.called ?? '')) this.name(id, name || null);
+        this.aboutKey = null;
+        if (this.book.find(this.id)) this.about();
+        if (isByKeys) this.top.querySelector('.build-back')?.focus();
+      },
+    });
+    field.placeholder = this.catalog.label(element.type);
+    this.top.querySelector('.build-label').replaceChildren(field);
+    field.focus();
+    field.select();
+  }
+
+  /** What it's in, each to press. */
+  path(element) {
+    const above = this.book.above(element.id).slice(-3);
+    if (!above.length) return [];
+    return [make('nav', { className: 'build-path', 'aria-label': this.say('is-in') }, ...above.map((id) => {
+      const one = make('button', { type: 'button', className: 'link' }, this.catalog.nameOf(this.book.find(id)));
+      one.addEventListener('click', () => this.choose(id));
+      return one;
+    }))];
+  }
+
+  groups(kind, isAdvanced) {
+    return (kind?.styles ?? []).filter((name) => ADVANCED.includes(name) === isAdvanced).map((name) => this.catalog.styles.get(name));
+  }
+
+  group({ label, properties }) {
+    const fields = properties.map((property) => this.property(property));
+    // Two short ones share a row. One that is left over has the row for itself.
+    const halves = fields.filter((_, index) => HALF.includes(properties[index].type));
+    for (const field of halves.slice(0, halves.length - (halves.length % 2))) field.classList.add('is-half');
+    const isAlone = properties.length === 1 && properties[0].label === label;
+    if (isAlone) return fields[0];
+    return make('fieldset', { className: 'build-fields' }, make('legend', {}, label), ...fields);
+  }
+
+  /** A field with its label, what helps, and what is still missing. */
+  field({ label, help }, control, more = []) {
+    const { element, id, isLabelled, isGroup } = control;
+    const words = make(isGroup ? 'span' : 'label', { className: 'field-label', id: `${id}-label`, ...(isGroup ? {} : { for: id }) }, label);
+    if (isGroup) element.setAttribute('aria-labelledby', `${id}-label`);
+    const under = make('div', { id: `${id}-help`, className: 'build-under' }, ...(help ? [make('p', { className: 'help' }, help)] : []));
+    const missing = make('p', { className: 'build-reminder', hidden: true });
+    under.prepend(missing);
+    const field = make('div', { className: 'field' }, ...(isLabelled ? [element] : [make('div', { className: 'build-label' }, words, ...more), element]), under);
+    field.dataset.field = label;
+    return [field, missing];
+  }
+
+  /** What kind of text it is, and what else it can be. A point in a list can go in and out. */
+  kindOf() {
+    const { id, kinds } = this;
+    if (!kinds.of(id)) return [];
+    const field = newId();
+    let shown = '';
+    const choice = select({ id: field, choices: [], changed: (kind) => kind !== kinds.of(this.id) && this.become(this.id, kind) });
+    const button = (what) => {
+      const one = make('button', { type: 'button', className: 'button button-line button-small' }, this.say(what));
+      one.addEventListener('click', () => this.act(what));
+      return one;
+    };
+    const [inside, out] = [button('point-in'), button('point-out')];
+    const row = make('div', { className: 'build-row' }, inside, out);
+    this.controls.push({
+      show: () => {
+        const all = kinds.for(this.id);
+        if (shown !== all.join()) choice.element.querySelector('select').replaceChildren(...all.map((kind) => new Option(this.say(`kind-${kind}`), kind)));
+        shown = all.join();
+        choice.show(kinds.of(this.id));
+        [inside.hidden, out.hidden] = [!kinds.pointIn(this.id), !kinds.pointOut(this.id)];
+        row.hidden = inside.hidden && out.hidden;
+      },
+    });
+    return [make('div', { className: 'field' }, make('label', { className: 'field-label', for: field }, this.say('kind')), choice.element, row)];
+  }
+
+  setting(setting) {
+    const id = newId();
+    const { type, name, choices, required: isNeeded, min, max } = setting;
+    const send = (value, { isDone }) => this.set(name, value, isDone);
+    const common = { id, name, changed: name === 'text' ? (value, { isDone, before }) => this.writeText(value, isDone, before) : send, wrong: (typed) => this.wrong(setting.label, name, typed), isNeeded, none: this.say('none') };
+    const made = {
+      text: () => text({ ...common, max }),
+      rich_text: () => text({ ...common, type }),
+      true_false: () => yes({ ...common, label: setting.label }),
+      select: () => (choices.length <= 3 ? segments({ ...common, choices, isNeeded: true }) : select({ ...common, choices })),
+      number: () => (max - min <= 5 ? segments({ ...common, choices: Array.from({ length: max - min + 1 }, (_, index) => ({ value: min + index, label: String(min + index) })), isNeeded: true }) : number({ ...common, min, max, whole: true })),
+      link: () => link({ ...common, placeholder: this.say('menu-add-find'), found: this.say('leads-list'), read: (value) => (value ? toAddress(value) ?? undefined : '') }),
+      video: () => whole({ ...common, inputMode: 'url', placeholder: 'https://', read: (value) => value || undefined }),
+      icon: () => icon({ ...common, icons: this.catalog.icons, own: this.catalog.own, say: this.say }),
+      image: () => picture({ ...common, words: this.say('other-picture'), shotOf: (value) => this.pictures.shotOf(value), choose: () => this.choosePicture() }),
+    }[type]?.() ?? text({ ...common, max });
+    const [field, missing] = this.field(setting, { ...made, id });
+    field.dataset.setting = name;
+    this.bringWrong(name, made);
+    this.controls.push({
+      show: () => {
+        const { props = {} } = this.book.find(this.id);
+        const held = name === 'text' ? this.waiting.get(`words ${this.id}`)?.held?.text : undefined;
+        made.show(held ?? props[name] ?? (type === 'select' ? choices[0].value : undefined));
+        const lacks = this.lacks(name);
+        missing.hidden = !lacks;
+        // It says what the help says, and why.
+        if (missing.nextElementSibling) missing.nextElementSibling.hidden = Boolean(lacks);
+        missing.textContent = lacks ? this.say(`lacks-${lacks}`) : '';
+      },
+    });
+    return field;
+  }
+
+  /** What was typed in a field and isn't right stays there, also when somebody has been at another element meanwhile. */
+  wrong(label, name, typed) {
+    const { id, width, tab } = this;
+    const key = `field ${id} ${tab === 'content' ? '' : width} ${name}`;
+    if (typed === null) {
+      this.waiting.drop(key);
+      return;
+    }
+    const element = this.book.find(id);
+    if (!element) return;
+    this.waiting.set(key, {
+      typed,
+      title: this.say('field-wrong', { field: label }),
+      text: this.say('field-wrong-text', { typed, name: this.catalog.label(element.type) }),
+      acts: [
+        { label: 'waiting-show', run: () => this.goTo(id, tab, width, name) },
+        { label: 'waiting-let-go', run: () => {
+          const back = this.waiting.leave(key);
+          this.build();
+          this.leftOut(() => { back(); this.build(); });
+        } },
+      ],
+    });
+  }
+
+  bringWrong(name, made) {
+    const typed = this.waiting.get(`field ${this.id} ${this.tab === 'content' ? '' : this.width} ${name}`)?.typed;
+    if (typed !== undefined) made.bring?.(typed);
+  }
+
+  goTo(id, tab, width, name) {
+    if (!this.book.find(id)) return;
+    this.choose(id);
+    this.width = width;
+    this.go(tab);
+    this.body.querySelector(`[data-setting="${name}"] :is(input, textarea)[aria-invalid="true"]`)?.focus();
+  }
+
+  /** The picture goes where it was asked for, however long it takes, and wherever somebody works by then. */
+  choosePicture() {
+    const { id } = this;
+    this.pictures.choose((props, pictures) => {
+      const element = this.book.find(id);
+      if (!element) return false;
+      const { description, decorative } = element.props ?? {};
+      return this.edit([{ do: 'set', block: id, settings: { picture: props.picture, ...(!description && !decorative && { description: props.description }) } }], { about: [id], pictures });
+    });
+  }
+
+  /** What is missing that this setting is the place for. */
+  lacks(name) {
+    const found = this.book.reminders.find(({ element }) => element === this.id)?.lacks;
+    if (found === 'description' && name === 'description') return found;
+    return found === 'name' && name === 'text' ? found : null;
+  }
+
+  property(property) {
+    const id = newId();
+    const { name, label, type, tokens: group, choices, may_be_negative: negative } = property;
+    const tokens = this.catalog.tokens[group] ?? [];
+    const send = (value, { isDone }) => this.style(name, value, isDone);
+    const common = { id, name, changed: send, wrong: (typed) => this.wrong(label, name, typed), none: this.say('as-it-is'), own: this.say('own-value') };
+    const made = type === 'color' ? color({ ...common, tokens, names: (token) => this.colorName(token) })
+      : type === 'length' ? length({ ...common, tokens, negative, such: name === 'letterSpacing' ? '1px' : undefined })
+        : type === 'token' ? select({ ...common, choices: tokens.map(({ name: value }) => ({ value, label: this.tokenName(value) })) })
+          : type === 'number' ? (name === 'fontWeight' ? select({ ...common, choices: WEIGHTS.map((value) => ({ value, label: String(value) })), read: Number }) : number({ ...common, ...property }))
+            : type === 'true_false' ? yes({ ...common, label })
+              : choices.length <= 5 && (choices.length <= 2 || ['textAlign', 'align', 'justify', 'alignSelf'].includes(name)) ? segments({ ...common, choices }) : select({ ...common, choices });
+    const from = make('span', { className: 'build-from' });
+    const back = make('button', { type: 'button', className: 'build-back', title: this.say('take-away'), 'aria-label': `${this.say('take-away')}: ${label}` }, drawing('M6.500 6.500l11 11M17.500 6.500l-11 11'));
+    back.addEventListener('click', () => {
+      this.style(name, null, true);
+      field.querySelector('input, select, button')?.focus();
+    });
+    const [field] = this.field(property, { ...made, id }, [from, back]);
+    field.dataset.setting = name;
+    this.bringWrong(name, made);
+    if (made.isLabelled) field.append(make('div', { className: 'build-label' }, from, back));
+    this.controls.push({
+      show: () => {
+        const [value, where, by] = this.styleOf(name);
+        const isOwn = by === 'own';
+        const isHere = isOwn && where === this.width;
+        made.show(value, isHere);
+        field.dataset.from = isHere ? 'here' : isOwn ? 'wider' : by;
+        // A smaller screen can have its own, and then nothing that is chosen here is seen there.
+        const other = this.narrower(name);
+        from.textContent = isOwn && !isHere ? this.widthName(where) : by === 'named' ? this.named.styleOf(this.book.find(this.id)).name : other ? this.say('has-its-own', { width: this.widthName(other) }) : '';
+        from.title = isOwn && !isHere ? this.say('from-width', { width: this.widthName(where) }) : '';
+        back.hidden = !isHere;
+      },
+    });
+    return field;
+  }
+
+  colorName(token) {
+    return this.say(`color-${token.slice(6)}`) || token.slice(6);
+  }
+
+  tokenName(token) {
+    return this.say(`token-${token.replace('.', '-')}`) || token.split('.')[1];
+  }
+
+  /** The value of a property on this width: what it is, for which width that was said, and by what: the element's `own`, its
+   * `named` style, or what it has from the `start`. The nearest of the three counts, also when it's for a wider screen. Columns
+   * are the exception, as in the core. */
+  styleOf(name) {
+    const element = this.book.find(this.id);
+    const { starts = {} } = this.catalog.kind(element.type);
+    const both = /^(padding|margin)(Block|Inline)/.exec(name)?.[0];
+    const from = FROM[this.width];
+    const by = { own: element.style ?? {}, named: this.named.styleOf(element)?.style ?? {}, start: starts };
+    const places = name === 'columns' ? from.flatMap((width) => Object.keys(by).map((one) => [one, width])) : Object.keys(by).flatMap((one) => from.map((width) => [one, width]));
+    for (const [one, width] of places) {
+      const value = by[one][width]?.[name] ?? (both && by[one][width]?.[both]);
+      if (value !== undefined) return [value, width, one];
+    }
+    return [undefined, 'base', 'start'];
+  }
+
+  /** The smaller screen that has a value of its own for a property, when the choices are for a wider one. */
+  narrower(name) {
+    const { style = {} } = this.book.find(this.id);
+    return FROM.phone.slice(0, FROM.phone.indexOf(this.width)).find((width) => style[width]?.[name] !== undefined);
+  }
+
+  show() {
+    if (!this.book.find(this.id)) return;
+    this.about();
+    for (const { show } of this.controls) show();
+  }
+
+  // What somebody does.
+
+  /** Everything that is written without leaving the field is one step to undo. */
+  key(name, isDone) {
+    const key = `panel ${this.id} ${this.width} ${name} ${this.turn}`;
+    if (isDone) this.turn += 1;
+    return key;
+  }
+
+  set(name, value, isDone) {
+    if (this.book.find(this.id)?.props?.[name] === value) return this.turn += Number(isDone);
+    return this.edit([{ do: 'set', block: this.id, settings: { [name]: value } }], { key: this.key(name, isDone) });
+  }
+
+  writeText(typed, isDone, stood) {
+    const value = clean(typed);
+    const { text: before = '', marks = [] } = this.waiting.get(`words ${this.id}`)?.held ?? this.book.find(this.id)?.props ?? {};
+    if (before === value) return this.turn += Number(isDone);
+    // An input method kept the field as it was, while somebody else wrote in it.
+    const element = this.book.find(this.id);
+    if (element && stood !== undefined && clean(stood) !== before) this.book.wroteOver([{ ...element, slots: undefined, props: { ...element.props, text: clean(stood), marks: [] } }]);
+    return this.write({ id: this.id, text: value, marks: moveMarks(marks, before, value) }, { key: this.key('text', isDone), by: 'panel' });
+  }
+
+  style(name, value, isDone) {
+    return this.edit([{ do: 'set_style', block: this.id, style: { [this.width]: { [name]: value } } }], { key: this.key(name, isDone) });
+  }
+
+  /** Go to the field where something is missing. */
+  remind(name) {
+    this.go('content');
+    this.body.querySelector('.build-reminder:not([hidden])')?.closest('.field').querySelector('input, textarea')?.focus();
+    return name;
+  }
+}

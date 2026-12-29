@@ -4,6 +4,9 @@
 // A page can be used before this has started, on a slow connection for a long time. So it first looks at what was
 // done already, and goes on from there.
 
+/** What can be pressed in a menu: right in it, or in a part of it that is brought up to date by itself. */
+const ITEMS = ':scope > :is(a, button), :scope > .as-is > :is(a, button)';
+
 /** Arrow keys, Home, End and the first letter, in a menu that a button opens. */
 class Menu extends HTMLElement {
   connectedCallback() {
@@ -14,6 +17,7 @@ class Menu extends HTMLElement {
     this.name();
     // What is in it can have changed since.
     this.list.addEventListener('beforetoggle', () => this.name());
+    document.addEventListener('refreshed', () => this.name());
     this.list.addEventListener('toggle', ({ newState }) => {
       if (newState === 'open') this.opened();
     });
@@ -26,14 +30,14 @@ class Menu extends HTMLElement {
   }
 
   name() {
-    for (const item of this.list.querySelectorAll(':scope > a, :scope > button')) {
+    for (const item of this.list.querySelectorAll(ITEMS)) {
       item.setAttribute('role', 'menuitem');
       item.tabIndex = -1;
     }
   }
 
   items() {
-    return [...this.list.querySelectorAll(':scope > a, :scope > button:not(:disabled)')].filter((item) => item.checkVisibility());
+    return [...this.list.querySelectorAll(`${ITEMS}, :scope > fieldset > button`)].filter((item) => !item.disabled && item.checkVisibility());
   }
 
   opened() {

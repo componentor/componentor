@@ -5,7 +5,7 @@ use componentor_core::operations::Version;
 use laravel::prelude::*;
 
 use super::super::visit::{Visit, go};
-use super::{Desk, caller, list_of, no, page_of, sent, value};
+use super::{Desk, caller, front, list_of, no, page_of, sent, value};
 use crate::api::ServerHost;
 
 pub async fn act(
@@ -31,6 +31,30 @@ pub async fn act(
     let sent = sent(&visit.request);
     // Publishing and discarding are about what someone saw.
     let seen = value(&sent, "version").and_then(|version| version.parse::<Version>().ok());
+    if let "unpublish" | "trash" = action.as_str()
+        && value(&sent, "sure").is_none()
+    {
+        let front = front::leaving(&desk, &[id]).await?;
+        if !front.is_empty() {
+            let asked = front::Asked {
+                action: &action,
+                to: &format!("{page}/{action}"),
+                fields: vec![("sure", "yes")],
+                back: &page,
+            };
+            return front::ask(&visit, front, asked).await;
+        }
+    }
+    if let "front-page" | "front-posts" = action.as_str() {
+        let wanted = (action == "front-page").then_some(id);
+        return match front::choose(&desk, person, wanted).await {
+            Ok(_) => {
+                visit.say(&format!("one-{action}"))?;
+                go(&page)
+            }
+            Err(error) => no(&visit, error, &page).await,
+        };
+    }
     let result = match (action.as_str(), seen) {
         ("publish", Some(seen)) => content.publish(&me, id, seen).await,
         ("discard", Some(seen)) => content.discard(&me, id, seen).await,

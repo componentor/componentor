@@ -1,6 +1,6 @@
 [package]
 name = "componentor-platform-browser"
-description = "Browser adapters for Componentor's ports."
+description = "Componentor's core in a browser: the same renderer and the same edits as on the server."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,7 +9,12 @@ repository.workspace = true
 homepage.workspace = true
 publish.workspace = true
 
+[lib]
+crate-type = ["cdylib", "rlib"]
+
 [dependencies]
+componentor-core.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

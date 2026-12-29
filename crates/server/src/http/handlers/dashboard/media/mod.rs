@@ -39,6 +39,9 @@ pub fn may_open(person: &Person) -> bool {
     writes.iter().any(|capability| person.access.has(capability))
 }
 
+pub use upload::up_to;
+pub use view::{Shot, Used};
+
 pub fn page_of(picture: Id) -> String {
     format!("{LIBRARY}/{picture}")
 }

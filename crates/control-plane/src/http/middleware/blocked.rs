@@ -24,7 +24,7 @@ fn may(method: &str, path: &str) -> bool {
             ["account", "blocked" | "data" | "delete" | "confirm" | "notices"]
                 | ["account", "cases", _]
                 | ["sign-in", "undo"]
-                | ["auth", _, "callback"]
+                | ["auth", _, "callback" | "return"]
         ),
         "POST" => matches!(
             parts[..],

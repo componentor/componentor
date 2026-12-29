@@ -1,0 +1,54 @@
+[
+  { "base": "First one", "mine": "First one kari", "theirs": "First one bea", "both": "First one kari bea" },
+  { "base": "First one kari wri", "mine": "First one kari writes", "theirs": "First one kari wri bea", "both": "First one kari writes bea" },
+  { "base": "First one kari", "mine": "First one kari writes", "theirs": "First one kari bea", "both": "First one kari writes bea" },
+  { "base": "one two", "mine": "one kari two", "theirs": "one bea two", "both": "one kari bea two" },
+  { "base": "One here. Two there.", "mine": "One is here. Two there.", "theirs": "One here. Two were there.", "both": "One is here. Two were there." },
+  { "base": "One, two, three", "mine": "Two, three", "theirs": "One, two, three, four", "both": "Two, three, four" },
+  { "base": "", "mine": "words of ann", "theirs": "words of bea", "both": "words of ann words of bea" },
+  { "base": "One", "mine": "One yes", "theirs": "One yes", "both": "One yes" },
+  { "base": "One", "mine": "One ", "theirs": "One bea", "both": "One bea" },
+  { "base": "One", "mine": "One bea", "theirs": "One ", "both": "One bea" },
+  { "base": "First one", "mine": "First one.", "theirs": "First one and more", "both": "First one. and more" },
+  { "base": "First one", "mine": "First one and more", "theirs": "First one.", "both": "First one. and more" },
+  { "base": "I don", "mine": "I don't", "theirs": "I don mean", "both": "I don't mean" },
+  { "base": "First one", "mine": "First one kari writes", "theirs": "First one kari", "both": "First one kari writes" },
+  { "base": "First one ann", "mine": "First one", "theirs": "First one ann beatrice", "both": "First one beatrice" },
+  { "base": "We bake. Mine", "mine": "We bake. Mine more", "theirs": "Theirs at night.", "both": null },
+  { "base": "We bake. Mine", "mine": "We bake. Mine more", "theirs": "We bake. ", "both": null },
+  { "base": "One kari bea", "mine": "One kari writes bea", "theirs": "One kari", "both": null },
+  { "base": "Ben begins", "mine": "Ada", "theirs": "Ben begins, and goes on", "both": null },
+  { "base": "Ben begins", "mine": "Ben begins, and goes on", "theirs": "Ada", "both": null },
+  { "base": "Ben begins", "mine": "Ada", "theirs": "Now Ben begins", "both": null },
+  { "base": "Ben begins", "mine": "Ada", "theirs": "Ada", "both": "Ada" },
+  { "base": "Ben begins", "mine": "", "theirs": "Ben begins, and goes on", "both": ", and goes on" },
+  { "base": "First one", "mine": "First two", "theirs": "First three", "both": null },
+  { "base": "First one", "mine": "First ones", "theirs": "First onet", "both": null },
+  { "base": "The bread is fresh every morning", "mine": "Something else entirely now", "theirs": "The bread is very fresh every morning", "both": null },
+  { "base": "The bread is fresh", "mine": "The bread is fresh", "theirs": "", "both": "" },
+  { "base": "Caf\u0065\u0301 one", "mine": "Caf\u0065\u0301 one 🍞", "theirs": "Caf\u0065\u0301s one", "both": "Caf\u0065\u0301s one 🍞" },
+  {
+    "base": "The bread is fresh",
+    "mine": { "text": "The bread is fresh", "marks": [{ "type": "bold", "from": 4, "to": 9 }] },
+    "theirs": "The bread is very fresh",
+    "both": { "text": "The bread is very fresh", "marks": [{ "type": "bold", "from": 4, "to": 9 }] }
+  },
+  {
+    "base": "The bread is fresh",
+    "mine": { "text": "The bread is fresh", "marks": [{ "type": "bold", "from": 4, "to": 9 }] },
+    "theirs": { "text": "🍞 The bread is fresh", "marks": [{ "type": "italic", "from": 6, "to": 14 }] },
+    "both": { "text": "🍞 The bread is fresh", "marks": [{ "type": "bold", "from": 6, "to": 11 }, { "type": "italic", "from": 6, "to": 14 }] }
+  },
+  {
+    "base": "The bread is fresh",
+    "mine": { "text": "The bread is fresh", "marks": [{ "type": "bold", "from": 4, "to": 9 }] },
+    "theirs": "The cake is fresh",
+    "both": null
+  },
+  {
+    "base": "Our bread",
+    "mine": { "text": "Our bread", "marks": [{ "type": "link", "from": 4, "to": 9, "href": "/one" }] },
+    "theirs": { "text": "Our bread", "marks": [{ "type": "link", "from": 4, "to": 9, "href": "/two" }] },
+    "both": null
+  }
+]

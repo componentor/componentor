@@ -7,7 +7,7 @@ use serde_json::{Value as Json, json};
 use super::effort::Effort;
 use super::flat::{Places, places, slots};
 use super::trace::{LinkChange, Trace};
-use super::{BlockId, Element, Page, Text};
+use super::{BlockId, Element, Page, Text, style};
 
 /// Comparing long texts word by word takes time and memory that grow with the product of their lengths. Above
 /// this many pairs of words, what differs is shown as one replacement.
@@ -22,14 +22,16 @@ pub enum What {
     Removed,
     /// Its text or the marks on it changed.
     Text,
-    /// This setting changed.
+    /// This setting changed. `style` is what the element is: its type and version.
     Setting(String),
+    /// This part of its look changed, such as `phone.columns`.
+    Style(String),
     /// It's in another place.
     Moved,
 }
 
 impl What {
-    /// The name in JSON. A setting is `setting:level`.
+    /// The name in JSON. A setting is `setting:level`, and a part of the look `style:phone.columns`.
     #[must_use]
     pub fn name(&self) -> String {
         match self {
@@ -37,6 +39,7 @@ impl What {
             Self::Removed => "removed".into(),
             Self::Text => "text".into(),
             Self::Setting(name) => format!("setting:{name}"),
+            Self::Style(name) => format!("style:{name}"),
             Self::Moved => "moved".into(),
         }
     }
@@ -195,8 +198,15 @@ impl Page {
 /// The parts of one element that differ, apart from its place and what is inside it.
 pub(super) fn changed(was: &Element, now: &Element) -> Vec<What> {
     let mut found = Vec::new();
-    if (&was.ty, was.version, &was.style) != (&now.ty, now.version, &now.style) {
+    if (&was.ty, was.version) != (&now.ty, now.version) {
         found.push(What::Setting("style".into()));
+    }
+    if was.style != now.style {
+        let names: BTreeSet<String> = style::names(&was.style).chain(style::names(&now.style)).collect();
+        let differs = names
+            .into_iter()
+            .filter(|name| style::get(&was.style, name) != style::get(&now.style, name));
+        found.extend(differs.map(What::Style));
     }
     let names: BTreeSet<&String> = was.props.keys().chain(now.props.keys()).collect();
     for name in names {
@@ -223,8 +233,9 @@ pub(super) fn part(element: &Element, what: &What) -> Json {
         }),
         // What it is, too: a list can become a quote, and have no settings either time.
         What::Setting(name) if name == "style" => json!({
-            "type": element.ty, "version": element.version, "style": element.style,
+            "type": element.ty, "version": element.version,
         }),
+        What::Style(name) => style::get(&element.style, name).cloned().unwrap_or_default(),
         What::Setting(name) => element.props.get(name).cloned().unwrap_or_default(),
         What::Added | What::Removed => element.to_json(),
         What::Moved => Json::Null,
@@ -536,12 +547,16 @@ impl Page {
 mod tests {
     use serde_json::{Value as Json, json};
 
-    use crate::page::{Effort, Page, counted};
+    use crate::page::{Effort, Elements, Page, counted};
 
     /// `count` paragraphs, with ids that begin with `letter`.
     fn full(count: usize, letter: char) -> Page {
         let one = |index: usize| json!({ "id": format!("{letter}{index:09}"), "type": "core/paragraph", "version": 1, "props": { "text": "" } });
-        Page::from_json(&json!({ "format": 1, "root": (0..count).map(one).collect::<Json>() })).unwrap()
+        Page::from_json(
+            &json!({ "format": 1, "root": (0..count).map(one).collect::<Json>() }),
+            &Elements::built_in(),
+        )
+        .unwrap()
     }
 
     /// When a whole page is replaced, no element is looked for by going through all of the page once more for each other one.

@@ -1,8 +1,11 @@
 {% extends "site::layouts.site" %}
 {% from "site::partials.ui" import icon %}
-{% block title %}{{ guide.title }} | Componentor{% endblock %}
+{% block title %}{{ guide.title }} | Componentor guide{% endblock %}
 {% block description %}{{ guide.about }}{% endblock %}
 {% block structured_data %}
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Componentor","item":"https://componentor.com/"},{"@type":"ListItem","position":2,"name":{{ guide.title|tojson }},"item":"https://componentor.com{{ guide.address }}"}]}
+</script>
 <link rel="stylesheet" href="{{ assets.guide_css }}">
 <script src="{{ assets.guide_js }}" defer></script>
 {% endblock %}

@@ -193,12 +193,65 @@ fn menu_item_edit() -> Vec<(&'static str, Json)> {
                 "Or to this address: `https`, `http`, `mailto`, `tel`, or a path on the site. It needs a name.",
             ),
         ),
+        (
+            "heading?",
+            about(
+                json!({ "const": true }),
+                "Or nowhere: it's only a heading for the items under it, and needs a name. Visitors don't see one with \
+                 nothing under it.",
+            ),
+        ),
         ("names?", names()),
+        ("about?", descriptions()),
+        ("picture?", about(text_or_null(), PICTURE)),
+        ("icon?", or_none(icon())),
+        ("icon_only?", about(yes_no(), ICON_ONLY)),
+        ("new_tab?", about(yes_no(), NEW_TAB)),
+        ("opens?", opens()),
+        ("seen_by?", seen_by()),
         (
             "items?",
             about(list(&refer("MenuItemEdit")), "Those under it. Three levels in all."),
         ),
     ]
+}
+
+const PICTURE: &str = "The id of a picture of the media library. A wide panel shows it.";
+const ICON_ONLY: &str = "Whether visitors see the icon alone. The name is still read out.";
+const NEW_TAB: &str = "Whether it opens in a new tab.";
+
+fn descriptions() -> Json {
+    about(
+        json!({ "type": "object", "additionalProperties": { "type": "string" } }),
+        "A short description by language, of 300 characters at most. A wide panel shows it under the name.",
+    )
+}
+
+fn icon() -> Json {
+    about(refer("Icon"), "The icon in front of it.")
+}
+
+fn or_none(schema: Json) -> Json {
+    json!({ "anyOf": [schema, { "type": "null" }] })
+}
+
+fn opens() -> Json {
+    about(
+        json!({ "type": "string", "enum": ["list", "panel"] }),
+        "How what is under an item on the first level opens: as a list, or as a wide panel, where each item under it is a \
+         column and those under that are its links. `list` if it isn't there.",
+    )
+}
+
+fn seen_by() -> Json {
+    about(
+        json!({ "anyOf": [
+            { "type": "string", "enum": ["everyone", "signed_in", "signed_out"] },
+            object(&[("roles", list(&text()))]),
+        ] }),
+        "Who sees it, with those under it: who is signed in to the site, who isn't, or who has one of these roles, by their \
+         names. It hides the link and doesn't protect the page. `everyone` if it isn't there.",
+    )
 }
 
 fn menu_item() -> Json {
@@ -229,7 +282,22 @@ fn menu_item() -> Json {
         ),
         ("front?", json!({ "const": true })),
         ("address?", text()),
+        ("heading?", json!({ "const": true })),
         ("names", names()),
+        ("about?", descriptions()),
+        ("picture?", about(text(), PICTURE)),
+        ("icon?", icon()),
+        ("icon_only?", about(json!({ "const": true }), ICON_ONLY)),
+        ("new_tab?", about(json!({ "const": true }), NEW_TAB)),
+        ("opens?", opens()),
+        ("seen_by?", seen_by()),
+        (
+            "gone_roles?",
+            about(
+                list(&text()),
+                "Those of its roles that the site doesn't have any more. Nobody sees it through them.",
+            ),
+        ),
         ("items", list(&refer("MenuItem"))),
     ])
 }

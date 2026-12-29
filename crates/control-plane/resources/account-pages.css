@@ -20,6 +20,10 @@ main:focus { outline: none; }
 .form { justify-items: start; } .form > :is(.field, fieldset, details) { width: 100%; }
 label.field > span { font-weight: 500; }
 
+/* Apple's button, in the colours and sizes that Apple allows: all black or all white, and the words in 43% of the height. */
+.button-apple { gap: .3em; padding-inline: 8%; background: light-dark(#000, #fff); color: light-dark(#fff, #000); font-size: calc(var(--control) * .43); line-height: 1; white-space: nowrap; }
+.button-apple svg { width: 1.05em; height: 1.05em; flex: none; margin-top: -.15em; fill: currentColor; }
+
 /* The end of every page: who we are, and what applies. */
 .page-end { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; margin-top: auto; padding: var(--space-6); color: var(--faint); font-size: var(--size-small); overflow-wrap: anywhere; }
 .page-end a { text-decoration: underline; text-underline-offset: .25em; }

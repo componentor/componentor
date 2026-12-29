@@ -12,8 +12,10 @@ export const PHONE = { width: 390, height: 844 };
 
 // What browsers log by themselves: a page that answers with an error on purpose, and a skipped transition.
 // Firefox also logs a font that was still loading when a test went on to the next page. Its number means
-// "cancelled": a font that is missing or refused has another one, and still fails the test.
-const EXPECTED = /status of 4\d\d|View ?Transition|downloadable font: download failed .*status=2152398850 /;
+// "cancelled": a font that is missing or refused has another one, and still fails the test. The tool that looks at how easy
+// a page is to use also writes to the frames in it, and one that is shut off doesn't get that. And Firefox logs a drawing that
+// a test breaks off in the middle, sometimes only when the test is over.
+const EXPECTED = /status of 4\d\d|View ?Transition|target origin provided .* does not match the recipient window|Unable to post message to http:\/\/localhost:\d+\. Recipient has origin null|downloadable font: download failed .*status=2152398850 |XML Parsing Error: unclosed token\nLocation: \S+\/dashboard\/media\?/;
 
 /** What Firefox and Chromium say when an answer ends before all of it is there. */
 const CUT = /PARTIAL_TRANSFER|CONTENT_LENGTH_MISMATCH|INCOMPLETE_CHUNKED/;
@@ -52,6 +54,8 @@ export const forgetLostRequests = (problems) => problems.splice(0, Infinity, ...
 
 export const heading = (page, name) => expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
 export const press = (page, name) => page.getByRole('button', { name, exact: true }).click();
+/** Let the pointer go where the page doesn't hear it, as when something else takes it. `inside` is an element of the page or the frame. */
+export const unheard = (inside) => inside.evaluate(() => addEventListener('pointerup', (event) => event.stopImmediatePropagation(), { capture: true, once: true }));
 /** What the page says about what was just done, or what was wrong with it. */
 export const notice = (page) => expect(page.locator('.notice:is([role=status], [role=alert])').first());
 
@@ -144,9 +148,9 @@ export const withoutPasskeys = (page) => page.addInitScript(() => {
 export const somebody = () => `${randomBytes(8).toString('hex')}@example.com`;
 
 /** The link of an invitation, put in the database as if the first administrator had sent it. */
-export function invitation(role, email = somebody()) {
+export function invitation(role, email = somebody(), port = PORT) {
   const code = randomBytes(32).toString('hex');
-  const database = new DatabaseSync(databaseOf(PORT), { timeout: 10_000 });
+  const database = new DatabaseSync(databaseOf(port), { timeout: 10_000 });
   const time = (days) => new Date(Date.now() + days * 86_400_000).toISOString().replace(/\.\d+Z$/, '+00:00');
   database
     .prepare(
@@ -206,16 +210,28 @@ export async function saveCodes(page) {
   return codes;
 }
 
-/** Become a user of the site with this role, with a passkey on this page's device. */
-export async function join(page, browserName, role, name) {
+/** Become a user of the site with this role, with a passkey on this page's device. `port` is where the site is. */
+export async function join(page, browserName, role, name, port) {
   await device(page, browserName);
-  const { link, email } = invitation(role);
+  const { link, email } = invitation(role, undefined, port);
   await page.goto(link);
   await heading(page, `You’re invited to ${SITE.title}`);
   await page.getByLabel('Your name').fill(name);
   await press(page, 'Accept with a passkey');
   const codes = await saveCodes(page);
   return { email, codes };
+}
+
+/** A field is brought into sight and gets the focus, as when a finger presses it. It's seen in what scrolls, and the frame
+ * around that stays where it is. */
+export async function reach(frame, field) {
+  const places = () => frame.evaluate((element) => [element.scrollTop, element.scrollLeft, scrollY]);
+  const [, , page] = await places();
+  for (const act of [(element) => element.scrollIntoView(), (element) => element.focus()]) {
+    await field.evaluate(act);
+    await expect(field).toBeInViewport();
+    expect(await places(), 'the frame slides').toEqual([0, 0, page]);
+  }
 }
 
 export async function signOut(page, name) {
@@ -232,6 +248,15 @@ async function inEveryLook(page, look, widths) {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       // In its new colours, and with nothing on its way to another.
       await page.waitForFunction((isDark) => matchMedia('(prefers-color-scheme: dark)').matches === isDark && document.getAnimations().every(({ playState }) => playState !== 'running'), colorScheme === 'dark');
+      // A menu that is open and had to open upwards is drawn right, but Firefox goes on saying its old colours until it's laid out anew.
+      await page.evaluate(() => {
+        for (const open of document.querySelectorAll('.menu:popover-open')) {
+          for (const fallbacks of ['none', '']) {
+            open.style.positionTryFallbacks = fallbacks;
+            open.getBoundingClientRect();
+          }
+        }
+      });
       await look(`${width}-${colorScheme}`);
     }
   }

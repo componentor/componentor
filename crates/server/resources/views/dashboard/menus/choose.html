@@ -1,0 +1,18 @@
+{# The icon or the picture of an item. A script shows the parts with `data-` in a window over the menu, as with `pick`. #}
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.parts" import icon %}
+{% from "server::dashboard.menus.parts" import find %}
+{% set here = page.list %}{% set title = t("menu-choose-" ~ page.what) %}{% set trail = [(t("menu-menus"), page.list), (page.name, page.page), (title, page.base)] %}
+{% block title %}{{ title }}{% endblock %}
+{% block scripts %}<link rel="stylesheet" href="/dashboard/menus.css">{% endblock %}
+{% block content %}<div class="page menu-pick"><h1 data-heading>{{ title }}</h1><p data-place>{{ page.place }}</p>
+{{ find(page.base, page.to, page.find, page.what) }}
+<div class="pick-found" data-found>
+  <form id="choose" method="post" action="{{ page.page }}/lead"><input type="hidden" name="to" value="{{ page.to }}"><input type="hidden" name="find" value="{{ page.find }}"><input type="hidden" name="item" value="{{ page.item }}"><input type="hidden" name="version" value="{{ page.version }}"></form>
+  {% if not page.find %}<ul><li><button class="pick-row" form="choose" name="{{ page.what }}" value="" data-choice data-says="{{ t("menu-no-" ~ page.what) }}"{% if not page.has_one %} aria-current="true"{% endif %}>{{ icon("close") }}<span class="pick-name">{{ t("menu-no-" ~ page.what) }}</span>{% if not page.has_one %}<small>{{ icon("check") }}{{ t("menu-chosen-now") }}</small>{% endif %}</button></li></ul>{% endif %}
+  {% for group in page.groups %}{% if group.name %}<section aria-label="{{ group.name }}"{% if group.set %} data-set-of-icons="{{ group.set }}"{% endif %}><h2>{{ group.name }}</h2>{% endif %}<ul class="pick-tiles is-{{ page.what }}">{% for one in group.choices %}<li><button form="choose" name="{{ page.what }}" value="{{ one.value }}" title="{{ one.name }}" data-choice data-says="{{ one.name }}" data-drawn="{{ one.drawn }}"{% if one.is_now %} aria-current="true"{% endif %}>{% if page.what == "icon" %}{{ one.drawn|replace("drawn-", "pick-" ~ one.value ~ "-")|safe }}{% else %}<img src="{{ one.drawn }}" alt="" loading="lazy" decoding="async">{% endif %}<span class="hide">{{ one.name }}</span>{% if one.is_now %}<span class="hide">, {{ t("menu-chosen-now") }}</span>{% endif %}</button></li>{% endfor %}</ul>
+  {% if group.more %}<p class="help">{{ t("menu-add-more") }}</p>{% endif %}{% if group.name %}</section>{% endif %}
+  {% else %}{% if page.find %}<p>{{ t("menu-add-found-nothing") }}</p>{% else %}<p>{{ t("menu-no-pictures-yet") }}{% if page.may_upload %}<span class="without-script"> {{ t("menu-upload-in") }} <a href="/dashboard/media">{{ t("menu-media") }}</a></span>{% endif %}</p>{% endif %}{% endfor %}
+  {% if page.what == "icon" and not page.find %}<p><a class="link" href="/dashboard/icons">{{ t("menu-icons-manage") }}</a></p>{% endif %}
+</div>
+<p><a class="button button-line" href="{{ page.page }}">{{ t("cancel") }}</a></p></div>{% endblock %}

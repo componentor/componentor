@@ -19,7 +19,9 @@ async fn page(app: &Application, path: &str) -> TestResponse {
     page.assert_header_missing("set-cookie")
         .assert_dont_see("<script")
         .assert_dont_see(" style=")
-        .assert_dont_see("<style");
+        .assert_dont_see("rel=\"stylesheet\"");
+    // It brings its own look, and no other is let in.
+    its_look(&page);
     page
 }
 
@@ -83,7 +85,9 @@ async fn a_published_post_has_an_address_and_a_draft_has_none(app: Application) 
     let now = ann.act(&live, "trash").await;
     nothing(&app, at).await;
     assert_eq!(now["status"], "trash");
-    for path in ["/post", "/page", "/%ff", "//", "/post//x", "/post/%00", "/a/../b"] {
+    // The newest posts have this address when a page is the front page, and it never leads to nothing.
+    app.get("/post").await.assert_status(301).assert_header("location", "/");
+    for path in ["/page", "/%ff", "//", "/post//x", "/post/%00", "/a/../b"] {
         let answer = page(&app, path).await;
         assert_eq!(answer.status().as_u16(), 404, "{path}");
     }
@@ -102,7 +106,7 @@ async fn only_what_is_published_for_everyone_is_shown(app: Application) {
             .await
             .unwrap();
         nothing(&app, "/post/bread").await;
-        page(&app, "/").await.assert_dont_see("Bread");
+        app.get("/").await.assert_dont_see("Bread");
     }
 }
 
@@ -159,29 +163,18 @@ async fn the_front_page_lists_the_newest_posts(app: Application) {
     page(&app, "/?older=nonsense").await.assert_status(404);
 }
 
-/// The site's own look is built in, and its address changes with it.
+/// Pages from before version 0.4.0 say where their look is, and caches can have some of them still.
 #[laravel::test]
-async fn the_look_can_be_kept_for_good(app: Application) {
-    let mut ann = ann(&app).await;
-    let entry = ann.write("post", "Bread", "Text").await;
-    ann.act(&entry, "publish").await;
-    let text = page(&app, "/").await.text();
-    let style = text.split("rel=\"stylesheet\" href=\"").nth(1).unwrap();
-    let style = style.split('"').next().unwrap().replace("&#x2f;", "/");
-    app.get(&style)
+async fn a_page_from_an_earlier_version_still_finds_its_look(app: Application) {
+    ann(&app).await;
+    app.get("/site/6f1ed002ab559585.css")
         .await
         .assert_ok()
         .assert_header_contains("content-type", "text/css")
-        .assert_header_contains("cache-control", "immutable")
-        .assert_header_missing("set-cookie");
-    // A page from another version has a style too, but nobody keeps this one for that.
-    let other = app.get("/site/0000000000000000.css").await;
-    other.assert_ok().assert_header("cache-control", "no-cache");
-    for wrong in [
-        "/site/000000000000000.css",
-        "/site/0000000000000000",
-        "/site/000000000000000g.css",
-    ] {
-        assert_eq!(app.get(wrong).await.status().as_u16(), 404, "{wrong}");
+        .assert_header("cache-control", "public, no-cache")
+        .assert_header_missing("set-cookie")
+        .assert_see("header button");
+    for never in ["/site/6f1ed002ab559585.js", "/site/look.css", "/site/", "/site"] {
+        assert_eq!(app.get(never).await.status().as_u16(), 404, "{never}");
     }
 }

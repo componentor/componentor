@@ -8,7 +8,7 @@ Denne erklæringen gjelder nettstedet componentor.com og kontoer der, og det pro
 
 **Kort fortalt**
 
-- Du logger inn med Google eller GitHub. Vi lagrer navnet ditt, e-postadressen din og det vi trenger for å holde kontoen trygg.
+- Du logger inn med Google, GitHub eller Apple. Vi lagrer navnet ditt, e-postadressen din og det vi trenger for å holde kontoen trygg.
 - Vi selger ikke dataene dine, og vi viser ingen reklame.
 - Google Analytics kjører bare hvis du sier ja, og aldri på innloggings- og kontosidene.
 - Du kan når som helst laste ned dataene dine eller slette kontoen selv. Slettingen kan ta 7 dager.
@@ -26,7 +26,7 @@ Programvaren Componentor er noe annet enn denne tjenesten. Kjører du den på di
 
 Én gang om dagen forteller programvaren oss at installasjonen finnes, så vi kan telle hvor mange det er, og hvor mange som har en gammel versjon. Den sender et tilfeldig tall som bare er laget for dette, og versjonen sin. Den får tilbake nummeret på den nyeste versjonen. Du velger dette når du setter opp nettstedet, der det er på til du slår det av. Ingenting sendes før det. Du kan når som helst endre det i innstillingene, eller for hele serveren med `COMPONENTOR_CONTACT=off`.
 
-Omtrent fire ganger i døgnet spør programvaren GitHub om en signert liste over versjonene våre, for å finne ut om det er kommet en ny. Forespørselen sier ingenting om deg eller nettstedet. Når den laster ned en ny versjon, står nummeret på versjonen og plattformen til serveren, for eksempel Linux på ARM, i adressen den spør etter. Som alle nettsteder du kobler deg til, ser GitHub IP-adressen til serveren. GitHub tilhører Microsoft og behandler dette etter [sin egen personvernerklæring](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement). Vi får ikke se hvem som har spurt, bare hvor mange ganger hver fil er lastet ned. Ingenting hentes før nettstedet er satt opp. Du kan slå det av i kontrollpanelet under Oppdateringer, eller for hele serveren med `COMPONENTOR_UPDATES=off`. Da hører du heller ikke om sikkerhetsrettelser.
+Omtrent fire ganger i døgnet spør programvaren GitHub om en signert liste over versjonene våre, for å finne ut om det er kommet en ny. Forespørselen sier ingenting om deg eller nettstedet. Når den laster ned en ny versjon, står nummeret på versjonen og plattformen til serveren, for eksempel Linux på ARM, i adressen den spør etter. Som alle nettsteder du kobler deg til, ser GitHub IP-adressen til serveren. GitHub tilhører Microsoft og behandler dette etter [sin egen personvernerklæring](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement), [Apple](https://www.apple.com/legal/privacy/). Vi får ikke se hvem som har spurt, bare hvor mange ganger hver fil er lastet ned. Ingenting hentes før nettstedet er satt opp. Du kan slå det av i kontrollpanelet under Oppdateringer, eller for hele serveren med `COMPONENTOR_UPDATES=off`. Da hører du heller ikke om sikkerhetsrettelser.
 
 ## Hva vi lagrer, hvorfor og hvor lenge
 
@@ -40,16 +40,17 @@ Som alle nettsteder får vårt IP-adressen din når nettleseren ber om en side. 
 
 | Hva | Hvorfor | Hvor lenge |
 |---|---|---|
-| Navnet ditt, slik Google eller GitHub oppgir det, eller slik du har rettet det. Oppgir de ikke noe navn, bruker vi brukernavnet ditt på GitHub eller første del av e-postadressen | For å vise hvem kontoen tilhører | Til kontoen slettes |
+| Navnet ditt, slik Google, GitHub eller Apple oppgir det, eller slik du har rettet det. Oppgir de ikke noe navn, bruker vi brukernavnet ditt på GitHub eller første del av e-postadressen | For å vise hvem kontoen tilhører | Til kontoen slettes |
 | E-postadressen din. Den du registrerte deg med, er kontaktadressen din til du endrer den | For å nå deg, og for å unngå to kontoer for samme person | Til kontoen slettes |
-| For hver innlogging du kobler til: Google eller GitHub, den faste ID-en din der, e-postadressen der, om de har bekreftet den, og når du koblet den til | For å kjenne deg igjen når du logger inn | Til du kobler den fra eller kontoen slettes |
+| For hver innlogging du kobler til: Google, GitHub eller Apple, den faste ID-en din der, e-postadressen der, om de har bekreftet den, og når du koblet den til | For å kjenne deg igjen når du logger inn | Til du kobler den fra eller kontoen slettes |
 | Når kontoen ble opprettet, når du sist logget inn, og hvor mange ganger de andre nettleserne dine er logget ut | For å drive kontoen, for å avslutte gamle økter, og for å finne kontoer som ingen bruker | Til kontoen slettes |
+| Hvis Apple sier fra om at innloggingen du hadde der, er slettet, og ingenting annet åpner kontoen: siden når | For å slette kontoen 30 dager senere | Til du får en annen vei inn eller kontoen slettes |
 | Hvis noen ber om å få kontoen slettet: når den blir slettet | For at du skal ha 7 dager på å stanse det, hvis det ikke var deg | Til du beholder kontoen eller den slettes |
 | Hvilken versjon av vilkårene du godtok, og når | For å kunne vise hva vi har avtalt | Til kontoen slettes |
 | Hvilke av varslene våre du har lukket, og når | For ikke å vise dem på nytt | Til kontoen slettes |
 | Øktene dine: hvilken innlogging du brukte, type nettleser og system (som «Firefox» og «Linux»), når økten startet og sist ble brukt, og det sidene må huske mens du bruker dem | For å holde deg innlogget | En økt tar slutt etter 24 timer uten bruk, og senest etter 14 dager. Da slettes den, vanligvis innen omtrent en time |
 
-Hvis du begynner å logge inn, men ikke oppretter en konto, ligger det Google eller GitHub fortalte oss (navnet ditt, e-postadressen og ID-en der), kryptert i en økt av samme slag. Den slettes på samme måte.
+Hvis du begynner å logge inn, men ikke oppretter en konto, ligger det Google, GitHub eller Apple fortalte oss (navnet ditt, e-postadressen og ID-en der), kryptert i en økt av samme slag. Den slettes på samme måte. Det Apple sender oss på veien til den økten, ligger kryptert i opptil 10 minutter og slettes deretter, vanligvis innen omtrent en time.
 
 **Kontoer som ikke brukes:** Har du ikke logget inn på 24 måneder, sletter vi kontoen. Vi sender deg en e-post 30 dager før. Vi gjør ikke dette så lenge du er den eneste eieren av en organisasjon med andre medlemmer.
 
@@ -160,18 +161,21 @@ Personvernreglene (GDPR) krever et rettslig grunnlag for hver måte vi bruker da
 | Telling av installasjoner av programvaren | Vår berettigede interesse i å vite hvor mange som bruker programvaren, og hvor mange som har en gammel versjon (artikkel 6 nr. 1 bokstav f). Du kan protestere ved å slå det av |
 | Google Analytics | Samtykket ditt (artikkel 6 nr. 1 bokstav a). Du kan når som helst trekke det tilbake |
 
-Du trenger ikke gi oss noen data. Men uten en innlogging hos Google eller GitHub med bekreftet e-postadresse kan vi ikke opprette en konto for deg.
+Du trenger ikke gi oss noen data. Men uten en innlogging hos Google, GitHub eller Apple med bekreftet e-postadresse kan vi ikke opprette en konto for deg.
 
-## Innlogging med Google og GitHub
+## Innlogging med Google, GitHub og Apple
 
-Når du trykker «Fortsett med Google» eller «Fortsett med GitHub», kommer du til nettstedet deres. De får vite at du logger inn på Componentor, og behandler det etter sine egne personvernerklæringer: [Google](https://policies.google.com/privacy), [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+Når du trykker «Fortsett med Google», «Fortsett med GitHub» eller «Fortsett med Apple», kommer du til nettstedet deres. De får vite at du logger inn på Componentor, og behandler det etter sine egne personvernerklæringer: [Google](https://policies.google.com/privacy), [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
 - **Hos Google** ber vi om den grunnleggende profilen og e-postadressen din.
 - **Hos GitHub** ber vi om å få lese e-postadressene dine, også dem som ikke er offentlige. Vi leser også den offentlige profilen din, som ikke krever noen tillatelse. Vi får ikke tilgang til privat kode.
-- **Vi beholder** bare ID-en din der, navnet ditt, én e-postadresse og om den er bekreftet. Vi beholder ikke bildet ditt, resten av profilen eller tilgangsnøkkelen som Google eller GitHub gir oss under innloggingen.
+- **Hos Apple** ber vi om navnet og e-postadressen din. Apple gir oss navnet bare første gang, og du kan endre det der. Du kan også skjule adressen. Da lager Apple en adresse for oss som videresender e-postene våre til deg.
+- **Vi beholder** bare ID-en din der, navnet ditt, én e-postadresse og om den er bekreftet. Vi beholder ikke bildet ditt, resten av profilen eller tilgangsnøkkelen som Google, GitHub eller Apple gir oss under innloggingen.
 - **Vi bruker det** bare til å logge deg inn, drive og beskytte kontoen din, og kontakte deg om den. Vi bruker det ikke til reklame, selger det ikke og gir det ikke til andre enn leverandørene som er nevnt nedenfor.
 
-Du kan trekke tilbake tilgangen vår i innstillingene hos Google eller GitHub. Det sletter ikke Componentor-kontoen din.
+Du kan trekke tilbake tilgangen vår i innstillingene hos Google, GitHub eller Apple. Det sletter ikke Componentor-kontoen din.
+
+**Apple sier fra til oss** når du trekker tilbake tilgangen vår, når du stopper eller starter videresendingen av en skjult adresse, og når du sletter Apple-kontoen din. Da logger vi deg ut der du logget inn med Apple, slutter eller begynner å skrive til adressen, eller kobler fra innloggingen. Hvis ingenting annet åpner Componentor-kontoen din da, skriver vi til adressene den har, og sletter den etter 30 dager. Vi tar vare på hvilke av disse meldingene som kom, og når, i 8 dager, slik at ingen teller to ganger. Hvis du kobler fra Apple eller sletter kontoen din her, tilbyr vi å avslutte tilgangen vår hos Apple også.
 
 ## Informasjonskapsler og lignende lagring
 
@@ -192,10 +196,10 @@ Hvis du sier nei, eller hvis nettleseren din sender signalet Global Privacy Cont
 - **Domeneshop AS** i Norge, som har e-postserverne som tar imot det du sender til kontaktadressen vår.
 - **Twilio Ireland Limited,** en del av det amerikanske selskapet Twilio, som har tjenesten SendGrid, som sender e-postene våre til deg. De får e-postadressen din og det som står i e-posten. Twilio sier at de beholder teksten i opptil 3 dager, adressen din i opptil 37 dager, tilfeldige stikkprøver av e-poster i 7 dager og opplysninger om hva som er sendt, i opptil ett år. De bruker også noe av dette til egne formål, som å stoppe misbruk og forbedre tjenestene sine. Hvis en e-post til deg ikke kan leveres, eller du merker en som søppelpost, beholder de adressen din på en liste, slik at det ikke sendes mer dit. Alle nettstedene vi driver, deler den listen, og adressen din står der til vi fjerner den. Skriv til oss hvis du vil det. Vi har slått av sporing av hva du åpner og klikker på.
 - **Google,** for Google Analytics, bare hvis du har sagt ja.
-- **Google eller GitHub,** når du bruker dem til å logge inn, som beskrevet ovenfor.
+- **Google, GitHub eller Apple,** når du bruker dem til å logge inn, som beskrevet ovenfor.
 - **Myndigheter,** hvis loven krever det av oss.
 
-**Utenfor EØS:** Google og GitHub er amerikanske selskaper og kan behandle data i USA. Begge sier at de er sertifisert under EU-U.S. Data Privacy Framework, som EU-kommisjonen har godkjent som god nok beskyttelse. Twilio er også amerikansk. Avtalen vår med dem har EUs standard personvernbestemmelser, som beskytter data som sendes ut av EØS. Serverne og sikkerhetskopiene våre er i EØS.
+**Utenfor EØS:** Google og GitHub er amerikanske selskaper og kan behandle data i USA. Begge sier at de er sertifisert under EU-U.S. Data Privacy Framework, som EU-kommisjonen har godkjent som god nok beskyttelse. Apple er også amerikansk. Selskapet deres i Irland har ansvaret for data om folk i EØS, og Apple sier at EUs standard personvernbestemmelser beskytter det som sendes ut av EØS. Twilio er også amerikansk. Avtalen vår med dem har EUs standard personvernbestemmelser, som beskytter data som sendes ut av EØS. Serverne og sikkerhetskopiene våre er i EØS.
 
 ## Hvordan vi beskytter dataene dine
 
@@ -234,4 +238,4 @@ Du må ha fylt 18 år for å ha en konto. Du kan besøke nettstedet, og kjøre p
 
 ## Endringer
 
-Hvis vi endrer erklæringen, gjør vi det her, med ny dato. Betyr en endring noe for deg, sier vi fra minst 30 dager før, på e-post og med et varsel i kontoen din. Vil vi bruke data fra Google eller GitHub på en ny måte, spør vi deg først.
+Hvis vi endrer erklæringen, gjør vi det her, med ny dato. Betyr en endring noe for deg, sier vi fra minst 30 dager før, på e-post og med et varsel i kontoen din. Vil vi bruke data fra Google, GitHub eller Apple på en ny måte, spør vi deg først.

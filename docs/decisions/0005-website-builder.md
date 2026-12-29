@@ -1,6 +1,6 @@
 # 0005: The website builder and themes
 
-- **Status:** Approved by the founder on 2026-12-22, with the four answers at the end. Nothing is built yet.
+- **Status:** Approved by the founder on 2026-12-22, with the four answers at the end. Build steps 1 to 5 are built, for version 0.4.0. See [As built](#as-built). The founder has left the details to us. **They were gone through and approved on 28 December 2026,** and he hasn't read them himself.
 - **Date:** 2026-12-22
 - **Scope:** Piece 8: how a page is stored, what an element is, layout and styles, templates, the editor, motion, AI, safety and themes.
 
@@ -62,6 +62,31 @@
 
     *Alternative:* a CRDT now (automatic merging of simultaneous edits). 0002 has already placed that after version 1.
 
+    A page can also be sent as text. It's compared with the page and becomes these same actions (Decision 10b).
+
+### 10b. Three ways, one page: dragging, code and MCP
+
+**Decided by the founder on 2026-12-26:** a page can be built by dragging, by writing code and by an AI tool through MCP. The three are equal, and work on the same page. **The details below were approved on 28 December 2026 (see Status).**
+
+- **A page has one text form:** short, readable markup with the elements' own names, settings, styles and tokens.
+
+  ```html
+  <section style="background: color.surface; paddingBlock: space.16" style.phone="paddingBlock: space.10">
+    <heading level="1">Bread that takes its time</heading>
+    <paragraph>We bake <b>on the corner</b> by the <a href="/harbour">harbour</a>.</paragraph>
+    <button link="/order" icon="basket">Order for tomorrow</button>
+  </section>
+  ```
+
+  *Why tags:* people and AI tools know them already, and text reads as text. *Alternatives:* JSON, where a paragraph with a link in it is hard to read and write, and plain HTML, where nobody can tell which element or setting something came from.
+- **It's another way to write the tree, not a second source.** Only the tree is stored. Tree to text and back gives exactly the same page, IDs included, also for elements that the site doesn't know.
+- **What is saved as text becomes the same actions as dragging,** by comparing it with the version it was made from. So checks, limits, permissions, draft, undo and merging with others are the same. A text counts as one change, however much is in it.
+- **Elements that are still there keep their IDs,** also when the text leaves the IDs out. They are recognised by what they say and where they are. *Why:* the history, translations and other people's changes follow the ID.
+- **A mistake names its line and what is allowed there,** and then nothing has changed. The text can do nothing that dragging can't: no scripts, no free CSS and no address that would be refused elsewhere.
+- **In the editor:** a code view beside the page, for the whole page or the chosen element. Each follows the other. A text that isn't finished changes nothing on the page until it can be read.
+- **Through MCP:** a page can be read and written as text, next to single actions.
+- **In files:** themes, export and import use the same text, so a page can be kept in git and compared line by line.
+
 ## Languages (Approved)
 
 11. **Each language has its own tree, and layout follows the original.** When the original's layout changes, the core matches elements by ID and puts the new layout in the translations' drafts, with their texts kept. New texts are marked as untranslated.
@@ -77,7 +102,7 @@
     | Part | What it says |
     |---|---|
     | `element.json` | name, icon, version, settings, slots, which styles may be changed, mobile behavior, outside addresses it uses |
-    | `template.html` | the HTML, with simple `if`, `each` and value placeholders |
+    | `template.html` | the HTML, with simple `if` and value placeholders |
     | `style.css` | its look, using the site's design tokens |
     | `behavior.js` | optional, only for interactive elements |
     | `languages/` | texts, in Fluent (0004) |
@@ -210,13 +235,13 @@
     |---|---|
     | `list_elements`, `get_element` | what exists, its settings and an example |
     | `get_design` | tokens, named styles, templates, and the site's own design rules |
-    | `get_page` | the outline first, details on request |
-    | `edit_page` | a list of actions, all or nothing; can be tried without saving |
+    | `get_page` | the outline first, details on request, also as text (Decision 10b) |
+    | `edit_page` | a list of actions, or the page as text; all or nothing; can be tried without saving |
     | `check_page` | errors and advice |
     | `preview_page` | a private link, and a picture where possible |
     | `publish_page` | separate permission |
 
-    *Alternative:* letting the AI send HTML. The result can't be edited properly in the panel.
+    *Alternative:* letting the AI send any HTML. The result can't be edited properly in the panel. The text form of Decision 10b looks like HTML, but has only the site's own elements.
 38. **Keeping AI from making broken or ugly pages:**
     - **Broken is refused.** Every action is checked. The error says what is allowed, so the AI can correct itself, as MCP recommends (verified, version 2026-07-28).
     - **Good building blocks:** ready-made sections, tokens and named styles. AI tools get only tokens, not free values, unless the site owner allows more.
@@ -226,6 +251,17 @@
 39. **Preview before publishing:** AI changes stay in the draft, with changed elements marked. A person can keep some and undo others. AI can publish only if the site owner allows it (question 1).
     - The preview link lasts 15 minutes (0001/D56).
     - **Pictures** come from the open editor or a browser on the server. Without either, the AI gets only the check results. **Unverified:** that the editor can make good pictures in all browsers.
+39a. **WebMCP: the same tools in the open page.** Asked for by the founder on 27 December 2026: "add this to componentor also, so we can use it directly in the web app too". WebMCP lets a page offer tools to an AI in the browser. **The details below were approved on 28 December 2026 (see Status).**
+    - **One set of tools.** Names, descriptions, schemas and hints are written once, in the server, for its MCP and for the page. A description has at most 500 characters, one of a setting 150, a name 30, and an answer about 1,500, or it comes in parts. Those are Chrome's own recommendations.
+    - **One file knows the browser's API.** It looks for what is there. Without it nothing is loaded and nothing is shown. The API will change: Chrome has `document.modelContext`, and the draft of 24 December 2026 has `window.toolManager` with other names for the same things. Both are there in the Chromium that we test with.
+    - **It runs as the person who is signed in,** with their session, their rights and the ordinary API with its checks. No token is made. A page offers only the tools that this person may use on this screen, and takes them back when they leave or sign out.
+    - **In the builder and the writing editor, tools change the open page** through the same book, saving and undo as dragging. So what isn't saved yet stays, the change is seen at once, and undo takes it back in one step. Elsewhere they use the API.
+    - **Such a change is marked as made with an AI tool, by that person,** in the editor and in the event log. A page can't prove who called a tool, so this is a label and not a safeguard.
+    - **Publishing, the trash and anything else outside a draft** follow the site's setting for AI, say in their hint that they have consequences, and our own page asks the person first. We never rely on the browser or the AI to ask.
+    - **Never through it:** passwords, passkeys, recovery codes, fresh checks, AI connections, people and roles, updates, backups and secrets.
+    - **What people wrote is given back with the hint that it isn't to be trusted** as instructions.
+    - **Never for another website.** The permission that browsers call `tools` is kept to the dashboard itself. The frame with the page and the public pages get no tools. Tools on the public site are a separate question for later.
+    - **Until browsers have it for everybody,** Chrome asks for a token that belongs to one address, so we can't ship one. An owner can put their own in the settings of the server, and it's sent on the dashboard's pages only.
 
 ## Custom code and safety (Approved)
 
@@ -257,7 +293,7 @@
 
 ## Themes (Approved)
 
-42. **A theme is a folder** (0001/D68): `theme.json`, tokens, named styles, templates, example pages, images, fonts and `languages/`. It lists the element packs it needs.
+42. **A theme is a folder** (0001/D68): `theme.json`, tokens, named styles, templates, example pages, images, fonts and `languages/`. It lists the element packs it needs. Templates and pages are in the text form of Decision 10b, so that a theme can be written by hand and kept in git.
     - **No scripts, no embed code and no outside addresses,** so "a theme can't harm a site" stays true.
     - **Activating** shows a preview with the site's own content, then copies the design in. The previous design is kept, and one press brings it back. Pages keep their content.
     - **Updates** show what's new, and parts can be picked. Nothing is overwritten.
@@ -285,14 +321,14 @@
 
 ## Not in the first version
 
-44. **Later:** live co-editing in the same text, popups, mega menus, a timeline for motion, extra breakpoints, formulas, showing elements by visitor or time, A/B tests, making new elements without code, and import from design programs.
+44. **Later:** live co-editing in the same text, popups, mega menus, a timeline for motion, extra breakpoints, formulas, showing elements by visitor or time, A/B tests, making new elements without code, and import from design programs. Writing a page as code is in the first version (Decision 10b).
 
 ---
 
 ## Testing
 
 45. **What must be proven:**
-    - **Property tests:** any series of actions followed by undo gives the same page. Any tree survives saving and loading. Format steps work both ways. Two people's actions end the same on every copy.
+    - **Property tests:** any series of actions followed by undo gives the same page. Any tree survives saving and loading. Format steps work both ways. Any tree survives being written as text, and any text gives a page or a mistake with a line. An edit as text ends as the same edit by dragging. Two people's actions end the same on every copy.
     - **On all four databases:** drafts, publishing, template rules, and pages at the size limit.
     - **In three browsers:** dragging, touch, keyboard, right-to-left, reduced motion, and no JavaScript.
     - **Accessibility:** automatic checks, and a person with a screen reader before release.
@@ -302,13 +338,13 @@
 ## Build steps
 
 1. **Two tests first:** dragging into the isolated frame, and size and speed of the renderer in the browser. If one fails, Decision 15 or 26 changes.
-2. **Page format, actions, checks and `drafts`.** The IDs and `drafts` should come already in piece 2, because translation and the ordinary editor need them.
+2. **Page format, actions, checks, `drafts` and the text form** (Decision 10b). The IDs and `drafts` should come already in piece 2, because translation and the ordinary editor need them.
 3. **Element format, renderer, styles and the first basic elements.** The guides are drafted here (0001/D81).
-4. **The editor:** canvas, panel, structure, undo, autosave, phone.
-5. **AI tools** for the same actions.
+4. **The editor:** canvas, panel, structure, code view, undo, autosave, phone.
+5. **AI tools** for the same actions, and for the page as text, on the server's MCP and in the open page with WebMCP (Decision 39a).
 6. **Templates, content lists and dynamic values.**
 7. **Motion, the remaining elements, and custom code.**
-8. **Themes:** export, activation, and our first ones.
+8. **Themes:** files in the text form, export, activation, and our first ones.
 9. **Security, performance and accessibility review.**
 
 ## Points in earlier records to settle
@@ -331,3 +367,240 @@ On 2026-12-22:
 2. **A simple contact form is free in the core:** a few fields, stored and sent by email. Advanced forms stay in the paid plugin. This narrows 0001/D41.
 3. **Administrators may add scripts that run on the whole site,** such as a chat window, after a clear warning. AI tools, themes and editors can't.
 4. **Simple elements may be plain HTML** instead of web components (Decision 14).
+
+---
+
+## As built
+
+Build steps 1 to 3, on 2026-12-26, for version 0.4.0. **Everything here is ours, and was approved on 28 December 2026 (see Status).** Decision numbers without a record are from this one.
+
+### Step 1: what the two trials showed
+
+Both hold, so Decisions 15 and 26 stand as they are. They stay as tests in `crates/server/tests/browser/builder`. Run them with `npm run test:builder`.
+
+- **Dragging into the frame** works in Chromium, Firefox and WebKit, with a mouse, by touch and with the keyboard. Seven tests in each browser, run three times each: 63 of 63 passed.
+  - The ghost is less than one pixel from the pointer after every event, also while the page scrolls, at every edge, and outside the window.
+  - Escape cancels, the page scrolls at its upper and lower edge, and what moved is read out to screen readers.
+  - Nothing in the frame reaches the page around it.
+  - **Not tried:** a real finger. Chromium's touches come from the browser itself. In Firefox and WebKit they are made by a script, because Playwright has no way to drag with a finger there. A person with a phone must try it before release.
+- **The renderer in the browser.** Decision 26 has no numbers. We measured against those in Decision 41: 50 ms for a change on a page of 300 elements, and 3 seconds until the editor is ready.
+
+  | Milliseconds, the middle of 30 (and the second slowest) | 50 elements | 500 | 2,000 |
+  |---|---|---|---|
+  | Chromium: change a text | 0.5 (0.7) | 3.7 (3.9) | 15.4 (15.7) |
+  | Chromium: make the HTML and CSS | 0.3 (0.4) | 1.1 (1.2) | 4.4 (4.5) |
+  | Chromium: both, and the browser shows it | 1.0 (1.7) | 13.8 (14.2) | 48.5 (54.4) |
+  | WebKit: both, and the browser shows it | 2 (3) | 17 (19) | 56 (62) |
+  | Firefox: both, and the browser shows it | 2 (4) | 51 (94) | 127 (201) |
+
+  - **Size:** 782 KB as Rust builds it, and 193 KB as it's sent (Brotli). It starts in 13 to 38 ms. With `wasm-opt -O3` it's 633 KB.
+  - **How it was measured:** real sections with columns, buttons and pictures, on a Mac that was busy with other work. The elements took 5 KB of HTML for 50, and 225 KB for 2,000.
+  - **What it means:** the goal holds at 300 elements in Chromium and WebKit. In Firefox it is close: 51 ms at 500. On a page at the limit, Firefox needs up to 0.2 seconds for a change, nearly all of it to lay out the whole page again. The trial replaces everything each time. The editor should replace only the element that changed.
+  - **The same page, byte for byte,** from the program on the server and from all three browsers, also after edits, in two languages, and for what is refused.
+
+### Step 2: pages, actions and checks
+
+- **The page format is still 1,** and no migration was needed. An element has two new, optional parts: `style`, and children in more types than before. *Why:* pages from today's editor are already such trees, and open unchanged.
+- **New actions:** `duplicate`, `wrap` and `set_style`, next to `insert`, `replace`, `replace_text`, `move`, `remove` and the settings of each element. The dashboard, the API and the AI tools share them. Each can be undone, and changes by two people are merged by element, by setting and by single style on one width.
+- **A copy can be given its ID** (`as`). The others inside it follow from that one. *Why:* the browser and the server do the same edits, and must end with the same page.
+- **The ordinary editor shows a built part as one box, with a field for each text in it.** The part can't be taken apart there. *Alternative:* showing its headings and texts as lines among the others. Then a line could be joined with one from another column.
+- **When a page is built** (it has a section at the top level), its sections go from edge to edge, and the page's own heading 1 replaces the title that is otherwise shown. *Why:* a page needs exactly one title for screen readers and search engines.
+- **AI tools are told about elements once,** in `edit_content`. The whole list of tools may take 40,000 characters. *Why:* it's read into every conversation. `create_content` refers to it.
+
+### The text form (Decision 10b)
+
+In `crates/core/src/page/markup`: `Page::to_text`, `from_text`, `from_new_text` and `edits_from_text`, and `Content::edit_as_text`, which saves. No screen, address or MCP tool uses it yet. A comment at the top of the folder has the whole form in one table.
+
+- **What is left out is as it always starts.** The version is only written when it isn't the newest, and the IDs only when asked for. *Why:* short enough to read. The IDs are safest for a program that writes the page back.
+- **A line break is a space, and `<br>` is a line break,** so long texts can be on several lines. Two spaces beside each other are kept.
+- **Notes such as `<!-- … -->` are refused.** *Why:* the tree has no place for them, and it's better to say so than to lose them.
+- **Settings and styles have the same names as in the panel's data,** such as `paddingBlock`. `padding-block` is understood too.
+- **Differs from the same actions in one thing:** when two people remove the same element, the text is saved anyway. An action would be refused.
+- **Elements that the site doesn't know** can be moved, copied as they are, and removed, as with actions. If one has changed inside, its ID must stay in the text. A mistake says so.
+- **Limits:** 2,000 elements, 20 levels and 2 MB as before. The text itself may be 12 MB, and hostile texts of 1 MB are read in seconds in a test program without optimisation.
+- **Tested** with 4,000 random pages there and back, 4,000 pages with random edits, 6,000 pairs of people, and 30,000 broken texts.
+
+### Step 3: elements, styles and the renderer
+
+- **A guide for those who make elements** is drafted in [docs/drafts/elements.md](../drafts/elements.md) (0001, Decision 81). A test builds the element in it.
+- **An element is a folder** in `crates/core/elements`, as Decision 13 says. Fifteen are built: section, container, grid, divider and spacer; heading, text, list, list item, quote, link, button and icon; picture and video. The names and descriptions are in English and Norwegian, and are the same for people and AI tools. *Differs from Decision 17:* a link of its own is new, and a video came early. The rest are in step 7.
+- **Templates have only `if`, and no loop,** and escape every value. What they may write is checked when an element is loaded: no scripts, no event handlers, no `style="…"`, and every address goes through one check.
+- **Our own icons:** 35, drawn for this, with names in both languages. *Since 0.4.0* they are one library with those of the menus, 102 in all, and each has more words to be found by. Icons that people bring can be used in the same places (0014).
+- **All the CSS is inside the page.** *Differs from Decision 21,* which wants one shared file for the site. *Why:* Decision 86 of 0001. HTML and CSS that come in one answer can't be from two versions, with any number of servers, and an old page in a browser never misses its file. The bakery page in the tests is 26 KB with its CSS (17 KB), and 7.6 KB as it is sent. The goal is 40 KB. *What it costs:* a visitor who opens a second page gets the shared part again. If that weighs later, a file named by its content can come back, once every server can answer for the files of the others.
+  - **Pages from before 0.4.0** that are still open ask for the old file, and get the look of today.
+  - The security policy has the hash of exactly that CSS, so no other is accepted.
+- **Styles are a closed list** of named properties with checked values, never CSS as text. So nothing in a page can add an address, a rule or a selector. The names say "start" and "end".
+- **Free values are refused from AI tools,** as Decision 38 says, and allowed for people. Copying and moving what is there already is allowed for both.
+- **The design of the site** (colors, letters, sizes, space, corners, shadows and widths) is stored as what differs from the start. It's changed by those who may change the look, and never by an AI tool. Each change is in the Event log.
+- **A video asks nobody for anything before a click,** and works without JavaScript. Its frame holds a page of our own with one link, which opens the player in the same place. *Why not a player that loads late:* browsers ignore `loading="lazy"` when scripts are off, and would tell the video's website about everyone who opens the page. Only a page with a video lets that website in.
+
+### After the review of steps 1 to 3
+
+Chosen while building, and approved on 28 December 2026:
+
+- **Each action checks the limits before it's done,** and not only the finished page. Copying a copy of a copy grew to 32,768 levels with 30 small actions, and ended the server. While a list of actions is being done, a page can have twice the elements, levels and bytes that it may have in the end. *Why twice:* something new can then be put in before the old goes. No page that is put together, whatever it's for, has more than 100 levels, so nothing that walks one can fill the stack.
+- **What a page draws stays in its own place.** The content is cut above and below, and is a layer of its own, so no style can put an element over the header, the title or the line about drafts. Pages of text have room above and below for shadows, and aren't cut at the sides, where wide pictures are. Pages of sections are cut at every edge. *Alternative:* forbidding negative margins. They are useful inside a page, and other styles could do the same.
+- **A button or a link without words** can say what it's called (`label`), for people who listen to the page. Every entry has `reminders`: what lacks a name, and which pictures lack a description. Publishing answers with them too, and is never stopped by them. Until somebody has written a name, it's read aloud as "Link".
+- **A link with other marks inside it** is one link.
+- **A design token that this version can't read** is kept when the design is changed, as unknown elements are.
+
+### No downtime (0001, Decision 86)
+
+- **The set of elements is a value,** `Elements`, that can be shared and never changes. A request takes it once at the start and keeps it. `ServerHost::replace_elements` puts another in its place in one step. Nothing is global.
+- **An element whose pack is off or missing** stays in the page untouched. Visitors see what is inside it and nothing else. The outline in the API and MCP says `missing`, and the ordinary editor shows its box.
+- **Publishing and changing the design** are each one write in the database, and the HTML and CSS are made from it in the same request.
+- **Element versions:** an element on a page keeps its version, and its old folder stays in the program. A page is never rewritten by an update. *Differs from Decision 7,* which has steps that convert. *Why:* going back needs no steps then, and an old page looks as it did. A new version is first only read (`only_read`), and written one release later. So **any new setting or style of an element needs a new version of it.**
+- **Tested with visitors** (`crates/server/tests/all/builder.rs`): three readers ask without a break while the elements are replaced 40 times, every fourth time with the pack off, and while a page and the design are published 40 times. None failed, and none was mixed. The same with three servers on one database, where two have a newer version of the pack than the third.
+
+### Step 4: the editor
+
+A page is built by dragging, in the panel, in the tree, and as text beside the page. It's at `/dashboard/entries/{id}/build`. Pages are made there and nowhere else (see "Pages have only the builder" below). Chosen while building, and **approved on 28 December 2026:**
+
+- **One book.** Whatever somebody does, on the page, in the panel, in the tree or as text, goes through one place (`book.js`) that asks the core, and everything that shows the page hears of it from there. *Why:* the four ways can't come to differ. The tests build the same page by dragging, with the keyboard and as code, and compare what is stored.
+- **The outline, the small toolbar and the line for where something lands are inside the frame,** in a shadow root. Only the ghost, the panel and the rest are outside. *Differs from Decision 26,* which has the buttons outside. *Why:* they stay exactly at the element while the page scrolls. They can only ask for what a person could do anyway, and everything is checked outside.
+- **The ghost is drawn by the core, and never from the frame's own HTML.** *Why:* nothing from the frame gets into the page around it.
+- **Escape always wins,** also when the pointer is let go at the same moment. Each side marks the drag as cancelled for itself.
+- **Letters that somebody writes in the frame have numbers,** and what comes back from the core says which of them it knows. So an answer that is late never takes a word back.
+- **What is only half written as code never disturbs the page,** and the line says what is wrong. The text stays as it was written until it's whole, whatever others do. Then it's put together with what they did.
+- **What is dropped on the page itself gets a section around it.** *Why:* the page then goes from edge to edge at once, and nobody has to know what a section is.
+- **A new element is empty and says what it's for** ("Write something"), instead of beginning with an example text. *Why:* example texts get published.
+- **An empty page offers six sections that look good,** drawn from the page's own design. Eight are made: a welcome, three reasons, three steps, prices, a quote, questions, where to find you, and a last word. Each is a text file in `crates/core/sections`, in both languages.
+- **The width that somebody looks at, and the one that the choices are for, are two things.** The first is at the top, the second in the panel. It begins with every screen, and always says which. *Why:* they were one, and whoever opened a page on a phone changed it for phones only without knowing.
+- **Values for each width:** a dot marks what is chosen for the width that is shown. What comes from a wider one says from where, and can be taken away again.
+- **Reminders are kind, and shown where the words go:** in the panel at the field, as a dot in the tree, and as one line on the page. Before publishing, they are listed with a button to each and with "Publish anyway". Nothing is ever stopped by them.
+- **Copy and paste is text,** the same as in the code view. *Why:* it can be sent, kept and pasted into another site, and is checked as everything else.
+- **On a phone,** the panels come from below. A finger that rests lifts what is under it, and one that moves scrolls. The page is shown as on a phone there, and the menu at the top can show it as on something else.
+- **The site's font may be fetched by any page** (`access-control-allow-origin: *`). *Why:* the frame counts as another site. The font is free for everyone to use.
+- **The title above a built page is as wide as its sections,** and no longer as narrow as a text. Then it's at the same place as what is below it.
+- **Nothing that somebody has written or placed goes away in silence, and "Saved" is only said when what is on the screen is what is stored.** Whatever somebody does ends as stored, as waiting for a connection, or as refused. What is refused is kept in one place (`waiting.js`): half-written code, a text that is too long, words in something that somebody else took away, a value that isn't one, and a picture that never arrived. Each stays where it was written, says why, and can be shown, copied or left out. The top says "Not all of it is saved" until somebody has dealt with it, also when the words are in a message and nowhere on the page. Leaving the page asks first, the browser keeps it, and publishing says what isn't with it. *Why in one place:* a reviewer found nine ways to lose work, and each looked fine by itself.
+- **When two change the page,** what is new goes to the nearest neighbour that is left, then to the end of what it was in, then to the page. What can't be anywhere is told, with a button that puts it back. The core does it (`merge.rs`), and random pages test it.
+- **Undo stays in the text** when somebody writes, with the cursor at the change. In half-written code it goes back a word at a time first. **Backspace and Delete take an element away only when somebody chose it themselves,** and once for each press.
+- **Backspace at the start of a text joins it with the one before,** and several paragraphs that are pasted are several elements. Each is one step to undo.
+- **A text that is too long is never split by itself.** *Why:* nobody asked for two elements. It stays as it is and says how long it may be.
+- **The tools and the pluses lie on nothing.** The tools take the first free place around the element, and stay there while it's free. When there's none, and always on a phone, they are a strip at the bottom. A plus that has no free place isn't shown, and then "Add after" is in the tools.
+- **Everything works without a pointer.** Enter on "Move" lifts the element, the arrows carry it and say where it would land, Enter lets it go, and Escape leaves it. The focus is at the same button after that, and at "Move" of the next element after deleting.
+- **Signed out:** a button opens the sign-in in a new tab, and the page goes on by itself. If somebody else signs in, nothing is saved as theirs.
+- **The browser of whoever writes gets the names of those who have changed this page,** and no longer of everybody on the site.
+- **How quick it is,** measured on a page of 301 elements, on a Mac that was very busy with other work (`building-speed.spec.js`). The goals in Decision 41 are 50 ms and 3 seconds:
+
+  | Milliseconds, the middle (and the slowest) | Chromium | Firefox | WebKit |
+  |---|---|---|---|
+  | From a letter in the panel to the page | 11 (21) | 9 (27) | 12 (32) |
+  | From the pointer to the ghost | 15 (18) | 7 (26) | 8 (16) |
+  | From the address until the editor is ready | 450 | 464 | 581 |
+
+- **A large page can be published on MySQL too.** MySQL sorts whole rows, and refused when one was larger than 256 KB, while a page can have 2 MB. When it refuses, the ids are sorted alone now, and the rows are put in their order. It's in 0.2.2 too, because long posts had the same mistake.
+
+- **The field with the code is only laid out while somebody points at it or writes in it.** What is seen is the colored lines behind it, and those are always right. *Why:* one browser engine takes longer for each text that a long field has had: dropping something on 2,000 elements with the code open took 2.5 seconds, and takes 0.17 now.
+
+#### Names, looks and the design of the site
+
+The rest of step 4. Chosen while building, and **approved on 28 December 2026:**
+
+- **What somebody calls an element is in its style,** as `called`, beside the widths. *Why there:* every released version keeps what it doesn't know in a style, and refuses a page with a key it doesn't know on an element. So going back to an older version loses no names. Visitors never get them. As text it's `called="Opening hours"`.
+- **A named style is kept with the design of the site,** in the same row, and an element that follows one says `named`. *Why:* one change is one write, so all pages have the new look at the same moment, and it has the same rights as the design, the same versions and the same line in the Event log. A site has at most 100.
+- **A named style is worked out when the page is drawn,** and isn't a class of its own. *Differs from Decision 21,* which has a layer for it. *Why:* what counts is what is nearest: the element's own choice, then the named style, then what the element has from the start. A choice for a wide screen on the element itself counts over a choice for phones in the named style, and layers can't say that.
+- **Whether something is seen isn't a part of a look.** A named style can't hide anything, and neither can a look that is copied.
+- **AI tools can use named styles and never change them,** as with the rest of the design.
+- **A named style that is deleted changes no page.** The elements look as they do without it, and have it again if somebody takes the deleting back. Changing or deleting one asks first, because it's seen on published pages at once. Making one asks only for its name.
+- **Something new on a page that isn't in the design is refused,** and the editor knows it before the site says so. What is pasted from another site leaves that site's colors and named styles behind.
+- **"Use the look you copied"** gives the look of what was copied to something else, on this page or another one. An element takes only what it can have, and keeps its name. It's one step to undo. The keys are Ctrl or Command, Shift and V.
+- **The design is changed at the side, with the page beside it.** Colors, letters, sizes, room, corners, shadows and widths each have a field. The page shows it at once, and nobody else sees it until somebody presses "Save for the whole site". *Why not at once, as for a page:* a page has a draft, and the design doesn't. Every published page changes with it. Until it's saved the top says "Not all of it is saved", the browser keeps it, and leaving asks. After saving, one press takes it back. *Alternative:* a draft of the design on the site, that several people can work on together. It can come with the themes (Decision 42).
+- **When two change the design,** both are kept when they changed different things. When it's the same thing, it's said, and nothing is saved until somebody has looked at it again. Everybody who has a page open in the editor sees the new design at once.
+- **Colors that not everybody can read on each other are pointed out** while somebody chooses them. It never stops anybody.
+- *Missing:* adding a color of one's own is possible through the API, and not in the editor yet.
+- **In the tree,** a name is changed with F2, two clicks or the pencil, and something is hidden with H or the eye. The panel has both too, for a finger and for people who listen. *Changed:* two clicks went to the text before. Enter still does.
+- **What is hidden on a screen isn't on the page there, for whoever builds it either.** The tree shows it, and the panel says where it's hidden, with a button that shows it again. *Why not a faint copy on the page:* then the page wouldn't be as it is.
+- **One field finds everything:** things to add, what can be done, what is on the page, and the site's other pages. It's where things to add already were, with the same keys. What can be done is only shown when somebody has written something, so the field is as calm as before.
+- **From right to left is one button,** at the widths. It only changes how the page is shown here, to see that it holds.
+- **What is wrong in the code is said in the language of whoever writes it.** The core says everything in English, because programs and AI tools read it. A file has each message in English and in Norwegian (`crates/core/src/page/mistakes/nb.txt`), and what is from the page is moved over. *Why not messages with codes:* there are more than a hundred places where something can be wrong, and the text stays where the mistake is found. A test writes thousands of broken texts, and fails when one leads to a message that nobody has translated. A message that isn't there is shown in English, and marked as English for people who listen.
+
+#### After it was tried by hand
+
+- **A press is heard wherever the pointer goes.** A mouse is captured when its button goes down, and a move without a button ends what was being dragged. *Why:* a quick move left the tile before the drag began, so nothing landed, and the element hung on the pointer afterwards.
+- **A link is found by the title of the page.** "Goes to", the element Link, links in a text and links in the ordinary editor have the same field (`leads.js`). It finds pages, posts and the front page, takes any address, and says what an address of the site leads to. What has no address yet isn't shown, and a line says so. *What is stored is the address,* as before, so a link doesn't follow a page that gets another one. Items in menus do.
+- **What stands in the way of publishing is said:** a title that is missing, a page above that isn't published, or the trash. The cursor goes to the title when that is what's missing. The API has a code for each.
+
+#### Pages have only the builder
+
+**Decided by the founder on 2026-12-27:** "only posts or custom post types should have this kind of editor, pages should only have the page builder." So there's no way between two editors any more: neither "Build the page" nor a pencil that leads back. It comes with the builder in 0.4.0.
+
+- **Which editor a type has is said in one place:** `PostType.editor` in the core, which is `Builds` for pages and `Writes` for posts and for the types that a site makes itself. Nothing asks whether something is a page.
+- **Every link leads to the same address as before,** `/dashboard/entries/{id}`, and that leads on to the builder for what is built, with what came after it in the address. Links from before 0.4.0 still work. What somebody may only read, and what is in the trash, is shown to read, as for posts.
+- **Pages from 0.1.0 to 0.3.0 open as they are.** The builder reads the same page format, so nothing is converted, and opening one stores nothing. A page of text stays as narrow as it was, until somebody puts a section on it.
+- **MCP and the API are as they were,** also for pages.
+
+Chosen while building it, and **approved on 28 December 2026:**
+
+- **What is known about the page is in the panel, when nothing on the page is chosen:** its status, address, "Under", the picture and the text for sharing, the site's own fields, what AI tools changed, and the keys. A button at the top opens it too. *Why there:* it's the same place as for an element, and nothing new to learn.
+- **For a page, the main picture is the picture for sharing, and isn't on the page.** A new one is stored with `only_shared`. A page that had its main picture at the top still has it there, and gets a checkbox: "Show it at the top of the page too". *Why not take it away from old pages:* they have to look the same until somebody changes them. An older version of Componentor doesn't know `only_shared`, so after going back the picture is at the top there.
+- **What AI tools changed is with the element that it's about.** A dot in the tree, a dashed line on the page and a count below it show where. All of it is listed in the settings of the page, with "Undo all" and "Keep all". *Why not in the text, as in the ordinary editor:* on a page with columns there's no place beside the text.
+- **A text can become another kind of text:** text, heading, list, numbered list or quote. It's in the panel and in the search. A point in a list goes in and out with Ctrl or Command and the brackets, or with Alt and the arrows. *Why:* the ordinary editor could do it, and without it a list had to be written again.
+- **What is pasted from other programs keeps its headings, lists, quotes, links, bold and italic,** read by the same code as in the ordinary editor. In a list, all of it becomes points. Pictures on other websites are left out, and that is said.
+- **Pictures are dropped from the computer right on the page,** and pasted.
+- **Without JavaScript,** a page can be read, published, taken back and put in the trash, and has its history, as before.
+
+#### Saving is certain
+
+A second review found that words could still disappear in silence, in ordinary use. The causes had one root: the browser guessed what the site had done. After a lost answer it read the page, compared it with what it had sent, and took one trace as proof. Chosen instead, and **approved on 28 December 2026:**
+
+- **Every save has an id.** A window makes one up when it opens, and numbers its saves. The site stores the last number of each window, with what came of it, in the same transaction as the change (the table `saves`). When the same save comes again, it isn't done again, and gets the same answer, with what was written over. The answer also says who wrote that, by name: the news about somebody who came later can arrive after it, or never. So a lost answer is only asked for again, by an open window or by the next one that opens the page, and nothing is ever compared to find out. *Why only the last one:* a window sends one save at a time, so an earlier one never comes back. One that does is refused. A window that has saved nothing for 90 days is forgotten.
+- **Every save brings what it stands on:** each part that it changes, as that person had it on the screen. The site compares that with what it has, and what is different is written over without having been seen. *Why not only the version:* autosaves replace each other in the history, so the version that somebody saw can be gone, and one that they never saw can have its number.
+- **Two people can write in the same text.** The site knows what each of them had there and what they made of it, so it does both changes, word by word. In the same place, what somebody writes stands right after what they wrote before, so each one's words follow each other and none is broken, in whatever order the saves come. Nobody is told anything, because nothing is written over. When somebody else's word comes right after a cursor that stood at the end after a space, what is typed there gets a space after it. Otherwise both would go on in one word, and change the same words. When both have changed the same words, or one goes on after words that the other has taken away, or one adds to a text that the other has written anew, the last one counts and is told, as before. *Why:* "the last one wins" was made for one change each. When two people write at the end of the same text at once, each save took away letters of the other, and the messages had them in pieces. *Why on the site:* it's the only place where the saves come one after the other, so it needs no time to wait and no guess. It only does this for a save, and not for an AI tool, which hears that it has to read again. **This changes 0006, Decision 9.** Chosen on 28 December 2026, and the founder hasn't seen it yet.
+- **Undo in the ordinary editor takes back one's own words,** and leaves what somebody else has written in the same text since. If they have changed the same words, nothing happens and that is said, as in the builder. *Known limit:* "Undo" on a message about a picture still takes the picture as it was, with a description that somebody else has written meanwhile.
+- **What an AI tool in the browser made is saved by itself.** What the person writes meanwhile is in the next save, and theirs. When the site refuses the tool because somebody else was quicker, its change goes from the screen and the tool gets both texts. The title goes in the same save as the rest.
+- **A refusal says that it was about a save** (`is_save`). While a site is updated or goes back, an older version can answer a newer window. It doesn't know saves and refuses them all. Without that word the window keeps what was written and sends it again later.
+- **What a person takes away has to be something that they have seen.** When others have put something in it meanwhile, the save is refused. The browser reads the page again, keeps what is new, and saves the rest.
+- **Every request says whose window it is** (`x-person`). When somebody else is signed in by then, nothing is done, whatever it's about.
+- **One place knows what somebody has seen** (`stood.js`). It moves on only when the frame says that what is new is on its screen, and letters that were on their way count as written before that. A part that somebody has changed keeps what they saw until it's stored.
+- **What was taken away and written in by somebody else is shown in a message,** one for each text, with "Put it back".
+- **What waits can be gone through.** In a text that is too long, undo takes one word at a time. What is left out can be brought back with one press. Words in a message can still be put back after the page was closed, and code from two windows is kept as two.
+- **The ordinary editor uses the same,** because the part that saves is one file for both. It guessed in the same way until now. After a lost answer, words could be missing when somebody else had made one of the same changes, and what was written over wasn't always told.
+- **What a window has when it closes comes to the next one,** also to one that was open already. A window waits for the lock of each of the others, and never asks again and again. What is half written is kept in the browser at each key, not only when the window closes.
+- **Words from a closed window are shown at once,** also when the site can't say yet whether it stored the last save, such as when somebody has saved too much. That save is then sent by the new window, with its own number, before anything else.
+- **News that comes before the editor is ready waits in line,** and is read as soon as it is.
+- **What waits in the browser has one owner** (`kept.js`), after a third review. Every entry says which format it has, and has pages as the site stores them, so both editors and later versions can read it. What 0.1 to 0.3 kept is read too. It never throws: a browser that is full, forbids it or has something unreadable is an answer like any other, and saving goes on.
+- **What can't be read or brought back is shown,** with its words, and stays in the browser until somebody closes that message.
+- **One place puts together what several windows made** (`joined.js`), and it always says what has no place. For the same text, setting or address, the window that is open counts, and what the closed one had is shown in a message, as it is when somebody else is written over. *Why not both in the text:* a window that is closed can have had its words for days, and whoever is here sees and decides. That also holds when the open one had stored its choice already, and the site first hears of the closed one's after that. What somebody else has stored meanwhile isn't the open window's: there the words of the closed one count, and what they write over is told.
+- **"It wasn't there" is something that is remembered too.** When a text was taken away and two people put it back, the one who comes last is told what the other one had written in it. The same goes for "Put it back" on a text that somebody else has put back already.
+- **Nothing is forgotten between two saves.** Seeing that nobody has anything more to save and being done is one step.
+- **When bringing back what a closed window had goes wrong halfway,** the open one is as it was before, reads the page again, and shows the words in a message.
+- **Words are kept in the browser when they're written,** and not first when something fails. When the browser has no room, nothing says that they're kept.
+- **A save is finished after the page is closed only when it's small enough,** counted in bytes and together with others on their way: browsers take 64 KiB in all. Larger ones are sent in the ordinary way, and the browser asks before the page is closed.
+- **Leaving the page in the middle of carrying something** lets it go where it was, and saves then.
+- **Known limit: letters from the last moment before the window is closed.** What somebody writes on the page comes from a frame that is shut off from the rest, and arrives a moment later, usually a few milliseconds. When the window is closed within that moment, which takes a busy computer, those letters are gone and nobody is asked. Everything from before is kept. Letting the frame ask by itself was tried on 27 December 2026 and left out: Chromium asks each time, Firefox didn't when a busy page was closed, and WebKit never asks for a frame that is shut off. It would also need `allow-modals`, which lets what is in the frame open windows that ask. What a phone does wasn't tried. A test holds that no more than this can go. The founder hasn't seen this one yet.
+- **Anything, at random,** is a test that stays: two people, three windows and a tool do whatever they like with a bad connection, sign out, choose pictures and leave code half written. Six runs are always made. `SEEDS=1-200` makes many.
+
+### Step 5: AI tools
+
+A connected tool builds a page with the same actions as people, or as text. A page of the dashboard offers the same tools to an AI in the browser (Decision 39a). Chosen while building, and **approved on 28 December 2026:**
+
+- **Four tools are new:** `write_page` takes the whole page as text, `check_page` says what could be better, `list_elements` has the elements and how one is written, and `get_design` has the tokens, the named styles and the sections that are made already. `edit_content` and `write_page` can only try, with `try`. `get_content` gives the page as text too. *Why text:* it's the shortest way to say a page, and the same as in the code view, so an element that stays keeps its id, its history and what others do to it.
+- **A check has no browser.** It finds headings that skip a level, colors that are hard to read, what lacks a name or a description, empty elements, and what is wider than a phone. How a page looks, somebody has to see, and it says so. *Missing:* pictures of the page in three widths, as in Decision 38. The server would need a browser for that.
+- **Every description got shorter,** so that it fits what browsers advise. The connected tools have the same ones.
+- **Two tools aren't offered in the browser:** those that give out an address that works without signing in, for a preview and for an upload.
+- **Changing the open page takes two steps.** The site works out what the page comes to, and stores nothing. The page then shows it, as one step to undo, and saves it as it saves everything, with a mark that a tool did it. That only happens when the site and the screen have the same page at that moment. When somebody has written something meanwhile, it's worked out again. *Why not let the site do it and read the page again:* what somebody was writing at that moment would be put together with it afterwards, and undo wouldn't know of it.
+- **Undo takes back what is on the page.** The title, the address and the fields have no undo in the editor, for people either. They are taken back with "Undo" at the mark, or in the history.
+- **When somebody is in the middle of dragging, or a word isn't finished,** the tool hears that, and nothing happens.
+- **The history calls it "Tool in the browser".** *Why no name:* a page can't find out which one it is.
+- **What is asked first:** publishing, the trash, taking back a change, a new content type, and what a place such as the header shows. It's our own dialog, and the keyboard is on "No", for whoever was typing when it came. When the tool stops waiting, the question goes away. Someone who would be refused anyway isn't asked.
+- **A long answer comes in parts** of about 1,500 characters, only in the browser. After a change it says what was left out.
+- **No header says who may offer tools.** Without one, browsers let only the page itself do it, and the frame with the page is refused. That is what we want, and a test holds it. *Why not say it anyway:* a browser that doesn't know the word yet writes an error on every page.
+- **An owner's token** is `BROWSER_TOOLS_TOKEN`, and is sent only with pages that offer tools. We haven't registered for any trial, so it isn't tried with a real token.
+- **Tested with the real thing:** the Chromium that the tests use (161) has it behind a flag, so there's no stand-in. In the other browsers, two small files are loaded, look, and do nothing.
+
+### What the next steps need to know
+
+- **The core in the browser uses the built-in elements only.** When packs exist, the editor must get the same set as the page was made with, and say so when the server has another.
+- **When packs from others come,** their CSS needs a real parser. `css.rs` refuses what we would never write, and that's enough only for our own.
+- **The migrations of 0.3.0 are written down** in `released/0.3.0.sha256`, and never change once it's out. Ours belong to 0.4.0.
+
+### Beside the version before
+
+Versions change while the site runs ([record 0012](0012-updates.md), Decision 30), so 0.3.0 and 0.4.0 answer from one database for some seconds. **Ours, approved on 28 December 2026.**
+
+- **There's one migration, the table `saves`.** 0.3.0 can go on writing while it runs and after it, because it's a new table that 0.3.0 never asks for. It writes no rows that exist. So it has no mark, and the site doesn't stop for it.
+- **What 0.3.0 does with a built page:** it reads it, keeps everything in it, and shows visitors the words and pictures without the layout, for those seconds or after going back. It can't change the settings of elements that it doesn't know.
+- **A window from before the change** saves as an API client does, with its version and nothing else, and is told what it writes over as in 0.3.0. What it kept in the browser is read by 0.4.0.
+- **Words kept in the browser have a new name in 0.4.0,** `componentor kept …`. The editor of 0.3.0 can't read the new form, and an entry with such words wouldn't open in it. So it never sees them: after going back, they wait in the browser until 0.4.0 or later runs again.
+- **The price:** an entry that 0.3.0 deletes for good in those seconds leaves its row in `saves`. Nobody can read it through the site.

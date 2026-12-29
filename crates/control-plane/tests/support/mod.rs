@@ -1,6 +1,7 @@
 //! What the tests share.
 #![allow(dead_code, unused_imports, reason = "each test file uses its own part")]
 
+pub mod apple;
 pub mod authenticator;
 pub mod copies;
 pub mod hosting;

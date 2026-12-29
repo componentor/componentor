@@ -1,4 +1,4 @@
-{# What the screens for posts, pages and other types share. #}
+{# What the screens for posts, pages and other types share. Where `page` is one of them, it's about the entry. #}
 {% from "server::dashboard.parts" import icon, by, menu, status, when %}
 
 {# Who changed something last, and when. #}
@@ -8,3 +8,40 @@
 {% macro new(base, ty, languages, wanted, one) %}<form method="post" action="{{ base }}/new">{% set label = t("new-" ~ ty) if ty in ["post", "page"] else t("new-entry") %}
 {% if one or wanted %}{% if wanted %}<input type="hidden" name="language" value="{{ wanted }}">{% endif %}<button class="button button-solid">{{ label }}</button>
 {% else %}<c-menu class="menu-holder"><button class="button button-solid" type="button" popovertarget="new-in">{{ label }}{{ icon("down") }}</button><div class="menu" id="new-in" popover aria-label="{{ label }}">{% for language in languages %}<button name="language" value="{{ language.value }}" lang="{{ language.value }}">{{ language.name }}</button>{% endfor %}</div></c-menu>{% endif %}</form>{% endmacro %}
+
+{# What is wrong with a field. The script fills it in. #}
+{% macro wrong(id) %}<p class="error" id="{{ id }}-error" hidden>{{ icon("alert") }}<span></span></p>{% endmacro %}
+
+{# What takes something away, at the end of the menu. The buttons belong to the form `entry`. #}
+{% macro more_acts(page) %}{% if page.may_discard or page.may_unpublish or page.may_trash %}<hr>{% endif %}
+{% if page.may_discard %}<button type="button" commandfor="discard" command="show-modal" data-discard{% if not page.has_changes %} hidden{% endif %}>{{ t("discard") }}</button>{% endif %}
+{% if page.may_unpublish %}<button form="entry" formaction="{{ page.page }}/unpublish">{{ t("unpublish") }}</button>{% endif %}
+{% if page.may_trash %}<button form="entry" formaction="{{ page.page }}/trash">{{ t("move-to-trash") }}</button>{% endif %}{% endmacro %}
+
+{# Asks before changes are thrown away. #}
+{% macro discard(page) %}<div class="as-is" data-live="dialog">{% if page.may_discard %}<dialog class="dialog" id="discard" data-stays aria-labelledby="discard-ask" closedby="any"><form method="post" action="{{ page.page }}/discard" data-after-save><input type="hidden" name="version" value="{{ page.version }}" data-version>
+  <h2 id="discard-ask">{{ t("discard-ask") }}</h2><p>{{ t("discard-text") }}</p>
+  <div class="dialog-end"><button class="button button-line" type="button" commandfor="discard" command="close">{{ t("cancel") }}</button><button class="button button-danger">{{ t("discard") }}</button></div></form></dialog>{% endif %}</div>{% endmacro %}
+
+{# How many changes of AI tools there are to look at, and an answer to all of them. #}
+{% macro review() %}<div class="notice notice-ai review needs-script" data-review hidden>{{ by("ai") }}<div><p><b></b> {{ t("review-text") }}</p></div><div class="buttons"><button class="button button-line button-small" type="button" data-undo-all>{{ t("undo-all") }}</button><button class="button button-line button-small" type="button" data-keep-all>{{ t("keep-all") }}</button></div></div>{% endmacro %}
+
+{# Something to say about the entry. `address` is that of the entry. #}
+{% macro notice_template(address) %}<template data-notice-line><div class="notice">{{ icon("info") }}<div><b></b><p></p><blockquote></blockquote></div><div class="buttons"><a class="button button-line button-small" href="{{ address }}/history" data-after-save>{{ t("see-history") }}</a><button class="button button-line button-small" type="button">{{ t("close") }}</button></div></div></template>{% endmacro %}
+
+{# One change of an AI tool, with an answer to it. #}
+{% macro mark_template() %}<template data-mark><div class="mark" role="group"><span class="edit-who" aria-hidden="true">{{ t("ai") }}</span><div class="mark-room"></div><div class="mark-end"><p class="words"></p><ul class="mark-links"></ul><div class="edit-end"><span><span data-did></span> <small data-by></small></span><div class="buttons"></div></div></div></div></template>{% endmacro %}
+
+{# The front page, in what is known about a page. The buttons belong to the form `entry`, and the builder does it without
+   leaving the page. #}
+{% macro front_page(page) %}{% set front = page.front %}<div class="as-is" data-live="front">{% if front %}<div class="field"><span class="field-label">{{ t("front-page") }}</span>
+  {% if front.state == "is" %}<p class="front-mark">{{ icon("home") }}{{ t("front-page-is") }}</p><p class="help">{{ t("front-page-is-help", address=front.address) }}</p>
+  {% elif front.state == "waits" %}<p class="front-mark">{{ icon("home") }}{{ t("front-page-waits") }}</p><p class="help">{{ t("front-page-waits-help") }}</p>
+  {% elif front.state == "can" %}<p class="help">{{ t("front-page-use-help", address=front.address) }}</p>
+  {% else %}<p class="help">{{ t("front-page-later") }}</p>{% endif %}
+  {% if front.may and front.state == "can" %}<div class="buttons"><button class="button button-line button-small" form="entry" formaction="{{ page.page }}/front-page" data-front-page="{{ page.id }}">{{ icon("home") }}{{ t("front-page-use") }}</button></div>
+  {% elif front.may and front.state in ["is", "waits"] %}<div class="buttons"><button class="button button-line button-small" form="entry" formaction="{{ page.page }}/front-posts" data-front-page="">{{ t("front-page-posts") }}</button></div>{% endif %}</div>{% endif %}</div>{% endmacro %}
+
+{# Asks about the first page of a site, once it's published. Whatever is answered, it isn't asked again. `use` and `keep` are
+   what the two buttons do. #}
+{% macro front_offer(title, address, use, keep) %}<div class="notice front-offer">{{ icon("home") }}<div><b>{{ t("front-offer-title", title=title or t("no-title")) }}</b><p>{{ t("front-offer-text", address=address) }}</p></div><div class="buttons"><button class="button button-solid button-small" {{ use|safe }}>{{ t("front-page-use") }}</button><button class="button button-line button-small" {{ keep|safe }}>{{ t("front-offer-keep") }}</button></div></div>{% endmacro %}

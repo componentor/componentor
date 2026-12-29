@@ -1,0 +1,11 @@
+{
+  "type": "core/list-item",
+  "version": 1,
+  "group": "text",
+  "icon": "M9 12h11M4.5 12h.01",
+  "settings": [{ "name": "text", "type": "rich_text" }],
+  "holds": ["core/list"],
+  "only_in": ["core/list"],
+  "styles": ["typography", "margin"],
+  "example": { "props": { "text": "Rye" } }
+}

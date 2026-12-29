@@ -1,0 +1,11 @@
+name = Picture
+description = A picture from the library, with a caption if you like.
+setting-picture = Picture
+setting-description = Description
+setting-description-help = What the picture shows, for people who can’t see it.
+setting-decorative = Only decoration
+setting-decorative-help = For a picture that says nothing the text doesn’t say. Screen readers skip it.
+setting-caption = Caption
+setting-width = Width
+choice-width-text = As wide as the text
+choice-width-wide = Wider than the text

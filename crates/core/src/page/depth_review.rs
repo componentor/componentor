@@ -8,7 +8,7 @@ use serde_json::{Value as Json, json};
 
 use super::flat::Flat;
 use super::tests::Dice;
-use super::{Edit, Effort, Look, Page, Pictures, Word};
+use super::{Edit, Effort, Elements, Look, Page, Pictures, Word};
 
 fn id(letter: char, number: usize) -> String {
     format!("{letter}{number:09}")
@@ -40,17 +40,17 @@ fn walk_all(stack: usize) {
             let error = Page::default().edited(&deeper(edits), &Dice::new(1)).unwrap_err();
             assert!(error.to_string().contains("20 levels"), "{error}");
         }
-        let mut flat = Flat::default();
+        let mut flat = Flat::new(&Page::default());
         for (number, edit) in deeper(8).iter().enumerate() {
             let Edit::Insert { block, .. } = edit else {
                 unreachable!()
             };
             let json = json!({ "format": 1, "root": [with_versions(block)] });
-            let page = Page::from_json(&json).unwrap();
+            let page = Page::from_json(&json, &Elements::built_in()).unwrap();
             let slot = (number > 0).then(|| (id('b', number * 10 - 1).parse().unwrap(), "default".to_owned()));
             flat.add(&page.root, slot);
         }
-        let deep = Page { root: flat.take(&None) };
+        let deep = flat.take_page();
         assert_eq!(deep.elements().count(), 100);
         let other = deep.clone();
         assert!(deep == other);
@@ -120,7 +120,7 @@ fn signs(dice: &Dice, letters: &[u8]) -> String {
 fn full(dice: &Dice, letters: &[u8]) -> Page {
     let one = |number: usize| json!({ "id": id('p', number), "type": "core/paragraph", "version": 1, "props": { "text": signs(dice, letters) } });
     let root: Vec<_> = (0..1_850).map(one).collect();
-    Page::from_json(&json!({ "format": 1, "root": root })).unwrap()
+    Page::from_json(&json!({ "format": 1, "root": root }), &Elements::built_in()).unwrap()
 }
 
 /// Two versions of a page of 2 MB, where each of many texts is as costly to compare as one may be. What it takes is

@@ -9,7 +9,7 @@ use laravel::config::config;
 use laravel::prelude::*;
 use serde::Serialize;
 
-use super::super::content::{Desk, Names, When, caller, no, user_of};
+use super::super::content::{Desk, Names, When, caller, name_of_tool, no, user_of};
 use super::super::visit::Visit;
 use super::typed::{Texts, Theirs, Typed};
 use super::view::{One, Shot, Used, days_left, format_name, hidden};
@@ -141,7 +141,7 @@ pub async fn page(
     let acted_for = [uploaded_with, written.map(|last| &last.by)].into_iter().flatten();
     let names = Names::of(acted_for.filter_map(user_of).chain(view.picture.uploader)).await?;
     let whose = |by: &Actor| {
-        let tool = by.tool.clone().unwrap_or_default();
+        let tool = name_of_tool(visit, by.tool.as_deref());
         let name = user_of(by).map(|user| names.get(user)).unwrap_or_default();
         visit.text_with(
             "connection-of",

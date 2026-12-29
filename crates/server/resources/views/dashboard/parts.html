@@ -39,8 +39,9 @@
   {% if undo %}<button class="button button-quiet button-small" type="button" data-undo><span class="if-done">{{ icon("undo") }}{{ t("undo") }}</span><span class="if-undone">{{ t("redo") }}</span></button>{% endif %}
 </li>{% endmacro %}
 
-{# What the last thing you did led to, or why it didn't. `notice` has a `text`, and is a `problem` or not. #}
-{% macro notice_line(notice) %}{% if notice %}<div class="notice{% if notice.problem %} notice-danger{% endif %}" role="{{ "alert" if notice.problem else "status" }}">{{ icon("alert" if notice.problem else "check") }}<div><p>{{ notice.text }}</p></div></div>{% endif %}{% endmacro %}
+{# What the last thing you did led to, or why it didn't. `notice` has a `text`, is a `problem` or not, and can have an
+   `undo`: the `action` of a form, and its `fields`. #}
+{% macro notice_line(notice) %}{% if notice %}<div class="notice{% if notice.problem %} notice-danger{% endif %}" role="{{ "alert" if notice.problem else "status" }}"{% if notice.done and notice.done.made %} data-about="{{ notice.done.made }}"{% endif %}>{{ icon("alert" if notice.problem else "check") }}<div><p>{{ notice.text }}</p>{% if notice.but %}<p class="notice-but">{{ icon("info") }}<span>{{ notice.but }}</span></p>{% endif %}</div>{% if notice.done %}<form class="buttons" method="post" action="{{ notice.done.undo }}">{% for name, value in notice.done.fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}<button class="button button-line button-small">{{ icon("undo") }}{{ t("undo") }}</button></form>{% endif %}</div>{% endif %}{% endmacro %}
 
 {# A form that asks a device for a passkey. The fields go inside `call`. `ask` is the address of the question, and
    `action` gets the answer. The script writes what went wrong in the last line. #}
@@ -91,4 +92,4 @@
 {% macro contact_switch(on) %}<label class="choice"><input class="switch" type="checkbox" role="switch" name="contact" value="on" aria-describedby="contact-help"{% if on %} checked{% endif %}><span>{{ t("contact-allow") }}</span><span class="help" id="contact-help">{{ t("contact-what") }}</span></label>{% endmacro %}
 
 {# The pages of the settings, for those who may open more than one. #}
-{% macro settings_tabs(here) %}<nav class="tabs" aria-label="{{ t("menu-settings") }}">{% for link, name in [("connections", "ai-connections"), ("version", "version")] %}<a href="/dashboard/settings/{{ link }}"{% if link == here %} aria-current="page"{% endif %}>{{ t(name) }}</a>{% endfor %}</nav>{% endmacro %}
+{% macro settings_tabs(here) %}<nav class="tabs" aria-label="{{ t("menu-settings") }}">{% for link, name in [("connections", "ai-connections"), ("front-page", "front-page"), ("version", "version")] %}<a href="/dashboard/settings/{{ link }}"{% if link == here %} aria-current="page"{% endif %}>{{ t(name) }}</a>{% endfor %}</nav>{% endmacro %}

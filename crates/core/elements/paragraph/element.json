@@ -1,0 +1,9 @@
+{
+  "type": "core/paragraph",
+  "version": 1,
+  "group": "text",
+  "icon": "M4 6h16M4 10h16M4 14h16M4 18h9",
+  "settings": [{ "name": "text", "type": "rich_text" }],
+  "styles": ["typography", "margin", "place"],
+  "example": { "props": { "text": "We bake every morning." } }
+}

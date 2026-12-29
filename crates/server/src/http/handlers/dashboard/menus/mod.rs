@@ -4,24 +4,30 @@
 //! adds dragging and the arrow keys.
 
 mod act;
-mod add;
 mod again;
+mod choose;
 mod history;
 mod list;
+mod more;
 mod one;
+mod pick;
+mod preview;
 
 use componentor_core::access::menus::EDIT;
 use componentor_core::access::roles;
 use componentor_core::operations::Menus;
-use componentor_core::{Id, LanguageTag};
+use componentor_core::visitors::Visitors;
+use componentor_core::{Id, LanguageTag, Result};
 use laravel::prelude::*;
 
+use super::content::Desk;
 use super::visit::Visit;
 use crate::api::ServerHost;
 use crate::limits::Counted;
 use crate::people::Person;
 
-pub use one::in_the_sites_look;
+pub use one::home_in;
+pub use preview::in_the_sites_look;
 
 pub const PAGE: &str = "/dashboard/menus";
 
@@ -30,7 +36,10 @@ pub fn routes(route: &mut Router) {
     route.post(PAGE, list::create);
     route.post("/dashboard/menus/place", list::place);
     route.get("/dashboard/menus/{id}", one::show);
-    route.get("/dashboard/menus/{id}/preview", one::preview);
+    route.get("/dashboard/menus/{id}/pick", pick::show);
+    route.get("/dashboard/menus/{id}/icon", choose::icon);
+    route.get("/dashboard/menus/{id}/picture", choose::picture);
+    route.get("/dashboard/menus/{id}/preview", preview::show);
     route.get("/dashboard/menus/{id}/history", history::show);
     route.post("/dashboard/menus/{id}/{action}", act::act);
 }
@@ -59,6 +68,15 @@ async fn languages() -> laravel::Result<Vec<(LanguageTag, String)>> {
     let mut all: Vec<_> = all.into_iter().map(|language| (language.tag, language.name)).collect();
     all.sort_by_key(|(tag, _)| *tag != main);
     Ok(all)
+}
+
+/// Whether visitors see menus. Until the site has something for them, it only shows the page that every new site has.
+async fn is_seen(desk: &Desk) -> Result<bool> {
+    let visitors = Visitors::new(desk.storage(), desk.elements().clone()).await?;
+    match visitors {
+        Some(visitors) => visitors.has_anything().await,
+        None => Ok(false),
+    }
 }
 
 type Operations<'a> = Menus<'a, Counted, ServerHost>;

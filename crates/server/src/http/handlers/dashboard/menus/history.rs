@@ -56,7 +56,7 @@ pub async fn show(
         lines.push(Line {
             change: change.change.to_string(),
             did: did(&visit, change)?,
-            who: names.who(person, &change.by),
+            who: names.who(&visit, person, &change.by),
             when: When::new(&visit, change.at),
             may_undo: view.menu.trashed_at.is_none() && needs.is_some_and(|action| view.allowed.contains(&action)),
         });

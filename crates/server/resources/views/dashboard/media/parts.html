@@ -57,7 +57,7 @@
 {% macro words() %}<div data-words-for-script hidden data-files="{{ t("files", count="#") }}" data-file="{{ t("files", count=1) }}" data-trashed="{{ t("trashed", count="#") }}" data-trashed-one="{{ t("trashed", count=1) }}" data-undo="{{ t("undo") }}" data-restored="{{ t("restored-all") }}" data-replaced="{{ t("replaced") }}" data-failed="{{ t("not-done") }}" data-saved="{{ t("saved") }}" data-saving="{{ t("saving") }}" data-not-saved="{{ t("not-saved") }}" data-smaller="{{ t("picture-made-smaller", width="WIDTH", height="HEIGHT") }}" data-drawn="{{ t("picture-drawn") }}"></div>{% endmacro %}
 
 {# The pages that use a picture, and where each stands. `more` is how many aren't named. #}
-{% macro used(pages, more=0) %}<ul class="used">{% for page in pages %}<li>{% if page.link %}<a href="{{ page.link }}">{{ page.title }}</a>{% else %}<span>{{ page.title }}</span>{% endif %}{{ status(page.state) }}</li>{% endfor %}{% if more %}<li class="help">{{ t("used-more", count=more) }}</li>{% endif %}</ul>{% endmacro %}
+{% macro used(pages, more=0) %}<ul class="used">{% for page in pages %}<li>{% if page.link %}<a href="{{ page.link }}">{{ page.title }}</a>{% else %}<span>{{ page.title }}</span>{% endif %}{% if page.state %}{{ status(page.state) }}{% else %}<small>{{ t("a-menu") }}</small>{% endif %}</li>{% endfor %}{% if more %}<li class="help">{{ t("used-more", count=more) }}</li>{% endif %}</ul>{% endmacro %}
 
 {# Something about the file. What it is goes inside `call`. #}
 {% macro fact(name) %}<div><dt>{{ name }}</dt><dd>{{ caller() }}</dd></div>{% endmacro %}

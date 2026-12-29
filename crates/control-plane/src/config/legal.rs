@@ -12,4 +12,8 @@ pub struct Legal {
     /// one above, because the policy of that day stays readable as the one before.
     #[env("UPDATE_WORDS_FROM")]
     pub update_words_from: Option<Date>,
+    /// The day from which both also name Apple. It must be after the one above. Nobody can sign in with Apple before it, and it counts only
+    /// when the settings in `apple.rs` are there too.
+    #[env("APPLE_WORDS_FROM")]
+    pub apple_words_from: Option<Date>,
 }

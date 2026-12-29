@@ -122,6 +122,157 @@ export function toAddress(typed) {
   return null;
 }
 
+// What two people wrote in the same text, put together: the same as `together.rs` in the core, which says how. The tests of both
+// read `together.json`.
+
+/** Above this many pairs of words, everything between the first and the last that differ counts as changed. */
+const MAX_PAIRS = 4_000_000;
+const IN_WORD = /[\p{Alphabetic}\p{N}\u0300-\u036f'’]/u;
+const inWord = (letter) => letter !== undefined && IN_WORD.test(letter.text);
+const says = (one, other) => one.length === other.length && one.every(({ text }, index) => text === other[index].text);
+const sameLook = (one, other) => ['href', 'bold', 'italic'].every((name) => one[name] === other[name]);
+
+/** A text in words: its letters, each with how it looks, and where each piece begins. What isn't in a word is a piece by itself. */
+function piecesOf(line) {
+  const letters = runsOf(line).flatMap(({ text, ...look }) => [...text].map((letter) => ({ ...look, text: letter })));
+  const words = letters.map(inWord);
+  const starts = [...letters.keys()].filter((at) => !at || !words[at] || !words[at - 1]);
+  starts.push(letters.length);
+  return { count: starts.length - 1, between: (from, to) => letters.slice(starts[from], starts[to]), isWord: (at) => words[starts[at]] };
+}
+
+/** What differs between two texts: the pieces `from` up to `to` of the first became `start` up to `end` of the second. */
+function hunksOf(was, now) {
+  const [one, other] = [was, now].map((side) => Array.from({ length: side.count }, (_, at) => side.between(at, at + 1).map(({ text }) => text).join('')));
+  const most = Math.min(one.length, other.length);
+  let first = 0;
+  while (first < most && one[first] === other[first]) first += 1;
+  let last = 0;
+  while (last < most - first && one.at(-1 - last) === other.at(-1 - last)) last += 1;
+  const [rows, columns] = [one.length - first - last, other.length - first - last];
+  const found = [];
+  const differs = (from, to, start, end) => {
+    if (from === to && start === end) return;
+    const before = found.at(-1);
+    // Two changes with nothing but a space or a comma between them are one.
+    if (before && Array.from({ length: from - before.to }, (_, at) => before.to + at).every((at) => !was.isWord(at))) Object.assign(before, { to, end });
+    else found.push({ from, to, start, end });
+  };
+  if (!rows || !columns || rows * columns > MAX_PAIRS) {
+    differs(first, first + rows, first, first + columns);
+    return found;
+  }
+  // How many pieces both have from here to the end.
+  const width = columns + 1;
+  const common = new Uint32Array((rows + 1) * width);
+  for (let i = rows - 1; i >= 0; i -= 1) {
+    for (let j = columns - 1; j >= 0; j -= 1) {
+      common[i * width + j] = one[first + i] === other[first + j] ? common[(i + 1) * width + j + 1] + 1 : Math.max(common[(i + 1) * width + j], common[i * width + j + 1]);
+    }
+  }
+  let [i, j, from, start] = [0, 0, 0, 0];
+  while (i < rows && j < columns) {
+    if (one[first + i] === other[first + j]) {
+      differs(first + from, first + i, first + start, first + j);
+      i += 1;
+      j += 1;
+      [from, start] = [i, j];
+    } else if (common[(i + 1) * width + j] >= common[i * width + j + 1]) i += 1;
+    else j += 1;
+  }
+  differs(first + from, first + rows, first + start, first + columns);
+  return found;
+}
+
+/** What two people wrote in the same place where nothing was before. */
+function bothIn(mine, theirs) {
+  // The same words, or the beginning of them, such as what another window of the same person had saved. When both began with a
+  // space, one is enough.
+  for (const [part, all] of [[mine, theirs], [theirs, mine]]) {
+    const isCut = inWord(part.at(-1)) && inWord(all[part.length]);
+    if (!isCut && says(part, all.slice(0, part.length))) return all;
+  }
+  // A comma belongs to the word before it.
+  const isAfter = ([first]) => /^\p{White_Space}/u.test(first.text);
+  const [one, other] = isAfter(mine) && !isAfter(theirs) ? [theirs, mine] : [mine, theirs];
+  return [...one, ...(inWord(one.at(-1)) && inWord(other[0]) ? [{ text: ' ' }] : []), ...other];
+}
+
+/** Whether `now` is `was` with more after it. */
+const goesOn = (was, now) => now.length >= was.length && says(was, now.slice(0, was.length));
+
+/** The texts `mine` and `theirs`, which both were `base`, as one: each is `{ text, marks }`. Null when both changed the same words. */
+export function together(base, mine, theirs) {
+  const [was, here, there] = [base, mine, theirs].map(piecesOf);
+  const [my, their] = [hunksOf(was, here), hunksOf(was, there)];
+  // Somebody wrote another text in the place of all of it. What somebody else added belongs to the text that is gone.
+  const isAnother = ([one, ...more], text) => {
+    if (more.length || !was.count || one.from !== 0 || one.to !== was.count) return false;
+    const now = text.between(one.start, one.end);
+    return now.length > 0 && !goesOn(was.between(0, was.count), now);
+  };
+  // The same change twice is one change.
+  const isSame = () => {
+    const [one, other] = [here, there].map((text) => text.between(0, text.count));
+    return says(one, other) && one.every((letter, index) => sameLook(letter, other[index]));
+  };
+  if (my.length && their.length && (isAnother(my, here) || isAnother(their, there)) && !isSame()) return null;
+  const all = [];
+  let [at, inMine, inTheirs] = [0, 0, 0];
+  // Who wrote what stands last. The words of two people that meet would become one word.
+  let wrote = null;
+  for (;;) {
+    const next = Math.min(my[0]?.from ?? was.count, their[0]?.from ?? was.count);
+    const many = next - at;
+    // What nobody wrote in. How it looks can have changed.
+    const [one, other] = [here.between(inMine, inMine + many), there.between(inTheirs, inTheirs + many)];
+    for (const [index, before] of was.between(at, next).entries()) {
+      const look = { text: before.text };
+      for (const name of ['href', 'bold', 'italic']) {
+        const [is, now] = [one[index][name], other[index][name]];
+        if (is !== before[name] && now !== before[name] && is !== now) return null;
+        look[name] = is === before[name] ? now : is;
+      }
+      all.push(look);
+      wrote = null;
+    }
+    [at, inMine, inTheirs] = [next, inMine + many, inTheirs + many];
+    const [[mineNow], [theirsNow]] = [my, their];
+    if (!mineNow && !theirsNow) break;
+    if (mineNow && theirsNow) {
+      const [is, now] = [here.between(mineNow.start, mineNow.end), there.between(theirsNow.start, theirsNow.end)];
+      const isPlace = mineNow.from === mineNow.to;
+      if (mineNow.from === theirsNow.from && mineNow.to === theirsNow.to && (isPlace || (says(is, now) && is.every((letter, index) => sameLook(letter, now[index]))))) {
+        all.push(...(isPlace ? bothIn(is, now) : is));
+        wrote = null;
+        [at, inMine, inTheirs] = [mineNow.to, mineNow.end, theirsNow.end];
+        my.shift();
+        their.shift();
+        continue;
+      }
+      if (mineNow.from < theirsNow.to && theirsNow.from < mineNow.to) return null;
+      // Words that go on after some that somebody else has taken away meanwhile. A word that got longer is still there.
+      const before = was.between(theirsNow.from, theirsNow.to);
+      if (isPlace && before.length && mineNow.from === theirsNow.to && !goesOn(before, now)) return null;
+    }
+    // The one that is first. At the same place, that is the one that has only added something.
+    const isMine = Boolean(mineNow) && (!theirsNow || mineNow.from < theirsNow.from || (mineNow.from === theirsNow.from && mineNow.to < theirsNow.to));
+    const hunk = isMine ? my.shift() : their.shift();
+    if (hunk.from !== at) return null;
+    const size = hunk.to - hunk.from;
+    // Somebody made it bold, and somebody else wrote something else there.
+    const rest = isMine ? there.between(inTheirs, inTheirs + size) : here.between(inMine, inMine + size);
+    if (!was.between(hunk.from, hunk.to).every((letter, index) => sameLook(letter, rest[index]))) return null;
+    const made = (isMine ? here : there).between(hunk.start, hunk.end);
+    if (wrote === !isMine && inWord(all.at(-1)) && inWord(made[0])) return null;
+    all.push(...made);
+    if (made.length) wrote = isMine;
+    at = hunk.to;
+    [inMine, inTheirs] = isMine ? [hunk.end, inTheirs + size] : [inMine + size, hunk.end];
+  }
+  return fromRuns(all);
+}
+
 /** Where a position in `before` is in `after`, when someone else has changed the text around it. */
 export function carry(before, after, position) {
   if (before === after) return position;
@@ -139,4 +290,23 @@ export function carry(before, after, position) {
     if (found >= 0) return found + many;
   }
   return start;
+}
+
+export const isInWord = (letter) => /[\p{L}\p{N}\p{M}]/u.test(letter ?? '');
+
+/** Whether the word after a cursor that is `at` now was put there by somebody else, where the text ended before with a space or nothing.
+ * What is typed there is another word than theirs. */
+export function isBesideWord(before, after, position, at) {
+  return position === before.length && !isInWord(before.at(-1)) && !isInWord(after[at - 1]) && isInWord(after[at]);
+}
+
+/** Whether a word that ends at `at` runs into the next one. */
+export const isGlued = (text, at) => isInWord(text[at - 1]) && isInWord(text[at]);
+
+/** The same for a cursor. At the end of a word that somebody else is still writing it stays at the end of the word, so that
+ * nobody's words come in the middle of it. */
+export function carryCursor(before, after, position) {
+  const at = carry(before, after, position);
+  if (position !== before.length || at !== position || !isInWord(before.at(-1))) return at;
+  return at + after.slice(at).match(/^[\p{L}\p{N}\p{M}]*/u)[0].length;
 }

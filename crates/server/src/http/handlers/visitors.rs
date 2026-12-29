@@ -1,71 +1,59 @@
-//! What visitors get: the front page, and each published entry at its address (record 0006, step 4).
+//! What visitors get: the front page, which is the newest posts or a page (record 0017), and each published entry at its
+//! address (record 0006, step 4).
 //!
-//! These pages are the same for everyone. They have no session and no cookies, run no scripts, and ask nobody
-//! else for anything. What isn't published answers exactly like an address that never was.
+//! These pages have no session and set no cookies, run no scripts, and ask nobody else for anything. They are the same for
+//! everyone, unless a menu has items that only some may see. Then the server looks who asks, and what it makes for somebody
+//! who is signed in is never stored for anyone else (record 0013, Decision 42). What isn't published answers exactly
+//! like an address that never was.
 
+mod document;
 mod menu;
 
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
-use std::sync::LazyLock;
 
+use componentor_core::content::menu::Viewer;
 use componentor_core::content::{MenuItem, Post, language};
-use componentor_core::page::{Look, Page, Pictures, Placed, picture_html};
-use componentor_core::visitors::{At, Shown, Visitors};
+use componentor_core::operations::{EntryView, Host as _};
+use componentor_core::page::{Elements, Icons, Look, NamedStyles, Page, Pictures, Placed, Rendered, picture_html};
+use componentor_core::visitors::{At, Shown, Visitors, top_picture};
 use componentor_core::{Error, LanguageTag, Timestamp};
 use componentor_store_laravel::LaravelStore;
 use fluent_bundle::FluentArgs;
 use laravel::config::config;
 use laravel::http::Method;
 use laravel::prelude::*;
+use laravel::view::ViewData;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use serde::Serialize;
 
-use super::start;
-use crate::languages::Language;
-use crate::{media, site};
+pub use document::Document;
 
-const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; \
-    base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+use super::start;
+use crate::api::ServerHost;
+use crate::languages::Language;
+use crate::{media, people, site};
 
 /// How many posts the front page shows at once.
 const POSTS: u32 = 10;
 
-const STYLE: &str = include_str!("../../../resources/site/style.css");
-/// Its address changes with it, so that browsers can keep it for good.
-static STYLE_PATH: LazyLock<String> = LazyLock::new(|| format!("/site/{:016x}.css", hash(STYLE)));
-
 pub fn routes(route: &mut Router) {
     route.get("/", front);
-    route.get("/site/{name}", style);
+    route.get("/site/{name}", document::from_before);
     route.get("/media/{key}/{name}", picture);
     route.fallback(other);
 }
 
 /// A copy of a picture. An address that isn't one, isn't one any more or never was all get the same answer as any
 /// other page that isn't there.
-async fn picture(Params((key, name)): Params<(String, String)>, request: Request) -> laravel::Result<Response> {
+async fn picture(
+    Params((key, name)): Params<(String, String)>,
+    host: Inject<ServerHost>,
+    request: Request,
+) -> laravel::Result<Response> {
     match media::visit(&request, &key, &name).await? {
         Some(copy) => Ok(copy),
-        None => not_found(&request).await,
+        None => not_found(&request, host.elements()).await,
     }
-}
-
-/// Also under the address that another version has for its own. A page from before a change of version, or from the server
-/// beside this one, gets a style all the same. Only browsers may not keep that one.
-async fn style(Params(name): Params<String>, request: Request) -> laravel::Result<Response> {
-    let digits = name.strip_suffix(".css").unwrap_or_default();
-    if digits.len() != 16 || !digits.bytes().all(|digit| digit.is_ascii_hexdigit()) {
-        return not_found(&request).await;
-    }
-    let is_ours = request.uri().path() == *STYLE_PATH;
-    let keep = if is_ours {
-        "public, max-age=31536000, immutable"
-    } else {
-        "no-cache"
-    };
-    Ok(STYLE
-        .with_headers([("content-type", "text/css; charset=utf-8"), ("cache-control", keep)])
-        .into_response())
 }
 
 fn hash(text: &str) -> u64 {
@@ -74,11 +62,11 @@ fn hash(text: &str) -> u64 {
     hasher.finish()
 }
 
-async fn front(request: Request) -> laravel::Result<Response> {
-    answer(&request, &[]).await
+async fn front(host: Inject<ServerHost>, request: Request) -> laravel::Result<Response> {
+    answer(&request, &[], host.elements()).await
 }
 
-async fn other(request: Request) -> laravel::Result<Response> {
+async fn other(host: Inject<ServerHost>, request: Request) -> laravel::Result<Response> {
     let path = request.path();
     // `/about/` is `/about`.
     let path = path.strip_suffix('/').unwrap_or(path);
@@ -89,14 +77,15 @@ async fn other(request: Request) -> laravel::Result<Response> {
         .collect();
     let is_read = matches!(*request.method(), Method::GET | Method::HEAD);
     match parts {
-        Ok(parts) if is_read => answer(&request, &parts).await,
-        _ => not_found(&request).await,
+        Ok(parts) if is_read => answer(&request, &parts, host.elements()).await,
+        _ => not_found(&request, host.elements()).await,
     }
 }
 
-async fn answer(request: &Request, parts: &[String]) -> laravel::Result<Response> {
+/// The elements are the same from here until the page is done.
+async fn answer(request: &Request, parts: &[String], elements: Elements) -> laravel::Result<Response> {
     let storage = LaravelStore::new();
-    let Some(visitors) = Visitors::new(&storage).await? else {
+    let Some(visitors) = Visitors::new(&storage, elements.clone()).await? else {
         // Not set up yet.
         return if parts.is_empty() {
             start::show()
@@ -110,19 +99,44 @@ async fn answer(request: &Request, parts: &[String]) -> laravel::Result<Response
             if request.path() != canonical {
                 return Ok(moved(&canonical));
             }
-            let page = entry(&visitors, &shown).await?;
-            Ok(cached(request, page, StatusCode::OK))
+            // The older posts were here before somebody chose a page.
+            if let (true, Some(older)) = (visitors.is_front(&shown.post), asked_older(request)) {
+                let posts = visitors.posts(&shown.post.language).unwrap_or_default();
+                return Ok(moved(&older_at(&encoded(&posts), &older)));
+            }
+            let (page, made_for) = entry(request, &visitors, &shown).await?;
+            Ok(cached(request, page, StatusCode::OK, made_for))
         }
-        Ok(At::Front(tag)) => {
-            let canonical = encoded(&visitors.front(&tag).unwrap_or_default());
+        Ok(At::Newest(tag)) => {
+            let canonical = encoded(&visitors.posts(&tag).unwrap_or_default());
             if request.path() != canonical {
-                return Ok(moved(&canonical));
+                let older = asked_older(request);
+                return Ok(moved(
+                    &older.map_or(canonical.clone(), |older| older_at(&canonical, &older)),
+                ));
             }
             newest(request, &visitors, &tag).await
         }
-        Err(Error::NotFound) => not_found(request).await,
+        Err(Error::NotFound) => not_found(request, elements).await,
         Err(error) => Err(error.into()),
     }
+}
+
+/// Where the older posts start that somebody asks for.
+fn asked_older(request: &Request) -> Option<String> {
+    let query = request.uri().query().unwrap_or_default();
+    let mut asked = form_urlencoded::parse(query.as_bytes());
+    asked
+        .find(|(name, _)| name == "older")
+        .map(|(_, value)| value.into_owned())
+}
+
+/// The address of the older posts, from that of the newest.
+fn older_at(posts: &str, older: &str) -> String {
+    let query = form_urlencoded::Serializer::new(String::new())
+        .append_pair("older", older)
+        .finish();
+    format!("{posts}?{query}")
 }
 
 fn moved(to: &str) -> Response {
@@ -132,17 +146,41 @@ fn moved(to: &str) -> Response {
         .with_header("cache-control", "no-cache")
 }
 
+/// Who gets the same page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MadeFor {
+    Everyone,
+    /// Everyone who isn't signed in. The others get another one at the same address.
+    Visitors,
+    /// Whoever asked, and nobody else.
+    OneUser,
+}
+
 /// A page that any cache may keep, but asks about before it's shown again. So what was taken off the site is
-/// gone at once.
-fn cached(request: &Request, html: String, status: StatusCode) -> Response {
+/// gone at once. One that was made for somebody who is signed in is kept nowhere, and has no name that a cache could ask
+/// about it by.
+fn cached(request: &Request, page: Document, status: StatusCode, made_for: MadeFor) -> Response {
+    let answer = answered(request, page, status, made_for != MadeFor::OneUser);
+    match made_for {
+        MadeFor::Everyone => answer,
+        MadeFor::Visitors => answer.with_header("vary", "Cookie"),
+        MadeFor::OneUser => answer
+            .with_header("cache-control", "private, no-store")
+            .with_header("vary", "Cookie"),
+    }
+}
+
+fn answered(request: &Request, page: Document, status: StatusCode, may_be_kept: bool) -> Response {
     // Weak, because compression changes the bytes and not what they say.
+    let Document { html, policy } = page;
     let tag = format!("W/\"{:016x}\"", hash(&html));
     let has_it = status == StatusCode::OK
+        && may_be_kept
         && request
             .header("if-none-match")
             .is_some_and(|tags| tags.split(',').any(|known| known.trim() == tag));
     let headers = [
-        ("content-security-policy", CONTENT_SECURITY_POLICY),
+        ("content-security-policy", policy.as_str()),
         ("referrer-policy", "strict-origin-when-cross-origin"),
         ("x-content-type-options", "nosniff"),
         ("cache-control", "public, no-cache"),
@@ -153,10 +191,12 @@ fn cached(request: &Request, html: String, status: StatusCode) -> Response {
     } else {
         html.with_status(status).with_headers(headers).into_response()
     };
-    if status == StatusCode::OK {
+    if status != StatusCode::OK {
+        response.with_header("x-robots-tag", "noindex")
+    } else if may_be_kept {
         response.with_header("etag", tag)
     } else {
-        response.with_header("x-robots-tag", "noindex")
+        response
     }
 }
 
@@ -187,30 +227,64 @@ struct Frame {
     home: String,
     header: Option<menu::Shown>,
     footer: Option<menu::Shown>,
-    style: &'static str,
+    /// The color of the page in light and in dark, for the parts of the browser around it.
+    colors: (String, String),
+    /// Whether its menus need more than the usual look.
+    #[serde(skip)]
+    has_more: bool,
+    #[serde(skip)]
+    made_for: MadeFor,
+}
+
+/// Who a page is made for.
+#[derive(Clone, Copy)]
+enum Who<'a> {
+    /// Whoever sent this. The cookie is only looked at when it matters, so every other page takes no longer for it.
+    Asks(&'a Request),
+    /// Somebody like this, in a preview.
+    Like(&'a Viewer),
 }
 
 /// `here` is the address of this page, if it has one. `instead` is the draft of a menu that somebody previews.
 async fn frame(
+    who: Who<'_>,
     visitors: &Visitors<'_, LaravelStore>,
     tag: &LanguageTag,
     here: Option<&str>,
     instead: Option<(&str, &[MenuItem])>,
 ) -> laravel::Result<Frame> {
-    let mut menus = visitors.menus(tag, instead).await?;
-    let here = here.map(encoded);
-    let mut shown = |location| {
-        let links = menus.remove(location)?;
-        Some(menu::Shown::new(links, here.as_deref(), words(tag)))
+    let trees = visitors.trees(tag, instead).await?;
+    let viewer = match who {
+        Who::Like(viewer) => viewer.clone(),
+        Who::Asks(request) if trees.differ() => people::viewer(request).await?,
+        Who::Asks(_) => Viewer::Visitor,
     };
+    let made_for = match viewer {
+        _ if !trees.differ() => MadeFor::Everyone,
+        Viewer::Visitor => MadeFor::Visitors,
+        Viewer::User(_) => MadeFor::OneUser,
+    };
+    let posts = trees.posts.clone();
+    let (mut menus, pictures) = visitors.menus(tag, trees, &viewer).await?;
+    let here = here.map(encoded);
+    let mut header = menus.remove("header");
+    if let Some(address) = posts {
+        header.get_or_insert_default().push(menu::posts(address, words(tag)));
+    }
+    let header = header.map(|links| menu::Shown::header(links, &pictures, here.as_deref(), words(tag)));
+    let footer = menus.remove("footer");
+    let footer = footer.map(|links| menu::Shown::footer(links, here.as_deref(), words(tag)));
+    let is_plain = [&header, &footer].into_iter().flatten().all(menu::Shown::is_plain);
     Ok(Frame {
         language: tag.as_str().to_owned(),
         direction: if tag.is_right_to_left() { "rtl" } else { "ltr" },
         site: site::title().await?,
         home: encoded(&visitors.front(tag).unwrap_or_else(|| "/".into())),
-        header: shown("header"),
-        footer: shown("footer"),
-        style: &STYLE_PATH,
+        header,
+        footer,
+        colors: visitors.design().page_color(),
+        has_more: !is_plain,
+        made_for,
     })
 }
 
@@ -227,11 +301,6 @@ fn day(language: Language, at: Option<Timestamp>) -> Option<(String, String)> {
     Some((time, date))
 }
 
-fn render(name: &str, language: Language, data: impl Serialize) -> laravel::Result<String> {
-    let page = view(format!("server::site.{name}"), data! { page => data }).with_value("t", language.for_templates());
-    Ok(page.render()?.into_string())
-}
-
 /// How wide a picture is on a screen: as the text, and wider. It says what the style does with them.
 const SIZES: [&str; 2] = [
     "(min-width: 46rem) 43.5rem, calc(100vw - 2.5rem)",
@@ -239,24 +308,37 @@ const SIZES: [&str; 2] = [
 ];
 
 /// The pictures of an entry in the site's look: its page, and the main picture above it.
-fn pictured(page: &Page, main: Option<Placed<'_>>, pictures: &Pictures, language: Language) -> (String, String) {
+fn pictured(
+    page: &Page,
+    main: Option<Placed<'_>>,
+    (pictures, icons): (&Pictures, &Icons),
+    styles: &NamedStyles,
+    language: Language,
+) -> (Rendered, String) {
     let stop = language.text("picture-stop", &FluentArgs::new()).unwrap_or_default();
     let mut look = Look {
         pictures,
+        icons,
         sizes: SIZES,
         stop: Some(&stop),
         first_at_once: true,
         ids: false,
+        language: language.tag(),
+        styles,
     };
     let main = main
         .map(|main| picture_html(&main, &look, "main", true))
         .unwrap_or_default();
     look.first_at_once = main.is_empty();
-    (page.to_html(&look), main)
+    (page.render(&look), main)
 }
 
 /// One entry in the site's look.
-async fn entry(visitors: &Visitors<'_, LaravelStore>, shown: &Shown) -> laravel::Result<String> {
+async fn entry(
+    request: &Request,
+    visitors: &Visitors<'_, LaravelStore>,
+    shown: &Shown,
+) -> laravel::Result<(Document, MadeFor)> {
     let tag = &shown.post.language;
     let mut names = Vec::new();
     let languages = language::list(&LaravelStore::new()).await?;
@@ -268,24 +350,48 @@ async fn entry(visitors: &Visitors<'_, LaravelStore>, shown: &Shown) -> laravel:
             href => path,
         });
     }
+    let frame = frame(Who::Asks(request), visitors, tag, Some(&shown.address), None).await?;
+    let made_for = frame.made_for;
+    let page = entry_in(visitors, shown, frame, names, None)?;
+    Ok((page, made_for))
+}
+
+/// One entry inside `frame`. `preview` is what a preview says above it.
+fn entry_in(
+    visitors: &Visitors<'_, LaravelStore>,
+    shown: &Shown,
+    frame: Frame,
+    versions: Vec<ViewData>,
+    preview: Option<ViewData>,
+) -> laravel::Result<Document> {
     let path = encoded(&shown.address);
-    let language = words(tag);
+    let language = words(&shown.post.language);
     // A page is about something that lasts. Everything else has a date.
     let date = day(language, shown.post.published_at).filter(|_| shown.post.post_type != "page");
-    let (html, picture) = pictured(&shown.page, shown.main_picture(), &shown.pictures, language);
+    let (rendered, picture) = pictured(
+        &shown.page,
+        top_picture(&shown.post.fields),
+        (&shown.pictures, &shown.icons),
+        visitors.design().styles(),
+        language,
+    );
     let shared = shown.shared().map(|shared| {
         data! {
             address => whole(&shared.address), width => shared.width, height => shared.height,
             description => shared.description,
         }
     });
-    render(
+    Document::new(
         "entry",
         language,
+        visitors.design(),
+        frame.has_more,
+        &rendered,
         data! {
-            frame => frame(visitors, tag, Some(&shown.address), None).await?, title => shown.post.title, date,
+            frame, title => shown.post.title, date,
             description => shown.description(), canonical => whole(&path),
-            html, picture, shared, versions => names,
+            html => rendered.html, picture, shared, versions, preview,
+            is_built => shown.page.is_built(), has_title => shown.page.has_title(),
         },
     )
 }
@@ -296,8 +402,10 @@ pub struct Previewed<'a> {
     pub post: &'a Post,
     pub title: &'a str,
     pub page: &'a Page,
-    pub main_picture: Option<Placed<'a>>,
+    /// At the top of it.
+    pub picture: Option<Placed<'a>>,
     pub pictures: &'a Pictures,
+    pub icons: &'a Icons,
     /// The date it shows.
     pub at: Timestamp,
     /// What the line above the page says, in the person's own language, and the way back.
@@ -307,22 +415,71 @@ pub struct Previewed<'a> {
 }
 
 /// A working copy in the site's look. The dashboard has asked whether this person may see it.
-pub async fn preview(previewed: Previewed<'_>) -> laravel::Result<String> {
+pub async fn preview(previewed: Previewed<'_>) -> laravel::Result<Document> {
     let storage = LaravelStore::new();
-    let visitors = Visitors::new(&storage).await?.ok_or(Error::NotFound)?;
+    let visitors = Visitors::new(&storage, previewed.page.set().clone())
+        .await?
+        .ok_or(Error::NotFound)?;
     let tag = &previewed.post.language;
     let language = words(tag);
     let date = day(language, Some(previewed.at)).filter(|_| previewed.post.post_type != "page");
-    let (html, picture) = pictured(previewed.page, previewed.main_picture, previewed.pictures, language);
-    render(
+    let (rendered, picture) = pictured(
+        previewed.page,
+        previewed.picture,
+        (previewed.pictures, previewed.icons),
+        visitors.design().styles(),
+        language,
+    );
+    let frame = frame(Who::Like(&Viewer::Visitor), &visitors, tag, None, None).await?;
+    Document::new(
         "entry",
         language,
+        visitors.design(),
+        frame.has_more,
+        &rendered,
         data! {
-            frame => frame(&visitors, tag, None, None).await?, title => previewed.title, date, html, picture,
+            frame, title => previewed.title, date, html => rendered.html, picture,
+            is_built => previewed.page.is_built(), has_title => previewed.page.has_title(),
             preview => data! {
                 note => previewed.note, language => previewed.language, text => previewed.back.0,
                 href => previewed.back.1,
             },
+        },
+    )
+}
+
+/// A working copy in the site's look, for the frame where somebody builds it: each element says which it is.
+pub async fn canvas(entry: &EntryView, at: Timestamp, language: &str) -> laravel::Result<Document> {
+    let storage = LaravelStore::new();
+    let visitors = Visitors::new(&storage, entry.page.set().clone())
+        .await?
+        .ok_or(Error::NotFound)?;
+    let tag = &entry.post.language;
+    let words = words(tag);
+    let look = Look {
+        stop: None,
+        ids: true,
+        language: words.tag(),
+        styles: visitors.design().styles(),
+        icons: &entry.icons,
+        ..Look::plain(&entry.pictures)
+    };
+    let picture = top_picture(&entry.fields).map(|main| picture_html(&main, &look, "main", true));
+    let is_page = entry.post.post_type == "page";
+    let rendered = entry.page.render(&look);
+    let frame = frame(Who::Like(&Viewer::Visitor), &visitors, tag, None, None).await?;
+    Document::new(
+        "entry",
+        words,
+        visitors.design(),
+        frame.has_more,
+        &rendered,
+        data! {
+            frame, title => entry.title, date => day(words, Some(at)).filter(|_| !is_page),
+            html => rendered.html, picture => picture.unwrap_or_default(),
+            is_built => entry.page.is_built(), has_title => entry.page.has_title(),
+            // Nothing for search engines, and no line above the page.
+            preview => data! { note => "", language },
         },
     )
 }
@@ -332,32 +489,38 @@ async fn newest(
     visitors: &Visitors<'_, LaravelStore>,
     tag: &LanguageTag,
 ) -> laravel::Result<Response> {
-    let older = form_urlencoded::parse(request.uri().query().unwrap_or_default().as_bytes())
-        .find(|(name, _)| name == "older")
-        .map(|(_, value)| value.into_owned());
+    let older = asked_older(request);
     let found = match visitors.newest(tag, older.as_deref(), POSTS).await {
         Ok(found) => found,
-        Err(Error::NotFound) => return not_found(request).await,
+        Err(Error::NotFound) => return not_found(request, visitors.elements().clone()).await,
         Err(error) => return Err(error.into()),
     };
     if found.posts.is_empty() && older.is_none() && !visitors.has_pages(tag).await? {
         return start::show();
     }
-    let front = visitors.front(tag).filter(|_| older.is_none());
-    let frame = frame(visitors, tag, front.as_deref(), None).await?;
+    let posts = visitors.posts(tag).unwrap_or_else(|| "/".into());
+    let here = older.is_none().then_some(posts.as_str());
+    let frame = frame(Who::Asks(request), visitors, tag, here, None).await?;
+    let made_for = frame.made_for;
+    let posts = encoded(&posts);
+    let is_list = posts != frame.home;
     let path = match &older {
-        Some(older) => format!("{}?older={older}", frame.home),
-        None => frame.home.clone(),
+        Some(older) => older_at(&posts, older),
+        None => posts.clone(),
     };
-    let page = render(
+    let page = Document::new(
         "front",
         words(tag),
+        visitors.design(),
+        frame.has_more,
+        &Rendered::default(),
         data! {
-            canonical => whole(&path), is_first => older.is_none(), posts => listed(&found.posts, tag),
-            older => found.older.map(|older| format!("{}?older={older}", frame.home)), frame,
+            canonical => whole(&path), is_first => older.is_none() && !is_list, is_older => older.is_some(), is_list,
+            posts => listed(&found.posts, tag), older => found.older.map(|older| older_at(&posts, &older)),
+            newest => posts, frame,
         },
     )?;
-    Ok(cached(request, page, StatusCode::OK))
+    Ok(cached(request, page, StatusCode::OK, made_for))
 }
 
 /// A post on the front page.
@@ -401,6 +564,13 @@ pub struct PreviewedMenu<'a> {
     pub location: &'a str,
     /// The language of the page around it.
     pub tag: &'a LanguageTag,
+    /// Who sees it so.
+    pub viewer: &'a Viewer,
+    /// Those who see something else, with the address of the page for each, and whether it's the one that is shown. Empty
+    /// when everyone sees the same.
+    pub viewers: &'a [(String, String, bool)],
+    /// What is said in front of them.
+    pub seen_by: &'a str,
     /// The same as of [`Previewed`].
     pub note: &'a str,
     pub back: (&'a str, &'a str),
@@ -408,39 +578,59 @@ pub struct PreviewedMenu<'a> {
 }
 
 /// The front page with the draft of a menu. The dashboard has asked whether this person may see it.
-pub async fn preview_menu(previewed: PreviewedMenu<'_>) -> laravel::Result<String> {
+pub async fn preview_menu(previewed: PreviewedMenu<'_>, elements: Elements) -> laravel::Result<Document> {
     let storage = LaravelStore::new();
-    let visitors = Visitors::new(&storage).await?.ok_or(Error::NotFound)?;
+    let visitors = Visitors::new(&storage, elements).await?.ok_or(Error::NotFound)?;
     let tag = previewed.tag;
-    let found = visitors.newest(tag, None, POSTS).await?;
     let instead = Some((previewed.location, previewed.items));
-    render(
+    let here = visitors.front(tag);
+    let mut frame = frame(Who::Like(previewed.viewer), &visitors, tag, here.as_deref(), instead).await?;
+    frame.has_more |= !previewed.viewers.is_empty();
+    let preview = data! {
+        viewers => previewed.viewers, seen_by => previewed.seen_by,
+        note => previewed.note, language => previewed.language, text => previewed.back.0,
+        href => previewed.back.1,
+    };
+    let front = here
+        .as_deref()
+        .unwrap_or("/")
+        .split('/')
+        .filter(|part| !part.is_empty());
+    let front: Vec<String> = front.map(str::to_owned).collect();
+    if let At::Entry(shown) = visitors.at(&front).await? {
+        return entry_in(&visitors, &shown, frame, Vec::new(), Some(preview));
+    }
+    let found = visitors.newest(tag, None, POSTS).await?;
+    Document::new(
         "front",
         words(tag),
+        visitors.design(),
+        frame.has_more,
+        &Rendered::default(),
         data! {
-            is_first => true, posts => listed(&found.posts, tag),
-            frame => frame(&visitors, tag, visitors.front(tag).as_deref(), instead).await?,
-            preview => data! {
-                note => previewed.note, language => previewed.language, text => previewed.back.0,
-                href => previewed.back.1,
-            },
+            is_first => true, posts => listed(&found.posts, tag), frame, preview,
         },
     )
 }
 
 /// Nothing visitors can see is here, whatever the reason.
-async fn not_found(request: &Request) -> laravel::Result<Response> {
+async fn not_found(request: &Request, elements: Elements) -> laravel::Result<Response> {
     let storage = LaravelStore::new();
-    let Some(visitors) = Visitors::new(&storage).await? else {
+    let Some(visitors) = Visitors::new(&storage, elements).await? else {
         return start::not_found();
     };
     let tag = visitors.main().clone();
-    let page = render(
+    let frame = frame(Who::Asks(request), &visitors, &tag, None, None).await?;
+    let made_for = frame.made_for;
+    let page = Document::new(
         "not-found",
         words(&tag),
-        data! { frame => frame(&visitors, &tag, None, None).await? },
+        visitors.design(),
+        frame.has_more,
+        &Rendered::default(),
+        data! { frame },
     )?;
-    Ok(cached(request, page, StatusCode::NOT_FOUND))
+    Ok(cached(request, page, StatusCode::NOT_FOUND, made_for))
 }
 
 #[cfg(test)]

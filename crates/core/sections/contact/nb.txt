@@ -1,0 +1,27 @@
+Hvor dere er
+<section style="background: color.surface">
+  <grid style="align: start; columns: 2; gap: space.12" style.phone="columns: 1; gap: space.8">
+    <container>
+      <heading level="2">Stikk innom, eller si hei</heading>
+      <paragraph style="color: color.soft">Fortell hvordan man finner dere, og når dere er der.</paragraph>
+    </container>
+    <container style="gap: space.4">
+      <container style="align: center; direction: row; gap: space.3">
+        <icon icon="clock"/>
+        <paragraph>Mandag til fredag, 9 til 17</paragraph>
+      </container>
+      <container style="align: center; direction: row; gap: space.3">
+        <icon icon="place"/>
+        <paragraph>Gaten og stedet deres</paragraph>
+      </container>
+      <container style="align: center; direction: row; gap: space.3">
+        <icon icon="phone"/>
+        <paragraph>Telefonnummeret deres</paragraph>
+      </container>
+      <container style="align: center; direction: row; gap: space.3">
+        <icon icon="mail"/>
+        <paragraph>E-postadressen deres</paragraph>
+      </container>
+    </container>
+  </grid>
+</section>

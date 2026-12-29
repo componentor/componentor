@@ -1,0 +1,13 @@
+name = Knapp
+description = En lenke som er lett å få øye på, for det du helst vil at folk skal gjøre.
+setting-text = Tekst
+setting-text-help = Hva som skjer når noen trykker på den, for eksempel «Bestill en kake».
+setting-link = Går til
+setting-look = Utseende
+choice-look-main = Viktigst
+choice-look-second = Nest viktigst
+choice-look-quiet = Rolig
+setting-icon = Ikon
+setting-label = Leses opp som
+setting-label-help = For dem som lytter til siden. Trengs når det ikke står noen ord, bare et ikon.
+nameless = Lenke

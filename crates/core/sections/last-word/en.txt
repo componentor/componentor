@@ -1,0 +1,8 @@
+The last word
+<section style="align: center; paddingBlock: space.24; scheme: dark" style.phone="paddingBlock: space.16">
+  <container style="align: center; gap: space.5; maxWidth: width.text; textAlign: center">
+    <heading level="2">Ready when you are</heading>
+    <paragraph style="color: color.soft; fontSize: size.l">One sentence that makes it easy to take the next step.</paragraph>
+    <button>Get in touch</button>
+  </container>
+</section>

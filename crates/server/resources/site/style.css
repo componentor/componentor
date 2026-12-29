@@ -1,4 +1,5 @@
-/* The built-in look of a site: the words first, and nothing that moves. Light and dark follow the system. */
+/* The built-in look of a site: the words first, and nothing that moves. Light and dark follow the system.
+   It's inside every page (visitors/document.rs), in the layer `base`, after the tokens of the site's design. */
 @font-face {
   font-family: "Instrument Sans"; src: url("/fonts/instrument-sans.woff2") format("woff2");
   font-weight: 400 600; font-display: swap;
@@ -7,53 +8,57 @@
 
 :root {
   color-scheme: light dark;
-  --page: light-dark(#fff, #14171a); --text: light-dark(#15181c, #f2f4f5); --soft: light-dark(#4c535b, #b0b8bf);
-  --faint: light-dark(#626a73, #929ba4); --rule: light-dark(#e6e9ec, #2e343a); --line: light-dark(#858d96, #747d86);
-  --focus: light-dark(#2d6fdc, #6fa8f8);
+  --edge: 1.25rem;
 }
 *, ::before, ::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { max-width: 46rem; margin: 0 auto; padding: 0 1.25rem 6rem; background: var(--page); color: var(--text); font: 400 1.125rem/1.7 "Instrument Sans", "Instrument Fallback", system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-wrap: break-word; }
+body { max-width: 46rem; margin: 0 auto; padding: 0 1.25rem 6rem; background: var(--color-page); color: var(--color-text); font: 400 var(--size-m)/1.7 var(--font-text); -webkit-font-smoothing: antialiased; overflow-wrap: break-word; }
 h1, h2, h3, h4, h5, h6, p, ul, ol, blockquote { margin: 0; padding: 0; }
+h1, h2, h3, h4, h5, h6, .name { font-family: var(--font-heading); }
 h1, h2, h3, h4, h5, h6 { font-weight: 550; text-wrap: balance; }
-a { color: inherit; text-decoration-color: var(--line); text-decoration-thickness: 1px; text-underline-offset: .22em; }
+a { color: inherit; text-decoration-color: var(--color-line); text-decoration-thickness: 1px; text-underline-offset: .22em; }
 a:hover { text-decoration-color: currentColor; }
-:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 3px; }
-.skip { position: absolute; top: .5rem; inset-inline-start: 1rem; padding: .5rem .75rem; background: var(--page); }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; border-radius: 3px; }
+.skip { position: absolute; top: .5rem; inset-inline-start: 1rem; padding: .5rem .75rem; background: var(--color-page); }
 .skip:not(:focus) { clip-path: inset(50%); }
 
 /* Only for whoever previews a draft. */
-.preview { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; margin: .75rem -.25rem 0; padding: .125rem 1rem; border-radius: 10px; background: light-dark(#f1f3f5, #282d32); color: var(--soft); font-size: 1rem; }
-.preview a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--text); font-weight: 550; }
+.preview { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; margin: .75rem -.25rem 0; padding: .125rem 1rem; border-radius: 10px; background: var(--color-surface); color: var(--color-soft); font-size: 1rem; }
+.preview a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--color-text); font-weight: 550; }
 
 header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem 2rem; padding-block: 1.75rem 1.5rem; }
 .name { font-size: 1.125rem; font-weight: 550; letter-spacing: -.015em; line-height: 1.5; }
 .name a, nav a { text-decoration: none; }
 .name a, :is(header, footer) nav a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .name a:hover, nav a:hover { text-decoration: underline; text-decoration-thickness: 1px; }
-nav [aria-current] { color: var(--text); font-weight: 550; }
+nav [aria-current] { color: var(--color-text); font-weight: 550; }
 
 /* The menu in the header. It's a sheet that the browser opens and closes, and a line where there's room for one. The
    buttons need no script: Escape closes what they open, and the focus goes back to them. */
 #menu, #menu ul { margin: 0; padding: 0; border: 0; background: none; color: inherit; list-style: none; }
 #menu li { min-width: 0; }
-#menu a { min-width: 0; color: var(--soft); font-size: 1rem; }
-#menu :is([aria-current], .is-around) { color: var(--text); }
-header button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-width: 2.75rem; min-height: 2.75rem; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 1rem; font-weight: 550; cursor: pointer; }
+#menu a { min-width: 0; color: var(--color-soft); font-size: 1rem; }
+#menu :is([aria-current], .is-around) { color: var(--color-text); }
+header button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-width: 2.75rem; min-height: 2.75rem; padding: 0; border: 0; background: none; color: var(--color-text); font: inherit; font-size: 1rem; font-weight: 550; cursor: pointer; }
 header button:focus-visible { outline-offset: -3px; } :is(.open-menu, .close-menu) { padding-inline: .625rem; margin-inline-end: -.625rem; }
 header button:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .22em; }
 header svg { flex: none; width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
-#menu:popover-open { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; padding: 1.75rem max(1.25rem, 50vw - 21.75rem) 3rem; overflow: auto; overscroll-behavior: contain; background: var(--page); }
-#menu:popover-open::backdrop { background: var(--page); }
+#menu:popover-open { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; padding: 1.75rem max(1.25rem, 50vw - 21.75rem) 3rem; overflow: auto; overscroll-behavior: contain; background: var(--color-page); }
+#menu:popover-open::backdrop { background: var(--color-page); }
 #menu:popover-open .close-menu { display: flex; margin-block: 0 1.5rem; margin-inline: auto -.625rem; }
 #menu:popover-open li > button { display: none; }
 #menu:popover-open ul { display: block; position: static; width: auto; height: auto; overflow: visible; }
-#menu:popover-open a { display: flex; min-height: 3rem; padding-block: .5rem; color: var(--text); font-size: 1.25rem; line-height: 1.4; }
-#menu:popover-open li { border-top: 1px solid var(--rule); } #menu:popover-open > ul { border-bottom: 1px solid var(--rule); }
+.fold { display: none; } #menu:popover-open .fold { display: block; } #menu:popover-open .fold:not([open]) + ul { display: none; }
+#menu:popover-open > ul > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; } #menu:popover-open > ul > li > ul { grid-column: 1 / -1; }
+.fold summary { display: flex; align-items: center; justify-content: end; min-width: 3rem; min-height: 3rem; cursor: pointer; list-style: none; } .fold summary::-webkit-details-marker { display: none; }
+.fold[open] svg:last-child { rotate: 180deg; } .fold.is-whole { grid-column: 1 / -1; } .is-whole summary { justify-content: start; gap: .5rem; margin: 0; padding-block: .5rem; font-size: 1.25rem; line-height: 1.4; } .is-whole summary > svg:last-child { margin-inline-start: auto; }
+#menu:popover-open a { display: flex; min-height: 3rem; padding-block: .5rem; color: var(--color-text); font-size: 1.25rem; line-height: 1.4; }
+#menu:popover-open li { border-top: 1px solid var(--color-rule); } #menu:popover-open > ul { border-bottom: 1px solid var(--color-rule); }
 #menu:popover-open li li { border: 0; } #menu:popover-open li ul { padding-block: 0 .75rem; padding-inline: 1.25rem 0; }
-#menu:popover-open li li a { min-height: 2.75rem; padding-block: .375rem; color: var(--soft); font-size: 1.0625rem; } #menu:popover-open li li ul { padding-bottom: 0; }
-#menu:popover-open [aria-current] { color: var(--text); text-decoration: underline; text-decoration-thickness: 2px; }
+#menu:popover-open li li a { min-height: 2.75rem; padding-block: .375rem; color: var(--color-soft); font-size: 1.0625rem; } #menu:popover-open li li ul { padding-bottom: 0; }
+#menu:popover-open li li :is(a, .label):is(:has(+ ul), .entry:has(+ ul) > *) { color: var(--color-text); font-weight: 550; }
+#menu:popover-open [aria-current] { color: var(--color-text); text-decoration: underline; text-decoration-thickness: 2px; }
 /* What is behind the sheet can't be reached with the keyboard either. */
 html:has(#menu:popover-open) { overflow: hidden; }
 body:has(#menu:popover-open) :is(main, footer, .name, .skip, .preview, .open-menu) { visibility: hidden; }
@@ -64,27 +69,29 @@ body:has(#menu:popover-open) :is(main, footer, .name, .skip, .preview, .open-men
   header:not(.is-long) #menu:not(:popover-open) { display: block; position: static; width: auto; height: auto; overflow: visible; }
   header:not(.is-long) #menu:not(:popover-open) > ul { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
   #menu:not(:popover-open) > ul > li { display: flex; align-items: center; }
-  #menu li > button { min-width: 1.75rem; margin-inline-end: -.375rem; color: var(--soft); } #menu li > button svg { width: 1.125rem; height: 1.125rem; }
+  #menu li > button { min-width: 1.75rem; margin-inline-end: -.375rem; color: var(--color-soft); } #menu li > button svg { width: 1.125rem; height: 1.125rem; }
 }
-#menu:not(:popover-open) ul:popover-open { inset: auto; min-width: 13rem; max-width: min(22rem, 100vw - 2.5rem); max-height: 70vh; margin: auto; padding: .5rem 1.25rem; overflow: auto; border: 1px solid var(--rule); border-radius: 10px; background: light-dark(#fff, #1f2428); box-shadow: 0 8px 28px rgb(20 23 26 / .14); }
+#menu:not(:popover-open) ul:popover-open { inset: auto; min-width: 13rem; max-width: min(22rem, 100vw - 2.5rem); max-height: 70vh; margin: auto; padding: .5rem 1.25rem; overflow: auto; border: 1px solid var(--color-rule); border-radius: 10px; background: light-dark(#fff, #1f2428); box-shadow: 0 8px 28px rgb(20 23 26 / .14); }
 #menu:not(:popover-open) ul:popover-open a { display: flex; }
 #menu:not(:popover-open) ul:popover-open ul { padding-inline-start: 1.125rem; }
 @supports (position-area: block-end span-inline-start) { #menu:not(:popover-open) ul:popover-open { margin: .25rem 0; position-area: block-end span-inline-start; position-try-fallbacks: flip-inline; } }
 
-footer { margin-top: 5rem; padding-top: 1.25rem; border-top: 1px solid var(--rule); }
-footer ul { list-style: none; } footer a { color: var(--soft); font-size: 1rem; line-height: 1.4; }
+footer { margin-top: 5rem; padding-top: 1.25rem; border-top: 1px solid var(--color-rule); }
+footer ul { list-style: none; } footer a { color: var(--color-soft); font-size: 1rem; line-height: 1.4; }
 footer nav > ul { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
 footer .has-levels > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr)); gap: 1.25rem 2rem; }
-.has-levels > ul > li > a { color: var(--text); font-weight: 550; } footer li li li { padding-inline-start: 1rem; }
+.has-levels > ul > li > a { color: var(--color-text); font-weight: 550; } footer li li li { padding-inline-start: 1rem; }
 
 main { padding-top: clamp(2rem, 7vh, 4.5rem); }
 main > h1, article > h1 { font-size: clamp(2.125rem, 6vw, 3.25rem); letter-spacing: -.04em; line-height: 1.1; }
-main > p { margin-top: 1rem; color: var(--soft); }
-.date { margin-top: .875rem; color: var(--faint); font-size: 1rem; }
+main > p { margin-top: 1rem; color: var(--color-soft); }
+.date { margin-top: .875rem; color: var(--color-faint); font-size: 1rem; }
 .versions { display: flex; flex-wrap: wrap; gap: 0 1.25rem; margin-top: .25rem; list-style: none; font-size: 1rem; }
 .versions a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 
-.text { margin-top: 2.25rem; }
+/* What a page draws stays in its own place, whatever its elements say: nothing of it is over the header, the title or the
+   line about drafts. The room above and below is for shadows. It isn't cut at the sides, where wide pictures are. */
+.text { isolation: isolate; overflow-y: clip; padding-block: 2.25rem 3rem; margin-bottom: -3rem; }
 .text > * + * { margin-top: 1.35rem; }
 .text p, .text li { text-wrap: pretty; }
 .text h1 { font-size: 2rem; letter-spacing: -.03em; line-height: 1.2; }
@@ -95,19 +102,38 @@ main > p { margin-top: 1rem; color: var(--soft); }
 .text > :is(h1, h2, h3, h4, h5, h6) + * { margin-top: .75rem; }
 .text :is(ul, ol) { padding-inline-start: 1.5rem; }
 .text li + li, .text li > :is(ul, ol) { margin-top: .4rem; }
-.text li::marker { color: var(--faint); }
-.text blockquote { padding-inline-start: 1.25rem; border-inline-start: 3px solid var(--rule); color: var(--soft); }
+.text li::marker { color: var(--color-faint); }
+.text blockquote { padding-inline-start: 1.25rem; border-inline-start: 3px solid var(--color-rule); color: var(--color-soft); }
 .text blockquote > * + * { margin-top: .75rem; }
 
 /* Pictures. The page says how large each is, so nothing jumps when they arrive. */
 figure { margin: 0; }
-figure img, .main-picture img, .empty { display: block; max-width: 100%; height: auto; margin-inline: auto; border-radius: 6px; }
+figure img, .main-picture img, .empty { display: block; max-width: 100%; height: auto; margin-inline: auto; border-radius: var(--round, var(--radius-m)); }
+figure img { object-fit: cover; aspect-ratio: var(--ratio, auto); }
 .text > figure { margin-block: 2.25rem; } .text > figure:first-child { margin-top: 0; }
 .text > .is-wide { width: min(62rem, 100vw - 2.5rem); margin-inline-start: calc(50% - min(31rem, 50vw - 1.25rem)); }
-figcaption { margin-top: .75rem; color: var(--soft); font-size: 1rem; line-height: 1.5; text-wrap: pretty; }
-.empty { width: 100%; background: light-dark(#f1f3f5, #1f2428); }
+figcaption { margin-top: .75rem; color: var(--color-soft); font-size: 1rem; line-height: 1.5; text-wrap: pretty; }
+.empty { width: 100%; background: var(--color-surface); }
 .drawing { background: light-dark(transparent, #f1f3f5); }
 .main-picture { display: block; margin-bottom: 2.25rem; } .main-picture :is(img, .empty) { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; } .main-picture .drawing { object-fit: contain; }
+
+/* The drawings on a page are as large as the text around them. One that points somewhere turns around with the page. */
+.icon { flex: none; width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+:dir(rtl) > .turns { transform: scaleX(-1); }
+
+/* A page that is made of sections goes from edge to edge. What isn't in one has the width of a text. */
+.is-built { --edge: clamp(1.25rem, 5vw, 3rem); max-width: none; padding: 0; }
+.is-built > :is(header, footer, .preview) { margin-inline: 0; padding-inline: max(var(--edge), (100% - var(--width-wide)) / 2); border-radius: 0; }
+.is-built > header { padding-block: 1.25rem; } .is-built > footer { margin-top: 0; padding-block: 2rem 3rem; }
+.is-built > main, .is-built .text { padding: 0; margin: 0; } .is-built .text { overflow: clip; }
+.is-built article > :is(h1, .date, .versions, .main-picture), .is-built .text > :not(section) { width: calc(100% - 2 * var(--edge)); max-width: var(--width-text); margin-inline: auto; }
+.is-built article > :is(h1, .date, .versions, .main-picture) { max-width: var(--width-wide); }
+.is-built article > h1 { margin-top: 3rem; } .is-built .text > :not(section) { margin-block: 1.35rem; } .is-built .text > section { margin: 0; }
+.is-built .text h1 { font-size: var(--size-5xl); letter-spacing: -.035em; line-height: 1.08; }
+.is-built .text h2 { font-size: var(--size-3xl); letter-spacing: -.028em; line-height: 1.15; }
+.is-built .text h3 { font-size: var(--size-xl); letter-spacing: -.018em; line-height: 1.3; }
+.is-built figcaption { margin-top: .625rem; }
+.is-built figure img { width: 100%; }
 
 /* What moves can be stopped without a script: the box is ticked, and the still picture takes its place. */
 .moving { position: relative; }
@@ -115,7 +141,7 @@ figcaption { margin-top: .75rem; color: var(--soft); font-size: 1rem; line-heigh
 .stop + label { position: absolute; z-index: 1; inset-inline-end: .75rem; bottom: .75rem; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: rgb(20 23 26 / .78); color: #fff; cursor: pointer; } .stop + label:hover { background: #14171a; }
 .stop + label::before { content: ""; width: .875rem; height: .875rem; background: currentColor; clip-path: polygon(8% 0, 38% 0, 38% 100%, 8% 100%, 8% 0, 62% 0, 92% 0, 92% 100%, 62% 100%, 62% 0); }
 .stop:checked + label::before { clip-path: polygon(14% 0, 96% 50%, 14% 100%); }
-.stop:focus-visible + label { outline: 2px solid #fff; box-shadow: 0 0 0 4px var(--focus); }
+.stop:focus-visible + label { outline: 2px solid #fff; box-shadow: 0 0 0 4px var(--color-focus); }
 .stop + label span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .still, .stop:checked ~ .moves { display: none; } .stop:checked ~ .still { display: block; }
 @media (prefers-reduced-motion: reduce) { .stop, .stop + label { display: none; } }
@@ -126,10 +152,10 @@ figcaption { margin-top: .75rem; color: var(--soft); font-size: 1rem; line-heigh
 .posts h2 a { display: block; padding-block: .375rem; margin-block: -.375rem; text-decoration: none; } .posts h2 a:hover { text-decoration: underline; text-decoration-thickness: 1px; }
 .posts .main-picture { margin-bottom: 1rem; }
 .posts .date { margin-top: .375rem; }
-.posts p:not(.date) { margin-top: .5rem; color: var(--soft); text-wrap: pretty; }
+.posts p:not(.date) { margin-top: .5rem; color: var(--color-soft); text-wrap: pretty; }
 main > h1 + .posts { margin-top: 2.5rem; }
-.more { display: flex; justify-content: space-between; gap: 1rem; margin-top: 3.5rem; padding-top: .5rem; border-top: 1px solid var(--rule); }
-.more a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--soft); font-size: 1rem; } .more [rel="next"] { margin-inline-start: auto; }
+.more { display: flex; justify-content: space-between; gap: 1rem; margin-top: 3.5rem; padding-top: .5rem; border-top: 1px solid var(--color-rule); }
+.more a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--color-soft); font-size: 1rem; } .more [rel="next"] { margin-inline-start: auto; }
 .go { display: inline-flex; align-items: center; min-height: 2.75rem; }
 
 /* A browser from before popovers has no way to open the menu, so it's there from the start. */

@@ -109,6 +109,11 @@ async fn a_tool_does_only_what_it_was_given(app: Application) {
                 "publish",
                 json!({ "id": entry["id"], "version": entry["version"] }),
             ),
+            (
+                "choose_front_page",
+                "publish",
+                json!({ "version": 0, "page": entry["id"] }),
+            ),
         ]
     };
     for given in ["read", "write", "trash", "types", "publish"] {
@@ -116,7 +121,7 @@ async fn a_tool_does_only_what_it_was_given(app: Application) {
         for (name, needs, arguments) in calls(&live) {
             if needs != given {
                 let error = tool.refused(name, arguments).await;
-                let says = if name == "publish_content" {
+                let says = if needs == "publish" {
                     "doesn't let AI tools"
                 } else {
                     "permission"
@@ -140,8 +145,22 @@ async fn a_tool_does_only_what_it_was_given(app: Application) {
     let all = Tool::connect(&mut ann, &EVERYTHING).await;
     all.call("publish_content", publish()).await;
     app.get("/draft").await.assert_ok();
-    all.call("trash_content", json!({ "id": live["id"] })).await;
+    // The front page counts at once too, and it doesn't go to the trash without a word.
+    let front = all.call("get_site", json!({})).await["front_page"].clone();
+    assert_eq!((&front["version"], &front["page"]), (&json!(0), &json!(null)));
+    let choice = json!({ "version": 0, "page": live["id"] });
+    let front = all.call("choose_front_page", choice.clone()).await;
+    assert_eq!(front["languages"][0]["posts"], "/post");
+    app.get("/").await.assert_ok().assert_see("Open");
+    let error = all.try_call("choose_front_page", choice).await.unwrap_err();
+    assert_eq!(error["code"], "read_again");
+    let error = all.try_call("trash_content", json!({ "id": live["id"] })).await;
+    let error = error.unwrap_err().to_string();
+    assert!(error.contains("front page"), "{error}");
+    all.call("trash_content", json!({ "id": live["id"], "sure": true }))
+        .await;
     app.get("/hours").await.assert_status(404);
+    app.get("/").await.assert_ok();
     // Turned off again, it's off at once.
     ann.post("/dashboard/settings/ai-publishing", &[]).await;
     all.refused("trash_content", json!({ "id": draft["id"] })).await;
@@ -169,6 +188,10 @@ async fn there_are_no_tools_for_what_ai_must_not_do(app: Application) {
             "get_content",
             "create_content",
             "edit_content",
+            "write_page",
+            "check_page",
+            "list_elements",
+            "get_design",
             "trash_content",
             "list_changes",
             "undo_changes",
@@ -184,6 +207,9 @@ async fn there_are_no_tools_for_what_ai_must_not_do(app: Application) {
             "get_menus",
             "save_menu",
             "place_menu",
+            "choose_front_page",
+            "get_icons",
+            "save_icon_set",
         ]
     );
     for other in [
@@ -807,4 +833,45 @@ async fn the_newer_version_is_followed(app: Application) {
         .body("{}")
         .await;
     assert_eq!(response.status(), 415);
+}
+
+/// A tool builds with the same elements and styles as people, but only with what the site's design has (record 0005,
+/// decision 38).
+#[laravel::test]
+async fn a_tool_builds_with_elements_and_the_sites_own_design(app: Application) {
+    shelf(&app);
+    let mut ann = ann(&app).await;
+    let page = ann.write("page", "Bread", "Rye and wheat").await;
+    let claude = Tool::connect(&mut ann, &USUAL).await;
+    let id = &page["id"];
+    let text = first(&page)["id"].clone();
+    let edits = json!([
+        { "do": "wrap", "blocks": [text], "in": { "type": "core/section" } },
+        { "do": "set_style", "block": text, "style": { "base": { "color": "color.soft" } } },
+        { "do": "duplicate", "block": text },
+    ]);
+    let edited = claude
+        .call(
+            "edit_content",
+            json!({ "id": id, "version": page["version"], "edits": edits }),
+        )
+        .await;
+    let version = &edited["entry"]["version"];
+    let now = claude.call("get_content", json!({ "id": id, "view": "page" })).await;
+    let section = first(&now);
+    assert_eq!(section["type"], "core/section");
+    let inside = section["slots"]["default"].as_array().unwrap();
+    assert_eq!(inside.len(), 2);
+    assert_ne!(inside[0]["id"], inside[1]["id"]);
+    for one in inside {
+        assert_eq!(one["style"], json!({ "base": { "color": "color.soft" } }));
+    }
+
+    let free = json!([{ "do": "set_style", "block": text, "style": { "base": { "color": "#ff0000" } } }]);
+    let edit = json!({ "id": id, "version": version, "edits": free });
+    let refused = claude.try_call("edit_content", edit).await.unwrap_err();
+    assert!(refused.to_string().contains("color."), "it says what to use: {refused}");
+    // A person may.
+    let at = format!("/entries/{}/edits", id.as_str().unwrap());
+    ann.api(&at, json!({ "version": version, "edits": free })).await;
 }

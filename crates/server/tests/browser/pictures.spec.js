@@ -1,7 +1,7 @@
 // Pictures in posts and pages (record 0009, build step 3): putting them in, describing and moving them, what is asked before
 // publishing, and what visitors get. The library itself is tested in library.spec.js.
 import { drawing, film, photo, put } from './pictures.js';
-import { check, expect, forgetLostRequests, heading, join, notice, PHONE, press, test } from './support.js';
+import { check, expect, forgetLostRequests, heading, join, notice, PHONE, press, reach, test, unheard } from './support.js';
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
 const MOVE = 'Move: drag, or use the arrow keys';
@@ -179,6 +179,20 @@ test('a picture that is cut and pasted is the same one, with everything that is 
   expect(root.at(-1)).toEqual(before);
 });
 
+test('the window for pictures stays in place when the last one is reached', async ({ page, browserName }) => {
+  await page.setViewportSize({ ...PHONE, height: 480 });
+  await join(page, browserName, 'author', 'Lars Last');
+  for (let index = 0; index < 5; index += 1) await put(page, photo(`last-${index}-${browserName}.png`, { note: index }));
+  await open(page);
+  await button(page, 'Picture').click();
+  await button(figures(page), 'From the library').click();
+  const picker = page.getByRole('dialog', { name: 'Choose a picture' });
+  await expect(picker.getByRole('radio').nth(4)).toBeAttached();
+  // The last one of those that are there now. More of them come when it's reached.
+  await reach(picker, picker.locator(`[value="${await picker.getByRole('radio').last().getAttribute('value')}"]`));
+  await expect(picker.getByRole('searchbox')).toBeInViewport();
+});
+
 test('a picture is picked from the library, with its description', async ({ page, browserName }) => {
   await join(page, browserName, 'author', 'Lise Library');
   const name = `satchel-${browserName}`;
@@ -329,6 +343,17 @@ test('a picture is dragged with a ghost, and a line shows where it lands', async
   await saved(page);
   await expect.poll(() => outline(page, entry)).toEqual(['one', 'two', '[loaf]', 'three']);
   await page.keyboard.press(`${MOD}+z`);
+  expect(await shown(page)).toEqual(['one', '[loaf]', 'two', 'three']);
+
+  // Let go where nobody hears it, it's over with the next move.
+  await moved.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  await unheard(page.locator('body'));
+  at = await grab();
+  await page.mouse.move(at.x + 20, await below());
+  await expect(ghost).toBeVisible();
+  await page.mouse.up();
+  await page.mouse.move(at.x + 30, await below());
+  await expect(page.locator('.ghost, .drop-line')).toHaveCount(0);
   expect(await shown(page)).toEqual(['one', '[loaf]', 'two', 'three']);
 });
 
@@ -588,7 +613,7 @@ test.describe('on a phone', () => {
     const box = await button(it, MOVE).boundingBox();
     const one = await text(page).getByText('one').boundingBox();
     await button(it, MOVE).evaluate((grip, [x, y, to]) => {
-      const send = (name, clientY) => grip.dispatchEvent(new PointerEvent(name, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', clientX: x, clientY }));
+      const send = (name, clientY) => grip.dispatchEvent(new PointerEvent(name, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', buttons: name === 'pointerup' ? 0 : 1, clientX: x, clientY }));
       send('pointerdown', y);
       send('pointermove', y - 20);
       send('pointermove', to);

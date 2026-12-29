@@ -7,23 +7,54 @@ use laravel::prelude::*;
 const CSS: &str = "text/css; charset=utf-8";
 const JAVASCRIPT: &str = "text/javascript; charset=utf-8";
 
+/// What a file is called, and what is in it.
+type File = (&'static str, &'static [u8]);
+
 /// The parts of the editor. `screen.js` begins, and gets the others.
-const EDITOR: [(&str, &[u8]); 13] = [
+const EDITOR: [File; 21] = [
     (
         "actions.js",
         include_bytes!("../../../../resources/dashboard/editor/actions.js"),
+    ),
+    (
+        "built.js",
+        include_bytes!("../../../../resources/dashboard/editor/built.js"),
     ),
     (
         "changes.js",
         include_bytes!("../../../../resources/dashboard/editor/changes.js"),
     ),
     (
+        "details.js",
+        include_bytes!("../../../../resources/dashboard/editor/details.js"),
+    ),
+    (
         "dragging.js",
         include_bytes!("../../../../resources/dashboard/editor/dragging.js"),
     ),
     (
+        "joined.js",
+        include_bytes!("../../../../resources/dashboard/editor/joined.js"),
+    ),
+    (
+        "kept.js",
+        include_bytes!("../../../../resources/dashboard/editor/kept.js"),
+    ),
+    (
+        "leaving.js",
+        include_bytes!("../../../../resources/dashboard/editor/leaving.js"),
+    ),
+    (
         "marks.js",
         include_bytes!("../../../../resources/dashboard/editor/marks.js"),
+    ),
+    (
+        "marks-in-text.js",
+        include_bytes!("../../../../resources/dashboard/editor/marks-in-text.js"),
+    ),
+    (
+        "notices.js",
+        include_bytes!("../../../../resources/dashboard/editor/notices.js"),
     ),
     (
         "page.js",
@@ -54,6 +85,10 @@ const EDITOR: [(&str, &[u8]); 13] = [
         include_bytes!("../../../../resources/dashboard/editor/screen.js"),
     ),
     (
+        "stood.js",
+        include_bytes!("../../../../resources/dashboard/editor/stood.js"),
+    ),
+    (
         "surface.js",
         include_bytes!("../../../../resources/dashboard/editor/surface.js"),
     ),
@@ -64,7 +99,7 @@ const EDITOR: [(&str, &[u8]); 13] = [
 ];
 
 /// The parts of the library. They have addresses of their own, because `/dashboard/media/` has pages too.
-const MEDIA: [(&str, &[u8]); 9] = [
+const MEDIA: [File; 9] = [
     (
         "/dashboard/media/api.js",
         include_bytes!("../../../../resources/dashboard/media/api.js"),
@@ -103,6 +138,25 @@ const MEDIA: [(&str, &[u8]); 9] = [
     ),
 ];
 
+/// What offers an open page's tools to an AI in the browser. `offer.js` begins, and gets the others where the browser has a use for
+/// them.
+const AI: [File; 5] = [
+    ("ask.js", include_bytes!("../../../../resources/dashboard/ai/ask.js")),
+    (
+        "browser.js",
+        include_bytes!("../../../../resources/dashboard/ai/browser.js"),
+    ),
+    (
+        "offer.js",
+        include_bytes!("../../../../resources/dashboard/ai/offer.js"),
+    ),
+    ("open.js", include_bytes!("../../../../resources/dashboard/ai/open.js")),
+    (
+        "tools.js",
+        include_bytes!("../../../../resources/dashboard/ai/tools.js"),
+    ),
+];
+
 pub fn routes(route: &mut Router) {
     route.get("/dashboard/tokens.css", || async { file(TOKENS.as_bytes(), CSS) });
     route.get("/dashboard/parts.css", || async { file(PARTS.as_bytes(), CSS) });
@@ -115,6 +169,12 @@ pub fn routes(route: &mut Router) {
     });
     route.get("/dashboard/ghost.js", || async {
         file(include_bytes!("../../../../resources/dashboard/ghost.js"), JAVASCRIPT)
+    });
+    route.get("/dashboard/leads.js", || async {
+        file(include_bytes!("../../../../resources/dashboard/leads.js"), JAVASCRIPT)
+    });
+    route.get("/dashboard/leads.css", || async {
+        file(include_bytes!("../../../../resources/dashboard/leads.css"), CSS)
     });
     route.get("/dashboard/meanwhile.js", || async {
         file(
@@ -134,6 +194,54 @@ pub fn routes(route: &mut Router) {
     route.get("/dashboard/menus.js", || async {
         file(include_bytes!("../../../../resources/dashboard/menus.js"), JAVASCRIPT)
     });
+    route.get("/dashboard/menus-dragging.js", || async {
+        file(
+            include_bytes!("../../../../resources/dashboard/menus-dragging.js"),
+            JAVASCRIPT,
+        )
+    });
+    route.get("/dashboard/menus-names.js", || async {
+        file(
+            include_bytes!("../../../../resources/dashboard/menus-names.js"),
+            JAVASCRIPT,
+        )
+    });
+    route.get("/dashboard/menus-picker.js", || async {
+        file(
+            include_bytes!("../../../../resources/dashboard/menus-picker.js"),
+            JAVASCRIPT,
+        )
+    });
+    route.get("/dashboard/menus-sending.js", || async {
+        file(
+            include_bytes!("../../../../resources/dashboard/menus-sending.js"),
+            JAVASCRIPT,
+        )
+    });
+    route.get("/dashboard/menus-uploads.js", || async {
+        file(
+            include_bytes!("../../../../resources/dashboard/menus-uploads.js"),
+            JAVASCRIPT,
+        )
+    });
+    route.get("/dashboard/menus-icons.js", || async {
+        file(
+            include_bytes!("../../../../resources/dashboard/menus-icons.js"),
+            JAVASCRIPT,
+        )
+    });
+    route.get("/dashboard/icons-sending.js", || async {
+        file(
+            include_bytes!("../../../../resources/dashboard/icons-sending.js"),
+            JAVASCRIPT,
+        )
+    });
+    route.get("/dashboard/icons.js", || async {
+        file(include_bytes!("../../../../resources/dashboard/icons.js"), JAVASCRIPT)
+    });
+    route.get("/dashboard/icons.css", || async {
+        file(include_bytes!("../../../../resources/dashboard/icons.css"), CSS)
+    });
     route.get("/dashboard/menus.css", || async {
         file(include_bytes!("../../../../resources/dashboard/menus.css"), CSS)
     });
@@ -149,12 +257,18 @@ pub fn routes(route: &mut Router) {
     for (path, body) in MEDIA {
         route.get(path, move || async move { file(body, JAVASCRIPT) });
     }
-    route.get("/dashboard/editor/{name}", |Params(name): Params<String>| async move {
-        let found = EDITOR.iter().find(|(known, _)| *known == name);
-        found
-            .map(|(_, body)| file(body, JAVASCRIPT))
-            .ok_or(StatusCode::NOT_FOUND)
-    });
+    let folders: [(&str, &'static [File]); 2] = [("editor", &EDITOR), ("ai", &AI)];
+    for (folder, files) in folders {
+        route.get(
+            &format!("/dashboard/{folder}/{{name}}"),
+            move |Params(name): Params<String>| async move {
+                let found = files.iter().find(|(known, _)| *known == name);
+                found
+                    .map(|(_, body)| file(body, JAVASCRIPT))
+                    .ok_or(StatusCode::NOT_FOUND)
+            },
+        );
+    }
     route.get("/dashboard/icon.svg", || async {
         file(
             include_bytes!("../../../../resources/dashboard/icon.svg"),

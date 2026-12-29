@@ -4,13 +4,16 @@
 //! Every page but the files has a session, and is never cached. What someone may do is asked of the core at
 //! each request, and the pages only hide what it would refuse.
 
+mod building;
 mod confirm;
 pub mod connect;
 mod content;
 mod files;
 mod from_there;
 mod home;
+mod icons;
 mod invitation;
+mod leads;
 mod link;
 mod live;
 mod log;
@@ -24,6 +27,7 @@ mod profile;
 mod settings;
 mod setup;
 mod sign_in;
+mod tools;
 mod updates;
 mod users;
 mod visit;
@@ -70,11 +74,15 @@ pub fn routes(route: &mut Router) {
         route.post("/dashboard/invitation/passkey", invitation::ask);
 
         connect::routes(route);
+        building::routes(route);
         content::routes(route);
         media::routes(route);
+        icons::routes(route);
+        leads::routes(route);
         menus::routes(route);
         preview::routes(route);
         settings::routes(route);
+        tools::routes(route);
         updates::routes(route);
 
         route.get("/dashboard/users", users::list);

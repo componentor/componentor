@@ -150,7 +150,7 @@ async fn by_ai(visit: &Visit, person: &Person, host: &ServerHost) -> laravel::Re
                 continue;
             };
             let id = event.entity_id.to_string();
-            let who = Names::default().who(person, &event.actor);
+            let who = Names::default().who(visit, person, &event.actor);
             let is_new = last.insert((id.clone(), who.name.clone()), event.operation_id) != Some(event.operation_id);
             if let Some(one) = found.iter_mut().find(|one| one.entry == id && one.who == who) {
                 one.times += usize::from(is_new);

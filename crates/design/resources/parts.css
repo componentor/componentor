@@ -151,12 +151,12 @@ ins { padding: .05em .15em; border-radius: 3px; background: var(--ai-tint); colo
 /* Menu. From its button on a computer, from the bottom of the screen on a phone. */
 .menu-holder { display: inline-flex; }
 .menu { min-width: 11rem; max-width: 18rem; padding: var(--space-1); border-radius: 10px; background: var(--panel); box-shadow: var(--shadow-float); overflow: hidden auto; }
-.menu > :is(a, button) { display: flex; align-items: center; gap: .625rem; width: 100%; min-height: var(--control); padding: .25rem .625rem; border-radius: var(--round-mark); text-align: start; text-decoration: none; }
-.menu > :is(a, button):is(:hover, :focus-visible) { background: var(--raised); }
-.menu > :is(a, button):focus-visible { outline-offset: -2px; }
-.menu > .is-danger { color: var(--danger-text); }
-.menu > .is-danger:is(:hover, :focus-visible) { background: var(--danger-tint); }
-.menu > :disabled { background: none; color: var(--field); cursor: not-allowed; }
+.menu > :is(a, button), .menu > :where(.as-is) > :is(a, button) { display: flex; align-items: center; gap: .625rem; width: 100%; min-height: var(--control); padding: .25rem .625rem; border-radius: var(--round-mark); text-align: start; text-decoration: none; }
+.menu > :is(a, button):is(:hover, :focus-visible), .menu > :where(.as-is) > :is(a, button):is(:hover, :focus-visible) { background: var(--raised); }
+.menu > :is(a, button):focus-visible, .menu > :where(.as-is) > :is(a, button):focus-visible { outline-offset: -2px; }
+.menu > .is-danger, .menu > :where(.as-is) > .is-danger { color: var(--danger-text); }
+.menu > .is-danger:is(:hover, :focus-visible), .menu > :where(.as-is) > .is-danger:is(:hover, :focus-visible) { background: var(--danger-tint); }
+.menu > :disabled, .menu > :where(.as-is) > :disabled { background: none; color: var(--field); cursor: not-allowed; }
 .menu[popover] { position: fixed; inset: auto; margin-block: .25rem; position-area: bottom span-left; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }
 
 /* Dialog: a question that has to be answered before anything else. */
@@ -176,6 +176,7 @@ ins { padding: .05em .15em; border-radius: 3px; background: var(--ai-tint); colo
 .notice p { color: var(--soft); text-wrap: pretty; }
 .notice b { display: block; color: var(--text); }
 .notice > .buttons { grid-column: 2; margin-top: var(--space-2); }
+.notice-but { display: grid; grid-template-columns: auto 1fr; gap: .5rem; margin-top: var(--space-2); overflow-wrap: anywhere; } .notice-but:first-child { margin-top: 0; } .notice-but > .icon { height: 1.3125rem; }
 .notice-danger { background: var(--danger-tint); } .notice-danger > .icon { color: var(--danger-text); }
 .notice-ai { background: var(--ai-tint); } .notice-ai > .by { background: var(--ai-tag); color: #fff; }
 
@@ -327,6 +328,8 @@ a.side-site { border-radius: var(--round); } .side-site .side-wordmark { width: 
 :is(.topbar-end, .topbar-end > .as-is) > .who { gap: .25rem; margin-right: .5rem; color: var(--faint); }
 .topbar-menu { display: none; }
 .app-content { width: 100%; max-width: 76rem; margin-inline: auto; padding: var(--space-4) var(--space-6) var(--space-8); }
+/* Under everything on a page, and at the bottom of the window when the page is short. */
+.app-end { width: 100%; margin-top: auto; padding: 0 var(--space-6) var(--space-4); color: var(--faint); font-size: var(--size-small); text-align: end; } .app-end a { display: inline-flex; align-items: center; min-height: var(--control-small); text-decoration: none; } .app-end a:hover { color: var(--text); text-decoration: underline; }
 @container app (max-width: 60rem) {
   .app-body { grid-template-columns: 3.75rem minmax(0, 1fr); }
   .app-body > .side li a, .app-body > .side .side-person > button { justify-content: center; padding: 0; min-height: 2.5rem; }
@@ -350,6 +353,7 @@ a.side-site { border-radius: var(--round); } .side-site .side-wordmark { width: 
   .topbar .crumbs li { color: var(--text); font-weight: 550; }
   .topbar .crumbs a .icon { display: block; margin: 0 .125rem 0 -.25rem; color: var(--soft); }
   .app-content { padding: var(--space-5) var(--space-4) var(--space-8); }
+  .app-end { padding: 0 var(--space-4) var(--space-2); }
 }
 
 /* A screen of the dashboard fills the window. */
@@ -458,7 +462,7 @@ fieldset.things { position: relative; margin-top: 1.875rem; } fieldset.things > 
 }
 @media (max-width: 40rem) {
   .menu[popover] { inset: auto 0 0; position-area: none; position-try-fallbacks: none; width: 100%; max-width: none; margin: 0; padding: var(--space-2) var(--space-2) max(var(--space-3), env(safe-area-inset-bottom)); border-radius: var(--round-window) var(--round-window) 0 0; font-size: 1rem; }
-  .menu > :is(a, button) { min-height: 3rem; padding-inline: .875rem; }
+  .menu > :is(a, button), .menu > :where(.as-is) > :is(a, button) { min-height: 3rem; padding-inline: .875rem; }
   .menu::backdrop { background: var(--veil); }
   .dialog { width: 100%; max-width: none; margin-bottom: 0; border-radius: var(--round-window) var(--round-window) 0 0; }
   .dialog form { padding: var(--space-5) var(--space-5) max(var(--space-5), env(safe-area-inset-bottom)); }

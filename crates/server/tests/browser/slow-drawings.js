@@ -80,8 +80,9 @@ export async function timed(launch, drawings, { slow = SLOW, tries = TRIES, leas
     }
     const since = performance.now();
     let late;
+    // The page answers before the drawing is there: Playwright fails when a browser is ended while it still waits for an answer.
     const photo = await Promise.race([
-      page.goto(`${origin}/${at}`, { timeout: 0 }).then(() => page.screenshot({ timeout: 0 })).catch(() => null),
+      page.goto(`${origin}/${at}`, { timeout: 0, waitUntil: 'commit' }).then(() => page.waitForLoadState('load', { timeout: 0 })).then(() => page.screenshot({ timeout: 0 })).catch(() => null),
       new Promise((stop) => { late = setTimeout(stop, slow, null); }),
     ]);
     const time = performance.now() - since;

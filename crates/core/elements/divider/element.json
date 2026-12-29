@@ -1,0 +1,8 @@
+{
+  "type": "core/divider",
+  "version": 1,
+  "group": "layout",
+  "icon": "M3.5 12h17M7 7h10M7 17h10",
+  "styles": ["line", "size", "margin", "place"],
+  "example": {}
+}

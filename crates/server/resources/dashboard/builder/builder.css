@@ -1,0 +1,235 @@
+/* The page where somebody builds a page: the page in the middle, what to put on it at one side, and what is chosen at the other.
+   On a phone the page has the whole screen, and the sides come from below: they wait there under the window. So the frame is
+   clipped. One that only hides can still be scrolled, by a field that gets the focus. */
+.build:not(:defined) .build-room { opacity: 0; }
+.build { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); height: 100dvh; overflow: clip; }
+body:has(> .build) { overflow: hidden; }
+.build-top { display: flex; align-items: center; gap: var(--space-2); min-height: 3.25rem; padding: .375rem .75rem; border-bottom: 1px solid var(--rule); background: var(--panel); }
+.build-title { flex: 0 1 auto; max-width: 24rem; min-width: 5rem; min-height: var(--control); padding: 0 .5rem; border: 1px solid transparent; border-radius: var(--round); background: none; font-weight: 550; font-size: var(--size-input); text-overflow: ellipsis; field-sizing: content; }
+.build-title:hover { background: var(--raised); } .build-title:focus-visible { border-color: var(--you); outline-offset: -1px; border-radius: var(--round); background: var(--panel); }
+.build-title::placeholder { color: var(--faint); opacity: 1; }
+.build-name { display: flex; flex: 1; align-items: center; gap: var(--space-2); min-width: 0; }
+.build-state { display: flex; min-width: 0; overflow: hidden; color: var(--faint); font-size: var(--size-small); white-space: nowrap; } .build-top .save-state { overflow: hidden; text-overflow: ellipsis; color: inherit; font-size: inherit; }
+.build-top :is([data-save="saved"], [data-save="saving"]) { color: var(--faint); } .build-top .save-state:not([data-save="saved"], [data-save="saving"]) { color: var(--danger-text); font-weight: 500; }
+@media (min-width: 40.01rem) { .build :is(.only-on-phone, .is-short) { display: none; } }
+.build-steps { display: flex; }
+.build-widths { flex: none; } .build-widths label { padding-inline: .625rem; min-height: calc(var(--control) - 4px); }
+:is(.build-code-button, .build-turn)[aria-pressed="true"] { background: var(--block); color: var(--text); }
+
+.build-body { position: relative; display: grid; grid-template-columns: 16rem minmax(0, 1fr) 18rem; min-height: 0; }
+.build-left, .build-panel, .build-code { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); }
+.build-left { grid-column: 1; border-inline-end: 1px solid var(--rule); } .build-panel { grid-column: 3; border-inline-start: 1px solid var(--rule); }
+.build-stage { position: relative; grid-column: 2; grid-row: 1; min-width: 0; min-height: 0; background: var(--page); }
+.build[data-code] .build-left { display: none; }
+.build[data-code] .build-body { grid-template-columns: minmax(24rem, 32%) minmax(0, 1fr) 18rem; }
+.build-code { position: relative; grid-column: 1; border-inline-end: 1px solid var(--rule); }
+@media (min-width: 110rem) {
+  .build[data-code] .build-left { display: flex; }
+  .build[data-code] .build-body { grid-template-columns: 16rem minmax(26rem, 28%) minmax(0, 1fr) 18rem; }
+  .build[data-code] :is(.build-code) { grid-column: 2; } .build[data-code] .build-stage { grid-column: 3; } .build[data-code] .build-panel { grid-column: 4; }
+}
+.build-close { display: none; }
+.build-scroll { position: relative; flex: 1; min-height: 0; padding: var(--space-3) var(--space-4) var(--space-8); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.build .tabs { flex: none; gap: var(--space-4); padding-inline: var(--space-4); }
+.build .tabs button { position: relative; min-height: 2.75rem; color: var(--soft); font-weight: 500; }
+.build .tabs button:hover { color: var(--text); } .build .tabs button:focus-visible { outline-offset: -3px; }
+
+/* The page in its frame. It's drawn as large as its window would be, and then smaller. */
+.build-room { position: absolute; inset: 0; overflow: clip; }
+.build-frame { position: absolute; inset-block-start: 0; display: block; border: 0; background: #fff; transform-origin: 0 0; transition: width var(--change) var(--glide); }
+.build-frame:dir(rtl) { transform-origin: 100% 0; }
+.is-dragging, .is-dragging * { cursor: grabbing !important; -webkit-user-select: none; user-select: none; }
+.build-ghost { position: fixed; z-index: 60; inset: 0 auto auto 0; max-height: 15rem; border-radius: 10px; background: #fff; box-shadow: 0 0 0 2px var(--you), var(--shadow-window); opacity: .94; pointer-events: none; will-change: transform; }
+
+/* What can be added. */
+.build-all { display: grid; gap: var(--space-5); margin-top: var(--space-4); }
+.build-group h2 { margin-bottom: var(--space-2); color: var(--faint); font-size: var(--size-small); }
+.build-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr)); gap: var(--space-2); }
+.build-tile { display: grid; align-content: center; justify-items: center; gap: .375rem; min-width: 0; min-height: 4rem; padding: .375rem .25rem; border: 1px solid var(--edge); border-radius: 10px; background: var(--panel); font-size: var(--size-small); line-height: 1.25; text-align: center; cursor: grab; transition: border-color var(--touch), background-color var(--touch), box-shadow var(--touch); }
+.build-tile .icon { width: 1.375rem; height: 1.375rem; color: var(--soft); }
+.build-tile:hover, .build-section:hover .build-shot { border-color: var(--field); box-shadow: var(--shadow-low); }
+.build-tile:hover .icon { color: var(--text); }
+.build-tile span { max-width: 100%; overflow-wrap: anywhere; hyphens: auto; }
+.build-tile, .build-section, .build-tree [role="treeitem"] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: pan-y; }
+.build-sections { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: var(--space-4) var(--space-3); }
+.build-section { display: grid; gap: .375rem; min-width: 0; color: var(--soft); font-size: var(--size-small); text-align: start; cursor: grab; }
+.build-section:hover { color: var(--text); }
+.build-shot { display: block; width: 100%; min-height: 3rem; border: 1px solid var(--edge); border-radius: var(--round); background: #fff; overflow: hidden; transition: border-color var(--touch), box-shadow var(--touch); }
+.build-section:focus-visible, .build-tile:focus-visible { border-radius: 10px; }
+
+/* An empty page. */
+.build-start { position: absolute; inset: 0; display: grid; overflow: auto; background: var(--page); }
+.build-start > div { display: grid; justify-items: center; gap: var(--space-2); width: min(60rem, 100%); margin: auto; padding: var(--space-8) var(--space-6); text-align: center; }
+.build-start h2 { font-size: var(--size-title); letter-spacing: -.02em; } .build-start p { color: var(--soft); text-wrap: pretty; }
+.build-start-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-5); width: 100%; margin-block: var(--space-5) var(--space-3); }
+.build-start .build-shot { width: 100%; height: auto !important; aspect-ratio: 16 / 10; } .build-start .build-section { cursor: pointer; text-align: center; align-content: start; }
+.build[data-dragging] .build-start { opacity: 0; pointer-events: none; }
+
+/* What is chosen. */
+.build-page { padding-top: var(--space-4); } .build-page:focus-visible { outline-offset: -2px; } .build-page > h2 { font-size: 1rem; font-weight: 550; } .build-nothing { margin: .25rem 0 var(--space-5); }
+.build-page .review { margin-bottom: var(--space-4); } .build-page dl { margin-bottom: var(--space-4); } .build-page .address { flex-wrap: wrap; }
+.build-panel[data-none] > :not(.build-page, .build-close) { display: none; } .build-panel:not([data-none]) > .build-page { display: none; }
+.build-marks { display: grid; gap: var(--space-3); } .build-marks:empty { display: none; } .build-marks .mark { margin: .75rem 0 0; } .build-page .build-marks:not(:empty) { margin-bottom: var(--space-5); } .build-marks[data-busy] .button { opacity: .6; }
+.build-panel > .build-marks { position: relative; max-height: 45%; padding: 0 var(--space-4) var(--space-2); overflow: hidden auto; }
+.chosen-picture { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); } .chosen-picture-shot img { display: block; width: 100%; max-height: 10rem; border-radius: var(--round); object-fit: contain; } .chosen-picture-shot { flex: 1 0 100%; } .chosen-picture-shot:empty { display: none; }
+.build-about { padding: var(--space-3) var(--space-4) 0; }
+.build-about h2 { display: flex; align-items: center; gap: var(--space-2); font-size: 1rem; font-weight: 550; } .build-about h2 .icon { color: var(--soft); }
+.build-path { display: flex; flex-wrap: wrap; margin-bottom: .125rem; color: var(--faint); font-size: var(--size-small); }
+.build-path button { min-height: 1.5rem; text-decoration-color: transparent; } .build-path button + button::before { content: "/"; display: inline-block; margin-inline: .375rem; color: var(--faint); }
+.build-panel [data-fields] { display: grid; align-content: start; gap: var(--space-4); padding-top: var(--space-4); }
+.build-for { display: grid; gap: .375rem; min-width: 0; padding-bottom: var(--space-3); border-bottom: 1px solid var(--rule); } .build-for legend { padding: 0; margin-bottom: .375rem; color: var(--soft); }
+.build-for .segments { display: grid; grid-template-columns: auto 1fr 1fr; } .build-for label { padding-inline: .5rem; }
+.build-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; align-items: end; gap: var(--space-3); min-width: 0; padding-bottom: var(--space-4); border-bottom: 1px solid var(--rule); }
+.build-fields:last-child { border: 0; }
+.build-fields > * { grid-column: span 2; } .build-fields > .is-half { grid-column: span 1; }
+.build-fields legend { padding: 0; margin-bottom: var(--space-2); font-weight: 550; }
+.build-fields .field-label { color: var(--soft); font-weight: 400; }
+.build-label { display: flex; align-items: center; gap: .375rem; min-height: 1.25rem; } .build-label > :first-child { min-width: 0; margin-inline-end: auto; }
+.build-from { color: var(--faint); font-size: .75rem; white-space: nowrap; }
+.field[data-from="here"] .field-label::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: .375rem; border-radius: 50%; background: var(--you); vertical-align: .125em; }
+.build-back { position: relative; display: grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: 5px; color: var(--faint); } .build-back .icon { width: .875rem; height: .875rem; }
+.build-back:hover { background: var(--block); color: var(--text); } .build-back::after { content: ""; position: absolute; inset: -4px; }
+.build-under:not(:has(> :not([hidden]))) { display: none; } .build-under { display: grid; gap: .375rem; }
+.build-reminder { padding: .375rem .625rem; border-radius: var(--round); background: var(--you-tint); color: var(--you-text); font-size: var(--size-small); text-wrap: pretty; }
+.build-segments { display: flex; padding: 2px; border-radius: var(--round); background: var(--block); }
+.build-segments button { display: grid; flex: 1; place-items: center; min-width: 0; min-height: calc(var(--control) - 4px); padding: .125rem .375rem; border-radius: 6px; color: var(--soft); font-size: var(--size-small); font-weight: 500; line-height: 1.2; }
+.build-segments button:hover { color: var(--text); } .build-segments button[aria-pressed="true"] { background: var(--panel); box-shadow: var(--shadow-low), 0 0 0 1px var(--rule); color: var(--text); }
+.build-segments button[aria-pressed="true"][data-is="from"] { background: none; box-shadow: inset 0 0 0 1px var(--field); }
+.build-length { display: grid; gap: .375rem; }
+.build-left [type="search"]:placeholder-shown { text-overflow: ellipsis; }
+.build-panel .input { padding-inline: .625rem; } .build-panel select.input { padding-inline-end: 1.875rem; } .build-panel .input-icon .icon { right: .5rem; width: 1rem; }
+button.build-color, button.build-color:hover { background: var(--panel); border-color: var(--field); }
+.build-color { display: flex; align-items: center; gap: .5rem; text-align: start; cursor: pointer; } .build-color span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.build-swatch { flex: none; width: 1.25rem; height: 1.25rem; border-radius: 5px; box-shadow: inset 0 0 0 1px light-dark(#15181c33, #ffffff40); }
+.build-swatch.is-none { background: linear-gradient(to top right, transparent calc(50% - 1px), var(--danger) calc(50% - 1px), var(--danger) calc(50% + 1px), transparent calc(50% + 1px)); }
+.build-colors[popover] { width: 16rem; padding: var(--space-3); position-area: bottom span-left; } .build-icons[popover] { display: grid; gap: var(--space-2); width: 19rem; max-width: calc(100vw - 2rem); padding: var(--space-3); position-area: bottom span-left; } .build-icons:not(:popover-open) { display: none; }
+.build-swatches { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin-bottom: var(--space-3); }
+.build-swatches button { display: flex; align-items: center; gap: .5rem; min-height: var(--control-small); min-width: 0; padding: .25rem .375rem; border-radius: var(--round-mark); font-size: var(--size-small); line-height: 1.2; text-align: start; }
+:is(.build-swatches, .build-icon-grid) button:hover { background: var(--raised); } :is(.build-swatches, .build-icon-grid) button[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--text); }
+.build-own { display: grid; gap: .25rem; margin-bottom: var(--space-2); font-size: var(--size-small); } .build-own-color { display: flex; gap: .375rem; }
+.build-own-color [type="color"] { flex: none; width: var(--control); height: var(--control); padding: 2px; border: 1px solid var(--field); border-radius: var(--round); background: none; cursor: pointer; }
+.build-icons.is-over { box-shadow: var(--shadow-float), inset 0 0 0 2px var(--you); } .build-icon-found { max-height: 15rem; margin-inline: calc(-1 * var(--space-1)); padding-inline: var(--space-1); overflow: auto; }
+.build-icon-found h3 { padding: var(--space-2) 0 .25rem; color: var(--soft); font-size: var(--size-small); font-weight: 550; } .build-icon-found section:first-child h3 { padding-top: 0; }
+.build-icon-bring > p { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem var(--space-3); } .build-icon-bring [role="status"] { overflow-wrap: anywhere; } .build-icon-bring [role="status"] > p:not(:empty) { margin-top: var(--space-2); }
+.build-icon-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.build-icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--side, 2.25rem), 1fr)); gap: 2px; }
+@media (max-width: 60rem), (pointer: coarse) { .build-icons { --side: 2.75rem; } .build-icon-found { max-height: min(20rem, 45dvh); } }
+.build-icon-grid button:not([hidden]) { display: grid; place-items: center; aspect-ratio: 1; border-radius: var(--round-mark); } .build-icon-grid svg { width: 1.375rem; height: 1.375rem; }
+.build-icon-now:empty { display: none; }
+.build-picture-field { display: grid; justify-items: start; gap: var(--space-2); }
+.build-picture { display: grid; place-items: center; overflow: hidden; border-radius: var(--round); background: var(--raised); } .build-picture:empty { display: none; }
+.build-picture img { display: block; width: 100%; max-height: 10rem; object-fit: contain; }
+
+/* What the page is made of. */
+.build-tree { margin-inline: calc(-1 * var(--space-2)); }
+.build-tree [role="treeitem"] { position: relative; display: flex; align-items: center; gap: .375rem; min-height: 2.125rem; padding-inline: calc((var(--level) - 1) * .875rem) .375rem; border-radius: var(--round-mark); cursor: grab; }
+.build-tree [role="treeitem"]:hover { background: var(--raised); } .build-tree [aria-selected="true"] { background: var(--you-tint) !important; }
+.build-tree [role="treeitem"]:focus-visible { outline-offset: -2px; }
+.build-tree .icon { width: 1rem; height: 1rem; color: var(--soft); }
+.build-open { display: grid; flex: none; place-items: center; width: 1.25rem; height: 1.75rem; } .build-open .icon { transition: rotate var(--touch); } [aria-expanded="true"] > .build-open .icon { rotate: 90deg; }
+.build-tree-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .build-tree-name b { font-weight: 500; } .build-tree-name span { color: var(--faint); font-size: var(--size-small); }
+.build-mark { flex: none; width: .5rem; height: .5rem; border-radius: 50%; background: var(--you); }
+.build-tree-line { position: absolute; inset-inline: calc((var(--level) - 1) * .875rem + 1.25rem) 0; height: 3px; border-radius: 2px; background: var(--you); pointer-events: none; }
+.build-tree-line.is-before { top: -1.5px; } .build-tree-line.is-after { bottom: -1.5px; } .build-tree-line.is-in { inset: 0; height: auto; border-radius: var(--round-mark); background: none; box-shadow: inset 0 0 0 2px var(--you); }
+.build-tree:not([hidden]) + .build-tree-none { display: none; }
+
+.build-tree [role="treeitem"] .build-tree-tool { display: grid; flex: none; place-items: center; width: 1.5rem; height: 1.75rem; border-radius: 5px; opacity: 0; } .build-tree-tool:hover { background: var(--block); }
+.build-tree [role="treeitem"]:is(:hover, :focus-visible, [aria-selected="true"]) .build-tree-tool, .build-tree .build-tree-tool.is-on { opacity: 1; } .build-tree .is-hidden :is(b, .icon) { color: var(--faint); }
+.build-tree [role="treeitem"]:not(:hover, :focus-visible, [aria-selected="true"]) .build-tree-tool:not(.is-on) { width: 0; }
+.build-rename { min-height: 1.75rem; padding: 0 .375rem; } .build-about .build-rename { min-height: 2rem; font-weight: 550; }
+.build-about .build-label > h2 { overflow: hidden; } .build-about h2 span { overflow: hidden; text-overflow: ellipsis; } .build-about .build-reminder { margin-top: var(--space-2); }
+
+/* What the field at the top finds besides new things. */
+.build-all:empty { display: none; } .build-found { display: flex; align-items: center; gap: .625rem; width: 100%; min-height: var(--control); padding: .25rem .5rem; border-radius: var(--round-mark); color: var(--text); text-align: start; text-decoration: none; }
+.build-found:hover { background: var(--raised); } .build-found .icon { flex: none; width: 1.125rem; height: 1.125rem; color: var(--soft); }
+.build-found > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .build-found b { font-weight: 500; } .build-found small { color: var(--faint); font-size: var(--size-small); }
+.build-found kbd { flex: none; color: var(--faint); font: inherit; font-size: .75rem; }
+
+/* The design of the whole site, and the named styles. */
+.build-row { display: flex; flex-wrap: wrap; gap: .375rem; } .build-row:not(:has(> :not([hidden]))) { display: none; }
+.build-hard:not(:empty) { display: grid; gap: .375rem; margin-top: var(--space-3); }
+.build-tokens details { border-bottom: 1px solid var(--rule); } .build-tokens details[open] { padding-bottom: var(--space-3); }
+.build-tokens summary { display: flex; align-items: center; min-height: 2.75rem; font-weight: 550; cursor: pointer; list-style: none; } .build-tokens summary::-webkit-details-marker { display: none; }
+.build-tokens summary::after { content: ""; width: .4375rem; height: .4375rem; margin-inline: auto .375rem; border: solid var(--soft); border-width: 0 1.5px 1.5px 0; rotate: 45deg; transition: rotate var(--touch); } .build-tokens [open] > summary::after { rotate: 225deg; }
+.build-token { display: flex; align-items: center; gap: .375rem; min-height: var(--control); padding-block: .125rem; } .build-token .field-label { flex: 1; margin: 0; min-width: 0; overflow-wrap: anywhere; color: var(--soft); font-weight: 400; }
+.build-token[data-changed] .field-label::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: .375rem; border-radius: 50%; background: var(--you); vertical-align: .125em; }
+.build-token-part { display: grid; flex: 0 1 4.75rem; min-width: 0; } .build-token-part:has([type="color"]) { flex: none; } [data-token^="font."] { flex-wrap: wrap; } [data-token^="font."] .field-label { flex-basis: 100%; } .build-token-part:has(select) { flex: 1; } .build-token-part .input { width: 100%; padding-inline: .5rem; } .build-token-part small, small.build-token-part { color: var(--faint); font-size: .75rem; }
+.build-token [type="color"] { width: 2.25rem; height: var(--control-small); padding: 2px; border: 1px solid var(--field); border-radius: var(--round-mark); background: none; cursor: pointer; }
+.build-token-heads { min-height: 0; } .build-token-heads small { width: 2.25rem; text-align: center; } .build-token-heads .build-back { visibility: hidden; }
+.build-token:not(.build-token-heads):has(small) { align-items: start; } .build-token:not(.build-token-heads):has(small) .field-label { padding-top: .5rem; } .build-token:has(small) > .build-back { margin-top: .5rem; }
+[data-token^="shadow."] { flex-wrap: wrap; } [data-token^="shadow."] .field-label { flex-basis: 60%; } [data-token^="shadow."] .build-token-part { flex: 1; }
+.build-design-end { position: sticky; inset-block-end: calc(-1 * var(--space-8)); display: grid; gap: .375rem; margin: var(--space-3) calc(-1 * var(--space-4)) calc(-1 * var(--space-8)); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--rule); background: var(--panel); }
+.build-design-end[hidden] { display: none; }
+
+/* The page as text. */
+.build-code-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 2.75rem; padding-inline: var(--space-4); border-bottom: 1px solid var(--rule); } .build-code-top h2 { font-size: var(--size-base); font-weight: 550; }
+.build-code-top .choice { min-height: 2rem; font-size: var(--size-small); }
+.build-code-text { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.build-code-both { display: grid; min-height: 100%; padding-block: var(--space-3); counter-reset: line; }
+.build-code-both > * { grid-area: 1 / 1; min-width: 0; margin: 0; padding: 0 var(--space-3) 0 3.25rem; border: 0; font: 400 .8125rem/1.65 var(--mono); letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; text-align: start; }
+.build-code textarea { z-index: 1; width: 100%; height: 100%; overflow: hidden; resize: none; background: none; color: transparent; caret-color: var(--text); outline: none; } .build-code textarea::selection { background: color-mix(in srgb, var(--you) 28%, transparent); }
+/* What is seen is the colored lines behind it. A long text takes a browser seconds to lay out in a field, so that isn't done until somebody is there. */
+.build-code textarea:not(:hover, :focus) { content-visibility: hidden; }
+.build-code-text:has(:focus-visible) { outline: 2px solid var(--you); outline-offset: -2px; }
+.build-code pre div { position: relative; margin-inline: -3.25rem calc(-1 * var(--space-3)); padding-inline: 3.25rem var(--space-3); counter-increment: line; }
+.build-code pre div::before { content: counter(line); position: absolute; inset-inline-start: 0; width: 2.375rem; color: var(--faint); font-size: .75rem; text-align: end; }
+.build-code .is-chosen { background: color-mix(in srgb, var(--you-tint) 60%, transparent); }
+.build-code .is-wrong { background: var(--danger-tint); box-shadow: inset 3px 0 var(--danger); }
+.build-code pre .is-mark { color: var(--faint); } .build-code pre .is-name { color: light-dark(#8a2f63, #f0a3cd); } .build-code pre .is-key { color: light-dark(#1f56b3, #93bffb); } .build-code pre .is-value { color: light-dark(#256029, #9fd6a2); }
+.build-code > .help { padding: var(--space-2) var(--space-4) var(--space-3); }
+.build-code-problem p { display: grid; grid-template-columns: auto 1fr; gap: .125rem .5rem; padding: .625rem var(--space-4); background: var(--danger-tint); color: var(--danger-text); font-size: var(--size-small); overflow-wrap: anywhere; }
+.build-code-problem .icon { width: 1rem; height: 1.25rem; } .build-code-problem .as-is { display: block; } .build-code-problem code { font: 500 .8125rem/1.4 var(--mono); } .build-code-problem small { grid-column: 2; color: var(--soft); }
+.build-code-list { position: absolute; z-index: 5; width: min(22rem, calc(100% - 1rem)); max-height: 14rem; padding: var(--space-1); overflow: auto; border-radius: 10px; background: var(--panel); box-shadow: var(--shadow-float); }
+.build-code-list > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: .25rem .5rem; border-radius: var(--round-mark); cursor: pointer; } .build-code-list b { font: 500 .8125rem/1.5 var(--mono); } .build-code-list span { min-width: 0; overflow: hidden; color: var(--soft); font-size: var(--size-small); text-overflow: ellipsis; white-space: nowrap; }
+.build-code-list [aria-selected="true"] { background: var(--block); }
+
+/* What floats over the page. */
+.build-adder[popover] { inset: auto; position-area: none; width: min(22rem, calc(100vw - 1.5rem)); max-width: none; max-height: min(30rem, calc(100dvh - 6rem)); margin: 0; padding: var(--space-3); }
+.build-told { position: absolute; inset-block-end: 1rem; inset-inline-start: 1rem; display: grid; justify-items: start; gap: .5rem; }
+.build-by-ai .build-mark, .build-mark.is-by-ai { background: var(--ai); }
+.build-missing { display: flex; align-items: center; gap: .5rem; min-height: var(--control); padding-inline: .875rem; border-radius: 2rem; background: var(--panel); box-shadow: var(--shadow-float); font-weight: 500; } .build-missing:hover { background: var(--raised); }
+.build-notices { position: absolute; z-index: 4; inset-block-start: 0; inset-inline: 0; display: grid; align-content: start; gap: var(--space-2); width: min(32.5rem, 100%); max-height: 60%; margin-inline: auto; padding: .75rem max(.75rem, min(2rem, 100% - 28rem)) 2.5rem; overflow: auto; overscroll-behavior: contain; pointer-events: none; } .build-notices > * { pointer-events: auto; } .build-notices:not(:has(> :not([hidden], template))) { display: none; }
+/* So does the design, about what is only tried out. */
+.build[data-side="design"]:is([data-sheet="add"], [data-sheet="tree"]) [data-waits="design"] { display: none; } @media (min-width: 60.0625rem) { .build[data-side="design"]:not([data-code]) [data-waits="design"] { display: none; } }
+/* The code says itself what is wrong with it, as long as it's there to be seen. */
+.build[data-sheet="code"] [data-waits="code"] { display: none; } @media (min-width: 60.0625rem) { .build[data-code] [data-waits="code"] { display: none; } }
+.build-notices textarea { grid-column: 2; min-height: 4.5rem; max-height: 12rem; margin-top: var(--space-2); field-sizing: content; }
+.build-notices p { overflow-wrap: anywhere; } .build-notices > * { box-shadow: var(--shadow-float); }
+/* A question, and nothing that went wrong or well: it looks like the other windows over the page, whatever is behind it. */
+.build-notices .front-offer { margin: 0; border: 1px solid var(--edge); background: var(--panel); box-shadow: var(--shadow-float); }
+.build-notices blockquote { margin-top: .25rem; padding-inline-start: .75rem; border-inline-start: 2px solid var(--edge); overflow-wrap: anywhere; }
+.build-reminders ul { display: grid; gap: var(--space-3); } .build-reminders li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--space-3); } .build-reminders li:has(.build-picture:not(:empty)) { grid-template-columns: 3.5rem 1fr auto; }
+.build-reminders li > span:not(.build-picture) { color: var(--soft); font-size: var(--size-small); } .build-reminders li b { display: block; color: var(--text); font-size: var(--size-base); }
+.build-stage > .without-script { margin: var(--space-6); }
+.build-bar { display: none; }
+.build-plain { max-width: 46rem; margin-inline: auto; padding: var(--space-6) var(--space-4) var(--space-8); } .build-plain > * + * { margin-top: var(--space-4); } .build-plain .buttons { flex-wrap: wrap; }
+
+@media (max-width: 80rem) { .build-body { grid-template-columns: 14rem minmax(0, 1fr) 17rem; } .build[data-code] .build-body { grid-template-columns: minmax(20rem, 34%) minmax(0, 1fr) 17rem; } .build-code-button span { display: none; } .build-code-button { width: var(--control); padding: 0; } }
+/* A phone, and a tablet that is held upright. */
+@media (max-width: 60rem) {
+  .build { grid-template-rows: auto minmax(0, 1fr) auto; }
+  .build-top { gap: .25rem; padding-inline: .375rem .5rem; } .build-title { flex: 1 1 4rem; } .build-top .save-state { margin: 0; } .build-code-button, .build-page-button { display: none; }
+  .build-body, .build[data-code] .build-body { display: block; }
+  .build-stage { position: absolute; inset: 0; }
+  :is(.build-left, .build-panel, .build-code), .build[data-code] .build-left { position: absolute; z-index: 10; inset: auto 0 0; display: flex; height: min(62%, 30rem); border: 0; border-radius: var(--round-window) var(--round-window) 0 0; box-shadow: var(--shadow-window); visibility: hidden; translate: 0 102%; transition: translate var(--change) var(--glide), visibility var(--change); }
+  .build:is([data-sheet="add"], [data-sheet="tree"]) .build-left, .build[data-sheet="panel"] .build-panel, .build[data-sheet="code"] .build-code { visibility: visible; translate: 0; }
+  /* What is dragged out of a sheet needs the page behind it. */
+  .build[data-dragging] :is(.build-left, .build-panel, .build-code) { visibility: hidden; translate: 0 102%; }
+  .build[data-sheet="code"] .build-code { height: 72%; }
+  .build-close { position: absolute; z-index: 2; inset-block-start: 0; inset-inline-end: .25rem; display: inline-flex; } .build-code-top { padding-inline-end: 3.25rem; }
+  .build-bar { display: grid; grid-template-columns: repeat(4, 1fr); padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--rule); background: var(--panel); }
+  .build-bar button { display: grid; justify-items: center; align-content: center; gap: .125rem; min-height: 3.5rem; color: var(--soft); font-size: .75rem; font-weight: 500; } .build-bar button[aria-expanded="true"] { color: var(--text); background: var(--raised); }
+  .build-tiles { grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); } .build-tree [role="treeitem"] { min-height: 2.75rem; } .build-back { width: 2rem; height: 2rem; } .build-about .build-label .build-back { width: 2.75rem; height: 2.75rem; } .build-tree .build-tree-tool { width: 2.25rem !important; height: 2.5rem !important; } .build-found { min-height: 2.75rem; } .build-token .build-back { width: 2.75rem; height: 2.75rem; } .build-token [type="color"] { width: 2.75rem; height: 2.75rem; } .build-token .build-back { margin-top: 0 !important; } .build-back::after { inset: -6px; } .build-segments button { min-height: 2.75rem; }
+  .build-code-both > * { font-size: 1rem; }
+}
+@media (max-width: 40rem) {
+  :is(.build-widths, .build-turn, .build-top .not-on-phone, .build-steps [data-do="redo"], .build .is-long) { display: none; }
+  .build-name { flex-direction: column; align-items: stretch; gap: 0; } .build-title { flex: none; width: 100%; min-width: 0; min-height: 2.75rem; padding-bottom: 1rem; field-sizing: fixed; } .build-state { margin-top: -1.125rem; padding-inline: .5rem; font-size: .75rem; line-height: 1.2; pointer-events: none; } .build-state > :last-child { flex: none; } .build-state:not(:has([data-save="saved"], [data-save="saving"])) > :last-child { display: none; } .build-state > :last-child::before { content: "·"; margin-inline: .25rem; }
+  .build .build-look-as { display: grid; padding-block: .375rem; border-block: 1px solid var(--rule); } .build-look-as legend { padding: .375rem .625rem .125rem; color: var(--soft); font-size: var(--size-small); float: inline-start; } .build-look-as button { display: flex; align-items: center; gap: .625rem; width: 100%; min-height: 2.75rem; padding: .25rem .875rem; border-radius: var(--round-mark); text-align: start; } .build-look-as [aria-pressed="true"] { background: var(--block); font-weight: 550; }
+  .build-start > div { padding: var(--space-5) var(--space-4); } .build-start-tiles { grid-template-columns: 1fr 1fr; gap: var(--space-3); } }
+@media (max-width: 24rem) { .build-top { gap: .125rem; padding-inline: .125rem; } .build-top .button-icon { width: 2.5rem; padding: 0; } .build-top .button-solid { padding-inline: .625rem; } .build-title, .build-state { padding-inline: .25rem; } }
+/* A window that is low, as when everything is drawn twice as large: a sheet has all of it. */
+@media (max-width: 60rem) and (max-height: 32rem) {
+  :is(.build-left, .build-panel, .build-code), .build[data-code] .build-left, .build[data-sheet="code"] .build-code { height: 100%; border-radius: 0; }
+  .build-bar button { min-height: 2.75rem; } .build-notices { max-height: 100%; }
+}

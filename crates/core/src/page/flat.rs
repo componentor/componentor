@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{BlockId, Element, MAX_DEPTH, Page, element};
+use super::{BlockId, Element, Elements, MAX_DEPTH, Page, element};
 use crate::Result;
 
 /// A place that holds elements: the page itself, or a slot of an element.
@@ -47,16 +47,22 @@ pub(super) fn slots(places: &Places) -> BTreeMap<BlockId, &Slot> {
         .collect()
 }
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone)]
 pub(super) struct Flat {
     /// Every element, without what is inside it.
     pub elements: BTreeMap<BlockId, Element>,
     pub places: Places,
+    /// The set that the page was read with.
+    pub set: Elements,
 }
 
 impl Flat {
     pub fn new(page: &Page) -> Self {
-        let mut flat = Self::default();
+        let mut flat = Self {
+            elements: BTreeMap::new(),
+            places: Places::new(),
+            set: page.elements.clone(),
+        };
         flat.add(&page.root, None);
         flat
     }
@@ -93,11 +99,44 @@ impl Flat {
         })
     }
 
+    /// Forget the places in `id`, which is gone.
+    pub fn empty(&mut self, id: BlockId) {
+        let names: Vec<_> = self.inside(id).map(|(name, _)| name.to_owned()).collect();
+        for name in names {
+            self.places.remove(&Some((id, name)));
+        }
+    }
+
     /// Take `id` out of its place. What is inside it stays with it.
     pub fn detach(&mut self, id: BlockId) {
         for inside in self.places.values_mut() {
             inside.retain(|other| *other != id);
         }
+    }
+
+    /// How many levels `id` and what is inside it take.
+    pub fn height(&self, id: BlockId) -> usize {
+        let mut level = vec![id];
+        let mut height = 0;
+        while !level.is_empty() {
+            height += 1;
+            level = level
+                .iter()
+                .flat_map(|id| self.inside(*id).flat_map(|(_, inside)| inside.iter().copied()))
+                .collect();
+        }
+        height
+    }
+
+    /// How many levels are around what is in `slot`.
+    pub fn depth(&self, slot: &Slot) -> usize {
+        let mut depth = 0;
+        let mut around = slot.as_ref().map(|(owner, _)| *owner);
+        while let Some(owner) = around {
+            depth += 1;
+            around = place(&self.places, owner).and_then(|(slot, _)| slot.as_ref().map(|(owner, _)| *owner));
+        }
+        depth
     }
 
     /// The same for all of `ids`.
@@ -111,24 +150,28 @@ impl Flat {
     /// that the page doesn't reach them.
     pub fn build(mut self) -> Result<Option<Page>> {
         let count = self.elements.len();
-        // One that is too deep doesn't have all of them either, and says why.
-        let page = Page { root: self.take(&None) }.checked()?;
+        // One that is too deep doesn't have all of them either, and says so.
+        let page = self.take_page().checked()?;
         Ok((page.elements().count() == count).then_some(page))
     }
 
     /// The same, for a page that more is done to before it's one that may be.
     pub fn build_unchecked(mut self) -> Option<Page> {
         let count = self.elements.len();
-        let page = Page { root: self.take(&None) };
+        let page = self.take_page();
         (page.elements().count() == count).then_some(page)
     }
 
-    /// The elements in `slot`, with everything inside them, taken out of here. What is deeper than any page stays.
-    pub fn take(&mut self, slot: &Slot) -> Vec<Element> {
-        self.take_from(slot, 1)
+    /// What is on the page itself, with everything inside it, taken out of here.
+    pub fn take_page(&mut self) -> Page {
+        Page {
+            root: self.take(&None, 1),
+            elements: self.set.clone(),
+        }
     }
 
-    fn take_from(&mut self, slot: &Slot, level: usize) -> Vec<Element> {
+    /// The elements in `slot`, with everything inside them, taken out of here. What is deeper than any page stays here.
+    fn take(&mut self, slot: &Slot, level: usize) -> Vec<Element> {
         if level > MOST_LEVELS {
             return Vec::new();
         }
@@ -140,7 +183,7 @@ impl Flat {
             };
             let names: Vec<_> = self.inside(id).map(|(name, _)| name.to_owned()).collect();
             for name in names {
-                let inside = self.take_from(&Some((id, name.clone())), level + 1);
+                let inside = self.take(&Some((id, name.clone())), level + 1);
                 if !inside.is_empty() {
                     element.slots.insert(name, inside);
                 }
@@ -155,8 +198,8 @@ impl Flat {
         let element = &self.elements[&id];
         let parent = slot.as_ref().map(|(owner, _)| {
             let owner = &self.elements[owner];
-            (owner.ty.as_str(), owner.version)
+            (owner.ty.as_str(), owner.definition())
         });
-        element::check_place(&element.ty, element.is_known(), parent)
+        element::check_place(&element.ty, element.definition(), parent)
     }
 }

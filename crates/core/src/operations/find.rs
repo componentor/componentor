@@ -537,7 +537,8 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         let in_texts = find.in_texts && search.is_some();
         let page = |fields: &Map<String, Json>| {
             let page = fields.get(CONTENT).filter(|_| in_texts);
-            page.and_then(|page| Page::from_json(page).ok()).unwrap_or_default()
+            page.and_then(|page| Page::from_json(page, &self.elements).ok())
+                .unwrap_or_default()
         };
         let (title, slug, page) = match &draft {
             None => (post.title.clone(), post.slug.clone(), page(&post.fields)),
@@ -547,7 +548,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
                     let page = page(&draft.fields);
                     (draft.title, draft.slug, page)
                 } else {
-                    let body = past::rebased(self.storage, &draft, &post, record.version).await?;
+                    let body = past::rebased(self.storage, &self.elements, &draft, &post, record.version).await?;
                     (body.title, body.slug, body.page)
                 }
             }

@@ -2,14 +2,16 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde_json::{Map, Value as Json, json};
+use serde_json::{Value as Json, json};
 
 use super::{Loaded, Menus};
-use crate::access::{Access, Action, Caller};
-use crate::content::menu::{Goes, MenuItem, Placement, Shows, entries};
-use crate::content::{Menu, Post, PostStatus, all, all_with_ids, language};
+use crate::access::{Access, Action, Caller, roles};
+use crate::content::icon_set::{OwnIcon, icons_with_ids, own_icon};
+use crate::content::menu::{Goes, MenuItem, Placement, Shows, entries, places, texts_to_json};
+use crate::content::{Menu, Post, PostStatus, all, all_with_ids, language, media};
 use crate::operations::Host;
 use crate::operations::entry::subject;
+use crate::page::Pictures;
 use crate::ports::Storage;
 use crate::record::{Kind, Record, Scalar};
 use crate::{Error, Filter, Id, LanguageTag, Query, Result, Target, Timestamp};
@@ -88,6 +90,13 @@ pub struct MenuDetails {
     pub view: MenuView,
     /// The entries that its draft leads to, by their translation groups.
     pub entries: BTreeMap<Id, LeadsTo>,
+    /// The pictures in its draft.
+    pub pictures: Pictures,
+    /// The icons in its draft that the site has itself. One that is gone isn't there.
+    pub icons: BTreeMap<Id, OwnIcon>,
+    /// The roles in its draft that the site doesn't have any more. Nobody has them, so nobody sees what is only for
+    /// them.
+    pub gone_roles: BTreeSet<String>,
 }
 
 /// What a menu is called, where it's only mentioned.
@@ -173,13 +182,10 @@ impl MenuDetails {
     }
 
     fn item(&self, item: &MenuItem) -> Json {
-        let names = item
-            .names
-            .iter()
-            .map(|(tag, name)| (tag.to_string(), name.clone().into()));
         let mut json = json!({ "id": item.id.to_string() });
         match &item.to {
             Goes::Front => json["front"] = true.into(),
+            Goes::Heading => json["heading"] = true.into(),
             Goes::Address(address) => json["address"] = address.clone().into(),
             Goes::Entry(group) => {
                 if let Some(entry) = self.entries.get(group) {
@@ -191,7 +197,21 @@ impl MenuDetails {
                 }
             }
         }
-        json["names"] = Json::Object(names.collect::<Map<_, _>>());
+        json["names"] = texts_to_json(&item.names);
+        item.extras.write_into(&mut json);
+        let gone: Vec<_> = item
+            .extras
+            .seen_by
+            .roles()
+            .filter(|role| self.gone_roles.contains(*role))
+            .collect();
+        if !gone.is_empty() {
+            json["gone_roles"] = json!(gone);
+        }
+        let own_icon = item.extras.icon.as_deref().and_then(own_icon);
+        if own_icon.is_some_and(|icon| !self.icons.contains_key(&icon)) {
+            json["icon_gone"] = true.into();
+        }
         json["items"] = self.items(&item.items);
         json
     }
@@ -229,9 +249,21 @@ impl<S: Storage, H: Host> Menus<'_, S, H> {
     }
 
     pub(super) async fn details(&self, access: &Access, loaded: &Loaded) -> Result<MenuDetails> {
+        let all = places(&loaded.menu.items);
+        let extras = || all.iter().map(|place| &place.item.extras);
+        let mut gone_roles: BTreeSet<String> = extras().flat_map(|extras| extras.seen_by.roles()).cloned().collect();
+        if !gone_roles.is_empty() {
+            for role in roles::list(self.storage).await? {
+                gone_roles.remove(&role.name);
+            }
+        }
+        let own_icons = extras().filter_map(|extras| own_icon(extras.icon.as_deref()?));
         Ok(MenuDetails {
             view: MenuView::new(access, loaded, &self.placements().await?),
             entries: self.led_to(access, entries(&loaded.menu.items)).await?,
+            pictures: media::with_ids(self.storage, extras().filter_map(|extras| extras.picture)).await?,
+            icons: icons_with_ids(self.storage, own_icons).await?,
+            gone_roles,
         })
     }
 

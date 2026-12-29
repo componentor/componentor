@@ -23,8 +23,9 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::Refused`] when the caller may not, [`Error::Overtaken`] when it has changed since, and
-    /// [`Error::Fields`] when a required value is missing.
+    /// Returns [`Error::Refused`] when the caller may not, [`Error::Overtaken`] when it has changed since,
+    /// [`Error::Fields`] when a required value is missing, [`Error::NeedsTitle`] when nothing gives it an address, and
+    /// [`Error::AboveUnpublished`] when what it's under has none.
     pub async fn publish(&self, caller: &Caller, id: Id, seen: Version) -> Result<EntryView> {
         until_written!(self.try_publish(caller, id, seen))
     }
@@ -47,21 +48,17 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
                 .await?
                 .is_some_and(|(above, _)| above.slug.is_empty())
         {
-            return Err(Error::Invalid(
-                "what this is under has no address yet. Publish that first, or give it a slug".into(),
-            ));
+            return Err(Error::AboveUnpublished);
         }
         let makes_slug = post.slug.is_empty();
         if makes_slug {
             post.slug = slug_from(&post.title);
             if post.slug.is_empty() {
-                return Err(Error::Invalid(
-                    "give it a title or a slug first, so that it gets an address".into(),
-                ));
+                return Err(Error::NeedsTitle);
             }
             post = post::with_a_free_slug(self.storage, &post).await?;
         }
-        let body = Body::of_post(&post)?;
+        let body = Body::of_post(&post, &self.elements)?;
         let after = State {
             post: post.into(),
             body,
@@ -102,7 +99,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
             not_in_trash(&before)?;
             self.check_seen(&access, &before, seen).await?;
             let mut after = before.state.clone();
-            after.body = Body::of_post(&after.post)?;
+            after.body = Body::of_post(&after.post, &self.elements)?;
             self.change(&access, &before, after, Action::Discard).await
         })
     }
@@ -184,7 +181,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         if seen == now.version {
             return Ok(());
         }
-        let past = Past::load(self.storage, now.state.post.id).await?;
+        let past = Past::load(self.storage, &self.elements, now.state.post.id).await?;
         let start = past.position_near(seen, access)?;
         let base = past.version_after(start).ok_or(Error::NotFound)?;
         let base = past.states([base]).at(base).await?;

@@ -1,0 +1,117 @@
+// What can be put on a page: every element with its drawing, and sections that are made already, drawn as they'd look here. It's
+// at the side, and once more where somebody presses a plus.
+import { draw } from './miniature.js';
+
+/** How wide a window the sections are drawn for. */
+const WINDOW = 1100;
+
+const make = (name, className, ...inside) => {
+  const element = document.createElement(name);
+  if (className) element.className = className;
+  element.append(...inside);
+  return element;
+};
+
+/** One of the drawings of the core. */
+export function drawing(path) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('aria-hidden', 'true');
+  const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  line.setAttribute('d', path);
+  svg.append(line);
+  return svg;
+}
+
+/** A button with a section in it that is made already. */
+export function sectionTile(section, { sample, look }) {
+  const shot = make('span', 'build-shot');
+  const tile = make('button', 'build-section', shot, make('span', '', section.label));
+  tile.type = 'button';
+  tile.dataset.section = section.name;
+  // Only those that somebody comes to are drawn.
+  const seen = new IntersectionObserver(([{ isIntersecting }]) => {
+    if (!isIntersecting) return;
+    seen.disconnect();
+    draw(shot, { ...sample({ text: section.text }), look, width: WINDOW });
+  });
+  seen.observe(tile);
+  return tile;
+}
+
+export class Add {
+  /** `root` has the field to search in, and a place for the rest. `chosen` hears what somebody pressed:
+   * `{ type }` or `{ section }`. */
+  constructor(root, { catalog, sample, look, chosen, say }) {
+    Object.assign(this, { root, catalog, sample, look, say });
+    this.search = root.querySelector('[type="search"]');
+    this.place = root.querySelector('[data-all]');
+    this.none = root.querySelector('[data-none]');
+    this.search.addEventListener('input', () => this.filter());
+    this.search.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      if (this.search.value.trim()) this.place.querySelector('button:not([hidden])')?.click();
+    });
+    this.place.addEventListener('click', ({ target }) => {
+      const tile = target.closest('button');
+      if (!tile) return;
+      const { type, section } = tile.dataset;
+      chosen(type ? { type } : { section: this.catalog.sections.find(({ name }) => name === section) });
+    });
+    this.fill();
+  }
+
+  fill() {
+    const { catalog } = this;
+    const groups = catalog.groups.map(({ name, label }) => {
+      const tiles = catalog.elements.filter(({ group }) => group === name).map(({ type, icon, label: words, description }) => {
+        const tile = make('button', 'build-tile', drawing(icon), make('span', '', words));
+        tile.type = 'button';
+        tile.dataset.type = type;
+        if (description) tile.title = description;
+        tile.dataset.words = `${words} ${description ?? ''}`.toLocaleLowerCase();
+        return tile;
+      });
+      return this.group(label, make('div', 'build-tiles', ...tiles));
+    });
+    const sections = catalog.sections.map((section) => {
+      const tile = sectionTile(section, this);
+      tile.dataset.words = section.label.toLocaleLowerCase();
+      return tile;
+    });
+    this.place.replaceChildren(...groups, this.group(this.say('ready-made'), make('div', 'build-sections', ...sections)));
+  }
+
+  group(label, tiles) {
+    return make('section', 'build-group', make('h2', '', label), tiles);
+  }
+
+  /** Only what can be at this place: `holder` is the type of what it's in, or null for the page. */
+  only(holder) {
+    this.allowed = (type) => this.catalog.takes(holder, type) || (holder === null && !this.catalog.kind(type).only_in);
+    this.filter();
+  }
+
+  filter() {
+    const wanted = this.search.value.trim().toLocaleLowerCase();
+    let count = 0;
+    for (const group of this.place.children) {
+      let here = 0;
+      for (const tile of group.querySelectorAll('button')) {
+        const { words, type } = tile.dataset;
+        tile.hidden = !words.includes(wanted) || !(this.allowed?.(type ?? 'core/section') ?? true);
+        here += Number(!tile.hidden);
+      }
+      group.hidden = !here;
+      count += here;
+    }
+    this.none.hidden = count > 0;
+  }
+
+  begin() {
+    this.search.value = '';
+    this.filter();
+  }
+}

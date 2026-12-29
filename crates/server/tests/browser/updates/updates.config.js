@@ -2,10 +2,10 @@
 //
 //   npx playwright test --config updates/updates.config.js
 //
-// It builds three versions of the program from the last commit: 0.3.1, 0.3.2 and 0.4.0, which changes the database. They
+// It builds three versions of the program from the last commit: 0.4.0, 0.4.1 and 0.5.0, which changes the database. They
 // trust a key that is made here and thrown away. `OLD=<commit of 0.2.2>` also builds that one, for the way to and from a
-// version that can't leave its visitors to another one. `REAL=<folder>` has the released 0.2.0, 0.2.1 and 0.2.2, each in a
-// folder with its name, and uses them as they are. `UPDATES_KEEP=1` uses the programs of the last time. The Linux programs
+// version that can't leave its visitors to another one. `REAL=<folder>` has the released 0.2.0, 0.2.1, 0.2.2 and 0.3.0, each
+// in a folder with its name, and uses them as they are. `UPDATES_KEEP=1` uses the programs of the last time. The Linux programs
 // run in a container, so Docker is needed for them. `UPDATES_NAME` is what their volumes and the image are called, for two
 // copies of this repository at once, and `UPDATES_PORTS` is where their ports begin. Nothing here contacts GitHub or
 // componentor.com.

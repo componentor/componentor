@@ -25,6 +25,7 @@ use componentor_accounts::session::{self, now};
 use componentor_accounts::{people, second_step};
 use componentor_core::access::identities;
 use componentor_core::access::users::{self, NewUser, Standing};
+use componentor_core::content::menu::Viewer;
 use componentor_core::content::user;
 use componentor_core::operations::QUIET_MINUTES;
 use componentor_core::ports::Storage as _;
@@ -32,6 +33,7 @@ use componentor_core::{Actor, Id, Kind, Query, Record, Scalar};
 use componentor_store_laravel::LaravelStore;
 use laravel::config::config;
 use laravel::db::{self, Builder, col, values};
+use laravel::http::Request;
 use laravel::session::Session;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -91,6 +93,21 @@ pub async fn signed_in(session: &Session) -> laravel::Result<Option<Uuid>> {
     let rows = rows(person).await?;
     let same_round = rows.is_some_and(|(row, _)| session::round(session) == Some(row.session_round));
     Ok(same_round.then_some(person))
+}
+
+/// Who looks at a page of the site, whose routes have no session. It only looks, so visiting the site keeps nobody signed
+/// in. Whoever isn't signed in, or not any more, is a visitor like any other.
+pub async fn viewer(request: &Request) -> laravel::Result<Viewer> {
+    let Some((person, round)) = session::look(request).await? else {
+        return Ok(Viewer::Visitor);
+    };
+    match rows(person).await? {
+        Some((row, _)) if row.session_round == round => {
+            let standing = Standing::of(&LaravelStore::new(), id(person)).await?;
+            Ok(Viewer::User(standing.roles))
+        }
+        _ => Ok(Viewer::Visitor),
+    }
 }
 
 /// Whether this person is a user of the site right now.

@@ -102,8 +102,8 @@ test('the terms and the policy can be read in both languages', async ({ page }) 
   await page.getByRole('link', { name: 'English version' }).click();
   await heading(page, 'Privacy policy');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-  // This server has the words about counting installations, and since the day after those about updates.
-  await expect(page.getByText('Valid from 25 December 2026')).toBeVisible();
+  // This server has the words about counting installations, since the day after those about updates, and then Apple.
+  await expect(page.getByText('Valid from 26 December 2026')).toBeVisible();
   await expect(page.getByText('COMPONENTOR_UPDATES=off')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'When an installation of Componentor contacts us' })).toBeVisible();
 });
@@ -118,12 +118,13 @@ test('the terms and the policy fit and have no accessibility problems, in light 
   await check(page, 'Vilkår for bruk');
   await page.goto('/privacy/no');
   await check(page, 'Personvernerklæring');
-  await page.getByRole('link', { name: 'Versjonen før denne, fra 24. desember 2026' }).click();
-  await expect(page.getByText('Den gjaldt til 25. desember 2026.')).toBeVisible();
+  await page.getByRole('link', { name: 'Versjonen før denne, fra 25. desember 2026' }).click();
+  await expect(page.getByText('Den gjaldt til 26. desember 2026.')).toBeVisible();
   await check(page, 'Personvernerklæring');
   await page.getByRole('link', { name: 'English version' }).click();
-  await expect(page.getByText('It applied until 25 December 2026.')).toBeVisible();
-  await expect(page.getByText('COMPONENTOR_UPDATES')).toHaveCount(0);
+  await expect(page.getByText('It applied until 26 December 2026.')).toBeVisible();
+  await expect(page.getByText('COMPONENTOR_UPDATES=off')).toBeVisible();
+  await expect(page.getByText('Apple')).toHaveCount(0);
   await page.getByRole('link', { name: 'the one that applies now' }).click();
   await expect(page).toHaveURL(/\/privacy$/);
 });

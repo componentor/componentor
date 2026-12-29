@@ -12,7 +12,7 @@ use std::time::Instant;
 
 use componentor_core::access::{Caller, Permissions};
 use componentor_core::operations::{Content, EntryEdit, EntryView, NewEntry, Place};
-use componentor_core::page::Effort;
+use componentor_core::page::{Effort, Elements};
 use componentor_storage_conformance::operations::{Office, ai};
 use memory::{Memory, run};
 use serde_json::{Value as Json, json};
@@ -178,7 +178,7 @@ async fn work(worst: Worst, size: usize) -> Work {
     let mut place: Option<Place> = None;
     for (index, found) in found.iter_mut().enumerate() {
         let effort = Arc::new(Effort::default());
-        let content = Content::within(&storage, office.world(), Arc::clone(&effort));
+        let content = Content::within(&storage, office.world(), Elements::built_in(), Arc::clone(&effort));
         let (id, version) = (site.now.id, site.now.version);
         let start = Instant::now();
         match index {

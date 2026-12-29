@@ -58,11 +58,12 @@ export async function signOut(page) {
 export const somebody = () => `${randomBytes(8).toString('hex')}@example.com`;
 
 /** On the page of a stand-in: say who you are. */
-export async function approve(page, provider, email, { verified = true } = {}) {
+export async function approve(page, provider, email, { verified = true, hide = false } = {}) {
   await heading(page, `Stand-in for ${provider.toLowerCase()}`);
   await page.getByLabel('Name').fill('Ann Example');
   await page.getByLabel('Email address').fill(email);
   if (!verified) await page.getByLabel('Verified').uncheck();
+  if (hide) await page.getByLabel('Hide my address').check();
   // On a busy machine, Firefox now and then ignores a press on this page right after it opens. The page
   // isn't ours, so pressing again hides nothing.
   await expect(async () => {

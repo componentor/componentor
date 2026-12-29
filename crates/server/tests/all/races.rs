@@ -1,20 +1,30 @@
 //! Two people saving at the same time, for real: every storage has connections of its own to a
 //! database of its own, and commits (record 0004, decision 31).
 
-use app::migrations::SITE;
 use componentor_core::ports::{Applied, Storage as _};
 use componentor_core::{ChangeSet, Error, Result};
-use componentor_migrations::Migrator;
-use componentor_migrations::testing::{connect, with_database, with_databases};
+use componentor_migrations::testing::connect;
 use componentor_storage_conformance::access::Team;
 use componentor_storage_conformance::pictures::PictureRaces;
 use componentor_storage_conformance::races::Races;
 use componentor_store_laravel::LaravelStore;
+use futures_util::future::join_all;
 use laravel::db::col;
+
+use super::support::with_site;
 
 /// Rounds after each other in one database, and how many databases do that at the same time.
 const ROUNDS: usize = 5;
 const DATABASES: usize = 5;
+
+/// Runs a test in several databases at the same time, with the number and the URL of each.
+async fn with_databases(test: impl AsyncFn(usize, &str)) {
+    let test = &test;
+    let all = (0..DATABASES).map(async |number| {
+        with_site(async |url| test(number, url).await).await;
+    });
+    join_all(all).await;
+}
 
 /// Writes both at once, and returns the error of the one that lost. Exactly one must win.
 async fn race(storages: &[LaravelStore; 2], pair: [ChangeSet; 2]) -> Error {
@@ -33,13 +43,8 @@ async fn race(storages: &[LaravelStore; 2], pair: [ChangeSet; 2]) -> Error {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn when_two_people_save_at_once_every_rule_holds() {
-    with_databases(DATABASES, async |_, url| {
-        let db = connect(url);
-        Migrator::new(db.clone(), &SITE)
-            .forward(None, &mut |_| {})
-            .await
-            .unwrap();
-        let storage = LaravelStore::on(db);
+    with_databases(async |_, url| {
+        let storage = LaravelStore::on(connect(url));
         let races = Races::start(&storage).await;
         let both = [LaravelStore::on(connect(url)), LaravelStore::on(connect(url))];
 
@@ -93,13 +98,8 @@ async fn when_two_people_save_at_once_every_rule_holds() {
 /// them must be left, whatever either had read (record 0006, decision 25).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_site_keeps_an_administrator_when_two_remove_each_other() {
-    with_databases(DATABASES, async |_, url| {
-        let db = connect(url);
-        Migrator::new(db.clone(), &SITE)
-            .forward(None, &mut |_| {})
-            .await
-            .unwrap();
-        let storage = LaravelStore::on(db);
+    with_databases(async |_, url| {
+        let storage = LaravelStore::on(connect(url));
         let team = Team::start(&storage).await;
         let both = [LaravelStore::on(connect(url)), LaravelStore::on(connect(url))];
         for _ in 0..ROUNDS {
@@ -123,13 +123,8 @@ async fn a_site_keeps_an_administrator_when_two_remove_each_other() {
 /// gone, and never says something else than the index (record 0009, decisions 7, 8 and 25).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn pages_and_pictures_agree_when_two_people_change_them_at_once() {
-    with_databases(DATABASES, async |number, url| {
-        let db = connect(url);
-        Migrator::new(db.clone(), &SITE)
-            .forward(None, &mut |_| {})
-            .await
-            .unwrap();
-        let storage = LaravelStore::on(db);
+    with_databases(async |number, url| {
+        let storage = LaravelStore::on(connect(url));
         let races = PictureRaces::start(&storage).await;
         let (one, other) = (LaravelStore::on(connect(url)), LaravelStore::on(connect(url)));
         let later = async |first: bool| {
@@ -176,15 +171,11 @@ async fn pages_and_pictures_agree_when_two_people_change_them_at_once() {
 /// database as it was then, but the rules are about what is there now.
 #[tokio::test]
 async fn rules_hold_inside_a_transaction_that_began_earlier() {
-    with_database(async |url| {
+    with_site(async |url| {
         if url.starts_with("sqlite") {
             return; // The transaction would keep the other from writing at all.
         }
         let db = connect(url);
-        Migrator::new(db.clone(), &SITE)
-            .forward(None, &mut |_| {})
-            .await
-            .unwrap();
         let storage = LaravelStore::on(db.clone());
         let races = Races::start(&storage).await;
         let [first, second] = races.same_slug_in_plain_writes("hello");

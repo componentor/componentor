@@ -1,0 +1,10 @@
+{
+  "type": "core/quote",
+  "version": 1,
+  "group": "text",
+  "icon": "M9.5 7C6.5 8 5 10 5 13v4h5v-5H7.5M18.5 7c-3 1-4.5 3-4.5 6v4h5v-5h-2.5",
+  "holds": ["core/paragraph", "core/list"],
+  "holds_unknown": true,
+  "styles": ["typography", "margin", "padding", "background", "border", "place"],
+  "example": { "slots": { "default": [{ "type": "core/paragraph", "props": { "text": "The best rye bread in town." } }] } }
+}

@@ -7,10 +7,13 @@
 //! [`ChangeSetBuilder`](crate::ChangeSetBuilder), together with [guards](crate::Guard) for what it
 //! read, and the caller applies the changeset.
 
+pub mod design;
 pub mod draft;
 mod entry;
 pub mod field_group;
 pub mod fields;
+pub mod front_page;
+pub mod icon_set;
 pub mod kept;
 pub mod language;
 pub mod media;
@@ -26,6 +29,8 @@ pub mod user;
 
 pub use draft::Draft;
 pub use field_group::FieldGroup;
+pub use front_page::FrontPage;
+pub use icon_set::{IconSet, OwnIcon};
 pub use kept::Kept;
 pub use language::{Language, MayEdit};
 pub use media::{Picture, PictureFile};

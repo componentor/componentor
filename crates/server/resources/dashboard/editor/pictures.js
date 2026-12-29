@@ -65,8 +65,8 @@ export class InField {
   }
 
   get value() {
-    const { picture, description, decorative } = this.settings;
-    return picture ? { picture, ...(description && { description }), ...(decorative && { decorative }) } : null;
+    const { picture, description, decorative, only_shared: isOnlyShared } = this.settings;
+    return picture ? { picture, ...(description && { description }), ...(decorative && { decorative }), ...(isOnlyShared && { only_shared: true }) } : null;
   }
 
   set value(value) {

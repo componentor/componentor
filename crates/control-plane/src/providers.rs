@@ -3,7 +3,7 @@ use laravel::container::Registrar;
 use laravel::foundation::ServiceProvider;
 
 use crate::installations::Uncounted;
-use crate::sign_in::GitHubDriver;
+use crate::sign_in::{GitHubDriver, apple};
 
 /// The name Laravel knows this library's settings, commands and listeners by.
 pub const CRATE: &str = env!("CARGO_CRATE_NAME");
@@ -23,6 +23,8 @@ impl ServiceProvider for ControlPlane {
     fn register(&self, app: &mut Registrar) {
         app.discover(CRATE);
         app.instance(Uncounted::default());
+        app.instance(apple::Addresses::default());
+        app.instance(apple::Keys::default());
         app.social().extend("github", |_| GitHubDriver::default());
         app.views().namespace("site", laravel::embed!("resources/views"));
     }

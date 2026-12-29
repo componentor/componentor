@@ -1,0 +1,41 @@
+
+/* What only some menus have: icons, headings, a sign for a new tab, and panels. It comes after the usual style on a site
+   that has one of them, and nobody else gets it. */
+nav :is(a, .label, .is-label) { gap: .5rem; } nav .label { display: inline-flex; align-items: center; min-height: 2.75rem; }
+nav svg { flex: none; width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+nav .new-tab { width: .875rem; height: .875rem; margin-inline-start: -.125rem; stroke-width: 2; } :dir(rtl) > .new-tab { transform: scaleX(-1); }
+.heard, footer .only-heard, #menu:not(:popover-open) .only-heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+nav :is(a, .is-label):has(> .only-heard) { position: relative; min-width: 2.75rem; justify-content: center; }
+#menu:popover-open a:has(> .only-heard) { justify-content: start; }
+#menu .label { color: var(--color-faint); font-size: 1rem; } footer .label { color: var(--color-soft); font-size: 1rem; line-height: 1.4; } .has-levels > ul > li > .label { color: var(--color-text); font-weight: 550; }
+#menu:popover-open .label { display: flex; min-height: 3rem; padding-block: .5rem; color: var(--color-text); font-size: 1.25rem; line-height: 1.4; }
+#menu:popover-open li li .label { min-height: 2.75rem; padding-block: .375rem; color: var(--color-faint); font-size: 1.0625rem; }
+/* On the line, a heading is the button that opens what is under it. In the sheet all of it is open. */
+#menu:not(:popover-open) > ul > li > .label { display: none; }
+#menu li > .is-label { gap: .5rem; margin-inline-end: -.25rem; color: var(--color-soft); font-weight: 400; } #menu li > .is-label.is-around { color: var(--color-text); } #menu li > .is-label svg:last-child { margin-inline-start: -.375rem; }
+#menu li > .is-label > svg:first-child:not(:last-child) { width: 1.25rem; height: 1.25rem; }
+
+/* A panel. In the sheet it's a list like any other, with the words and without the pictures. */
+.entry { position: relative; } .entry p { color: var(--color-faint); font-size: .9375rem; line-height: 1.45; text-wrap: pretty; } .entry :is(img, svg.empty) { display: none; }
+.entry > a::after { content: ""; position: absolute; inset: 0; }
+#menu:popover-open .entry > a { min-height: 2.75rem; } #menu:popover-open .entry p { margin-top: -.25rem; padding-bottom: .5rem; }
+#menu:popover-open .is-shared > ul { padding: 0; }
+#menu:not(:popover-open) .panel:popover-open { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(11.5rem, 100%), 1fr)); gap: 1.5rem 2rem; align-items: start; width: min(43.5rem, 100vw - 2.5rem); max-width: none; padding: 1.25rem 1.5rem 1.5rem; }
+#menu:not(:popover-open) ul.panel:popover-open ul { padding: 0; } #menu .panel :is(a, .label) { display: flex; line-height: 1.4; }
+#menu:not(:popover-open) .column > .entry > :is(a, .label) { color: var(--color-text); font-weight: 550; }
+#menu:not(:popover-open) .panel .entry p { margin-top: -.25rem; padding-bottom: .5rem; }
+#menu:not(:popover-open) .panel img { display: block; object-fit: cover; border-radius: 6px; background: var(--color-surface); }
+#menu:not(:popover-open) .column > .entry > img { width: 100%; height: auto; aspect-ratio: 16 / 9; margin-bottom: .25rem; }
+#menu:not(:popover-open) .column li > .has-picture { display: grid; grid-template-columns: 3rem 1fr; gap: 0 .75rem; align-items: center; padding-block: .25rem; }
+#menu:not(:popover-open) .column li > .has-picture > img { grid-row: 1 / span 2; width: 3rem; height: 3rem; margin: 0; }
+@supports (position-area: block-end) {
+  header { anchor-name: --header; }
+  #menu:not(:popover-open) .panel:popover-open { position-anchor: --header; position-area: block-end; justify-self: center; max-height: calc(100% - .5rem); margin: -1rem 0 .5rem; }
+}
+/* The header of a page from the builder is wider and less high. */
+.is-built #menu:not(:popover-open) .panel:popover-open { width: min(var(--width-wide), 100vw - 2 * var(--edge)); margin-top: -.75rem; }
+@supports not selector(:popover-open) { .panel ul { padding-inline-start: 0; } }
+/* Only for whoever previews a menu where not everyone sees the same. */
+.preview nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; width: 100%; border-top: 1px solid var(--color-line); }
+.preview nav a { font-weight: 400; }
+.preview [aria-current] { font-weight: 550; text-decoration-thickness: 3px; }

@@ -16,8 +16,10 @@ use crate::http::middleware::{hide_staff_pages, promises_https, strict_transport
 use crate::installations::{self, Counted};
 use crate::migrations::CONTROL_PLANE;
 use crate::providers::{CRATE, ControlPlane};
-use crate::sign_in::Providers;
-use crate::{bans, deleted, fair_names, guide, hosting, leaving, organizations, routes, site_names, staff, unused};
+use crate::sign_in::{Providers, apple};
+use crate::{
+    bans, deleted, fair_names, guide, hosting, leaving, no_way_in, organizations, routes, site_names, staff, unused,
+};
 
 laravel::db::migrations!(fn laravel_migrations = "database/migrations/laravel");
 
@@ -64,6 +66,23 @@ pub fn configure_with(sign_in: fn(&Config) -> Providers, suppliers: Suppliers) -
             ticks
                 .every(1.hour(), leaving::delete_due)
                 .name("accounts:delete-due")
+                .jitter(5.minutes())
+                .when(|host| host.is_server());
+            // Those that nothing opens since 30 days ago.
+            ticks
+                .every(1.hour(), no_way_in::look)
+                .name("accounts:no-way-in")
+                .jitter(5.minutes())
+                .when(|host| host.is_server());
+            // What Apple sent for sign-ins that nobody finished, and what it told us long ago.
+            ticks
+                .every(1.hour(), apple::clean_up_waiting)
+                .name("apple:clean-up-waiting")
+                .jitter(5.minutes())
+                .when(|host| host.is_server());
+            ticks
+                .every(1.hour(), apple::clean_up_notices)
+                .name("apple:clean-up-notices")
                 .jitter(5.minutes())
                 .when(|host| host.is_server());
             // What a copy of the app left when it stopped, what must be tried again, and what waited for more.
@@ -151,6 +170,9 @@ pub fn configure_with(sign_in: fn(&Config) -> Providers, suppliers: Suppliers) -
             let counts = Counted::at_the_start(config).0;
             if config.section::<Installations>().is_open && !counts {
                 tracing::warn!("Installations aren't counted: COUNTING_WORDS_FROM has no day that has come");
+            }
+            if let Some(trouble) = apple::trouble(config) {
+                tracing::warn!("{trouble}");
             }
             let hosts = config.section::<Hosting>().is_open();
             let opened = guide::opened(config);

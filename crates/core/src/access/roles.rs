@@ -154,7 +154,7 @@ pub fn install<C: Clock, R: Rng>(builder: &mut ChangeSetBuilder<'_, C, R>) -> Re
         for capability in general(name) {
             grant(builder, id, (*capability).to_owned())?;
         }
-        for (post_type, _) in post_type::BUILT_IN {
+        for (post_type, ..) in post_type::BUILT_IN {
             for capability in for_type(name, post_type) {
                 grant(builder, id, capability)?;
             }

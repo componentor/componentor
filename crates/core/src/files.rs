@@ -32,6 +32,11 @@ impl FileKey {
         Ok(Self(random.into_iter().map(letter).collect()))
     }
 
+    /// The key of a file that nobody can get, for what is only shown.
+    pub(crate) fn of_nothing() -> Self {
+        Self("0".repeat(KEY_LENGTH))
+    }
+
     /// The key that `text` is, as it comes back from an address or the database. `None` when it isn't one.
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {

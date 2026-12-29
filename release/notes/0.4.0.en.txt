@@ -1,0 +1,15 @@
+You can now build pages: put sections, texts, pictures and buttons where you want them, and see the page as your visitors do. Menus are much easier to make, too.
+
+- Open a page and drag in what you need, or choose one of the ready-made sections. Everything can be done with the keyboard too, and as code.
+- See and change how the page looks on a computer, a tablet and a phone.
+- Choose the colors, letters and spacing of the whole site under Design. When you change them there, they change on every page.
+- Give a look a name, and use it again in other places.
+- All your pages open in the page builder now. Posts, and content types you have made yourself, still open in the writing editor.
+- Use a page you have built as the front page of your site. You’re asked when you publish your first page, and can change it in the settings. Your newest posts then have an address of their own.
+- Menus are new from the ground up, also on a phone: add items above, below or under others, drag them, duplicate them, and choose what each one leads to.
+- A menu item can have an icon, open in a new tab, be only a heading, or open a wide panel with columns. You choose who sees it: everyone, or only people who are signed in or have certain roles.
+- Use your own icons in menus and on pages: import SVG files or a ZIP file. Files that aren’t safe are left out, and you’re told which.
+- When you choose where a button or a link goes, you can find the page by its title.
+- The dashboard shows which version you have, at the bottom of every page.
+- AI tools that you have connected can build pages too. An AI in your own browser can help on the page you have open, if the browser supports it. Its changes are marked, you can undo them, and it asks you before it publishes anything or moves it to the trash.
+- “Saved” is only shown when what you see is what is stored. Two people can write in the same text at once, and the words of both are kept. If they change the same words or the same setting, the last one counts, and is told what was there. That also goes for you in two windows.

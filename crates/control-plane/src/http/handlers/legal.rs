@@ -16,10 +16,11 @@ pub async fn show(request: Request) -> laravel::Result<Response> {
         .contains(&address)
         .then(|| edition.version());
     let before = legal::before(address, &config());
+    let seo = legal::seo(address);
     let page = data! { text, version, before };
     Ok(view(
         "site::account.legal",
-        data! { assets => &*ASSETS, lang => text.lang, page },
+        data! { assets => &*ASSETS, lang => text.lang, page, seo },
     )
     .render()?
     .into_response())

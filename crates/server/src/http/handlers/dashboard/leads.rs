@@ -1,0 +1,210 @@
+//! Where a link can go, for whoever writes one: the pages and the other entries of the site, found by their titles. A link
+//! has an address, so what is given for each is the one that it has, or will have when it's published.
+
+use componentor_core::LanguageTag;
+use componentor_core::content::{Post, PostStatus, post};
+use componentor_core::operations::Find;
+use componentor_core::visitors::{At, Visitors};
+use fluent_bundle::FluentArgs;
+use laravel::prelude::*;
+use serde::Serialize;
+use serde_json::json;
+
+use super::content::{Desk, caller, name_of, state, types_for};
+use super::menus::home_in;
+use super::visit::Visit;
+use crate::api::ServerHost;
+use crate::http::handlers::visitors::encoded;
+use crate::languages::Language;
+
+/// How many of each type are given. Those who look for another one write more of its title.
+const MOST: u32 = 12;
+
+pub fn routes(route: &mut Router) {
+    route.get("/dashboard/leads", found);
+}
+
+#[derive(Debug, Clone, Default)]
+#[laravel::query]
+struct Asked {
+    /// The words to look for, or the beginning of an address.
+    find: Option<String>,
+    /// The language of the text that the link is in.
+    language: Option<String>,
+    /// An address, to tell what has it.
+    at: Option<String>,
+}
+
+/// Something that a link can lead to.
+#[derive(Debug, Serialize)]
+struct Lead {
+    name: String,
+    /// What kind of thing it is, in words.
+    kind: String,
+    address: String,
+    /// Where it stands, as a name and in words, when visitors can't open it yet.
+    state: Option<(&'static str, String)>,
+}
+
+async fn found(host: Inject<ServerHost>, session: Session, request: Request) -> laravel::Result<Response> {
+    let visit = Visit::begin(session, request).await?;
+    let Some(person) = &visit.person else {
+        return Ok(StatusCode::UNAUTHORIZED.into_response());
+    };
+    let desk = match Desk::open(&visit, person, host).await? {
+        Ok(desk) => desk,
+        Err(response) => return Ok(response),
+    };
+    let Some(visitors) = Visitors::new(desk.storage(), desk.elements().clone()).await? else {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    };
+    let asked: Asked = visit.request.query().await?;
+    let tag = asked.language.and_then(|tag| tag.parse::<LanguageTag>().ok());
+    let tag = tag.unwrap_or_else(|| visitors.main().clone());
+    if let Some(at) = asked.at {
+        return Ok(Json(json!({ "at": at_address(&visit, &visitors, &at).await? })).into_response());
+    }
+    let find = asked.find.unwrap_or_default();
+    // Whoever knows a part of the address writes that. An address elsewhere finds nothing.
+    let find = find.trim().rsplit('/').next().unwrap_or_default();
+    let mut leads = Vec::new();
+    // What it's called in the dashboard finds it too.
+    let is_wanted = |name: &String| name.to_lowercase().contains(&find.to_lowercase());
+    let chosen = visitors.front_page(&tag);
+    let mut fronts = Vec::new();
+    if let Some(address) = visitors.front(&tag) {
+        let page = match chosen {
+            Some(id) => post::load(desk.storage(), id).await?.map(|(page, _)| page.title),
+            None => None,
+        };
+        let (home, kind) = front(&visit, &tag)?;
+        // It's found by both names, and called what it is.
+        fronts.push((page.unwrap_or_else(|| home.clone()), kind, home, address));
+    }
+    if let (Some(_), Some(address)) = (chosen, visitors.posts(&tag)) {
+        let (name, kind) = posts(&visit, &tag)?;
+        fronts.push((name.clone(), kind, name, address));
+    }
+    for (name, kind, home, address) in fronts {
+        if [&name, &kind, &home].into_iter().any(is_wanted) {
+            leads.push(Lead {
+                name,
+                kind,
+                address: encoded(&address),
+                state: None,
+            });
+        }
+    }
+    let (mut more, mut without) = (false, false);
+    for ty in types_for(person).await? {
+        let wanted = Find {
+            post_type: ty.name.clone(),
+            language: Some(tag.clone()),
+            search: Some(find.to_owned()).filter(|find| !find.is_empty()),
+            limit: Some(MOST),
+            ..Find::default()
+        };
+        let list = desk.content().list(&caller(person), &wanted).await?;
+        more |= list.next.is_some();
+        let mut entries = list.entries;
+        entries.sort_by_key(|entry| (entry.post.status != PostStatus::Publish, entry.title.to_lowercase()));
+        let kind = kind_of(&visit, &ty.name)?.map_or_else(|| name_of(&visit, &ty), Ok)?;
+        // The front page is there already.
+        for entry in entries.into_iter().filter(|entry| Some(entry.id) != chosen) {
+            let is_live = entry.post.status == PostStatus::Publish;
+            let post = Post {
+                slug: if is_live { entry.post.slug.clone() } else { entry.slug },
+                ..entry.post
+            };
+            let Some(address) = visitors.address(&post).await?.filter(|_| !post.slug.is_empty()) else {
+                without = true;
+                continue;
+            };
+            let state = state(post.status, false);
+            leads.push(Lead {
+                name: match entry.title.as_str() {
+                    "" => visit.text("no-title")?,
+                    title => title.to_owned(),
+                },
+                kind: kind.clone(),
+                address: encoded(&address),
+                state: match is_live {
+                    true => None,
+                    false => Some((state, visit.text(&format!("status-{state}"))?)),
+                },
+            });
+        }
+    }
+    let mut says = Vec::new();
+    for (is_so, text) in [
+        (more, "menu-add-more"),
+        (without, "leads-without-address"),
+        (leads.is_empty() && !more && !without, "menu-add-found-nothing"),
+    ] {
+        if is_so {
+            says.push(visit.text(text)?);
+        }
+    }
+    Ok(Json(json!({ "found": leads, "says": says.join(" ") })).into_response())
+}
+
+/// What visitors see that the front page is called, and what the dashboard calls it.
+fn front(visit: &Visit, tag: &LanguageTag) -> laravel::Result<(String, String)> {
+    let kind = visit.text("menu-item-front")?;
+    Ok((home_in(tag).unwrap_or_else(|| kind.clone()), kind))
+}
+
+/// The same for the newest posts, when they aren't the front page.
+fn posts(visit: &Visit, tag: &LanguageTag) -> laravel::Result<(String, String)> {
+    let kind = visit.text("front-page-newest")?;
+    let name = Language::of(Some(tag.as_str()), None).text("site-posts", &FluentArgs::new());
+    Ok((name.unwrap_or_else(|_| kind.clone()), kind))
+}
+
+/// What one of a type is called: ours for the ones that every site has.
+fn kind_of(visit: &Visit, ty: &str) -> laravel::Result<Option<String>> {
+    match ty {
+        "page" | "post" => visit.text(&format!("menu-item-{ty}")).map(Some),
+        _ => Ok(None),
+    }
+}
+
+/// What visitors find at an address of this site.
+async fn at_address(
+    visit: &Visit,
+    visitors: &Visitors<'_, crate::limits::Counted>,
+    address: &str,
+) -> laravel::Result<Option<Lead>> {
+    let path = address.split(['?', '#']).next().unwrap_or_default();
+    let Some(path) = path.strip_prefix('/').filter(|path| !path.starts_with('/')) else {
+        return Ok(None);
+    };
+    let path = percent_encoding::percent_decode_str(path.trim_end_matches('/'));
+    let Ok(path) = path.decode_utf8() else {
+        return Ok(None);
+    };
+    let parts: Vec<String> = match path.as_ref() {
+        "" => Vec::new(),
+        path => path.split('/').map(str::to_owned).collect(),
+    };
+    let (name, kind) = match visitors.at(&parts).await {
+        Ok(At::Newest(tag)) if visitors.front_page(&tag).is_some() => posts(visit, &tag)?,
+        Ok(At::Newest(tag)) => front(visit, &tag)?,
+        Ok(At::Entry(shown)) if visitors.is_front(&shown.post) => (shown.post.title, visit.text("menu-item-front")?),
+        Ok(At::Entry(shown)) => {
+            let kind = kind_of(visit, &shown.post.post_type)?;
+            (
+                shown.post.title,
+                kind.map_or_else(|| visit.text("menu-item-entry"), Ok)?,
+            )
+        }
+        Err(componentor_core::Error::NotFound) => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
+    Ok(Some(Lead {
+        name,
+        kind,
+        address: address.to_owned(),
+        state: None,
+    }))
+}

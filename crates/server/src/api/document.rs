@@ -1,9 +1,10 @@
 //! The documentation of the API, as OpenAPI 3.1. It's made from the list of endpoints that the routes come from
 //! too, and the tests check every answer against its schemas.
 
+use componentor_core::page::Elements;
 use serde_json::{Map, Value as Json, json};
 
-use super::endpoints::{ENDPOINTS, Endpoint, Method, OnMenus, OnPictures, Operation};
+use super::endpoints::{ENDPOINTS, Endpoint, Method, OnIcons, OnMenus, OnPictures, Operation};
 use super::schemas::schemas;
 
 /// The whole document.
@@ -25,7 +26,7 @@ pub fn document() -> Json {
         },
         "servers": [{ "url": "/api/v1" }],
         "paths": paths,
-        "components": { "schemas": schemas() },
+        "components": { "schemas": schemas(&Elements::built_in()) },
     })
 }
 
@@ -42,6 +43,8 @@ fn describe(endpoint: &Endpoint) -> Json {
             match endpoint.operation {
                 Operation::Pictures(_) => "The id of the picture.",
                 Operation::Menus(_) => "The id of the menu.",
+                Operation::Icons(OnIcons::Delete | OnIcons::Uses) => "The id of the set, or of one icon.",
+                Operation::Icons(_) => "The id of the set.",
                 _ => "The id of the entry.",
             },
         ),
@@ -69,12 +72,14 @@ fn describe(endpoint: &Endpoint) -> Json {
 
     let mut responses = Map::new();
     let (status, about) = match endpoint.operation {
-        Operation::Create | Operation::Pictures(OnPictures::Upload) | Operation::Menus(OnMenus::Create) => {
-            ("201", "It's made.")
-        }
-        Operation::Delete | Operation::Pictures(OnPictures::Delete) | Operation::Menus(OnMenus::Delete) => {
-            ("204", "It's gone.")
-        }
+        Operation::Create
+        | Operation::Pictures(OnPictures::Upload)
+        | Operation::Menus(OnMenus::Create)
+        | Operation::Icons(OnIcons::Add) => ("201", "It's made."),
+        Operation::Delete
+        | Operation::Pictures(OnPictures::Delete)
+        | Operation::Menus(OnMenus::Delete)
+        | Operation::Icons(OnIcons::Delete) => ("204", "It's gone."),
         _ => ("200", "Done."),
     };
     let mut done = json!({ "description": about });

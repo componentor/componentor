@@ -120,3 +120,21 @@ They let a new version of the app take over while the old one still answers. Dec
 - **Tests:** two in `crates/server/tests/all/backup.rs`, which open and close many at once, in one program and in several. `crates/server/tests/browser/updates/again.updates.js` stops a site right after its version changed.
 - **What stops working:** an app that locks a folder itself (`flock`) and meanwhile closes a database in it waits for itself forever. Lock a file in the folder instead, as `crates/server/src/backup/make.rs` does.
 - **Offered upstream:** not yet.
+
+### 5. TLS is set up with a provider that is named
+
+- **Change:** `tls::crypto_provider` gives the process's provider, and connections to PostgreSQL and the WebSocket server hand it to rustls.
+- **Why:** rustls 0.23.49 deprecated the calls that find it by themselves, and every build warned about it. The provider, the TLS versions and the checks of certificates are the same as before.
+- **Files:** `crates/core/src/tls.rs`, `crates/database/src/db/driver/tls.rs`, `crates/reverb/src/reverb/tls.rs` and its `tests.rs`. In `crates/http/src/session/mod.rs`, a line that only `inertia` needs says so, for the same reason: no warnings.
+- **Tests:** the framework's own for TLS.
+- **What stops working:** nothing.
+- **Offered upstream:** not yet.
+
+### 6. A cookie can be read where no middleware does
+
+- **Change:** `laravel::cookie` also gives `decrypt_value`, which was public in `laravel-rust-http` already.
+- **Why:** the pages of a site have no session and no cookie middleware. Where a menu has items that only some may see, the site reads the session's cookie there, and only then (record 0013, Decision 42).
+- **Files:** `src/cookie.rs`.
+- **Tests:** `who_sees_an_item_is_decided_for_each_visitor` in `crates/server/tests/all/menus.rs`.
+- **What stops working:** nothing.
+- **Offered upstream:** not yet.

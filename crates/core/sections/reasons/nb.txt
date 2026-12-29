@@ -1,0 +1,21 @@
+Tre grunner
+<section>
+  <heading level="2">Derfor velger folk oss</heading>
+  <grid style="columns: 3; gap: space.10; marginBlockStart: space.4" style.tablet="columns: 2" style.phone="columns: 1; gap: space.8">
+    <container style="gap: space.3">
+      <icon icon="heart" style="fontSize: size.2xl"/>
+      <heading level="3">Laget med omtanke</heading>
+      <paragraph style="color: color.soft">Si hva dere gjør bedre enn andre, med ord en nabo ville brukt.</paragraph>
+    </container>
+    <container style="gap: space.3">
+      <icon icon="clock" style="fontSize: size.2xl"/>
+      <heading level="3">Til rett tid</heading>
+      <paragraph style="color: color.soft">Si hva folk kan regne med, for eksempel hvor fort de får svar.</paragraph>
+    </container>
+    <container style="gap: space.3">
+      <icon icon="leaf" style="fontSize: size.2xl"/>
+      <heading level="3">Fra nærområdet</heading>
+      <paragraph style="color: color.soft">Si hva som gjør dere til dem dere er, eller hvor dere kommer fra.</paragraph>
+    </container>
+  </grid>
+</section>

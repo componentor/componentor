@@ -1,0 +1,21 @@
+/* The page as it is for whoever builds it: what is empty can be seen, and nothing on it is pressed by mistake. */
+@layer building {
+  html { overscroll-behavior: none; }
+  .is-built article > :is(h1, .date, .versions, .main-picture), body > :is(header, footer) { opacity: .55; }
+  body > :is(header, footer), .main-picture { pointer-events: none; }
+  .text { min-height: 40vh; padding-block-end: 8rem; }
+  [data-block] { cursor: default; -webkit-touch-callout: none; }
+  [data-block]:not([data-writing], [data-writing] *) { -webkit-user-select: none; user-select: none; }
+  [data-block] iframe { pointer-events: none; }
+  [data-writing], [data-writing] * { cursor: text; }
+  [contenteditable] { outline: none; white-space: pre-wrap; min-width: 1ch; }
+  span[contenteditable] { display: inline-block; }
+  [data-hint]:empty::before, [data-hint]:has(> br:only-child)::before { content: attr(data-hint); color: color-mix(in srgb, currentColor 45%, transparent); font-style: normal; }
+  [data-hint]:has(> br:only-child) > br { display: none; }
+  [data-empty]:not(.text) { min-height: 6rem; min-width: 4rem; border-radius: 6px; outline: 1.5px dashed color-mix(in srgb, currentColor 32%, transparent); outline-offset: -1.5px; background-image: linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor); background-size: 18px 1.5px, 1.5px 18px; background-position: center; background-repeat: no-repeat; }
+  /* An icon that is deleted and had no words: whoever builds here can still find it. */
+  .c-icon:has(> span:empty) { min-width: 2.5rem; min-height: 2.5rem; border-radius: 6px; outline: 1.5px dashed color-mix(in srgb, currentColor 32%, transparent); outline-offset: -1.5px; }
+  ul[data-empty], ol[data-empty], blockquote[data-empty] { min-height: 2.5rem; }
+  [data-lifted] { opacity: .3; }
+  .is-dragging, .is-dragging * { cursor: grabbing !important; }
+}

@@ -6,8 +6,10 @@ use super::clean_up::is_done;
 use super::{Library, Loaded, PictureView};
 use crate::access::{Access, Action, Caller, PictureSubject};
 use crate::changeset::conflict;
-use crate::content::PostStatus;
+use crate::content::menu::places;
+use crate::content::{Menu, MenuItem, PostStatus, all};
 use crate::operations::Host;
+use crate::operations::uses::points_at;
 use crate::ports::{ChangeQuery, Storage};
 use crate::query::{Filter, MAX_LIMIT, Query, Target};
 use crate::record::{Kind, Scalar};
@@ -43,13 +45,23 @@ struct Entry {
     live: bool,
 }
 
-pub(super) fn points_at(pictures: &[Id]) -> Query {
-    let filter = Filter::In {
-        target: Target::Column("to_id".into()),
-        values: pictures.iter().copied().map(Scalar::Id).collect(),
-    };
-    let query = Query::new(Kind::Relation).column_eq("to_kind", Scalar::Text(Kind::Media.as_str().into()));
-    query.filter(filter).limit(MAX_LIMIT)
+/// The menus with any of these pictures in their draft or in what visitors get, by their names. A site has few menus, so
+/// they are read as they are, and nothing else has to know which pictures are in them.
+pub(super) async fn menus_with<S: Storage>(storage: &S, pictures: &[Id]) -> Result<Vec<Menu>> {
+    let mut found = Vec::new();
+    for record in all(storage, Query::new(Kind::Menu)).await? {
+        let menu = Menu::from_record(&record)?;
+        if has_any(&menu.items, pictures) || has_any(&menu.live, pictures) {
+            found.push(menu);
+        }
+    }
+    found.sort_by_cached_key(|menu| (menu.name.to_lowercase(), menu.id));
+    Ok(found)
+}
+
+fn has_any(items: &[MenuItem], pictures: &[Id]) -> bool {
+    let mut all = places(items).into_iter().filter_map(|place| place.item.extras.picture);
+    all.any(|picture| pictures.contains(&picture))
 }
 
 impl<S: Storage, H: Host> Library<'_, S, H> {
@@ -66,7 +78,7 @@ impl<S: Storage, H: Host> Library<'_, S, H> {
     /// The entries that use a picture, with what is true as long as the same ones do. `None` when anything else uses it,
     /// or more than can be counted here.
     async fn entries_with(&self, picture: Id) -> Result<Option<(Vec<Entry>, Guard)>> {
-        let uses = points_at(&[picture]);
+        let uses = points_at(Kind::Media, &[picture]);
         let rows = self.storage.rows(&uses, &["from_kind", "from_id"]).await?;
         if rows.len() >= MAX_LIMIT as usize {
             // There can be more than these, so nobody can be sure.
@@ -125,6 +137,13 @@ impl<S: Storage, H: Host> Library<'_, S, H> {
         let Some((entries, same)) = self.entries_with(picture).await? else {
             return Ok(None);
         };
+        let menus = menus_with(self.storage, &[picture]).await?;
+        if menus
+            .iter()
+            .any(|menu| menu.is_live() && has_any(&menu.live, &[picture]))
+        {
+            return Ok(None);
+        }
         let entries: Vec<_> = entries
             .iter()
             .filter(|entry| entry.live)
@@ -165,13 +184,23 @@ impl<S: Storage, H: Host> Library<'_, S, H> {
         if pictures.is_empty() {
             return Ok(found);
         }
-        let rows = self.storage.rows(&points_at(pictures), &["to_id", "from_id"]).await?;
+        let rows = self
+            .storage
+            .rows(&points_at(Kind::Media, pictures), &["to_id", "from_id"])
+            .await?;
         let users: BTreeSet<_> = rows
             .iter()
             .filter_map(|row| Some((row.id_in("to_id")?, row.id_in("from_id")?)))
             .collect();
         for (picture, _) in users {
             found.entry(picture).or_default().used_in += 1;
+        }
+        for menu in menus_with(self.storage, pictures).await? {
+            let all = places(&menu.items).into_iter().chain(places(&menu.live));
+            let its: BTreeSet<_> = all.filter_map(|place| place.item.extras.picture).collect();
+            for picture in pictures.iter().filter(|picture| its.contains(picture)) {
+                found.entry(*picture).or_default().used_in += 1;
+            }
         }
 
         // Nothing happens to a picture in the trash. So the last thing that did is that someone put it there.

@@ -9,7 +9,7 @@
 {% block actions %}{% if page.may_upload %}<div class="as-is needs-script">{{ upload_button() }}</div>{% endif %}{% endblock %}
 {% block content %}<div class="library" data-library-page>
   <h1 class="hide">{{ t("menu-media") }}</h1>
-  <nav class="tabs list-tabs" aria-label="{{ t("media-show") }}">{% for tab in page.tabs %}<a href="{{ tab.link }}"{% if tab.is_here %} aria-current="page"{% endif %}>{{ t(tab.name) }}{% if tab.count %} <small>{{ tab.count }}</small>{% endif %}</a>{% endfor %}</nav>
+  <nav class="tabs list-tabs" aria-label="{{ t("media-show") }}">{% for tab in page.tabs %}<a href="{{ tab.link }}"{% if tab.is_here %} aria-current="page"{% endif %}>{{ t(tab.name) }}{% if tab.count %} <small>{{ tab.count }}</small>{% endif %}</a>{% endfor %}<a href="/dashboard/icons">{{ t("icons") }}</a></nav>
   {% if page.may_upload %}{{ pick_fields() }}{% call uploads(page.largest) %}{% endcall %}
   <form class="card without-script upload-plain" method="post" action="{{ page.base }}/upload" enctype="multipart/form-data"><div class="field"><label for="files">{{ t("upload-files") }}</label><input id="files" type="file" name="files[]" accept="image/*" multiple required aria-describedby="files-help"><p class="help" id="files-help">{{ t("upload-files-help", most=page.largest, together=page.together) }}</p></div><button class="button button-solid">{{ t("upload") }}</button></form>{% endif %}
   <form id="filter" autocomplete="off" method="get" action="{{ page.base }}" role="search" aria-label="{{ t("search-media") }}">{% if page.asked.show %}<input type="hidden" name="show" value="{{ page.asked.show }}">{% endif %}</form>

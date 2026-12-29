@@ -5,10 +5,13 @@ use std::collections::{BTreeMap, HashMap};
 
 use componentor_accounts::audit::Line;
 use componentor_core::access::Action;
+use componentor_core::content::design::CHANGE as CHANGE_DESIGN;
+use componentor_core::content::front_page::CHANGE as CHANGE_FRONT_PAGE;
 use componentor_core::content::{PostType, all_with_ids};
+use componentor_core::operations::icons::IconCalled;
 use componentor_core::operations::library::{FindPictures, PictureCalled};
 use componentor_core::operations::menus::MenuCalled;
-use componentor_core::operations::{Called, Content, Find, KEEP, Library, Menus};
+use componentor_core::operations::{Called, Content, Find, Icons, KEEP, Library, Menus};
 use componentor_core::ports::StoredChange;
 use componentor_core::{ActorKind, Error, Id, Kind};
 use componentor_design::initials;
@@ -19,7 +22,8 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
 
-use super::content::{Names, When, Who, caller, page_of, types_for, user_of};
+use super::content::{Names, When, Who, caller, name_of_tool, page_of, types_for, user_of};
+use super::icons::page_of as page_of_icons;
 use super::media::page_of as page_of_picture;
 use super::menus::{PAGE as MENUS, name_of_place, page_of as page_of_menu};
 use super::settings::CONNECTIONS;
@@ -242,6 +246,8 @@ struct Known {
     pictures: BTreeMap<Id, PictureCalled>,
     /// Menus, and the places for them.
     menus: BTreeMap<Id, MenuCalled>,
+    /// Icon sets and icons.
+    icons: BTreeMap<Id, IconCalled>,
     /// The content types that the site has.
     types: HashMap<Id, String>,
     connections: HashMap<Uuid, String>,
@@ -256,6 +262,7 @@ impl Known {
     ) -> laravel::Result<Self> {
         let (mut people, mut entries) = (Vec::new(), Vec::new());
         let (mut types, mut pictures, mut menus) = (Vec::new(), Vec::new(), Vec::new());
+        let mut icons = Vec::new();
         let mut has_connections = false;
         for event in events {
             match event {
@@ -263,10 +270,14 @@ impl Known {
                     people.extend(user_of(&event.actor));
                     if event.action.as_deref() == Some(CREATE_TYPE) {
                         types.push(event.entity_id);
+                    } else if event.kind == Kind::Option {
+                        // The site has one design and one front page, and those need no name.
                     } else if event.kind == Kind::Media {
                         pictures.push(event.entity_id);
                     } else if is_menu(event.kind) {
                         menus.push(event.entity_id);
+                    } else if is_icon(event.kind) {
+                        icons.push(event.entity_id);
                     } else {
                         entries.push(event.entity_id);
                     }
@@ -284,6 +295,8 @@ impl Known {
                         pictures.extend(refused.entry_id.map(id));
                     } else if is_about_a_menu(refused) {
                         menus.extend(refused.entry_id.map(id));
+                    } else if is_about_an_icon(refused) {
+                        icons.extend(refused.entry_id.map(id));
                     } else {
                         entries.extend(refused.entry_id.map(id));
                     }
@@ -317,6 +330,14 @@ impl Known {
                 Err(Error::Refused(_)) => BTreeMap::new(),
                 Err(error) => return Err(error.into()),
             },
+            icons: match Icons::new(&LaravelStore::new(), host)
+                .called(&caller(person), icons)
+                .await
+            {
+                Ok(icons) => icons,
+                Err(Error::Refused(_)) => BTreeMap::new(),
+                Err(error) => return Err(error.into()),
+            },
             types: types.collect::<componentor_core::Result<_>>()?,
             connections,
         })
@@ -329,6 +350,12 @@ impl Known {
                 let action = event.action.as_deref().unwrap_or("edit");
                 let did = if action == CREATE_TYPE {
                     visit.text("log-create-type")?
+                } else if event.kind == Kind::Option {
+                    visit.text(match action {
+                        CHANGE_DESIGN => "log-change-design",
+                        CHANGE_FRONT_PAGE => "log-change-front-page",
+                        _ => "log-other",
+                    })?
                 } else if event.kind == Kind::Media {
                     visit
                         .text(&name_of("log-picture", action))
@@ -337,6 +364,10 @@ impl Known {
                     visit
                         .text(&name_of("log-menu", action))
                         .or_else(|_| visit.text("log-menu-change"))?
+                } else if is_icon(event.kind) {
+                    visit
+                        .text(&name_of("log-icon", action))
+                        .or_else(|_| visit.text("log-other"))?
                 } else {
                     super::content::did(visit, Some(action))?
                 };
@@ -345,10 +376,14 @@ impl Known {
                         name: name.clone(),
                         link: None,
                     })
+                } else if event.kind == Kind::Option {
+                    None
                 } else if event.kind == Kind::Media {
                     Some(self.picture(visit, event.entity_id)?)
                 } else if is_menu(event.kind) {
                     Some(self.menu(visit, event.entity_id)?)
+                } else if is_icon(event.kind) {
+                    Some(self.icon(visit, event.entity_id)?)
                 } else {
                     let change = event.operation_id;
                     let link = |entry| match action {
@@ -360,7 +395,7 @@ impl Known {
                 };
                 let who = match user_of(&event.actor) {
                     Some(user) if event.actor.kind == ActorKind::User => self.person(visit, person, uuid(user))?,
-                    _ => self.people.who(person, &event.actor),
+                    _ => self.people.who(visit, person, &event.actor),
                 };
                 Row {
                     // A line that is open stays the same one while somebody writes on.
@@ -402,7 +437,7 @@ impl Known {
         let (who, acts_for) = if refused.is_by_ai() {
             let tool = Who {
                 mark: "ai".into(),
-                name: refused.tool.clone().unwrap_or_default(),
+                name: name_of_tool(visit, refused.tool.as_deref()),
             };
             (tool, Some(who.name))
         } else {
@@ -426,6 +461,8 @@ impl Known {
                         self.picture(visit, entry)
                     } else if is_about_a_menu(refused) {
                         self.menu(visit, entry)
+                    } else if is_about_an_icon(refused) {
+                        self.icon(visit, entry)
                     } else {
                         self.entry(visit, entry, page_of)
                     }
@@ -512,6 +549,19 @@ impl Known {
         })
     }
 
+    fn icon(&self, visit: &Visit, icon: Id) -> laravel::Result<Thing> {
+        Ok(match self.icons.get(&icon) {
+            Some(called) => Thing {
+                name: called.name.clone(),
+                link: called.set.map(page_of_icons),
+            },
+            None => Thing {
+                name: visit.text("log-entry-hidden")?,
+                link: None,
+            },
+        })
+    }
+
     /// Whom or what a line in the audit log is about, when that has a name.
     fn target(&self, visit: &Visit, line: &Line) -> laravel::Result<Option<Thing>> {
         let Some(target) = line.target_id else { return Ok(None) };
@@ -552,8 +602,16 @@ fn is_about_a_menu(refused: &Refused) -> bool {
     Action::MENUS.iter().any(|action| action.as_str() == refused.action)
 }
 
+fn is_about_an_icon(refused: &Refused) -> bool {
+    Action::ICONS.iter().any(|action| action.as_str() == refused.action)
+}
+
 const fn is_menu(kind: Kind) -> bool {
     matches!(kind, Kind::Menu | Kind::MenuLocation)
+}
+
+const fn is_icon(kind: Kind) -> bool {
+    matches!(kind, Kind::IconSet | Kind::Icon)
 }
 
 fn is_about_a_connection(line: &Line) -> bool {
@@ -577,6 +635,10 @@ mod tests {
         names.extend(actions.map(|action| name_of("log-refused", action)));
         names.extend(Action::PICTURES.map(|action| name_of("log-refused", action.as_str())));
         names.extend(Action::MENUS.map(|action| name_of("log-refused", action.as_str())));
+        names.extend(Action::ICONS.map(|action| name_of("log-refused", action.as_str())));
+        names.extend(Action::DESIGN.map(|action| name_of("log-refused", action.as_str())));
+        names.extend(Action::FRONT_PAGE.map(|action| name_of("log-refused", action.as_str())));
+        names.extend([CHANGE_DESIGN, CHANGE_FRONT_PAGE].map(|action| name_of("log", action)));
         names.push(name_of("log-refused", CREATE_TYPE));
         names.extend(refusals::Place::ALL.map(|place| name_of("log-refused", place.as_str())));
         names.extend(What::ALL.map(|what| name_of("log-what", what.as_str())));
@@ -610,6 +672,9 @@ mod tests {
             "create", "change", "publish", "discard", "trash", "restore", "delete", "place",
         ] {
             names.push(name_of("log-menu", did));
+        }
+        for did in ["create", "add", "rename", "delete"] {
+            names.push(name_of("log-icon", did));
         }
         for with in [
             "passkey",

@@ -386,6 +386,26 @@ pub struct ChangeSet {
     pub leaves: Vec<FileKey>,
     /// The most bytes that all pictures may take together after it. `None` when it doesn't matter.
     pub room: Option<u64>,
+    /// Which save of which window it is, when it's one.
+    pub saved: Option<Saved>,
+    /// When it was made.
+    pub at: Timestamp,
+}
+
+/// The last save of a window that somebody writes in, with what came of it. It's written in the same transaction as the
+/// change, so whoever lost the answer can ask again, and the save is never done twice (record 0005).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Saved {
+    /// The window.
+    pub window: Id,
+    /// Which of its saves it was. Only one with a higher number is written.
+    pub number: u64,
+    /// The entry that it saves.
+    pub entry: Id,
+    /// Who works in it.
+    pub person: Id,
+    /// What it was answered.
+    pub answer: Json,
 }
 
 impl ChangeSet {
@@ -418,6 +438,8 @@ impl ChangeSet {
                 takes: Vec::new(),
                 leaves: Vec::new(),
                 room: None,
+                saved: None,
+                at: clock.now(),
             },
             actions: BTreeMap::new(),
             checked: BTreeSet::new(),
@@ -428,7 +450,7 @@ impl ChangeSet {
     /// Whether the changeset writes nothing.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.writes.is_empty()
+        self.writes.is_empty() && self.saved.is_none()
     }
 }
 
@@ -535,6 +557,11 @@ impl<C: Clock, R: Rng> ChangeSetBuilder<'_, C, R> {
     /// Nothing uses the files of `key` after this.
     pub fn leave(&mut self, key: FileKey) {
         self.changes.leaves.push(key);
+    }
+
+    /// Remember which save this is.
+    pub fn save(&mut self, saved: Saved) {
+        self.changes.saved = Some(saved);
     }
 
     /// Take field values as they are. Otherwise a write that changes them is refused, unless it comes

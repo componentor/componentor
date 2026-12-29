@@ -125,10 +125,18 @@ impl Standing {
         }
     }
 
-    /// Whether they may do everything that `role` grants, and so may give it.
+    /// Whether they may do everything that `role` grants, and so may give it. `all` is every role of the site, read at the
+    /// same moment as `role`.
+    ///
+    /// A new content type gives the roles more to do. When that happens after this was read, the role would seem to grant
+    /// more than they may, so what their own roles grant counts as it is in `all` too.
     #[must_use]
-    pub fn covers(&self, role: &Role) -> bool {
-        role.capabilities.iter().all(|capability| self.has(capability))
+    pub fn covers(&self, role: &Role, all: &[Role]) -> bool {
+        let theirs: Vec<&Role> = all.iter().filter(|one| self.roles.contains(&one.name)).collect();
+        let may = |capability: &String| {
+            self.has(capability) || theirs.iter().any(|one| one.capabilities.contains(capability))
+        };
+        role.capabilities.iter().all(may)
     }
 
     /// The changeset fails with a conflict if they lose or change a role before it's written. For changes
@@ -191,7 +199,7 @@ pub async fn add<S: Storage, C: Clock, R: Rng>(
 /// Returns [`Error::NotAllowed`] when they may not, and [`Error::NotFound`] when there's no such role.
 pub async fn may_give<S: Storage>(storage: &S, by: &Standing, name: &str) -> Result<Role> {
     by.require(CREATE_USERS)?;
-    covered(by, roles::find(storage, name).await?)
+    covered(storage, by, name).await
 }
 
 /// Give a user the role called `name`, in place of those they have.
@@ -213,7 +221,7 @@ pub async fn change_role<S: Storage, C: Clock, R: Rng>(
     if by.user() != user {
         by.hold(builder)?;
     }
-    let role = covered(by, roles::find(storage, name).await?)?;
+    let role = covered(storage, by, name).await?;
     changeable(storage, by, user).await?;
     if role.name != ADMINISTRATOR {
         one_is_left(storage, builder, user).await?;
@@ -328,19 +336,26 @@ async fn changeable<S: Storage>(storage: &S, by: &Standing, user: Id) -> Result<
     if !is_active(&record) {
         return Err(Error::NotFound);
     }
-    let theirs = Standing::of(storage, user).await?;
-    if theirs.access.capabilities.iter().all(|capability| by.has(capability)) {
+    let held = held_by(storage, user).await?;
+    let all = roles::list(storage).await?;
+    let mut theirs = all.iter().filter(|role| {
+        held.iter()
+            .any(|row| id(row, "role_id").is_ok_and(|one| one == role.id))
+    });
+    if theirs.all(|role| by.covers(role, &all)) {
         Ok(record)
     } else {
         Err(Error::NotAllowed("this user may do more than you".into()))
     }
 }
 
-fn covered(by: &Standing, role: Role) -> Result<Role> {
-    if by.covers(&role) {
-        Ok(role)
+/// The role called `name`, if it grants nothing that `by` may not do.
+async fn covered<S: Storage>(storage: &S, by: &Standing, name: &str) -> Result<Role> {
+    let all = roles::list(storage).await?;
+    let role = all.iter().find(|role| role.name == name).ok_or(Error::NotFound)?;
+    if by.covers(role, &all) {
+        Ok(role.clone())
     } else {
-        let name = role.name;
         Err(Error::NotAllowed(format!("the role `{name}` may do more than you")))
     }
 }

@@ -6,19 +6,24 @@
 //! | Module | What it does |
 //! |---|---|
 //! | `tree` | reads, checks and moves items |
+//! | `extras` | what an item can have besides a name and a place to lead to |
 //! | `merge` | puts the changes of two people together, and takes one back |
 //! | `location` | the places for menus, and what was chosen for each |
 
+mod extras;
 mod location;
 mod merge;
 mod tree;
 
+pub use extras::{Extras, ExtrasEdit, MAX_ABOUT, Opens, SeenBy, Viewer};
+pub(crate) use extras::{Texts, put_over, texts_to_json};
 pub use location::{LOCATIONS, Location, Placement, Shows, Usual, location};
 pub use merge::{Summary, compare, merge};
 pub use tree::{
-    ANYWHERE, Goes, MAX_ITEMS, MAX_LEVELS, MAX_NAME, MenuItem, Place, Step, check, entries, places, put, step, take,
+    ANYWHERE, Goes, MAX_ITEMS, MAX_LEVELS, MAX_NAME, MenuItem, Place, Step, Where, check, entries, places, put, put_at,
+    step, take,
 };
-pub(crate) use tree::{items_from_json, items_to_json};
+pub(crate) use tree::{copied, items_from_json, items_to_json};
 pub use tree::{tidy_address, tidy_name};
 
 use super::Reader;
@@ -107,7 +112,7 @@ pub(crate) fn check_menu_name(name: &str) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Goes, Menu, MenuItem, check_menu_name};
+    use super::{Extras, Goes, Menu, MenuItem, Opens, SeenBy, check_menu_name};
     use crate::{Id, Timestamp};
 
     #[test]
@@ -116,10 +121,20 @@ mod tests {
             id: Id::from_bytes([2; 16]),
             to: Goes::Entry(Id::from_bytes([3; 16])),
             names: [("nb".parse().unwrap(), "Brød".to_owned())].into(),
+            extras: Extras {
+                about: [("nb".parse().unwrap(), "Bakt i dag".to_owned())].into(),
+                picture: Some(Id::from_bytes([5; 16])),
+                icon: Some("bread".into()),
+                icon_only: true,
+                new_tab: true,
+                opens: Opens::Panel,
+                seen_by: SeenBy::Roles(["editor".to_owned()].into()),
+            },
             items: vec![MenuItem {
                 id: Id::from_bytes([4; 16]),
                 to: Goes::Address("https://e.com".into()),
                 names: [("en".parse().unwrap(), "Elsewhere".to_owned())].into(),
+                extras: Extras::default(),
                 items: Vec::new(),
             }],
         };

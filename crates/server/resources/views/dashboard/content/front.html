@@ -1,0 +1,10 @@
+{# Asks before the front page is taken off the site or moved to the trash, and says what visitors get then. #}
+{% extends "server::dashboard.inside" %}
+{% set here = "/dashboard/content/page" %}{% set trail = [(t("menu-pages"), page.back), (t("front-page"), "")] %}
+{% set label = t("unpublish" if page.action == "unpublish" else "move-to-trash") %}
+{% block title %}{{ label }}{% endblock %}
+{% block content %}<div class="page"><h1>{{ t("front-ask-" ~ page.action) }}</h1>
+{% for one in page.pages %}<p>{{ t("front-ask-text", title=one.title or t("no-title"), address=one.address) }}</p>{% endfor %}
+<p>{{ t("front-ask-again") }}</p>
+<form class="form" method="post" action="{{ page.to }}">{% for name, value in page.fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+<div class="form-end"><button class="button button-danger">{{ label }}</button><a class="button button-line" href="{{ page.back }}">{{ t("cancel") }}</a></div></form></div>{% endblock %}

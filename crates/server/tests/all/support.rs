@@ -1,9 +1,13 @@
 //! A browser at the dashboard, with a device that makes passkeys.
 
+use base64::Engine as _;
+use base64::prelude::BASE64_STANDARD;
+use sha2::{Digest as _, Sha256};
 use std::net::IpAddr;
 use std::process::{Child, Command, Output, Stdio};
 
 use app::people::links::{self, Purpose};
+use componentor_accounts::testing::copies::with_a_migrated_database;
 use componentor_accounts::testing::device::Device;
 use componentor_accounts::testing::pages::sent_cookie;
 use laravel::db::{self, col};
@@ -14,6 +18,13 @@ use serde_json::{Value, json};
 
 /// Whoever needs a lock on a file for itself has this shared. It's held alone while a program starts.
 pub use app::media::worker::STARTING_PROGRAMS;
+
+/// Runs a test with the URL of a new database that is ready for the site. The tables are copied where making them takes long.
+pub async fn with_site(test: impl AsyncFnOnce(&str)) {
+    with_a_migrated_database(app::configure, env!("CARGO_MANIFEST_DIR"), test)
+        .await
+        .unwrap();
+}
 
 /// Start another program.
 pub async fn start_program(command: &mut Command) -> Child {
@@ -286,4 +297,19 @@ pub async fn logged(action: &str) -> u64 {
 
 pub async fn links_left(purpose: Purpose) -> usize {
     links::list(purpose).await.unwrap().len()
+}
+
+/// The look that a page for visitors has inside it, and the page without it. Fails if a browser would refuse it.
+pub fn its_look(page: &TestResponse) -> (String, String) {
+    let html = page.text();
+    let (before, look) = html.split_once("<style>").unwrap();
+    let (look, after) = look.split_once("</style>").unwrap();
+    assert!(!after.contains("<style"));
+    let hash = BASE64_STANDARD.encode(Sha256::digest(look));
+    let policy = page.header("content-security-policy").unwrap();
+    assert!(
+        policy.contains(&format!("style-src 'sha256-{hash}';")),
+        "its own look is refused: {policy}"
+    );
+    (look.to_owned(), format!("{before}{after}"))
 }

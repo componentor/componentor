@@ -50,6 +50,13 @@ pub enum Operation {
     Pictures(OnPictures),
     /// Something with the menus.
     Menus(OnMenus),
+    /// Something with the icon sets.
+    Icons(OnIcons),
+    Design,
+    ChangeDesign,
+    FrontPage,
+    ChangeFrontPage,
+    Elements,
 }
 
 /// What can be done with menus.
@@ -69,6 +76,18 @@ pub enum OnMenus {
     Delete,
     History,
     Undo,
+}
+
+/// What can be done with icon sets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(missing_docs)] // They are the operations' own names.
+pub enum OnIcons {
+    List,
+    Add,
+    Get,
+    Rename,
+    Uses,
+    Delete,
 }
 
 /// What can be done with the library of pictures.
@@ -166,7 +185,7 @@ const WRITE: Endpoint = Endpoint {
     ..READ
 };
 
-/// Every endpoint for content, pictures and menus.
+/// Every endpoint for content, pictures, menus, icons and the design.
 pub static ENDPOINTS: &[Endpoint] = &[
     Endpoint {
         path: "/content/{type}",
@@ -635,5 +654,117 @@ pub static ENDPOINTS: &[Endpoint] = &[
         gives: Some("Menu"),
         can_clash: true,
         ..WRITE
+    },
+    Endpoint {
+        path: "/icon-sets",
+        operation: Operation::Icons(OnIcons::List),
+        name: "listIconSets",
+        about: "The site's own icon sets, by name.",
+        gives: Some("IconSetList"),
+        ..READ
+    },
+    Endpoint {
+        path: "/icon-sets",
+        operation: Operation::Icons(OnIcons::Add),
+        name: "addIcons",
+        about: "Bring icons, in a new set or in one that is there. Those that can't be icons are left out, and it says why.",
+        takes: Some("NewIcons"),
+        gives: Some("AddedIcons"),
+        ..WRITE
+    },
+    Endpoint {
+        path: "/icon-sets/{id}",
+        operation: Operation::Icons(OnIcons::Get),
+        name: "getIconSet",
+        about: "A set with its icons, by name. At most 200 at once.",
+        query: &[optional(
+            "find",
+            "The beginnings of words in the names. Otherwise all icons.",
+        )],
+        gives: Some("IconSetWithIcons"),
+        ..READ
+    },
+    Endpoint {
+        path: "/icon-sets/{id}/rename",
+        operation: Operation::Icons(OnIcons::Rename),
+        name: "renameIconSet",
+        about: "Give a set another name.",
+        takes: Some("IconSetName"),
+        gives: Some("IconSet"),
+        ..WRITE
+    },
+    Endpoint {
+        path: "/icon-sets/{id}/uses",
+        operation: Operation::Icons(OnIcons::Uses),
+        name: "iconUses",
+        about: "The entries and menus that show an icon, or any of a set. An entry counts when visitors see it there, and when only its working copy has it.",
+        gives: Some("IconUses"),
+        ..READ
+    },
+    Endpoint {
+        path: "/icon-sets/{id}",
+        operation: Operation::Icons(OnIcons::Delete),
+        name: "deleteIcons",
+        about: "Delete a set with its icons, or one icon, for good. AI tools can't.",
+        query: &[Parameter {
+            one_of: &["true"],
+            ..optional(
+                "also_used",
+                "Needed for one that is shown somewhere. Those places then show only the words beside it.",
+            )
+        }],
+        method: Method::Delete,
+        gives: None,
+        ..WRITE
+    },
+    Endpoint {
+        path: "/design",
+        operation: Operation::Design,
+        name: "getDesign",
+        about: "The colors, fonts, sizes, room, corners and shadows that the whole site is made with.",
+        gives: Some("Design"),
+        ..READ
+    },
+    Endpoint {
+        path: "/design",
+        operation: Operation::ChangeDesign,
+        name: "changeDesign",
+        about: "Change the design of the site. Visitors see it at once, on every page. AI tools can't.",
+        takes: Some("DesignEdit"),
+        gives: Some("Design"),
+        can_clash: true,
+        ..WRITE
+    },
+    Endpoint {
+        path: "/front-page",
+        operation: Operation::FrontPage,
+        name: "getFrontPage",
+        about: "What the front page shows in each language: the newest posts, or a page. Look here before you take a page off \
+                the site or move it to the trash: when it's the front page, visitors get the newest posts instead.",
+        gives: Some("FrontPage"),
+        ..READ
+    },
+    Endpoint {
+        path: "/front-page",
+        operation: Operation::ChangeFrontPage,
+        name: "changeFrontPage",
+        about: "Choose a published page as the front page, or the newest posts. Visitors see it at once. It takes the right to \
+                change the site's settings, and of an AI tool also the permission to publish.",
+        takes: Some("FrontPageEdit"),
+        gives: Some("FrontPage"),
+        can_clash: true,
+        ..WRITE
+    },
+    Endpoint {
+        path: "/elements",
+        operation: Operation::Elements,
+        name: "listElements",
+        about: "Everything that a page can be made of, with names and explanations: elements, styles and icons.",
+        query: &[optional(
+            "language",
+            "The language of the names, such as `nb`. Otherwise `en`.",
+        )],
+        gives: Some("Elements"),
+        ..READ
     },
 ];

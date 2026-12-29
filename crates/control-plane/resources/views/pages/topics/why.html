@@ -1,0 +1,71 @@
+{# `facts` is there once people can download something: see src/guide.rs. These pages say what holds from 0.3.1 on. #}
+{% extends "site::layouts.topic" %}
+{% from "site::partials.ui" import icon, state, cursor %}
+{% set crumb = "Why Componentor" %}
+{% block title %}Why let AI build on a CMS, not from scratch | Componentor{% endblock %}
+{% block description %}An AI can make a website from nothing. What does it then have to make again, who looks after it, and when don’t you need a CMS at all?{% endblock %}
+{% set faq = [
+  ("Can’t an AI make the sign-in and the history too?", "It can write them. Then somebody has to test them, find the holes, and look after them for as long as the site is up. In Componentor they are the same for everyone, so what is fixed for one site is fixed for all."),
+  ("Does an AI tool have less to do this way?", "It has less to write, because everything around the page is there already. We haven’t measured how much less, so we don’t give a number."),
+  ("Can I change AI tools later?", "Yes. They connect through MCP, an open standard, and your pages are on your site, not in the tool. You can also have several connected at once, or none."),
+  ("Am I locked in?", ("The code is under the MIT license, and the site runs on your own computer or server." if facts else "The code will be under the MIT license, and the site will run on your own computer or server.") ~ " With SQLite, a backup is one file with your texts and pictures. An export that other programs can read is planned.")
+] %}
+{% set parts = [("key", "Sign-in"), ("users", "Rights"), ("undo", "History"), ("media", "Pictures"), ("box", "Backup"), ("download", "Updates")] %}
+{% block parts %}
+<section class="hero wrap hero-topic">
+  <div class="glow" data-loop aria-hidden="true"><i class="glow-ai"></i><i class="glow-you" data-follow></i></div>
+  <h1><span class="line">Let AI skip the CMS</span> <span class="line">and make <span class="pick">your site{{ cursor("AI") }}</span></span></h1>
+  <div class="hero-side">
+    <p class="lead">Ask an AI for a website from nothing, and it also has to make the sign-in, the rights and the history. In Componentor those are made and tested, so it can spend its work on what’s yours.</p>
+    <p class="hero-links"><a class="button button-solid" href="/download">{% if facts %}Try the test version{% else %}See the download plan{% endif %}</a> <a class="link" href="#later">What comes after the first day</a></p>
+  </div>
+  <figure class="show">
+    <div class="builds" role="img" aria-label="Drawing: two ways to make a website with AI. From nothing, the AI makes your words and design, and also sign-in, rights, history, pictures, backup and updates. On Componentor those six are there already, and the AI makes only your words and design.">
+      {% for name, based in [("From nothing", false), ("On Componentor", true)] %}<div class="ui build{% if based %} is-based{% endif %}">
+        <p class="ui-top"><b>{{ name }}</b><span>{{ "One part to make" if based else "Seven parts to make" }}</span></p>
+        <div class="yours"><b>What’s yours</b><span>Your words, your pictures, your look</span>{{ cursor("AI") }}</div>
+        <ul>{% for id, part in parts %}<li>{{ icon(id) }}<span>{{ part }}</span>{% if based %}{{ icon("check") }}{% endif %}</li>{% endfor %}</ul>
+      </div>{% endfor %}
+    </div>
+    <figcaption><i class="key-ai"></i>What the AI has to make</figcaption>
+  </figure>
+</section>
+
+<section class="topic wrap" id="later">
+  <div class="words words-wide"><h2>The first day is the easy part</h2><p>Making a page takes one good request. A website is what happens to it afterwards, and most of that has nothing to do with design.</p>{{ state("test" if facts else "done") }}</div>
+  <ol class="year">
+    {% for when, id, title, text in [
+      ("The first day", "pages", "The site goes out", "You read the draft, and publish it. Was it too early? Take it back."),
+      ("The week after", "users", "A colleague helps out", "Invite them as an author or an editor. They get to the texts, and not to the settings."),
+      ("A month later", "undo", "A text is gone", "Somebody deleted the wrong part. Open the history, and take the earlier version back."),
+      ("In the summer", "phone", "You lose your phone", "It had your passkey. One of your recovery codes lets you in."),
+      ("One night", "shield", "A security fix comes out", ("On a Mac or Linux it installs itself, and the site stays up meanwhile." if not facts or facts.updates_itself else "Make a backup, and put the new version in place of the old one."))
+    ] %}<li class="in in-rise"><p class="year-when">{{ when }}</p>{{ icon(id) }}<h3>{{ title }}</h3><p>{{ text }}</p></li>
+    {% endfor %}
+  </ol>
+</section>
+
+<section class="topic wrap" id="familiar">
+  <div class="split block">
+    <div class="words"><h2>Nobody has to ask an AI to fix a comma</h2><p>There’s a dashboard for people too, and it feels familiar. Posts, pages, media, {% if not facts or facts.has_menus %}menus, {% endif %}users and settings are where you’d look for them. Whoever has run a website before can start at once.</p><p>So the AI is one way to work on the site, and never the only one who knows how it’s made.</p>{{ state("test" if facts else "done") }}</div>
+    <div class="ui listing in in-rise" role="img" aria-label="Drawing of the list of pages in the dashboard. You wrote Visit us and Our bread, both published. An AI tool has made a draft called Christmas hours, which waits for you.">
+      <div class="listing-side">{% for id in ["dashboard","posts","media","pages","menus","users","settings"] %}<i{% if id == "pages" %} class="is-here"{% endif %}>{{ icon(id) }}</i>{% endfor %}</div>
+      <div>
+        <p class="ui-top"><b>Pages</b><span class="fake fake-solid">New page</span></p>
+        {% for title, who, status in [("Visit us", "You", "Published"), ("Our bread", "You", "Published"), ("Christmas hours", "AI", "Draft"), ("About the workshop", "You", "Published")] %}<p class="listing-row{% if who == "AI" %} is-new{% endif %}"><b>{{ title }}</b><i class="by by-{{ who|lower }}">{{ who }}</i><span>{{ status }}</span></p>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="topic wrap" id="when-not">
+  <div class="words"><h2>When you don’t need it</h2></div>
+  <dl class="spec">
+    <div class="in in-rise"><dt>One page that never changes</dt><dd>An invitation for Saturday is a file. Let an AI make it, put it on the web, and be done.</dd></div>
+    <div class="in in-rise"><dt>A program more than a website</dt><dd>A game or a calculator has rules of its own. Componentor is for posts, pages and what people read on them.</dd></div>
+    <div class="in in-rise"><dt>A site that has to work this week</dt><dd>Componentor is an early test version. Look at it now, and wait with the site that your business needs.</dd></div>
+    <div class="in in-rise"><dt>A shop, for now</dt><dd>There’s nothing to sell with yet. A shop is planned as a plugin, after email and forms.</dd></div>
+  </dl>
+</section>
+{% endblock %}

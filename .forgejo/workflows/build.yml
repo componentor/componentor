@@ -92,7 +92,7 @@ jobs:
         run: .forgejo/logged.sh cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Core for wasm32
-        run: .forgejo/logged.sh cargo build -p componentor-core --target wasm32-unknown-unknown
+        run: .forgejo/logged.sh cargo build -p componentor-core -p componentor-platform-browser --target wasm32-unknown-unknown
 
       - name: Core for wasm64
         # Rust ships no standard library for this target yet, so it's built here from source, which
@@ -104,7 +104,7 @@ jobs:
           .forgejo/logged.sh cargo "+$NIGHTLY" build -p componentor-core --target wasm64-unknown-unknown -Z build-std=std,panic_abort
 
       - name: Core and command-line tool tests
-        run: .forgejo/logged.sh cargo test -p componentor-core -p componentor-cli -p componentor-email -p componentor-pictures -p componentor-hosting-wire -p componentor-hosting-worker -p componentor-releases --features componentor-releases/sign
+        run: .forgejo/logged.sh cargo test -p componentor-core -p componentor-platform-browser -p componentor-cli -p componentor-email -p componentor-pictures -p componentor-hosting-wire -p componentor-hosting-worker -p componentor-releases --features componentor-releases/sign
 
       - name: Run at most 12 tests at once
         # Each has connections of its own, and PostgreSQL takes 100 in all. ./test-databases.sh does the same.
@@ -200,6 +200,11 @@ jobs:
       - name: Test the dashboard in Chromium, Firefox and WebKit
         working-directory: crates/server/tests/browser
         run: $GITHUB_WORKSPACE/.forgejo/logged.sh npm test
+
+      # Record 0005, decisions 15 and 26: the same page from the server and from a browser, and dragging into a frame.
+      - name: Test what the builder stands on in Chromium, Firefox and WebKit
+        working-directory: crates/server/tests/browser
+        run: $GITHUB_WORKSPACE/.forgejo/logged.sh npm run test:builder
 
       - name: Keep the log of what failed
         if: failure() && github.event_name == 'push'

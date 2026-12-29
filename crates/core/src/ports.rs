@@ -6,7 +6,7 @@
 //! The async ports use `async fn` in traits without a `Send` bound on purpose: futures in the
 //! browser (`wasm32` and `wasm64`) are not `Send`. Native adapters can still be `Send`.
 
-use crate::changeset::{Actor, ActorKind, ChangeEvent, ChangeSet, Revision, RevisionInfo};
+use crate::changeset::{Actor, ActorKind, ChangeEvent, ChangeSet, Revision, RevisionInfo, Saved};
 use crate::files::{FileKey, FilePath};
 use crate::query::{Page, Query, Row};
 use crate::record::{Kind, Record};
@@ -264,11 +264,19 @@ pub trait Storage {
     /// write expects or an insert's id is taken, and
     /// [`Error::Duplicate`](crate::Error::Duplicate) when another row has one of its unique values.
     /// A guard that doesn't hold returns its own error.
+    /// Returns [`Error::Conflict`](crate::Error::Conflict) too when its [window](Saved) has saved this or something later.
     /// Returns [`Error::NoRoom`](crate::Error::NoRoom) when the pictures would take more bytes than it lets them,
     /// and [`Error::NotFound`](crate::Error::NotFound) when it takes files that aren't set aside any more.
     /// Returns [`Error::Port`](crate::Error::Port) when the database fails. Nothing is written in
     /// any of these cases.
     async fn apply(&self, changes: &ChangeSet) -> Result<Applied>;
+
+    /// The last save of a window, or `None` when it has saved nothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Port`](crate::Error::Port) when the database fails.
+    async fn last_save(&self, window: Id) -> Result<Option<Saved>>;
 
     /// Up to `limit` change events after `after`, in log order.
     ///

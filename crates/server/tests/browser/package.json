@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "playwright test",
+    "test:builder": "playwright test --config builder/trial.config.js",
     "slow-drawings": "node slow-drawings.js"
   },
   "devDependencies": {

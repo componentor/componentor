@@ -24,6 +24,7 @@ pub mod leaving;
 pub mod legal;
 #[path = "../database/migrations/mod.rs"]
 pub mod migrations;
+pub mod no_way_in;
 pub mod notices;
 pub mod organizations;
 pub mod passkeys;

@@ -155,7 +155,10 @@ async fn anyone_can_read_the_terms_and_the_policy(app: Application) {
         for other in others {
             assert_says(&page, &format!("href=\"{other}\""));
         }
-        assert_says(&page, "noindex");
+        assert_says(
+            &page,
+            &format!("<link rel=\"canonical\" href=\"https://componentor.com{path}\">"),
+        );
         for never in ["ga.js", "style=", "src=\"http", "&lt;"] {
             page.assert_dont_see(never);
         }
@@ -601,7 +604,8 @@ async fn every_column_is_in_the_file_or_left_out_on_purpose(_app: Application) -
         (
             "people",
             (
-                "id name email created_at last_signed_in_at session_round protected_since delete_at told_unused_at",
+                "id name email created_at last_signed_in_at session_round protected_since delete_at no_way_in_since \
+                 told_unused_at",
                 "",
             ),
         ),
@@ -750,6 +754,13 @@ async fn every_column_is_in_the_file_or_left_out_on_purpose(_app: Application) -
         ("unreachable_addresses", ("address since", "person_id")),
         // When the app last ran.
         ("last_runs", ("", "name ran_at")),
+        // What Apple told us lives on in the login, the addresses and the log. This only keeps it from counting twice.
+        (
+            "apple_notices",
+            ("", "notice person_id login_id what happened_at heard_at"),
+        ),
+        // Until somebody is back from Apple, and for ten minutes at most.
+        ("pending_sign_ins", ("", "state_hash reply expires_at")),
         // Hashes of the supplier's own numbers.
         ("email_reports", ("", "event seen_at")),
         // Only about accounts that are gone.

@@ -2,7 +2,8 @@
 
 use componentor_core::Id;
 use componentor_core::content::PictureFile;
-use componentor_core::operations::library::{EarlierView, FoundPictures, PictureDetails, PictureView, Uses};
+use componentor_core::operations::Uses;
+use componentor_core::operations::library::{EarlierView, FoundPictures, PictureDetails, PictureView};
 use serde_json::{Value as Json, json};
 
 /// Where the copies of a file are.
@@ -92,10 +93,10 @@ pub fn found(found: &FoundPictures) -> Json {
     })
 }
 
-/// What uses a picture, or any of several.
+/// What uses a picture or an icon, or any of several.
 #[must_use]
 pub fn uses(uses: &Uses) -> Json {
-    let entry = |used: &componentor_core::operations::library::PictureUse| {
+    let entry = |used: &componentor_core::operations::EntryUse| {
         json!({
             "id": used.entry.to_string(),
             "type": used.post_type,
@@ -104,7 +105,12 @@ pub fn uses(uses: &Uses) -> Json {
             "unpublished_changes": used.is_changed,
         })
     };
-    json!({ "entries": uses.entries.iter().map(entry).collect::<Json>(), "others": uses.others })
+    let menu = |(id, name): &(Id, String)| json!({ "id": id.to_string(), "name": name });
+    json!({
+        "entries": uses.entries.iter().map(entry).collect::<Json>(),
+        "menus": uses.menus.iter().map(menu).collect::<Json>(),
+        "others": uses.others,
+    })
 }
 
 /// A file that a picture had before.

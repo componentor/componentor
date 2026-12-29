@@ -17,6 +17,11 @@ export function compare(base, mine, theirs) {
 
 const template = document.querySelector('template[data-meanwhile]');
 const $ = (selector, from) => from.querySelector(selector);
+/** Go to a field. One that nobody types in has something beside it to choose with. */
+const goTo = (element) => {
+  element.closest('details')?.setAttribute('open', '');
+  (element.checkVisibility() ? element : $('a, button', element.parentElement)).focus();
+};
 const write = (element, text) => {
   if (element.textContent !== text) element.textContent = text;
 };
@@ -97,7 +102,7 @@ export class Meanwhile {
   choose(field, isTheirs) {
     Object.assign(field, { base: field.theirs, isAsked: false });
     if (isTheirs) field.write(field.theirs);
-    field.element.focus();
+    goTo(field.element);
     this.show();
     this.chosen();
   }
@@ -107,7 +112,7 @@ export class Meanwhile {
     const asked = this.fields.filter(({ isAsked }) => isAsked);
     for (const [field, row] of this.rows) {
       if (field.isAsked) continue;
-      if (row.contains(document.activeElement)) field.element.focus();
+      if (row.contains(document.activeElement)) goTo(field.element);
       row.remove();
       this.rows.delete(field);
     }
@@ -163,7 +168,7 @@ export class Meanwhile {
     const { gone, goneTyped } = template.dataset;
     const text = this.isTyped ? goneTyped : '';
     for (const [field, row] of this.rows) {
-      if (row.contains(document.activeElement)) field.element.focus();
+      if (row.contains(document.activeElement)) goTo(field.element);
       row.remove();
     }
     this.rows.clear();
@@ -186,24 +191,38 @@ export function labelOf(element) {
 }
 
 const isTicked = ({ type }) => type === 'checkbox' || type === 'radio';
+/** What the server put in a field. */
+const sentIn = (element) => {
+  if (isTicked(element)) return element.defaultChecked;
+  if (!element.options) return element.defaultValue;
+  return ([...element.options].find(({ defaultSelected }) => defaultSelected) ?? element.options[0])?.value;
+};
+/** What a value of a list to choose from is in words. */
+const optionOf = (element, value) => [...(element.options ?? [])].find((option) => option.value === value)?.text;
 
 /** The fields that a form has for people. */
 function fieldsOf(form) {
   const elements = [...form.elements].filter(({ name, type }) => name && !['hidden', 'submit', 'button'].includes(type));
-  return elements.map((element) => ({
-    name: element.name,
-    element,
-    label: labelOf(element),
-    read: () => (isTicked(element) ? element.checked : element.value),
-    write: (value) => {
-      element[isTicked(element) ? 'checked' : 'value'] = value;
-    },
-    sent: (from) => {
-      const other = $(`[name="${CSS.escape(element.name)}"]`, from);
-      return other ? (isTicked(other) ? other.defaultChecked : other.defaultValue) : undefined;
-    },
-    say: (value) => (typeof value === 'string' ? value : template.dataset[value ? 'yes' : 'no']),
-  }));
+  return elements.map((element) => {
+    // As the server has it now. What isn't words by itself says there what it is.
+    let there = element;
+    return {
+      name: element.name,
+      element,
+      label: labelOf(element),
+      read: () => (isTicked(element) ? element.checked : element.value),
+      write: (value) => {
+        element[isTicked(element) ? 'checked' : 'value'] = value;
+        element.dispatchEvent(new CustomEvent('written', { bubbles: true, detail: { ...there.dataset } }));
+      },
+      sent: (from) => {
+        const other = $(`[name="${CSS.escape(element.name)}"]`, from);
+        there = other ?? there;
+        return other ? sentIn(other) : undefined;
+      },
+      say: (value) => there.dataset.says ?? optionOf(there, value) ?? (typeof value === 'string' ? value : template.dataset[value ? 'yes' : 'no']),
+    };
+  });
 }
 
 /** The forms in open windows that others have changed: what the server said when the window opened, and what it says now. */

@@ -6,8 +6,9 @@ const isFiles = ({ dataTransfer }) => dataTransfer?.types.includes('Files');
 /** Whether the pointer went out of the window, and not only from one element to the next. */
 const isOutside = ({ relatedTarget, clientX: x, clientY: y }) => relatedTarget === null && (x <= 0 || y <= 0 || x >= innerWidth || y >= innerHeight);
 
-/** `over` hears every move, and `null` when it ends. `drop` gets the files with their event. */
-export function dropping(over, drop) {
+/** `over` hears every move, and `null` when it ends. `drop` gets the files with their event. Where files have a place only
+ * now and then, `isFor` says whether it's now. A window that is open is above everything else, so the ghost is in it. */
+export function dropping(over, drop, isFor = () => true) {
   let ghost;
   const end = () => {
     ghost?.remove();
@@ -17,11 +18,16 @@ export function dropping(over, drop) {
   addEventListener('dragover', (event) => {
     if (!isFiles(event)) return;
     event.preventDefault();
+    if (!isFor()) {
+      event.dataTransfer.dropEffect = 'none';
+      if (ghost) end();
+      return;
+    }
     if (!ghost) {
       ghost = document.createElement('div');
       ghost.className = 'ghost ghost-files';
       ghost.textContent = counted(words('file'), words('files'), event.dataTransfer.items.length || 1);
-      document.body.append(ghost);
+      (document.querySelector('dialog:modal, .build-icons:popover-open') ?? document.body).append(ghost);
     }
     follow(ghost, event);
     over(event);
@@ -30,7 +36,7 @@ export function dropping(over, drop) {
   addEventListener('drop', (event) => {
     if (!isFiles(event)) return;
     event.preventDefault();
-    drop([...event.dataTransfer.files], event);
+    if (isFor()) drop([...event.dataTransfer.files], event);
     end();
   });
   // No pointer moves while something is dragged. So it was let go somewhere else, or Escape was pressed.

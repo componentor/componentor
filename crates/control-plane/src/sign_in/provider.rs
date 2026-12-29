@@ -1,4 +1,4 @@
-use std::fmt::Debug;
+use std::fmt::{self, Debug};
 use std::pin::Pin;
 use std::sync::Arc;
 
@@ -7,18 +7,18 @@ use laravel::config::Config;
 use laravel::http::Redirect;
 use serde::{Deserialize, Serialize};
 
+use super::apple;
 use super::providers::{GitHub, Google};
 
 pub type Answer<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// One way to prove who you are, with an account somewhere else.
 ///
-/// `nonce` is a random value that belongs to one attempt in one browser. A provider that can put it in
-/// its signed reply must do so, and refuse a reply with another one.
+/// A provider that can put the `nonce` in its signed reply must do so, and refuse a reply with another one.
 ///
 /// The person comes back with a `GET` to `/auth/{key}/callback`. A provider that answers in another
-/// way, as Apple does with a `POST`, keeps the answer at an address of its own and then sends the
-/// browser there.
+/// way, as Apple does with a `POST`, keeps the answer there and then sends the browser to
+/// `/auth/{key}/return`. It says so with [`posts_back`](Provider::posts_back).
 pub trait Provider: Debug + Send + Sync + 'static {
     /// Names it in addresses, settings and the database: at most 32 lower-case letters. It must never
     /// change.
@@ -27,11 +27,63 @@ pub trait Provider: Debug + Send + Sync + 'static {
     /// What people call it.
     fn name(&self) -> &'static str;
 
+    /// Whether its answer comes with a `POST` from its own site, where the browser leaves our session out.
+    fn posts_back(&self) -> bool {
+        false
+    }
+
+    /// Its page for taking away a permission, if it expects us to give the permission back when somebody leaves
+    /// (Decision 40). They must come to it once more for that, because we keep none of its tokens.
+    fn wants_permission_back(&self) -> Option<&'static str> {
+        None
+    }
+
     /// Send the browser to the provider.
-    fn start<'a>(&'a self, nonce: &'a str) -> Answer<'a, laravel::Result<Redirect>>;
+    fn start<'a>(&'a self, secrets: &'a Secrets) -> Answer<'a, laravel::Result<Redirect>>;
 
     /// The browser is back. Check everything the provider says before believing any of it.
-    fn finish<'a>(&'a self, nonce: &'a str) -> Answer<'a, Result<Identity, Refused>>;
+    fn finish<'a>(&'a self, secrets: &'a Secrets) -> Answer<'a, Result<Proved, Refused>>;
+
+    /// Cancel what somebody allowed us, right after they came back for it.
+    fn give_back<'a>(&'a self, _permission: Permission) -> Answer<'a, Result<(), Refused>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+/// Two random values that belong to one attempt in one browser. Laravel's social login has a `state` of its own.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Secrets {
+    pub nonce: String,
+    pub state: String,
+}
+
+/// Who came back from a provider.
+#[derive(Debug)]
+pub struct Proved {
+    pub identity: Identity,
+    /// From a provider that wants it back one day.
+    pub permission: Option<Permission>,
+}
+
+impl From<Identity> for Proved {
+    fn from(identity: Identity) -> Self {
+        Self {
+            identity,
+            permission: None,
+        }
+    }
+}
+
+/// A token that can do nothing here but cancel itself. It's never saved, and never shows in a log.
+pub struct Permission {
+    pub(super) kind: &'static str,
+    pub(super) token: String,
+}
+
+impl Debug for Permission {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Permission(…)")
+    }
 }
 
 /// Who a provider says someone is.
@@ -167,7 +219,7 @@ impl From<social::Error> for Refused {
 pub struct Providers(Vec<Arc<dyn Provider>>);
 
 impl Providers {
-    /// The built-in ones that have a client ID and a secret. The others don't exist for visitors.
+    /// The built-in ones that have everything they need in the settings. The others don't exist for visitors.
     #[must_use]
     pub fn configured(config: &Config) -> Self {
         let mut on = Self::default();
@@ -176,6 +228,9 @@ impl Providers {
         }
         if config.social.client("github").is_some() {
             on = on.with(GitHub);
+        }
+        if let Some(apple) = apple::configured(config) {
+            on = on.with(apple);
         }
         on
     }
@@ -203,6 +258,12 @@ impl Providers {
     #[must_use]
     pub fn keys(&self) -> Vec<&'static str> {
         self.iter().map(Provider::key).collect()
+    }
+
+    /// Whether a provider is on.
+    #[must_use]
+    pub fn has(&self, key: &str) -> bool {
+        self.get(key).is_some()
     }
 
     /// What people call a provider, also one that has been turned off since.

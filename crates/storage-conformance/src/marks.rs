@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use componentor_core::access::{Action, Caller, Permissions};
 use componentor_core::content::PostStatus;
-use componentor_core::operations::{Content, EntryView, Mark, Marks, NewEntry, News, Part, Place};
+use componentor_core::operations::{Content, EntryView, Host as _, Mark, Marks, NewEntry, News, Part, Place};
 use componentor_core::page::{Effort, Element, Look, Pictures, What};
 use componentor_core::ports::{ChangeQuery, Storage};
 use componentor_core::{Error, Kind};
@@ -808,7 +808,8 @@ pub async fn any_series_of_changes_has_the_right_marks<S: Storage>(storage: &S) 
     ];
     let pick = |count| office.site.pick(count);
     let (mut undone, mut clashed, mut kept, mut only_tools) = (0, 0, 0, 0);
-    for round in 0..20 {
+    let rounds = crate::rounds(20);
+    for round in 0..rounds {
         let start = office
             .post(&ada, &format!("Entry {round}"), &["one two", "three", "four five six"])
             .await;
@@ -925,11 +926,11 @@ pub async fn any_series_of_changes_has_the_right_marks<S: Storage>(storage: &S) 
         }
     }
     assert!(
-        undone > 30 && clashed > 2 && kept > 30 && only_tools > 60,
+        2 * undone > 3 * rounds && 10 * clashed > rounds && 2 * kept > 3 * rounds && only_tools > 3 * rounds,
         "{undone} undone, {clashed} clashed, {kept} kept, {only_tools} compared"
     );
     office.site.share(&["price"]).await;
-    for round in 0..ROUNDS {
+    for round in 0..crate::rounds(ROUNDS) {
         nothing_differs_without_a_mark(&office, &[&ada, &ben], &tools, round).await;
     }
 }
@@ -1240,7 +1241,12 @@ async fn within<S: Storage, T>(
     /// A few comparisons of one long text.
     const AT_ONCE: usize = 6_000_000;
     let effort = Arc::new(Effort::default());
-    let mut asked = pin!(asked(Content::within(storage, office.world(), Arc::clone(&effort))));
+    let mut asked = pin!(asked(Content::within(
+        storage,
+        office.world(),
+        office.world().elements(),
+        Arc::clone(&effort)
+    )));
     let done = poll_fn(|context| {
         let before = effort.spent();
         let polled = asked.as_mut().poll(context);

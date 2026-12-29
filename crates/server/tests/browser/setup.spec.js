@@ -1,4 +1,5 @@
 // The first setup, on a site of its own for each browser. Its tests follow each other, on one site.
+import { api, element, go } from './building.js';
 import { check, device, expect, heading, notice, press, saveCodes, signOut, test } from './support.js';
 import { command, linkIn, portOf } from './setting-up.js';
 
@@ -182,6 +183,44 @@ test('an administrator decides whether AI tools may publish', async ({ page }, t
   await save.click();
   await notice(page).toContainText('No AI tool can publish now.');
   await expect(allow).not.toBeChecked();
+});
+
+// Here too, for the same reason. Only Chromium has the tools of a page, behind a flag.
+test('where AI tools may publish, the page asks the person first', async ({ playwright, browserName }, testInfo) => {
+  test.skip(browserName !== 'chromium', 'no other browser has them yet');
+  test.slow();
+  const browser = await playwright.chromium.launch({ args: ['--enable-features=WebMCP'] });
+  const page = await browser.newPage({ baseURL: `http://localhost:${portOf(testInfo)}`, reducedMotion: 'reduce' });
+  await page.goto(linkIn(command(portOf(testInfo), 'login', 'ann@example.com')));
+  await press(page, 'Sign in');
+  await expect(page.getByText('Welcome, Ann Example')).toBeVisible();
+  const allow = async (isAllowed) => {
+    await page.goto('/dashboard/settings/connections');
+    await page.getByRole('switch', { name: 'AI tools may publish' }).setChecked(isAllowed);
+    await page.getByRole('region', { name: 'Publishing by AI tools' }).getByRole('button', { name: 'Save' }).click();
+    await notice(page).toContainText(isAllowed ? 'AI tools can publish now' : 'No AI tool can publish now.');
+  };
+  await allow(true);
+  const { id, version } = await api(page, 'POST', '/content/page', { title: 'Our bakery', content: { root: [element('section', undefined, [element('paragraph', { text: 'Bread' })])] } });
+  await go(page, id);
+  await expect.poll(() => page.evaluate(async () => (await document.modelContext.getTools()).map(({ name }) => name))).toContain('publish_content');
+  const publish = () => page.evaluate(async (input) => {
+    const tool = (await document.modelContext.getTools()).find(({ name }) => name === 'publish_content');
+    return JSON.parse(await document.modelContext.executeTool(tool, input));
+  }, { id, version });
+  const status = async () => (await api(page, 'GET', `/entries/${id}`)).status;
+  const dialog = page.getByRole('alertdialog', { name: 'Publish “Our bakery”?' });
+  const first = publish();
+  await expect(dialog).toContainText('Everyone can see it then.');
+  await dialog.getByRole('button', { name: 'No' }).click();
+  expect((await first).error.message).toContain('said no');
+  expect(await status()).toBe('draft');
+  const second = publish();
+  await dialog.getByRole('button', { name: 'Publish' }).click();
+  expect((await second).failed).toBeUndefined();
+  expect(await status()).toBe('publish');
+  await allow(false);
+  await browser.close();
 });
 
 test('an administrator sees the version, and decides whether the site is counted', async ({ page }, testInfo) => {

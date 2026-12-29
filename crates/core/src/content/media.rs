@@ -293,6 +293,46 @@ pub struct Picture {
 }
 
 impl Picture {
+    /// The picture `id` from what everyone may know about it: its state, its size and where its copies are. `None` when it
+    /// isn't there. It's for showing it, and never for saving it.
+    pub(crate) fn from_public(id: Id, json: &Json) -> Option<Self> {
+        let is_there = match json["state"].as_str()? {
+            "there" => true,
+            "trash" => false,
+            _ => return None,
+        };
+        let side = |name: &str| u32::try_from(json[name].as_u64()?).ok();
+        let mut key = None;
+        let mut copies = Vec::new();
+        for copy in json["copies"].as_array().into_iter().flatten() {
+            let (folder, name) = copy["address"].as_str()?.strip_prefix("/media/")?.split_once('/')?;
+            key = FileKey::parse(folder);
+            let mut copy = copy.clone();
+            copy["name"] = name.into();
+            copies.push(read_copy(&copy)?);
+        }
+        Some(Self {
+            id,
+            name: json["name"].as_str().unwrap_or_default().to_owned(),
+            description: String::new(),
+            decorative: false,
+            caption: String::new(),
+            uploader: None,
+            trashed_at: (!is_there).then(|| Timestamp::from_unix_millis(0)),
+            file: PictureFile {
+                // One in the trash has no address.
+                key: key.unwrap_or_else(FileKey::of_nothing),
+                format: PictureFormat::Webp,
+                bytes: 0,
+                width: side("width")?,
+                height: side("height")?,
+                hash: String::new(),
+                copies,
+                hidden: Vec::new(),
+            },
+        })
+    }
+
     /// The picture as a new record.
     #[must_use]
     pub fn to_record(&self) -> Record {

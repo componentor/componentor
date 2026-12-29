@@ -89,6 +89,8 @@ impl Lines {
                 let kind = match event.kind {
                     Kind::Media => "picture",
                     Kind::PostType => "content type",
+                    Kind::Menu | Kind::MenuLocation => "menu",
+                    Kind::IconSet | Kind::Icon => "icon set",
                     _ => "entry",
                 };
                 let did = plain(event.action.as_deref().unwrap_or("edit"));
@@ -123,6 +125,7 @@ impl Lines {
                     let kind = match () {
                         () if is_one(&Action::PICTURES) => "picture",
                         () if is_one(&Action::MENUS) => "menu",
+                        () if is_one(&Action::ICONS) => "icon set",
                         () => "entry",
                     };
                     said += &format!("  {}", self.thing(kind, id(entry)));

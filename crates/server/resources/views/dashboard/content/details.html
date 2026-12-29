@@ -1,0 +1,39 @@
+{# What is known about an entry besides its text: its status, address and fields. It's beside the text where one is written, and
+   in the panel where one is built. The script is editor/details.js. #}
+{% from "server::dashboard.parts" import icon, status, when %}
+{% from "server::dashboard.content.picture" import frame, missing, shared %}
+{% from "server::dashboard.content.parts" import front_page, wrong %}
+{% set title = page.title or t("no-title") %}
+{% macro chosen(name) %}<div class="chosen-picture"><span class="chosen-picture-shot" data-shot></span><div class="buttons"><button class="button button-line button-small" type="button" data-choose>{{ t("choose-picture") }}</button><button class="button button-quiet button-small" type="button" data-remove>{{ t("picture-remove") }}</button></div></div>
+<div class="fields" data-said hidden><label class="field"><span class="field-label">{{ t("description") }}</span><textarea class="input" rows="2" maxlength="2000" data-description></textarea></label>
+<label class="choice"><input class="check" type="checkbox" data-decoration><span>{{ t("only-decoration") }}</span></label>
+{% if name == "main_picture" %}<label class="choice" data-on-top hidden><input class="check" type="checkbox"><span>{{ t("picture-on-top") }}</span></label>{% endif %}</div>{% endmacro %}
+<div class="field" data-live="status"><span class="field-label">{{ t("column-status") }}</span>
+  {% set help = {"draft": "status-help-draft", "published": "status-help-published", "changed": "status-help-changed", "trash": "status-help-trash"} %}
+  {% for state in [page.state, "published", "changed"]|unique %}{% if state == page.state or page.state in ["published", "changed"] %}<div data-status="{{ state }}"{% if state != page.state %} hidden{% endif %}>{{ status(state) }}<p class="help">{{ t(help[state]|default("status-help-other")) }}</p></div>{% endif %}{% endfor %}
+  {% if page.published %}<p class="help">{{ t("published-on") }} {{ when(page.published) }}</p>{% endif %}
+  {% if page.author %}<p class="help">{{ t("by-author", name=page.author) }}</p>{% endif %}
+  {% if not page.only_one_language %}<p class="help">{{ page.language_name }}</p>{% endif %}
+</div>
+{{ front_page(page) }}{% if page.may_edit %}<div class="fields needs-script">
+<div class="field" data-field="slug" data-kind="slug" data-label="{{ t("address") }}"><label for="slug">{{ t("address") }}</label>
+  <span class="address"><span data-start="{{ page.site }}{{ page.base }}">{{ page.site }}{{ page.base }}</span><input class="input" id="slug" value="{{ page.slug }}" maxlength="200" autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="slug-help slug-error"></span>
+  <p class="help" id="slug-help">{{ t("address-change-help") if page.live else t("address-help") }}</p>{{ wrong("slug") }}</div>
+{% if page.hierarchical %}<div class="field" data-field="parent" data-kind="parent" data-label="{{ t("parent-page") }}"><label for="parent">{{ t("parent-page") }}</label>
+  <span class="input-icon"><select class="input" id="parent" aria-describedby="parent-error"><option value="">{{ t("parent-none") }}</option>{% for parent in page.parents %}<option value="{{ parent.id }}" data-address="{{ page.site }}{{ parent.address }}/"{% if parent.id == page.parent %} selected{% endif %}>{{ parent.title or t("no-title") }}</option>{% endfor %}</select>{{ icon("down") }}</span>{{ wrong("parent") }}</div>{% endif %}
+{% if not page.builds %}{{ missing(0) }}{% endif %}
+{% for field in page.fields if page.builds or field.name != "main_picture" %}{% set id = "field-" ~ field.name %}{% set about = id ~ "-help " ~ id ~ "-error" %}
+<div class="field" data-field="field {{ field.name }}" data-kind="{{ field.kind }}" data-label="{{ field.label }}"{% if field.show_when %} data-show-when="{{ field.show_when }}"{% endif %}>
+  {% if field.kind == "yes" %}<label class="choice"><input class="switch" id="{{ id }}" type="checkbox" role="switch" aria-describedby="{{ about }}"><span>{{ field.label }}</span></label>
+  {% elif field.kind == "image" and page.builds %}<span class="field-label">{{ field.label }}</span>{{ chosen(field.name) }}
+  {% elif field.kind == "image" %}<span class="field-label">{{ field.label }}</span>{{ frame(name=field.label, look="is-field", every=true, may_upload=page.may_upload) }}
+  {% elif field.kind == "several" %}<fieldset><legend class="field-label">{{ field.label }}</legend>{% for value, label in field.choices %}<label class="choice"><input class="check" type="checkbox" value="{{ value }}" aria-describedby="{{ about }}"><span>{{ label }}</span></label>{% endfor %}</fieldset>
+  {% else %}<label for="{{ id }}">{{ field.label }}</label>
+  {% if field.kind == "lines" %}<textarea class="input" id="{{ id }}"{% if field.longest %} maxlength="{{ field.longest }}"{% endif %} aria-describedby="{{ about }}"></textarea>
+  {% elif field.kind == "one" %}<span class="input-icon"><select class="input" id="{{ id }}" aria-describedby="{{ about }}"><option value="">{{ t("choose") }}</option>{% for value, label in field.choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>{{ icon("down") }}</span>
+  {% elif field.kind == "link" %}<input class="input" id="{{ id }}" inputmode="url" autocapitalize="none" placeholder="{{ t("link-hint") }}" aria-describedby="{{ about }}"><input class="input" data-words placeholder="{{ t("link-words") }}" aria-label="{{ field.label }}: {{ t("link-words") }}">
+  {% else %}<input class="input" id="{{ id }}" type="{{ {"number": "number", "date": "date", "moment": "datetime-local"}[field.kind]|default("text") }}"{% if field.kind == "number" %} step="{{ field.step }}"{% if field.min is not none %} min="{{ field.min }}"{% endif %}{% if field.max is not none %} max="{{ field.max }}"{% endif %}{% endif %}{% if field.longest %} maxlength="{{ field.longest }}"{% endif %}{% if field.kind == "color" %} placeholder="#c0392b"{% endif %} aria-describedby="{{ about }}">{% endif %}{% endif %}
+  <p class="help" id="{{ id }}-help">{{ field.help }}</p>{{ wrong(id) }}</div>
+{% endfor %}<div class="marks-for" data-marks-for="more"></div>
+<div{% if not page.has_main_picture %} hidden{% endif %}>{{ shared(title, page.site, help="when-shared-page" if page.builds else "when-shared-more") }}</div></div>{% endif %}
+{% if page.later %}<p class="help">{{ t("later-fields", names=page.later|join(", ")) }}</p>{% endif %}

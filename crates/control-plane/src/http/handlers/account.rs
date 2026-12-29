@@ -4,18 +4,21 @@ use laravel::prelude::*;
 use laravel::resolve;
 use laravel::str::Uuid;
 
+use super::leaving_a_provider::{Goodbye, disconnecting};
 use super::places::place_of;
 use super::second_step::{CodeForm, PAUSED, WRONG_CODE, hours};
 use super::security::SECURITY;
 use super::sign_in::{Afterwards, connect, connected, no_room};
-use super::visitor::{asker, by, code_used, confirm_first, current, go, is_fresh, page, say, slow_down, warn};
+use super::visitor::{
+    asker, by, code_used, confirm_first, current, go, is_fresh, page, say, say_with, slow_down, warn,
+};
 use crate::audit::{self, Action, By};
 use crate::http::return_path;
-use crate::people::{self, Connected, Removed};
+use crate::people::{self, Asker, Connected, Person, Removed};
 use crate::safety::{self, Period};
 use crate::second_step::{CONFIRMING, Tried, Used};
 use crate::session::{self, Proof};
-use crate::sign_in::{NewLogin, Providers};
+use crate::sign_in::{NewLogin, Permission, Provider, Providers};
 use crate::{passkeys, second_step};
 
 const ACCOUNT: &str = "/account";
@@ -115,6 +118,14 @@ pub async fn connect_waiting(session: Session, request: Request) -> laravel::Res
     connect(&session, asker, identity, &name).await
 }
 
+#[derive(Debug)]
+#[laravel::input]
+pub struct RemoveLogin {
+    /// They have read that the provider still lists us then (Decision 40).
+    #[serde(default)]
+    only_here: bool,
+}
+
 pub async fn remove_login(Params(id): Params<Uuid>, session: Session, request: Request) -> laravel::Result<Response> {
     let Some(person) = current(&session).await? else {
         return go(SIGN_IN_PAGE);
@@ -126,40 +137,69 @@ pub async fn remove_login(Params(id): Params<Uuid>, session: Session, request: R
         return confirm_first(SECURITY);
     };
 
+    let form: RemoveLogin = request.parse()?;
     let providers = resolve::<Providers>().await?;
-    let asker = asker(&person, &request);
+    let logins = people::logins(person.id).await?;
+    let provider = logins.iter().find(|login| login.id == id).map(|login| &login.provider);
+    if !form.only_here
+        && logins.len() > 1
+        && let Some(provider) = provider.and_then(|key| providers.get(key))
+        && provider.wants_permission_back().is_some()
+    {
+        return go(&disconnecting(id));
+    }
+    disconnect(&session, &person, asker(&person, &request), id, proof, None).await
+}
+
+/// Take away a login, and give the provider its permission back if they went there for that.
+pub async fn disconnect(
+    session: &Session,
+    person: &Person,
+    asker: Asker,
+    id: Uuid,
+    proof: Proof,
+    goodbye: Option<(&dyn Provider, Permission)>,
+) -> laravel::Result<Response> {
+    let providers = resolve::<Providers>().await?;
     match people::remove_login(asker, id, &providers.keys(), proof).await? {
         Removed::Done(provider) => {
-            session::only_this_one(&session, asker.next_round()).await?;
+            session::only_this_one(session, asker.next_round()).await?;
+            let goodbye = match (goodbye, providers.get(&provider)) {
+                (Some((provider, permission)), _) => Goodbye::say(provider, permission).await,
+                (None, Some(provider)) => Goodbye::without(provider),
+                (None, None) => None,
+            };
             let name = providers.name(&provider);
             let contact = people::find(person.id).await?.map(|person| person.email);
             let moved = contact.filter(|contact| *contact != person.email);
             let moved = moved.map_or_else(String::new, |contact| {
                 format!(" From now on we reach you at {contact}.")
             });
-            say(
-                &session,
-                format!(
-                    "{name} is disconnected. It no longer opens your account, and every other browser is signed out.{moved}"
-                ),
+            let (more, link) = goodbye.map(|goodbye| goodbye.words()).unwrap_or_default();
+            let text = format!(
+                "{name} is disconnected. It no longer opens your account, and every other browser is signed out.{moved}{more}"
             );
+            match link {
+                Some((link, page)) => say_with(session, &text, &link, page),
+                None => say(session, text),
+            }
         }
         Removed::LastOne => warn(
-            &session,
+            session,
             "That’s your only login, so it can’t be disconnected. Connect another one first.",
         ),
         Removed::NotYet { provider, from } => {
             let name = providers.name(&provider);
             let from = from.strftime("%B %-d, %Y at %H:%M");
             warn(
-                &session,
+                session,
                 format!(
                     "{name} can’t be disconnected yet, because none of your other logins has been connected for 7 days. That way, nobody who gets into your account can swap your logins and lock you out. You can disconnect it from {from} UTC. If someone else can use it, change your password at {name} now, and sign out its other devices there."
                 ),
             );
         }
         Removed::NotTheirs | Removed::LastSecondStep => {
-            warn(&session, "That login isn’t connected to your account.");
+            warn(session, "That login isn’t connected to your account.");
         }
     }
     go(SECURITY)

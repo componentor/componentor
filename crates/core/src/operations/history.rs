@@ -50,7 +50,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
     /// Returns [`Error::Refused`] when the caller may not see it.
     pub async fn history(&self, caller: &Caller, id: Id) -> Result<Vec<HistoryItem>> {
         self.load_for(caller, id, Action::History).await?;
-        let past = Past::load(self.storage, id).await?;
+        let past = Past::load(self.storage, &self.elements, id).await?;
         let mut items: Vec<HistoryItem> = Vec::new();
         for (index, info) in past.infos.iter().enumerate() {
             let Some(version) = past.version_after(index + 1) else {
@@ -103,7 +103,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
     /// version.
     pub async fn compare(&self, caller: &Caller, id: Id, from: Version, to: Version) -> Result<Json> {
         let (_, loaded) = self.load_for(caller, id, Action::History).await?;
-        let past = Past::load(self.storage, id).await?;
+        let past = Past::load(self.storage, &self.elements, id).await?;
         let at = |version| past.version_after(past.position(version)?).ok_or(Error::NotFound);
         let (from, to) = (at(from)?, at(to)?);
         let mut states = past.states([from, to]);

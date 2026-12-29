@@ -1,0 +1,16 @@
+{
+  "type": "core/button",
+  "version": 1,
+  "group": "basic",
+  "icon": "M5.5 8h13a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2ZM8 12h8",
+  "settings": [
+    { "name": "text", "type": "text", "max": 200 },
+    { "name": "link", "type": "link" },
+    { "name": "look", "type": "select", "choices": ["main", "second", "quiet"] },
+    { "name": "icon", "type": "icon" },
+    { "name": "label", "type": "text", "max": 200 }
+  ],
+  "named_by": ["text", "label"],
+  "styles": ["typography", "padding", "background", "border", "size", "margin", "place"],
+  "example": { "props": { "text": "Order a cake", "link": "/order", "look": "main" } }
+}

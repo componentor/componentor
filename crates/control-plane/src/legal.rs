@@ -1,10 +1,11 @@
 //! The terms of service and the privacy policy, written as Markdown in `docs/legal` and built into the
 //! program. Each is there in English and in Norwegian.
 //!
-//! There are three editions. The first applies until the day in the setting `COUNTING_WORDS_FROM`. From then on it's the
+//! There are four editions. The first applies until the day in the setting `COUNTING_WORDS_FROM`. From then on it's the
 //! one that says how installations of Componentor are counted (record 0008, Decision 17), and from the day in
 //! `UPDATE_WORDS_FROM` the one that also says how they ask GitHub for new versions (record 0012). That one changes only the
-//! policy, so the terms keep their date and nobody has accepted old ones.
+//! policy, so the terms keep their date and nobody has accepted old ones. From the day in `APPLE_WORDS_FROM` both also name Apple
+//! (record 0003, Decision 34), and nobody can sign in with it before that.
 //!
 //! When the last one applies, those before it can be read at addresses with their date, such as `/privacy/2026-12-25`.
 
@@ -17,6 +18,7 @@ use serde::Serialize;
 
 use crate::config::legal::Legal;
 use crate::session::now;
+use crate::sign_in::apple;
 
 pub const TERMS: &str = "/terms";
 pub const PRIVACY: &str = "/privacy";
@@ -35,6 +37,40 @@ const FILES: [(&str, &str, &str); 4] = [
     ("terms.no.md", TERMS_IN_NORWEGIAN, NORWEGIAN),
     ("privacy.no.md", PRIVACY_IN_NORWEGIAN, NORWEGIAN),
 ];
+
+/// What search engines get to know about the text that applies now. They don't list the earlier ones.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct Seo {
+    address: &'static str,
+    about: &'static str,
+    english: &'static str,
+    norwegian: &'static str,
+}
+
+#[must_use]
+pub fn seo(address: &str) -> Option<Seo> {
+    let is_terms = [TERMS, TERMS_IN_NORWEGIAN].contains(&address);
+    let (english, norwegian) = if is_terms {
+        (TERMS, TERMS_IN_NORWEGIAN)
+    } else {
+        (PRIVACY, PRIVACY_IN_NORWEGIAN)
+    };
+    let (_, address, _) = FILES.into_iter().find(|(_, here, _)| *here == address)?;
+    let about = match address {
+        TERMS => "The terms for an account, an organization and reserved site names on componentor.com.",
+        TERMS_IN_NORWEGIAN => "Vilkårene for en konto, en organisasjon og reserverte nettstedsnavn på componentor.com.",
+        PRIVACY => {
+            "What componentor.com and the Componentor software store about you, why, for how long, and what you can do."
+        }
+        _ => "Hva componentor.com og programmet Componentor lagrer om deg, hvorfor, hvor lenge, og hva du kan gjøre.",
+    };
+    Some(Seo {
+        address,
+        about,
+        english,
+        norwegian,
+    })
+}
 
 /// When the first edition was published. It never changes any more, because people accepted it.
 const FIRST_DAY: Date = date(2026, 12, 23);
@@ -56,6 +92,13 @@ const WITH_COUNTING: [&str; 4] = [
 ];
 
 const WITH_UPDATES: [&str; 4] = [
+    include_str!("../../../docs/legal/2026-12-28/terms.md"),
+    include_str!("../../../docs/legal/2026-12-28/privacy.md"),
+    include_str!("../../../docs/legal/2026-12-28/terms.no.md"),
+    include_str!("../../../docs/legal/2026-12-28/privacy.no.md"),
+];
+
+const WITH_APPLE: [&str; 4] = [
     include_str!("../../../docs/legal/terms.md"),
     include_str!("../../../docs/legal/privacy.md"),
     include_str!("../../../docs/legal/terms.no.md"),
@@ -114,7 +157,7 @@ impl Edition {
     }
 
     fn at(moment: Timestamp, config: &Config) -> Self {
-        let all = Self::until(day_of(moment), config.section::<Legal>());
+        let all = Self::until(day_of(moment), &days(config));
         *all.last().expect("the first one always applies")
     }
 
@@ -138,6 +181,13 @@ impl Edition {
                     policy_since: next,
                     sources: &WITH_UPDATES,
                 });
+                if let Some(last) = settings.apple_words_from.filter(|last| *last > next && *last <= today) {
+                    all.push(Self {
+                        terms_since: last,
+                        policy_since: last,
+                        sources: &WITH_APPLE,
+                    });
+                }
             }
         }
         all
@@ -147,6 +197,12 @@ impl Edition {
     #[must_use]
     pub fn tells_about_counting(&self) -> bool {
         self.terms_since > FIRST_DAY
+    }
+
+    /// Whether it names Apple, which it does once people can sign in with it.
+    #[must_use]
+    pub fn tells_about_apple(&self) -> bool {
+        std::ptr::eq(self.sources, &WITH_APPLE)
     }
 
     /// Names the terms, such as `2026-12-23`. What someone accepted is kept under it (`src/terms.rs`), so both languages
@@ -184,11 +240,29 @@ impl Edition {
     }
 }
 
+/// The days in the settings. Apple's counts only when everything else that Apple needs is there: the texts name nobody whom
+/// we don't use.
+fn days(config: &Config) -> Legal {
+    let given = config.section::<Legal>();
+    Legal {
+        counting_words_from: given.counting_words_from,
+        update_words_from: given.update_words_from,
+        apple_words_from: given.apple_words_from.filter(|_| apple::is_set(config)),
+    }
+}
+
+/// Whether the day from which the texts name Apple has come, whatever else is missing.
+#[must_use]
+pub fn is_apples_day(config: &Config) -> bool {
+    let all = Edition::until(day_of(Timestamp::now()), config.section::<Legal>());
+    all.last().is_some_and(Edition::tells_about_apple)
+}
+
 fn day_of(moment: Timestamp) -> Date {
     moment.to_zoned_datetime(TimeZone::UTC).date()
 }
 
-/// The days from which the versions of a text have applied, the oldest first, each with its edition. Nothing before the last
+/// The days from which the versions of a text have applied, the oldest first, each with its edition. Nothing before the third
 /// edition: until then the pages are as they were.
 fn versions(address: &str, today: Date, settings: &Legal) -> Vec<(Date, Edition)> {
     let all = Edition::until(today, settings);
@@ -215,7 +289,7 @@ fn other(address: &str, since: Date, is_old: bool) -> Option<Other> {
 /// The version before the one that applies now.
 #[must_use]
 pub fn before(address: &str, config: &Config) -> Option<Other> {
-    before_on(address, day_of(now()), config.section::<Legal>())
+    before_on(address, day_of(now()), &days(config))
 }
 
 fn before_on(address: &str, today: Date, settings: &Legal) -> Option<Other> {
@@ -227,7 +301,7 @@ fn before_on(address: &str, today: Date, settings: &Legal) -> Option<Other> {
 /// The version from a day, such as `2026-12-25`, when another one has taken its place.
 #[must_use]
 pub fn old(address: &str, day: &str, config: &Config) -> Option<Old> {
-    old_on(address, day, day_of(now()), config.section::<Legal>())
+    old_on(address, day, day_of(now()), &days(config))
 }
 
 fn old_on(address: &str, day: &str, today: Date, settings: &Legal) -> Option<Old> {
@@ -342,6 +416,7 @@ mod tests {
         Legal {
             counting_words_from,
             update_words_from,
+            apple_words_from: None,
         }
     }
 
@@ -349,11 +424,20 @@ mod tests {
         *Edition::until(today, &settings(counting, updates)).last().unwrap()
     }
 
-    fn editions() -> [Edition; 3] {
+    /// Every edition's day until the last one's.
+    fn with_apple() -> Legal {
+        Legal {
+            apple_words_from: Some(DAY),
+            ..settings(Some(date(2027, 1, 2)), Some(date(2027, 1, 3)))
+        }
+    }
+
+    fn editions() -> [Edition; 4] {
         [
             on(DAY, None, None),
             on(DAY, Some(DAY), None),
             on(DAY, Some(date(2027, 1, 2)), Some(DAY)),
+            *Edition::until(DAY, &with_apple()).last().unwrap(),
         ]
     }
 
@@ -384,6 +468,14 @@ mod tests {
         );
         // They are the same after that, and have the same date. New ones need an edition whose terms have a day of their own.
         assert_eq!([WITH_UPDATES[0], WITH_UPDATES[2]], [WITH_COUNTING[0], WITH_COUNTING[2]]);
+        assert_eq!(
+            [WITH_UPDATES[1], WITH_UPDATES[3]].map(|text| hex(&Sha256::digest(text))),
+            [
+                "6c6b0fc92ae7e3ed0274affd90416c83c8950a22142ac866cecc2c24e58f14d8",
+                "b19dc2bd4ca00704b3e6a60b42ebed3819131096b6f1add2ec03475eb3c54f02"
+            ],
+            "docs/legal/2026-12-28 has changed"
+        );
         // The policy of that day, which people have read.
         assert_eq!(
             [WITH_COUNTING[1], WITH_COUNTING[3]].map(|text| hex(&Sha256::digest(text))),
@@ -414,7 +506,7 @@ mod tests {
             );
         }
 
-        let [first, next, _] = editions();
+        let [first, next, ..] = editions();
         for (address, was, is, counts) in [
             (
                 TERMS,
@@ -518,6 +610,56 @@ mod tests {
             let before = before_on(address, updates, &set).unwrap();
             assert_eq!(before.address, format!("{address}/2026-12-23"));
             assert!(old_on(address, "2026-12-25", updates, &set).is_none());
+        }
+    }
+
+    #[test]
+    fn both_texts_name_apple_from_its_day_and_not_before() {
+        let last = |settings: &Legal| *Edition::until(DAY, settings).last().unwrap();
+        for (updates, apple) in [
+            (Some(date(2027, 1, 3)), Some(date(2027, 1, 6))),
+            (Some(date(2027, 1, 3)), Some(date(2027, 1, 3))),
+            (Some(date(2027, 1, 3)), None),
+            (None, Some(DAY)),
+        ] {
+            let settings = Legal {
+                update_words_from: updates,
+                apple_words_from: apple,
+                ..with_apple()
+            };
+            let edition = last(&settings);
+            assert!(!edition.tells_about_apple());
+            for (_, address, _) in FILES {
+                assert!(!text(&edition, address).html.contains("Apple"), "{address}");
+            }
+        }
+
+        let now = last(&with_apple());
+        assert!(now.tells_about_apple() && now.tells_about_counting());
+        assert_eq!(now.version(), "2027-01-05");
+        for (_, address, lang) in FILES {
+            let html = text(&now, address).html;
+            assert!(html.contains("Google, GitHub ") && html.contains("Apple"), "{address}");
+            assert!(html.contains(if lang == ENGLISH {
+                "Valid from 5 January 2027"
+            } else {
+                "Gjelder fra 5. januar 2027"
+            }));
+            let before = before_on(address, DAY, &with_apple()).unwrap();
+            let day = before.address.rsplit('/').next().unwrap();
+            assert_eq!(
+                day,
+                if address.starts_with(TERMS) {
+                    "2027-01-02"
+                } else {
+                    "2027-01-03"
+                }
+            );
+            let old = old_on(address, day, DAY, &with_apple()).unwrap();
+            assert!(
+                old.next.address == address && !old.text.html.contains("Apple"),
+                "{address}"
+            );
         }
     }
 

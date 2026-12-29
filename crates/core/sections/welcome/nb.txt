@@ -1,0 +1,11 @@
+Velkommen
+<section style="align: center; background: color.surface; paddingBlock: space.24" style.phone="paddingBlock: space.16">
+  <container style="align: center; gap: space.6; maxWidth: width.text; textAlign: center">
+    <heading level="1">Det dere gjør, på én linje</heading>
+    <paragraph style="color: color.soft; fontSize: size.l">Så en setning eller to om hvem det er for, og hvorfor de blir glade for at de fant dere.</paragraph>
+    <container style="direction: row; gap: space.3; justify: center; marginBlockStart: space.2; wrap: true">
+      <button>Kom i gang</button>
+      <button look="second">Les mer</button>
+    </container>
+  </container>
+</section>

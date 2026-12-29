@@ -1,0 +1,18 @@
+Spørsmål
+<section width="text">
+  <heading level="2">Dette spør folk om</heading>
+  <container style="gap: space.2">
+    <heading level="3" style="fontSize: size.l">Hvor lang tid tar det?</heading>
+    <paragraph style="color: color.soft">Svar som du ville gjort på telefonen: kort, og med et tall hvis det finnes.</paragraph>
+  </container>
+  <divider/>
+  <container style="gap: space.2">
+    <heading level="3" style="fontSize: size.l">Hva koster det?</heading>
+    <paragraph style="color: color.soft">Hvis det kommer an på noe, si hva, og gi et eksempel.</paragraph>
+  </container>
+  <divider/>
+  <container style="gap: space.2">
+    <heading level="3" style="fontSize: size.l">Kan jeg ombestemme meg?</heading>
+    <paragraph style="color: color.soft">Si hva som skjer da, og hvem man kan ringe.</paragraph>
+  </container>
+</section>

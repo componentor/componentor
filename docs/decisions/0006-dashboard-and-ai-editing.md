@@ -46,14 +46,14 @@
 
 ## Writing a page
 
-7. **The ordinary editor and the website builder use the same page format** (0005, Decision 5). The ordinary editor knows a few text elements. The builder adds the rest later, and opens the same pages without converting them.
+7. **The ordinary editor and the website builder use the same page format** (0005, Decision 5). The ordinary editor knows a few text elements. The builder adds the rest later, and opens the same pages without converting them. *Changed by the founder on 2026-12-27:* pages have only the builder, and the ordinary editor is for posts and custom post types (0005).
    - Bold, italics and links are stored as marks on the text, not as HTML.
    - Every paragraph has an ID, so an AI tool can change one paragraph, and translations can follow the original.
    - This is for the main content. Extra fields of the type `rich_text` keep the rule in 0002: stored as written, and always cleaned before they are shown.
 
    *Alternative:* saving HTML now and converting later. Every page made before the builder would then have to be converted.
 8. **Saving is automatic, publishing never is.** The buttons are Preview, Publish and Discard changes. Autosaves become one version per editing session (0005, Decision 9).
-9. **Two editors at once:** you see who else has the page open. Changes to different paragraphs are both kept. If two change the same paragraph, the last one wins, the other person is told, and the older text is in the history.
+9. **Two editors at once:** you see who else has the page open. Changes to different paragraphs are both kept. If two change the same paragraph, the last one wins, the other person is told, and the older text is in the history. **Since 0.4.0** that is only so when they change the same words ([record 0005](0005-website-builder.md), step 4).
 10. **You see AI changes as they happen** while the page is open, through a small live connection in the core. Without one, the page shows them the next time it is loaded.
 
 ## Connecting an AI tool
@@ -186,7 +186,7 @@ Step 3: the page format is in `crates/core/src/page`, permissions in `access`, a
 - **The first elements are `core/heading`, `core/paragraph`, `core/list`, `core/list-item` and `core/quote`** (Decision 7). A page has at most 2,000 elements, 20 levels and 2 MiB. A text has at most 50,000 characters. Marks count in Unicode code points.
 - **The field `content` of every post type is a page.** It was rich text before.
 - **An edit names its version, and is done on the newest one** (Decisions 9 and 16). If someone else changed the same part since, a person wins and gets back what they wrote over. An AI tool is refused and gets both texts. *Why the difference:* Decision 9 is about people, and Decision 16 says an AI can't overwrite something newer.
-  - **Known limits in 0.3.0**, for 0.4.0 to fix: a sitting keeps only its last version, so when one person writes the same text in two windows, the site can't always tell what the slower window had seen. Then one window's words can be written over without a message, and they aren't in the history. And when the answer to a save is lost, so is the list of what that save wrote over; what others wrote is still in the history.
+  - **Limits in 0.3.0 that 0.4.0 doesn't have** ([record 0005](0005-website-builder.md), step 4). There, a save says what the window had seen of each part, and the site keeps the answer to the last save of each window. In 0.3.0: a sitting keeps only its last version, so when one person writes the same text in two windows, the site can't always tell what the slower window had seen. Then one window's words can be written over without a message, and they aren't in the history. And when the answer to a save is lost, so is the list of what that save wrote over; what others wrote is still in the history.
 - **Autosaves become one version** as long as the same person edits in the dashboard, nobody else edits in between, and there are less than 30 quiet minutes. Each request from an AI tool or a program is a version of its own.
 - **A draft remembers the version it was made from.** What nobody changed in the draft follows what is live, such as a price that is the same in every language.
 - **Publishing and discarding name the version that was seen.** If the draft has changed since, nothing happens.
@@ -276,8 +276,8 @@ The live view:
 - **It says that an entry changed, by whom and what was done, never what it says now.** The page then asks for the entry with the rights the person has at that moment. Rights are checked for each message, and the connection ends when someone is signed out or gets other rights.
 - **Each copy of the server looks in the change log once a second while someone listens,** and at once for changes it made itself. *Why:* that works the same with all four databases and any number of copies, without another service.
 - **One window of a browser listens for all of them,** and only windows that can be seen take part. A person can have 20 connections on each copy of the server.
-- **What someone has written is never left without a next try.** When an answer is lost, the page asks the site at once what it has. When that is lost too, the live connection is made anew, and every window saves again when it stands. If that doesn't help either, each new connection waits longer, up to a minute.
-- **What someone is writing is never replaced.** Changes to other paragraphs come in around the cursor. In the same paragraph, the last one wins and the other is told (Decision 9).
+- **What someone has written is never left without a next try.** When an answer is lost, the page sends the same save again at once, and the site never does it twice (0005, "Saving is certain"). When that is lost too, the live connection is made anew, and every window saves again when it stands. If that doesn't help either, each new connection waits longer, up to a minute.
+- **What someone is writing is never replaced.** Changes to other paragraphs come in around the cursor. In the same paragraph, the last one wins and the other is told (Decision 9). Since 0.4.0 the words of both are kept, unless they changed the same ones.
 - **A page that brings itself up to date doesn't count as using the session,** so an open window doesn't keep anybody signed in. Those requests say so in a header, `x-by-itself`.
 - **An answer that gets lost never signs anybody out.** A page asks and saves on its own, and a browser drops those answers when the person goes to another page. So only the answer to a person's own step, such as a sign-in, brings a new session token. A new role doesn't, and still counts at once (0003, Decision 18). The founder approved this on 2026-12-25.
 - **You don't see who else has a page open.** That part of Decision 9 isn't built. You do see what others change.
@@ -371,6 +371,8 @@ One rule since 0.3.1, for what goes over what. **All of an element is somebody e
 - *The editor leaves out what the person had seen.* It knows what each version that it goes on from said, also when the site doesn't any more. Without that, a second window made it say that they wrote over their own words, also in texts from before.
 - *Menus* keep every version, and undo only takes back changes that are kept. Neither had this mistake.
 - *What isn't seen:* a text that went back, in the same sitting, to exactly what it said before it. Nobody's words are lost then, because that text is in the history.
+
+One rule since 0.4.1, for who may give a role (Decision 25). **What somebody may do and what a role grants are compared as they were at one moment.** They were read one after the other. A content type that was made in between gave the roles more, so the role seemed to grant more than whoever had sent an invitation. Then an invitation said for a moment that it was over, and whoever accepted it came back to the page without a word. Now what their own roles grant counts as it's read together with the role. If a page can't go on with an invitation, it says why where the person is, and what is typed stays.
 
 Two rules since 0.2.2, for marks and for undo. "What was the text" and "who wrote which word" are two questions, and the answer to the second is never used for the first:
 

@@ -4,7 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value as Json};
 
-use crate::content::menu::{Goes, MAX_ITEMS, MenuItem, places, tidy_address, tidy_name};
+use crate::content::menu::{
+    Extras, ExtrasEdit, Goes, MAX_ITEMS, MenuItem, Texts, places, put_over, tidy_address, tidy_name,
+};
 use crate::{Error, Id, LanguageTag, Result};
 
 /// An item as somebody wants it.
@@ -16,6 +18,8 @@ pub struct ItemEdit {
     pub to: Option<Goes>,
     /// Names, by language. An empty one is taken away, and those of other languages stay.
     pub names: BTreeMap<LanguageTag, String>,
+    /// Everything else of it.
+    pub extras: ExtrasEdit,
     /// The items under it. `None` for those that it has.
     pub items: Option<Vec<Self>>,
 }
@@ -63,22 +67,26 @@ impl ItemEdit {
                 "id" => item.id = Some(id()?),
                 "entry" => leads.push(Goes::Entry(id()?)),
                 "front" if *value == true => leads.push(Goes::Front),
-                "front" => return Err(wrong("`front` must be `true`, or left out")),
+                "heading" if *value == true => leads.push(Goes::Heading),
+                "front" | "heading" => return Err(Error::Invalid(format!("`{name}` must be `true`, or left out"))),
                 "address" => leads.push(Goes::Address(tidy_address(text()?))),
-                "names" => item.names = names(value)?,
+                "names" => item.names = texts(name, value)?,
                 // Deeper than any menu, so nothing has to be read any further.
                 "items" if level > 10 => return Err(wrong("there are too many levels")),
                 "items" => item.items = Some(Self::list(value, level + 1)?),
+                _ if item.extras.read(name, value, |json| texts(name, json))? => {}
                 _ => {
                     return Err(Error::Invalid(format!(
-                        "an item has nothing called {:?}. It has `id`, `entry`, `front`, `address`, `names` and `items`",
-                        name.chars().take(60).collect::<String>()
+                        "an item has nothing called {:?}. It has `id`, `entry`, `front`, `address`, `heading`, `names`, \
+                         `items`, {}",
+                        name.chars().take(60).collect::<String>(),
+                        ExtrasEdit::NAMES,
                     )));
                 }
             }
         }
         if leads.len() > 1 {
-            return Err(wrong("an item leads to one of `entry`, `front` and `address`"));
+            return Err(wrong("an item is one of `entry`, `front`, `address` and `heading`"));
         }
         item.to = leads.pop();
         Ok(item)
@@ -106,6 +114,7 @@ impl ItemEdit {
             if item.id == edit.id {
                 item.to.clone_from(&edit.to);
                 item.names.clone_from(&edit.names);
+                item.extras.clone_from(&edit.extras);
                 return true;
             }
             Self::put_over(item.items.as_deref_mut().unwrap_or_default(), edit)
@@ -134,17 +143,21 @@ impl ItemEdit {
     }
 }
 
-fn names(json: &Json) -> Result<BTreeMap<LanguageTag, String>> {
-    let says = || wrong("`names` must be an object with a text for each language, such as `{\"en\": \"About\"}`");
-    let names: &Map<String, Json> = json.as_object().ok_or_else(says)?;
-    let one = |(tag, name): (&String, &Json)| {
-        let name = match name {
-            Json::Null => "",
-            name => name.as_str().ok_or_else(says)?,
-        };
-        Ok((tag.parse()?, tidy_name(name)))
+fn texts(name: &str, json: &Json) -> Result<Texts> {
+    let says = || {
+        Error::Invalid(format!(
+            "`{name}` must be an object with a text for each language, such as `{{\"en\": \"About\"}}`"
+        ))
     };
-    names.iter().map(one).collect()
+    let texts: &Map<String, Json> = json.as_object().ok_or_else(says)?;
+    let one = |(tag, text): (&String, &Json)| {
+        let text = match text {
+            Json::Null => "",
+            text => text.as_str().ok_or_else(says)?,
+        };
+        Ok((tag.parse()?, tidy_name(text)))
+    };
+    texts.iter().map(one).collect()
 }
 
 fn text(json: &Json, name: &str) -> Result<String> {
@@ -223,15 +236,10 @@ fn build(
             })?),
         };
         let to = edit.to.clone().or_else(|| before.map(|item| item.to.clone()));
-        let to = to.ok_or_else(|| wrong("a new item needs `entry`, `front` or `address`"))?;
+        let to = to.ok_or_else(|| wrong("a new item needs `entry`, `front`, `address` or `heading`"))?;
         let mut names = before.map(|item| item.names.clone()).unwrap_or_default();
-        for (tag, name) in &edit.names {
-            if name.is_empty() {
-                names.remove(tag);
-            } else {
-                names.insert(tag.clone(), name.clone());
-            }
-        }
+        put_over(&mut names, &edit.names);
+        let extras = edit.extras.over(before.map_or(&Extras::default(), |item| &item.extras));
         let items = match (&edit.items, before) {
             (Some(items), _) => build(items, known, named, new_id)?,
             (None, Some(before)) => without(&before.items, named),
@@ -244,6 +252,7 @@ fn build(
             },
             to,
             names,
+            extras,
             items,
         })
     };
@@ -254,10 +263,8 @@ fn build(
 fn without(items: &[MenuItem], named: &BTreeSet<Id>) -> Vec<MenuItem> {
     let stays = items.iter().filter(|item| !named.contains(&item.id));
     let stays = stays.map(|item| MenuItem {
-        id: item.id,
-        to: item.to.clone(),
-        names: item.names.clone(),
         items: without(&item.items, named),
+        ..item.clone()
     });
     stays.collect()
 }
@@ -267,6 +274,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::content::menu::Opens;
 
     const ONE: Id = Id::from_bytes([1; 16]);
     const TWO: Id = Id::from_bytes([2; 16]);
@@ -277,6 +285,7 @@ mod tests {
             id,
             to: Goes::Address(format!("/{name}")),
             names: [("en".parse().unwrap(), name.to_owned())].into(),
+            extras: Extras::default(),
             items: Vec::new(),
         };
         let mut one = item(ONE, "one");
@@ -306,6 +315,20 @@ mod tests {
         let new = want(json!([{ "address": "example.com", "names": { "en": "There" } }, { "front": true }])).unwrap();
         assert_eq!(new[0].to, Goes::Address("https://example.com".into()));
         assert_eq!((new[0].id, &new[1].to), (NEW, &Goes::Front));
+
+        let mut before = seen();
+        before[0].extras.icon = Some("star".into());
+        before[0].extras.about = [("nb".parse().unwrap(), "Her".to_owned())].into();
+        let edit = json!({ "version": 1, "items": [{
+            "id": ONE.to_string(), "heading": true, "opens": "panel", "about": { "en": " In\n here " },
+        }] });
+        let edit = MenuEdit::from_json(&edit).unwrap().1.items.unwrap();
+        let after = wanted(&before, &edit, &|| Ok(NEW)).unwrap();
+        let extras = &after[0].extras;
+        assert_eq!((&after[0].to, extras.opens), (&Goes::Heading, Opens::Panel));
+        assert_eq!(extras.icon.as_deref(), Some("star"));
+        let about: Vec<_> = extras.about.values().map(String::as_str).collect();
+        assert_eq!(about, ["In here", "Her"]);
     }
 
     #[test]
@@ -317,6 +340,10 @@ mod tests {
             json!([{ "id": NEW.to_string() }]),
             json!([{ "names": { "en": "Nowhere" } }]),
             json!([{ "front": false }]),
+            json!([{ "heading": "Bread" }]),
+            json!([{ "heading": true, "front": true }]),
+            json!([{ "front": true, "about": "text" }]),
+            json!([{ "front": true, "icon": "no-such-icon" }]),
             json!([{ "front": true, "address": "/a" }]),
             json!([{ "front": true, "names": ["a"] }]),
             json!([{ "front": true, "names": { "en": 1 } }]),
@@ -344,6 +371,7 @@ mod tests {
                 id: Id::from_bytes((number + 1_000).to_be_bytes()),
                 to: Goes::Address("/a".into()),
                 names: [("en".parse().unwrap(), "a".to_owned())].into(),
+                extras: Extras::default(),
                 items: Vec::new(),
             })
             .collect();

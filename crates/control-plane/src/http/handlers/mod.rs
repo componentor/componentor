@@ -1,4 +1,5 @@
 pub mod account;
+pub mod apple;
 pub mod assets;
 pub mod blocked;
 pub mod cases;
@@ -7,6 +8,7 @@ pub mod fair_names;
 pub mod hosting;
 pub mod installations;
 pub mod invitations;
+pub mod leaving_a_provider;
 pub mod legal;
 pub mod notices;
 pub mod organizations;

@@ -11,7 +11,7 @@ use serde_json::{Map, Value as Json};
 
 use super::definition::{LAYOUT, MAX_ROWS};
 use super::{Field, FieldType, Fields, Target, date, describe};
-use crate::page::{MAX_WORDS, Page, one_line, pictures_in};
+use crate::page::{Elements, MAX_WORDS, Page, ids_in, one_line};
 use crate::record::Kind;
 use crate::{Error, Id, Result};
 
@@ -327,7 +327,11 @@ fn collect(fields: &[Field], values: &Map<String, Json>, place: &mut Place, foun
                 let picture = value.get("picture").and_then(id);
                 point(found, place, Kind::Media, &[], picture);
             }
-            FieldType::Page => point(found, place, Kind::Media, &[], pictures_in(value)),
+            FieldType::Page => {
+                let [pictures, icons] = ids_in(value);
+                point(found, place, Kind::Media, &[], pictures);
+                point(found, place, Kind::Icon, &[], icons);
+            }
             FieldType::Group(fields) => {
                 if let Some(values) = value.as_object() {
                     collect(fields, values, place, found);
@@ -498,7 +502,9 @@ impl Check {
         match &field.ty {
             FieldType::Text { multiline, max_length } => self.text(value, *multiline, *max_length),
             FieldType::RichText => self.text(value, true, None),
-            FieldType::Page => match Page::from_json(value) {
+            // Only its form. Whether its elements are right is known by those who have the set of the site, and they have
+            // looked: what comes here is stored the way they made it.
+            FieldType::Page => match Page::from_json(value, &Elements::none()) {
                 Ok(page) => (!page.is_empty()).then(|| page.to_json()),
                 Err(error) => {
                     self.wrong(format!("isn't right: {error}"));
@@ -720,12 +726,12 @@ impl Check {
         image.insert("picture".into(), picture.to_string().into());
         for (key, value) in object {
             match (key.as_str(), value) {
-                ("picture", _) | (_, Json::Null) | ("decorative", Json::Bool(false)) => {}
+                ("picture", _) | (_, Json::Null) | ("decorative" | "only_shared", Json::Bool(false)) => {}
                 ("description", Json::String(text)) if text.is_empty() => {}
                 ("description", Json::String(text)) if text.chars().count() <= MAX_WORDS => {
                     image.insert("description".into(), one_line(text).into());
                 }
-                ("decorative", Json::Bool(true)) => drop(image.insert("decorative".into(), true.into())),
+                ("decorative" | "only_shared", Json::Bool(true)) => drop(image.insert(key.clone(), true.into())),
                 ("description", _) => {
                     self.wrong(format!(
                         "needs a `description` that is text of at most {MAX_WORDS} characters"
@@ -733,7 +739,9 @@ impl Check {
                     return None;
                 }
                 _ => {
-                    self.wrong("holds `picture`, `description` and `decorative`, which is true or false");
+                    self.wrong(
+                        "holds `picture`, `description`, and `decorative` and `only_shared`, which are true or false",
+                    );
                     return None;
                 }
             }

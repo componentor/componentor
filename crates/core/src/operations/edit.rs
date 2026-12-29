@@ -1,20 +1,22 @@
 //! Making and editing entries. Several people can edit one at once: changes to different parts are all kept,
-//! and for the same part the last one wins (record 0006, decision 9).
+//! and for the same part the last one wins (record 0006, decision 9). What two people write in different places of
+//! the same text is kept too (record 0005, step 4).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use serde_json::{Value as Json, json};
+use serde_json::Value as Json;
 
 use super::body::{Body, Clash, Overtaken, Part, overlaps};
 use super::entry::{EntryView, Loaded, State, Version, Writing};
 use super::past::Past;
+use super::saving::{self, Save};
 use super::undo::QUIET_MILLIS;
 use super::{Content, EntryEdit, Host, NewEntry, check_slug, until_written};
 use crate::access::{Access, Action, Caller, Subject};
 use crate::content::fields::{CONTENT, MAIN_PICTURE};
-use crate::content::{MayEdit, Post, PostStatus, language, post, post_type};
-use crate::page::{BlockId, Edit, Page, What, numbered};
+use crate::content::{MayEdit, Post, PostStatus, design, language, post, post_type};
+use crate::page::{BlockId, Edit, Page, What, numbered, tokens_for};
 use crate::ports::Storage;
 use crate::record::Kind;
 use crate::{Actor, Error, Id, Result, Timestamp};
@@ -25,9 +27,11 @@ pub const MAX_EDITS: usize = 500;
 /// What came of an edit.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EditedEntry {
+    /// The version that this was made from: the newest one, which isn't always the one that the edit started from.
+    pub before: Version,
     /// The entry after it. The next edit starts from its version.
     pub entry: EntryView,
-    /// The ids of the elements that were inserted, one for each `insert`.
+    /// The ids of the elements that were inserted, one for each `insert`, `duplicate` and `wrap`.
     pub inserted: Vec<BlockId>,
     /// The parts that were changed since the version the edit started from, and that this edit has now
     /// changed again. `theirs` is what they said. It's also in the history. The caller can be the one who
@@ -41,13 +45,23 @@ impl EditedEntry {
     /// It as JSON, for the API.
     #[must_use]
     pub fn to_json(&self) -> Json {
-        json!({
-            "entry": self.entry.to_json(),
-            "inserted": self.inserted.iter().map(|id| id.as_str()).collect::<Json>(),
-            "overwritten": self.overwritten.iter().map(Clash::to_json).collect::<Json>(),
-            "changed_by_others": self.changed_by_others.iter().map(Part::to_json).collect::<Json>(),
-        })
+        with_entry(
+            &self.entry,
+            saving::answer(&self.inserted, &self.overwritten, &self.changed_by_others),
+        )
     }
+}
+
+fn with_entry(entry: &EntryView, mut answer: Json) -> Json {
+    answer["entry"] = entry.to_json();
+    answer
+}
+
+/// What came of a save.
+enum Done {
+    Now(Box<EditedEntry>),
+    /// The same save was done before, and this is what it was answered. The entry is as it is now.
+    Before(Box<EntryView>, Json),
 }
 
 impl<S: Storage, H: Host> Content<'_, S, H> {
@@ -111,20 +125,21 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         check_parent(&post, post.parent_id, hierarchical)?;
         post.fields.extend(new.fields.clone());
         if let Some(content) = &new.content {
-            let page = Page::from_new_json(content, self.host)?;
+            let page = Page::from_new_json(content, &self.elements, self.host)?;
+            self.check_tokens(access, &Page::default(), &page).await?;
             post.fields.insert(CONTENT.into(), page.to_json());
         }
         self.check_free(&post, &post.slug).await?;
         builder.does(id, Action::Create.as_str());
         let post = post::create(self.storage, &mut builder, &MayEdit::EveryLanguage, post, None).await?;
-        self.check_pictures(access, &builder, id).await?;
+        self.check_what_is_used(access, &builder, id).await?;
         let written = builder.writes().iter().find(|write| write.record.kind == Kind::Post);
         let post_record = written.map(|write| write.record.clone()).ok_or(Error::NotFound)?;
         self.storage.apply(&builder.build()).await?;
         let loaded = Loaded {
             version: Version { live: 1, draft: None },
             state: State {
-                body: Body::of_post(&post)?,
+                body: Body::of_post(&post, &self.elements)?,
                 post: post.into(),
             },
             post_record,
@@ -147,28 +162,107 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
     /// over something newer, [`Error::Invalid`] or [`Error::Fields`] when an edit can't be done, and
     /// [`Error::ReadAgain`] when `from` is [too far behind](MOST_BEHIND).
     pub async fn edit(&self, caller: &Caller, id: Id, from: Version, edits: &[EntryEdit]) -> Result<EditedEntry> {
-        if edits.is_empty() || edits.len() > MAX_EDITS {
-            return Err(Error::Invalid(format!(
-                "send 1 to {MAX_EDITS} edits at a time, not {}",
-                edits.len()
-            )));
-        }
-        until_written!(self.try_edit(caller, id, from, edits))
+        check_count(edits)?;
+        let done = until_written!(self.try_edit(caller, id, from, Changes::Edits(edits), How::Do))?;
+        now(done)
     }
 
-    async fn try_edit(&self, caller: &Caller, id: Id, from: Version, edits: &[EntryEdit]) -> Result<EditedEntry> {
+    /// The same for a window that somebody writes in. `save` is done once: when it comes again, because the answer got
+    /// lost, it gets the same answer again. What it writes over is worked out from what that person had seen.
+    ///
+    /// Gives what [`EditedEntry::to_json`] does.
+    ///
+    /// # Errors
+    ///
+    /// As [`edit`](Self::edit). [`Error::ReadAgain`] also when it takes away something that they haven't seen.
+    pub async fn save(&self, caller: &Caller, id: Id, from: Version, edits: &[EntryEdit], save: &Save) -> Result<Json> {
+        check_count(edits)?;
+        let done = until_written!(self.try_edit(caller, id, from, Changes::Edits(edits), How::Save(save)))?;
+        Ok(match done {
+            Done::Now(edited) => edited.to_json(),
+            Done::Before(entry, answer) => with_entry(&entry, answer),
+        })
+    }
+
+    /// Change the page of an entry by saying all of it as [text](Page::to_text). What differs from the page at `from` is
+    /// done as edits, by the same rules as [`edit`](Self::edit): what others did elsewhere since then stays.
+    ///
+    /// # Errors
+    ///
+    /// As [`edit`](Self::edit). What is wrong in the text is said with its line, and then nothing has changed.
+    pub async fn edit_as_text(&self, caller: &Caller, id: Id, from: Version, text: &str) -> Result<EditedEntry> {
+        let done = until_written!(self.try_edit(caller, id, from, Changes::Text(text), How::Do))?;
+        now(done)
+    }
+
+    /// What [`edit`](Self::edit) or [`edit_as_text`](Self::edit_as_text) would come to, without doing it. It's refused for the
+    /// same reasons.
+    ///
+    /// # Errors
+    ///
+    /// As those two.
+    pub async fn only_try(&self, caller: &Caller, id: Id, from: Version, changes: Changes<'_>) -> Result<EditedEntry> {
+        if let Changes::Edits(edits) = changes {
+            check_count(edits)?;
+        }
+        now(self.try_edit(caller, id, from, changes, How::OnlyTry).await?)
+    }
+
+    async fn try_edit(
+        &self,
+        caller: &Caller,
+        id: Id,
+        from: Version,
+        changes: Changes<'_>,
+        how: How<'_>,
+    ) -> Result<Done> {
+        let save = match how {
+            How::Save(save) => Some(save),
+            How::Do | How::OnlyTry => None,
+        };
         let access = self.access(caller).await?;
+        // Before the entry: another copy of the same save can be written in between, and then this one is refused.
+        let last = match save {
+            Some(save) => self.storage.last_save(save.window).await?,
+            None => None,
+        };
         let before = self.load(&access, id).await?;
+        if let Some(save) = save
+            && let Some(answer) = save.answer_in(last, id, access.user())?
+        {
+            access.check(Action::Read, &before.subject())?;
+            return Ok(Done::Before(Box::new(self.view(&access, &before).await?), answer));
+        }
         access.check(Action::Edit, &before.subject())?;
         not_in_trash(&before)?;
 
         let now = &before.state.body;
         let others = if from == before.version {
-            Others::default()
+            Others::none(now)
+        } else if save.is_some() {
+            // Only for who did what. What this person had seen comes along.
+            match self.changed_since(&access, &before, from).await {
+                Err(Error::ReadAgain(_) | Error::Invalid(_)) => Others::none(now),
+                others => others?,
+            }
         } else {
             self.changed_since(&access, &before, from).await?
         };
-        let (body, touched, inserted) = self.apply_edits(now, edits)?;
+        let seen = save.filter(|_| !access.is_ai());
+        let with_others = match (seen, changes) {
+            (Some(save), Changes::Edits(edits)) => save.with_others(edits, &now.page),
+            _ => None,
+        };
+        let (body, touched, inserted) = match changes {
+            Changes::Edits(edits) => self.apply_edits(now, with_others.as_ref().map_or(edits, |(edits, _)| edits))?,
+            Changes::Text(text) => {
+                let edited = now.page.edited_as_text(&others.base, text, self.host)?;
+                let mut body = now.clone();
+                body.page = edited.page;
+                (body, on_blocks(edited.touched), edited.inserted)
+            }
+        };
+        self.check_tokens(&access, &now.page, &body.page).await?;
         let hierarchical = post_type::find(self.storage, &before.state.post.post_type)
             .await?
             .hierarchical;
@@ -182,11 +276,19 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         }
 
         let (mut clashes, mut elsewhere) = (Vec::new(), Vec::new());
+        let both = with_others.map(|(_, both)| both).unwrap_or_default();
+        if let Some(save) = seen {
+            clashes = save.writes_over(&touched, (now, &body), &both, &|part| others.who(part))?;
+        }
         for (part, by) in &others.parts {
             let over = others.written_over(&access, &touched, part, by);
-            if over.is_empty() {
+            // The caller hasn't seen what others wrote in the same text either, and it's still there.
+            let is_both = matches!(part, Part::Block(id, What::Text) if both.contains(id));
+            if over.is_empty() || is_both {
                 elsewhere.push(part.clone());
             }
+            // That is known for certain already.
+            let over = if seen.is_some() { Vec::new() } else { over };
             for (part, by) in over {
                 let clash = Clash {
                     theirs: now.value(&part),
@@ -215,24 +317,52 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         };
         // What was written over stays in the history, also when the same person wrote it in another window.
         let supersede = access.is_dashboard() && clashes.is_empty() && self.is_same_sitting(&access, &before).await?;
-        let written = self
-            .write(
-                &access,
-                Writing {
-                    before: &before,
-                    after,
-                    action: Action::Edit.as_str(),
-                    known: false,
-                    supersede,
-                },
-            )
-            .await?;
-        Ok(EditedEntry {
+        let overwritten = self.sendable(&before.state.post.post_type, clashes).await?;
+        let mut builder = self.builder(access.actor(), &[&before])?;
+        if let Some(save) = save {
+            builder.save(save.done(id, access.user(), saving::answer(&inserted, &overwritten, &elsewhere)));
+        }
+        let writing = Writing {
+            before: &before,
+            after,
+            action: Action::Edit.as_str(),
+            known: false,
+            supersede,
+        };
+        let written = self.stage(&access, &mut builder, writing).await?;
+        if !matches!(how, How::OnlyTry) {
+            self.storage.apply(&builder.build()).await?;
+        }
+        Ok(Done::Now(Box::new(EditedEntry {
+            before: before.version,
             entry: self.view(&access, &written).await?,
             inserted,
-            overwritten: self.sendable(&before.state.post.post_type, clashes).await?,
+            overwritten,
             changed_by_others: elsewhere,
-        })
+        })))
+    }
+
+    /// Whether the site's design has the tokens and the named styles that `after` uses and `before` didn't. Only names that not every design
+    /// has take a look at it. An AI tool uses tokens where there are any, so that what it makes follows the design
+    /// (record 0005, decision 38).
+    async fn check_tokens(&self, access: &Access, before: &Page, after: &Page) -> Result<()> {
+        if access.is_ai() {
+            let known = before.free_values();
+            if let Some((name, value)) = after.free_values().into_iter().find(|free| !known.contains(free)) {
+                return Err(Error::Invalid(format!(
+                    "AI tools use the tokens of the site's design for `{name}`, not {value:?}. {}",
+                    tokens_for(name)
+                )));
+            }
+        }
+        if !after.uses_more_of_design(before) {
+            return Ok(());
+        }
+        let (design, _) = design::load(self.storage).await?;
+        match after.not_in_design(before, &design) {
+            None => Ok(()),
+            Some((_, says)) => Err(Error::Invalid(says)),
+        }
     }
 
     fn apply_edits(&self, now: &Body, edits: &[EntryEdit]) -> Result<(Body, BTreeSet<Part>, Vec<BlockId>)> {
@@ -269,7 +399,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
             let edited = now.page.edited_with_numbers(&on_page, edits.len(), self.host)?;
             body.page = edited.page;
             inserted = edited.inserted;
-            touched.extend(edited.touched.into_iter().map(|(id, what)| Part::Block(id, what)));
+            touched.extend(on_blocks(edited.touched));
         }
         Ok((body, touched, inserted))
     }
@@ -277,7 +407,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
     /// What was changed since the caller's version, with who changed each part last. It can be the caller, in another
     /// window: what they wrote there isn't on this screen, so they are told about it like about anyone else's.
     async fn changed_since(&self, access: &Access, now: &Loaded, from: Version) -> Result<Others> {
-        let past = Past::load(self.storage, now.state.post.id).await?;
+        let past = Past::load(self.storage, &self.elements, now.state.post.id).await?;
         let start = past.position_near(from, access)?;
         let base = past.version_after(start).ok_or(Error::NotFound)?;
         let first = past.states([base]).at(base).await?;
@@ -293,7 +423,11 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
                 parts.push((part, by.clone()));
             }
         }
-        Ok(Others { parts, last })
+        Ok(Others {
+            parts,
+            last,
+            base: first.body.page.clone(),
+        })
     }
 
     /// Whether the last change to the working copy was by the same person in the same sitting. Then this save
@@ -356,14 +490,44 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
 type By = (Actor, Timestamp);
 
 /// What others changed: each part, with who changed it last and when.
-#[derive(Default)]
 struct Others {
     parts: Vec<(Part, By)>,
     /// Who changed each part last, also of an element that is new.
     last: BTreeMap<Part, By>,
+    /// The page as the caller had it.
+    base: Page,
 }
 
 impl Others {
+    /// Nobody has changed anything since, or it isn't known who did.
+    fn none(now: &Body) -> Self {
+        Self {
+            parts: Vec::new(),
+            last: BTreeMap::new(),
+            base: now.page.clone(),
+        }
+    }
+
+    /// Who changed this part last. For an element of which that isn't known, who did anything to it last.
+    fn who(&self, part: &Part) -> Option<By> {
+        let exact = self.last.get(part);
+        let Some(block) = part.block() else {
+            return exact.cloned();
+        };
+        // Whoever puts an element back is behind all that it says.
+        let added = self.last.get(&Part::Block(block, What::Added));
+        let any = || {
+            let on_it = self.last.iter().filter(|(other, _)| other.block() == Some(block));
+            on_it.map(|(_, by)| by).max_by_key(|by| by.1)
+        };
+        added
+            .into_iter()
+            .chain(exact)
+            .max_by_key(|by| by.1)
+            .or_else(any)
+            .cloned()
+    }
+
     /// What the caller, who `touched` these parts, writes over of what `by` did to `part`.
     ///
     /// When an element is new since, that is what they touched of it. Someone who made it and has been alone with it
@@ -381,14 +545,55 @@ impl Others {
         if !access.is_dashboard() && writers.all(|(_, (actor, _))| *actor == access.actor()) {
             return Vec::new();
         }
-        let since = |mine: &Part| self.last.get(mine).filter(|last| last.1 >= by.1).unwrap_or(by).clone();
+        let since = |mine: &Part| self.who(mine).unwrap_or_else(|| by.clone());
         mine.into_iter().map(|mine| (mine.clone(), since(mine))).collect()
     }
 }
 
+/// What to do with a change once it's known to be right.
+#[derive(Clone, Copy)]
+enum How<'a> {
+    Do,
+    /// Once, however often it's sent.
+    Save(&'a Save),
+    /// Say what would come of it.
+    OnlyTry,
+}
+
+/// How a caller says what to change.
+#[derive(Debug, Clone, Copy)]
+pub enum Changes<'a> {
+    /// One by one.
+    Edits(&'a [EntryEdit]),
+    /// The whole page as text.
+    Text(&'a str),
+}
+
+fn check_count(edits: &[EntryEdit]) -> Result<()> {
+    if edits.is_empty() || edits.len() > MAX_EDITS {
+        return Err(Error::Invalid(format!(
+            "send 1 to {MAX_EDITS} edits at a time, not {}",
+            edits.len()
+        )));
+    }
+    Ok(())
+}
+
+/// What came of something that has no save, and so is always done now.
+fn now(done: Done) -> Result<EditedEntry> {
+    match done {
+        Done::Now(edited) => Ok(*edited),
+        Done::Before(..) => Err(Error::NotFound),
+    }
+}
+
+fn on_blocks(touched: BTreeSet<(BlockId, What)>) -> BTreeSet<Part> {
+    touched.into_iter().map(|(id, what)| Part::Block(id, what)).collect()
+}
+
 pub(super) fn not_in_trash(loaded: &Loaded) -> Result<()> {
     if loaded.state.post.status == PostStatus::Trash {
-        return Err(Error::Invalid("this is in the trash. Restore it first".into()));
+        return Err(Error::InTrash);
     }
     Ok(())
 }

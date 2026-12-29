@@ -1,0 +1,9 @@
+{
+  "type": "core/spacer",
+  "version": 1,
+  "group": "layout",
+  "icon": "M4 4.5h16M4 19.5h16M12 8v8M9.5 10.3 12 7.8l2.5 2.5M9.5 13.7l2.5 2.5 2.5-2.5",
+  "styles": ["space", "hiding"],
+  "starts": { "base": { "height": "space.8" } },
+  "example": {}
+}

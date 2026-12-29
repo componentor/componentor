@@ -4,7 +4,7 @@
 //! It shows no more than the connection and its person may see right now.
 
 use componentor_core::Error;
-use componentor_core::operations::Menus;
+use componentor_core::operations::{Content, Host as _, Menus};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 
@@ -55,7 +55,8 @@ async fn show(
         return Ok(page.with_status(StatusCode::NOT_FOUND));
     };
     let storage = componentor_store_laravel::LaravelStore::new();
-    let content = componentor_core::operations::Content::new(&storage, &*host);
+    let elements = host.elements();
+    let content = Content::within(&storage, &*host, elements.clone(), std::sync::Arc::default());
     let (caller, entry) = (connection.caller(), changes::id(entry));
     let found = match content.preview(&caller, entry).await {
         Ok(draft) => content.get(&caller, entry).await.map(|entry| (entry, draft)),
@@ -67,7 +68,7 @@ async fn show(
         Err(Error::NotFound | Error::Refused(_)) => {
             let menu = Menus::new(&storage, &*host).preview(&caller, entry).await;
             if let Ok(menu) = menu {
-                return menu_in_the_sites_look(&visit, &menu, None, texts).await;
+                return menu_in_the_sites_look(&visit, &menu, texts, elements).await;
             }
             let page = visit.page("preview-over", data! {}).await?;
             Ok(page.with_status(StatusCode::NOT_FOUND))

@@ -25,7 +25,7 @@ Disse vilkårene gjelder bare tjenesten på componentor.com. Verken MIT-lisensen
 ## 3. Kontoen din
 
 - Du må ha fylt 18 år. Dette gjelder bare kontoen, ikke programvaren.
-- Du logger inn med din egen konto hos Google eller GitHub, og den må ha en bekreftet e-postadresse. Vilkårene deres gjelder for kontoen du har hos dem.
+- Du logger inn med din egen konto hos Google, GitHub eller Apple, og den må ha en bekreftet e-postadresse. Vilkårene deres gjelder for kontoen du har hos dem.
 - Ikke la andre bruke kontoen din, og ikke logg inn med noen andres konto.
 - Bruker du kontoen for et firma, eller lager du en organisasjon for et, må du ha lov til det.
 - Tror du at noen andre har kommet seg inn, bør du logge ut overalt fra kontosiden, fjerne det du ikke kjenner igjen, og si fra til oss. Har de lagt til kontoens første passnøkkel eller ekstra trinn, kan du angre det i 7 dager med en innlogging som var koblet til fra før.

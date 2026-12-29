@@ -1,12 +1,22 @@
 //! The process's TLS crypto provider.
 
+use std::sync::Arc;
+
+use rustls::crypto::CryptoProvider;
+
 pub fn install_crypto_provider() {
     // aws-lc-rs prefers the hybrid post-quantum key exchange (X25519MLKEM768) and falls back to
     // X25519 when the server doesn't offer it. ring has no ML-KEM support.
     // Building any reqwest client without a provider panics, even for plain HTTP...
-    if rustls::crypto::CryptoProvider::get_default().is_none() {
+    if CryptoProvider::get_default().is_none() {
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     }
+}
+
+/// The process's provider, installed first when there is none.
+pub fn crypto_provider() -> Arc<CryptoProvider> {
+    install_crypto_provider();
+    Arc::clone(CryptoProvider::get_default().expect("a provider was just installed"))
 }
 
 #[cfg(test)]

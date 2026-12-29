@@ -66,4 +66,4 @@
 {% macro missing(count) %}<div class="field needs-script"><span class="field-label">{{ t("menu-pictures") }}</span><button class="link missing" type="button" data-next-missing data-many="{{ t("missing", count="#") }}" data-one="{{ t("missing", count=1) }}" data-none="{{ t("missing", count=0) }}">{{ t("missing", count=count) }}</button></div>{% endmacro %}
 
 {# What people see when someone shares it. #}
-{% macro shared(title, host, shot="") %}<div class="field"><span class="field-label">{{ t("when-shared") }}</span><div class="shared"><span class="tile-view" data-shared>{{ shot }}</span><p><b data-shared-title>{{ title }}</b><small>{{ host }}</small></p></div><p class="help">{{ t("when-shared-more") }}</p></div>{% endmacro %}
+{% macro shared(title, host, shot="", help="when-shared-more") %}<div class="field"><span class="field-label">{{ t("when-shared") }}</span><div class="shared"><span class="tile-view" data-shared>{{ shot }}</span><p><b data-shared-title>{{ title }}</b><small>{{ host }}</small></p></div><p class="help">{{ t(help) }}</p></div>{% endmacro %}

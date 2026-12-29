@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use super::super::content::{Desk, When, caller, no, sent, value};
 use super::super::visit::{Visit, go};
-use super::{PAGE, languages, name_of_place, page_of};
+use super::{PAGE, is_seen, languages, name_of_place, page_of};
 use crate::api::ServerHost;
 
 #[derive(Debug, Serialize)]
@@ -233,7 +233,13 @@ pub async fn place(host: Inject<ServerHost>, session: Session, request: Request)
                 None => place.everywhere,
             });
             let waits = matches!(shows, Shows::Menu(_)) && chosen.is_some_and(|chosen| !chosen.counts);
-            visit.say(if waits { "menu-placed-waits" } else { "menu-placed" })?;
+            visit.say(if waits {
+                "menu-placed-waits"
+            } else if is_seen(&desk).await? {
+                "menu-placed"
+            } else {
+                "menu-placed-later"
+            })?;
             go(&back)
         }
         Err(error) => no(&visit, error, &back).await,

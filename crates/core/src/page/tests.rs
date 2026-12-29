@@ -6,9 +6,10 @@ use std::collections::BTreeSet;
 use serde_json::{Value as Json, json};
 
 use super::flat::{Flat, place};
+use super::style::Takes;
 use super::{
-    At, BlockId, Edit, FORMAT, Look, MAX_BYTES, MAX_DEPTH, MAX_ELEMENTS, MAX_WORDS, Mark, MarkKind, Page, Pictures,
-    What, Word, words,
+    At, BlockId, Edit, Elements, FORMAT, Look, MAX_BYTES, MAX_DEPTH, MAX_ELEMENTS, MAX_WORDS, Mark, MarkKind, Page,
+    Pictures, What, Word, words,
 };
 use crate::content::media::{CopyKind, PictureCopy, PictureFormat};
 use crate::content::{Picture, PictureFile};
@@ -49,7 +50,7 @@ impl Rng for Dice {
 }
 
 /// Texts that would do harm, or be damaged, if they were put in HTML as they are.
-const TEXTS: [&str; 12] = [
+pub(super) const TEXTS: [&str; 12] = [
     "",
     "Fresh bread every day",
     "<script>alert(1)</script>",
@@ -73,7 +74,7 @@ const LINKS: [&str; 5] = [
 ];
 
 /// One that stands still, one that moves, a drawing, one in the trash and one that is gone.
-const PICTURES: [&str; 5] = [
+pub(super) const PICTURES: [&str; 5] = [
     "01010101-0101-0101-0101-010101010101",
     "02020202-0202-0202-0202-020202020202",
     "03030303-0303-0303-0303-030303030303",
@@ -81,7 +82,7 @@ const PICTURES: [&str; 5] = [
     "05050505-0505-0505-0505-050505050505",
 ];
 
-fn pictures() -> Pictures {
+pub(super) fn pictures() -> Pictures {
     let copy = |name: &str, kind, width| PictureCopy {
         name: name.into(),
         kind,
@@ -126,7 +127,17 @@ fn pictures() -> Pictures {
     Pictures::new(PICTURES.map(|id| id.parse().unwrap()), there)
 }
 
-fn html(page: &Page) -> String {
+/// A page as it's stored, on a site with our own elements.
+pub(super) fn stored(json: &Json) -> Result<Page> {
+    Page::from_json(json, &Elements::built_in())
+}
+
+/// A page that somebody sends to be saved there.
+pub(super) fn new_page(json: &Json, dice: &Dice) -> Result<Page> {
+    Page::from_new_json(json, &Elements::built_in(), dice)
+}
+
+pub(super) fn html(page: &Page) -> String {
     page.to_html(&Look::plain(&pictures()))
 }
 
@@ -178,7 +189,23 @@ fn random_element(dice: &Dice, depth: usize, unknown: bool) -> Json {
             "type": "core/list", "props": { "ordered": dice.below(2) == 0 }, "slots": { "default": several(4, &item) },
         })
     };
-    match dice.below(if unknown { 7 } else { 6 }) {
+    let kinds = if unknown { 13 } else { 12 };
+    let mut element = match dice.below(kinds) {
+        6 | 7 => {
+            let inside = || random_element(dice, depth + 1, unknown);
+            let inside = if depth < 5 { several(4, &inside) } else { Vec::new() };
+            let ty = *dice.one(&["core/section", "core/container", "core/grid"]);
+            json!({ "type": ty, "slots": { "default": inside } })
+        }
+        8 => json!({ "type": *dice.one(&["core/button", "core/link"]), "props": {
+            "text": *dice.one(&TEXTS), "link": *dice.one(&LINKS), "icon": *dice.one(&["", "arrow", "bread"]),
+        } }),
+        9 => json!({ "type": "core/icon", "props": { "icon": "wheat", "description": *dice.one(&TEXTS) } }),
+        10 => json!({ "type": "core/video", "props": {
+            "video": *dice.one(&["https://vimeo.com/76979871", "https://youtu.be/dQw4w9WgXcQ"]),
+            "title": *dice.one(&TEXTS),
+        } }),
+        11 => json!({ "type": *dice.one(&["core/spacer", "core/divider"]) }),
         0 => {
             let mut props = text();
             props["level"] = json!(1 + dice.below(6));
@@ -209,7 +236,65 @@ fn random_element(dice: &Dice, depth: usize, unknown: bool) -> Json {
                 "slots": { "default": several(3, &inside), "aside": several(2, &inside) },
             })
         }
+    };
+    if element.get("style").is_none() && dice.below(2) == 0 {
+        element["style"] = random_style(dice, element["type"].as_str().unwrap_or_default(), false);
     }
+    element
+}
+
+/// A style that an element of the type can have. For a change some of it is taken away.
+pub(super) fn random_style(dice: &Dice, ty: &str, for_change: bool) -> Json {
+    let set = Elements::built_in();
+    let mut style = json!({});
+    let Some(definition) = set.newest(ty) else { return style };
+    for _ in 0..dice.below(5) {
+        let property = *dice.one(&definition.properties);
+        let value = match property.takes {
+            Takes::Color => json!(*dice.one(&["color.accent", "#7A4A1F", "#0008", "transparent"])),
+            Takes::Length { from, may_be_negative } => match from.filter(|_| dice.below(2) == 0) {
+                Some(group) => dice
+                    .one(&crate::design::standard_names(group).collect::<Vec<_>>())
+                    .as_str()
+                    .into(),
+                None if may_be_negative => json!("-0.50rem"),
+                None => json!(*dice.one(&["12px", "0", "33.333333%", "1.5rem"])),
+            },
+            Takes::Token(group) => dice
+                .one(&crate::design::standard_names(group).collect::<Vec<_>>())
+                .as_str()
+                .into(),
+            Takes::Choice(choices) => dice.one(choices).0.into(),
+            Takes::Number {
+                least,
+                most,
+                is_whole: true,
+            } => Json::from((least + (most - least) / 2.0) as i64),
+            Takes::Number { least, .. } => json!(least + 0.123_456),
+            Takes::Yes => json!(true),
+        };
+        let width = *dice.one(&["base", "tablet", "phone"]);
+        style[width][property.name] = if for_change && dice.below(3) == 0 {
+            Json::Null
+        } else {
+            value
+        };
+    }
+    // The two words beside the widths go everywhere that the rest goes.
+    let words = [
+        ("called", ["Opening \"hours\" & <more>", "Åpningstider"]),
+        ("named", ["primary-button", "2nd"]),
+    ];
+    for (name, says) in words {
+        if dice.below(5) == 0 {
+            style[name] = if for_change && dice.below(3) == 0 {
+                Json::Null
+            } else {
+                json!(*dice.one(&says))
+            };
+        }
+    }
+    style
 }
 
 fn random_list(dice: &Dice, depth: usize) -> Json {
@@ -222,15 +307,15 @@ fn random_list(dice: &Dice, depth: usize) -> Json {
 }
 
 /// A page with elements that this version doesn't know among them, as a newer version could leave.
-fn random_page(dice: &Dice) -> Page {
+pub(super) fn random_page(dice: &Dice) -> Page {
     let mut root: Vec<Json> = (0..dice.below(8)).map(|_| random_element(dice, 1, true)).collect();
     root.iter_mut()
-        .for_each(|element| super::complete(element, dice, 1).unwrap());
-    Page::from_json(&json!({ "format": FORMAT, "root": root })).unwrap()
+        .for_each(|element| super::complete(element, &Elements::built_in(), dice, 1).unwrap());
+    stored(&json!({ "format": FORMAT, "root": root })).unwrap()
 }
 
 /// Any edit at all: some can be done and some can't.
-fn random_edit(dice: &Dice, page: &Page) -> Edit {
+pub(super) fn random_edit(dice: &Dice, page: &Page) -> Edit {
     let ids: Vec<BlockId> = page.elements().map(super::Element::id).collect();
     let id = || {
         if ids.is_empty() || dice.below(20) == 0 {
@@ -247,7 +332,7 @@ fn random_edit(dice: &Dice, page: &Page) -> Edit {
     };
     let text = *dice.one(&TEXTS);
     let marks = || super::text::marks_from_json(Some(&random_marks(dice, text).into())).unwrap();
-    match dice.below(8) {
+    match dice.below(12) {
         0 | 1 => {
             let block = match dice.below(4) {
                 0 => json!({ "type": "core/list-item", "props": { "text": text } }),
@@ -278,12 +363,44 @@ fn random_edit(dice: &Dice, page: &Page) -> Edit {
             }
         }
         6 => Edit::Move { block: id(), at: at() },
+        8 | 9 => {
+            let block = id();
+            let ty = page.get(block).map(super::Element::ty).unwrap_or_default();
+            let style = match dice.below(6) {
+                0 => json!({ "base": { "position": "fixed" } }),
+                _ => random_style(dice, ty, true),
+            };
+            Edit::SetStyle {
+                block,
+                style: style.as_object().unwrap().clone(),
+            }
+        }
+        10 => Edit::Duplicate {
+            block: id(),
+            copy: (dice.below(2) == 0).then(|| BlockId::generate(dice).unwrap()),
+        },
+        11 => {
+            // Usually some that stand next to each other.
+            let blocks = match dice.below(4) {
+                0 => vec![id(), id()],
+                _ => page
+                    .root()
+                    .iter()
+                    .take(1 + dice.below(3))
+                    .map(super::Element::id)
+                    .collect(),
+            };
+            Edit::Wrap {
+                blocks,
+                inside: json!({ "type": *dice.one(&["core/section", "core/grid", "core/quote", "core/icon"]) }),
+            }
+        }
         _ => Edit::Remove { block: id() },
     }
 }
 
 /// A page after a few random edits that can be done.
-fn random_changes(dice: &Dice, page: &Page, count: usize) -> Page {
+pub(super) fn random_changes(dice: &Dice, page: &Page, count: usize) -> Page {
     let mut page = page.clone();
     for _ in 0..count {
         let edits: Vec<_> = (0..=dice.below(3)).map(|_| random_edit(dice, &page)).collect();
@@ -296,7 +413,7 @@ fn random_changes(dice: &Dice, page: &Page, count: usize) -> Page {
 
 /// Checks HTML the hard way: every tag is one that the renderer makes, with the attributes it makes, and
 /// closes in order. Nothing that a person wrote can then be a tag.
-fn assert_safe(html: &str) {
+pub(super) fn assert_safe(html: &str) {
     let mut open: Vec<String> = Vec::new();
     let mut rest = html;
     while let Some(start) = rest.find(['<', '>']) {
@@ -316,14 +433,19 @@ fn assert_safe(html: &str) {
         }
         let (name, attributes) = tag.split_once(' ').unwrap_or((tag, ""));
         let allowed: &[&str] = match name {
-            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "p" | "ul" | "ol" | "li" | "blockquote" => &["data-block"],
-            "strong" | "em" | "figcaption" => &[],
-            "a" => &["href"],
+            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "ul" | "ol" | "li" | "blockquote" | "section" | "hr"
+            | "details" => &["data-block", "class"],
+            "strong" | "em" | "figcaption" | "small" | "summary" => &[],
+            "a" => &["data-block", "class", "href", "aria-label"],
+            "iframe" => &["srcdoc", "title", "scrolling", "sandbox", "allow", "allowfullscreen"],
+            "path" => &["d"],
+            "p" => &["data-block", "class", "aria-hidden"],
             "figure" => &["data-block", "class"],
             "input" => &["class", "type", "id"],
             "label" => &["for"],
-            "span" => &[],
-            "picture" | "div" => &["class"],
+            "span" => &["data-block", "class", "role", "aria-label", "aria-hidden"],
+            "div" => &["data-block", "class", "aria-hidden"],
+            "picture" => &["class"],
             "source" => &["media", "srcset"],
             "img" => &[
                 "class",
@@ -353,13 +475,24 @@ fn assert_safe(html: &str) {
                     let safe = ["https://", "http://", "mailto:", "tel:", "/", "#"];
                     assert!(safe.iter().any(|start| value.starts_with(start)), "{value}");
                 }
+                "src" if name == "iframe" => {
+                    let sites = [
+                        "https://www.youtube-nocookie.com/embed/",
+                        "https://player.vimeo.com/video/",
+                    ];
+                    assert!(sites.iter().any(|site| value.starts_with(site)), "{value}");
+                }
                 "src" | "srcset" => assert!(value.starts_with("/media/"), "{value}"),
+                "class" => {
+                    let is_plain = |one: char| one.is_ascii_lowercase() || one.is_ascii_digit() || "- ".contains(one);
+                    assert!(!value.is_empty() && value.chars().all(is_plain), "{value}");
+                }
                 "data-block" => drop(value.parse::<BlockId>().unwrap()),
                 _ => {}
             }
             attributes = more.trim_start();
         }
-        if ["input", "img", "source"].contains(&name) {
+        if ["input", "img", "source", "hr"].contains(&name) {
             continue;
         }
         open.push(name.into());
@@ -387,16 +520,21 @@ fn any_page_and_any_edits_stay_valid_survive_and_are_safe() {
                 }
                 Err(other) => panic!("seed {seed}: {other}"),
             }
-            let stored = page.to_json().to_string();
-            let back = Page::from_json(&serde_json::from_str(&stored).unwrap());
+            let text = page.to_json().to_string();
+            let back = stored(&serde_json::from_str(&text).unwrap());
             assert_eq!(back.as_ref(), Ok(&page), "seed {seed}");
             assert_eq!(Flat::new(&page).build().unwrap(), Some(page.clone()), "seed {seed}");
             assert_safe(&html(&page));
+            super::building::assert_safe_css(&page.render(&Look::plain(&pictures())).css);
             assert_safe(&html_with_ids(&page));
             assert_eq!(page.outline().len(), page.elements().count());
         }
     }
-    assert_eq!(done.len(), 6, "every sort of edit was done at least once");
+    assert_eq!(
+        done.len(),
+        Edit::NAMES.len(),
+        "every sort of edit was done at least once"
+    );
     assert!(refused > 100, "some were refused");
 }
 
@@ -439,12 +577,12 @@ fn a_page_that_is_refused_says_why() {
             "nothing can be inside",
         ),
     ] {
-        let message = Page::from_json(&json).unwrap_err().to_string();
+        let message = stored(&json).unwrap_err().to_string();
         assert!(message.contains(expected), "{message:?} should say {expected:?}");
     }
 }
 
-fn paragraphs(count: usize, text: &str) -> Json {
+pub(super) fn paragraphs(count: usize, text: &str) -> Json {
     let list: Vec<_> = (0..count)
         .map(|_| json!({ "type": "core/paragraph", "props": { "text": text } }))
         .collect();
@@ -454,11 +592,11 @@ fn paragraphs(count: usize, text: &str) -> Json {
 #[test]
 fn a_page_has_limits() {
     let dice = Dice::new(1);
-    assert!(Page::from_new_json(&paragraphs(MAX_ELEMENTS, ""), &dice).is_ok());
-    let error = Page::from_new_json(&paragraphs(MAX_ELEMENTS + 1, ""), &dice).unwrap_err();
+    assert!(new_page(&paragraphs(MAX_ELEMENTS, ""), &dice).is_ok());
+    let error = new_page(&paragraphs(MAX_ELEMENTS + 1, ""), &dice).unwrap_err();
     assert!(error.to_string().contains("at most 2000 elements"), "{error}");
 
-    let page = Page::from_new_json(&paragraphs(MAX_ELEMENTS, ""), &dice).unwrap();
+    let page = new_page(&paragraphs(MAX_ELEMENTS, ""), &dice).unwrap();
     let one_more = Edit::Insert {
         block: json!({ "type": "core/paragraph" }),
         at: At::EndOf(None),
@@ -467,15 +605,16 @@ fn a_page_has_limits() {
 
     let long = "a".repeat(40_000);
     let fits = MAX_BYTES / 41_000;
-    assert!(Page::from_new_json(&paragraphs(fits, &long), &dice).is_ok());
+    assert!(new_page(&paragraphs(fits, &long), &dice).is_ok());
     // Also when it comes by many edits.
     let another = Edit::Insert {
         block: json!({ "type": "core/paragraph", "props": { "text": long } }),
         at: At::EndOf(None),
     };
-    let error = Page::default().edited(&vec![another; fits + 3], &dice).unwrap_err();
+    let nothing = new_page(&json!({ "root": [] }), &dice).unwrap();
+    let error = nothing.edited(&vec![another; fits + 3], &dice).unwrap_err();
     assert!(error.to_string().contains("bytes"), "{error}");
-    let error = Page::from_new_json(&paragraphs(fits + 3, &long), &dice).unwrap_err();
+    let error = new_page(&paragraphs(fits + 3, &long), &dice).unwrap_err();
     assert!(error.to_string().contains("bytes"), "{error}");
 
     // A list and its item are two levels.
@@ -487,9 +626,9 @@ fn a_page_has_limits() {
         }
         json!({ "root": inside })
     };
-    assert!(Page::from_new_json(&nested(MAX_DEPTH), &dice).is_ok());
+    assert!(new_page(&nested(MAX_DEPTH), &dice).is_ok());
     for levels in [MAX_DEPTH + 2, 100] {
-        let error = Page::from_new_json(&nested(levels), &dice).unwrap_err();
+        let error = new_page(&nested(levels), &dice).unwrap_err();
         assert!(error.to_string().contains("20 levels"), "{error}");
     }
 }
@@ -501,11 +640,10 @@ fn marks_become_tags_that_never_cross() {
         { "type": "italic", "from": 2, "to": 6 },
         { "type": "link", "from": 3, "to": 5, "href": "/a?b&c" },
     ] } }] });
-    let page = Page::from_new_json(&json, &Dice::new(1)).unwrap();
+    let page = new_page(&json, &Dice::new(1)).unwrap();
     assert_eq!(
         html(&page),
-        "<p><strong>ab</strong><strong><em>c</em></strong><a href=\"/a?b&amp;c\"><strong><em>d</em></strong></a>\
-         <a href=\"/a?b&amp;c\"><em>e</em></a><em>f</em></p>"
+        "<p><strong>ab<em>c</em></strong><a href=\"/a?b&amp;c\"><strong><em>d</em></strong><em>e</em></a><em>f</em></p>"
     );
 }
 
@@ -517,7 +655,7 @@ fn an_element_from_a_newer_version_is_kept_and_what_is_inside_is_shown() {
           "slots": { "second": [{ "id": "bbbbbbbbbb", "type": "core/paragraph", "version": 1, "props": { "text": "In" } }] } },
         { "id": "cccccccccc", "type": "core/paragraph", "version": 2, "props": { "text": "<b>" } },
     ] });
-    let page = Page::from_json(&json).unwrap();
+    let page = stored(&json).unwrap();
     assert_eq!(page.to_json(), json, "nothing is lost");
     assert_eq!(html(&page), "<p>In</p>");
 
@@ -537,7 +675,11 @@ fn an_element_from_a_newer_version_is_kept_and_what_is_inside_is_shown() {
         block: tabs,
         settings: json!({ "open": 2 }).as_object().unwrap().clone(),
     });
-    assert!(set.unwrap_err().to_string().contains("only be moved or removed"));
+    assert!(
+        set.unwrap_err()
+            .to_string()
+            .contains("only be copied, moved or removed")
+    );
     let insert = change(Edit::Insert {
         block: json!({ "type": "acme/slider" }),
         at: At::EndOf(None),
@@ -548,7 +690,7 @@ fn an_element_from_a_newer_version_is_kept_and_what_is_inside_is_shown() {
 #[test]
 fn edits_are_all_or_nothing() {
     let dice = Dice::new(4);
-    let page = Page::from_new_json(&paragraphs(2, "a"), &dice).unwrap();
+    let page = new_page(&paragraphs(2, "a"), &dice).unwrap();
     let [first, second] = [page.root()[0].id(), page.root()[1].id()];
     let edits = [Edit::Remove { block: first }, Edit::Remove { block: first }];
     let error = page.edited(&edits, &dice).unwrap_err().to_string();
@@ -646,7 +788,7 @@ fn differences_say_everything_and_no_more() {
 #[test]
 fn moving_one_of_many_is_one_difference() {
     let dice = Dice::new(1);
-    let page = Page::from_new_json(&paragraphs(10, "a"), &dice).unwrap();
+    let page = new_page(&paragraphs(10, "a"), &dice).unwrap();
     let first = page.root()[0].id();
     let at = At::EndOf(None);
     let now = page.edited(&[Edit::Move { block: first, at }], &dice).unwrap().page;
@@ -736,7 +878,9 @@ fn undoing_one_change_keeps_what_others_did_since() {
                         Some(super::compare::part(element, &difference.what))
                     };
                     match difference.what {
-                        What::Text | What::Setting(_) => assert_eq!(is(&result), is(&before), "seed {seed}"),
+                        What::Text | What::Setting(_) | What::Style(_) => {
+                            assert_eq!(is(&result), is(&before), "seed {seed}")
+                        }
                         What::Added => assert!(result.get(difference.block).is_none(), "seed {seed}"),
                         What::Removed => assert!(result.get(difference.block).is_some(), "seed {seed}"),
                         What::Moved => {}
@@ -755,7 +899,7 @@ fn undoing_one_change_keeps_what_others_did_since() {
 #[test]
 fn a_paragraph_that_was_edited_since_is_not_undone() {
     let dice = Dice::new(1);
-    let before = Page::from_new_json(&paragraphs(2, "16"), &dice).unwrap();
+    let before = new_page(&paragraphs(2, "16"), &dice).unwrap();
     let [first, second] = [before.root()[0].id(), before.root()[1].id()];
     let write = |page: &Page, block: BlockId, text: &str| {
         let (text, marks) = (text.to_owned(), vec![]);
@@ -786,7 +930,7 @@ fn plain_text_has_a_line_for_each_text() {
             ] } },
         ] } },
     ] });
-    let page = Page::from_new_json(&json, &Dice::new(1)).unwrap();
+    let page = new_page(&json, &Dice::new(1)).unwrap();
     assert_eq!(page.to_plain_text(), "Bread\n\n- Rye\n  - Dark");
 }
 
@@ -794,7 +938,7 @@ fn picture_page(more: &Json) -> Page {
     let mut props = json!({ "picture": PICTURES[0] });
     props.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
     let root = json!([{ "id": "pppppppppp", "type": "core/picture", "version": 1, "props": props }]);
-    Page::from_json(&json!({ "format": 1, "root": root })).unwrap()
+    stored(&json!({ "format": 1, "root": root })).unwrap()
 }
 
 #[test]
@@ -932,7 +1076,7 @@ fn visitors_get_pictures_that_fit_their_screen() {
 fn only_the_first_picture_is_fetched_at_once() {
     let element = |picture: usize| json!({ "type": "core/picture", "props": { "picture": PICTURES[picture] } });
     let root = json!([element(3), element(0), element(0), element(1)]);
-    let page = Page::from_new_json(&json!({ "root": root }), &Dice::new(1)).unwrap();
+    let page = new_page(&json!({ "root": root }), &Dice::new(1)).unwrap();
     let pictures = pictures();
     let look = Look::plain(&pictures);
     let count = |html: &str| {
@@ -1021,7 +1165,7 @@ fn deep(by_moving: bool) -> (Page, Vec<Edit>) {
         (1, inserts.collect())
     };
     let root: Vec<Json> = (0..count).map(|number| chain(number)[0].clone()).collect();
-    let page = Page::from_new_json(&json!({ "root": root }), &Dice::new(1)).unwrap();
+    let page = new_page(&json!({ "root": root }), &Dice::new(1)).unwrap();
     let edits = edits
         .iter()
         .map(|edit| Edit::from_json(edit.as_object().unwrap()).unwrap().unwrap());
