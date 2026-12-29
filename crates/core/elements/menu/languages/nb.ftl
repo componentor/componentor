@@ -1,0 +1,16 @@
+name = Meny
+description = En av menyene på nettstedet. Innholdet endrer du under Menyer, og det følger med hit med én gang.
+setting-menu = Meny
+setting-menu-help = Innholdet endrer du under Menyer.
+setting-look = Vises som
+choice-look-line = Én linje
+choice-look-column = En liste
+setting-label = Leses opp som
+setting-label-help = For dem som lytter til siden, når det er flere menyer på den.
+nameless = Meny
+menu-open = Meny
+menu-close = Lukk
+menu-more = Mer under
+menu-home = Hjem
+menu-empty = Det er ingenting i denne menyen
+menu-new-tab = (åpnes i en ny fane)

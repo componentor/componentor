@@ -1,7 +1,7 @@
-// The site that is set up gets a type of its own, as a plugin would add it. Once the servers run and before the
+// The site that is set up, and those for templates, get a type of its own, as a plugin would add it. Once the servers run and before the
 // tests: someone may only invite people who may do no more than they may, so nobody can be invited in the middle.
 import { DatabaseSync } from 'node:sqlite';
-import { databaseOf, PORT } from './servers.js';
+import { databaseOf, PORT, templatesPort } from './servers.js';
 
 const FIELDS = [
   { name: 'intro', label: 'Intro', type: 'text', multiline: true, help: 'One or two sentences' },
@@ -17,10 +17,14 @@ const FIELDS = [
 ];
 
 /** Administrators and editors may do with recipes what they may do with posts. */
-export default function addRecipes() {
+export default function addRecipes(config) {
   // A server that ran already has a database of its own.
   if (process.env.BROWSER_TEST_URL) return;
-  const database = new DatabaseSync(databaseOf(PORT), { timeout: 10_000 });
+  for (const port of [PORT, ...config.projects.map((project) => templatesPort({ config, project }))]) addTo(port);
+}
+
+function addTo(port) {
+  const database = new DatabaseSync(databaseOf(port), { timeout: 10_000 });
   const { version, clocks, created_at, updated_at } = database.prepare("select * from roles where name = 'editor'").get();
   const usual = { version, clocks, created_at, updated_at };
   const add = (table, row) => {

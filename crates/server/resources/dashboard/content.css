@@ -164,3 +164,7 @@ kbd { display: inline-grid; place-items: center; min-width: 1.375rem; height: 1.
 .front-tag { gap: .25rem; } .front-tag > .icon { width: .875rem; height: .875rem; }
 .front-offer { margin-bottom: var(--space-4); }
 .front-which { padding: 0 1rem 1rem 2.75rem; }
+/* How something can look in a search engine. */
+.search-look { display: grid; gap: .125rem; max-width: 38rem; padding: .75rem .875rem; background: var(--panel); border-radius: 10px; box-shadow: 0 0 0 1px var(--edge); overflow-wrap: anywhere; line-height: 1.4; } .search-look + .search-look { margin-top: var(--space-3); } .group > .search-look { margin-top: var(--space-4); }
+.search-look small { color: var(--faint); font-size: var(--size-small); } .search-look b { font-weight: 600; } .search-look p { display: -webkit-box; margin: 0; overflow: hidden; color: var(--soft); font-size: var(--size-small); -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.for-search .fields { padding-top: var(--space-4); }

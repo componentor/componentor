@@ -1,7 +1,7 @@
 //! A menu as the templates want it.
 
 use componentor_core::Id;
-use componentor_core::page::{Look, Pictures, Placed, picture_html};
+use componentor_core::page::{Fetch, Look, Pictures, Placed, SiteLink, picture_html};
 use componentor_core::visitors::{Link, LinkTarget};
 use fluent_bundle::FluentArgs;
 use serde::Serialize;
@@ -109,6 +109,36 @@ impl Shown {
     }
 }
 
+/// The same links for the elements that show a menu.
+pub(super) fn links(links: &[Link], here: Option<&str>) -> Vec<SiteLink> {
+    let one = |link: &Link| {
+        let href = link.to.as_ref().map(address).unwrap_or_default();
+        SiteLink {
+            name: link.name.clone().unwrap_or_default(),
+            is_here: !href.is_empty() && here == Some(href.as_str()),
+            href,
+            new_tab: link.to.as_ref().is_some_and(|to| to.new_tab),
+            icon: link.icon.clone(),
+            icon_only: link.icon_only,
+            about: link.about.clone().unwrap_or_default(),
+            picture: link.picture,
+            is_panel: link.is_panel,
+            links: self::links(&link.links, here),
+            ..SiteLink::default()
+        }
+    };
+    links.iter().map(one).collect()
+}
+
+/// Where a link leads, as it's written in one.
+fn address(to: &LinkTarget) -> String {
+    if to.is_ours {
+        encoded(&to.address)
+    } else {
+        to.address.clone()
+    }
+}
+
 /// What the links depend on.
 struct Page<'a> {
     here: Option<&'a str>,
@@ -128,13 +158,7 @@ impl Page<'_> {
                 _ => At::List,
             };
             let links = self.links(link.links, &id, under);
-            let href = link.to.as_ref().map(|to| {
-                if to.is_ours {
-                    encoded(&to.address)
-                } else {
-                    to.address.clone()
-                }
-            });
+            let href = link.to.as_ref().map(address);
             let has_room = matches!(at, At::Column | At::InColumn);
             let picture = link.picture.filter(|_| has_room);
             let (links, columns) = if is_panel {
@@ -186,7 +210,7 @@ impl Page<'_> {
             caption: "",
             wide: is_small,
         };
-        picture_html(&placed, &look, "", false)
+        picture_html(&placed, &look, "", Fetch::Near)
     }
 }
 

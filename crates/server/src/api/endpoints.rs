@@ -56,6 +56,8 @@ pub enum Operation {
     ChangeDesign,
     FrontPage,
     ChangeFrontPage,
+    SearchEngines,
+    ChangeSearchEngines,
     Elements,
 }
 
@@ -752,6 +754,26 @@ pub static ENDPOINTS: &[Endpoint] = &[
                 change the site's settings, and of an AI tool also the permission to publish.",
         takes: Some("FrontPageEdit"),
         gives: Some("FrontPage"),
+        can_clash: true,
+        ..WRITE
+    },
+    Endpoint {
+        path: "/search-engines",
+        operation: Operation::SearchEngines,
+        name: "getSearchEngines",
+        about: "What the site says to search engines: whether they may show it, and what it's about. What one entry says is \
+                in its fields `search_title`, `search_description`, `search_picture` and `search_hidden`.",
+        gives: Some("SearchEngines"),
+        ..READ
+    },
+    Endpoint {
+        path: "/search-engines",
+        operation: Operation::ChangeSearchEngines,
+        name: "changeSearchEngines",
+        about: "Change what the site says to search engines. It counts at once, on every page. An AI tool also needs the \
+                permission to publish.",
+        takes: Some("SearchEnginesEdit"),
+        gives: Some("SearchEngines"),
         can_clash: true,
         ..WRITE
     },

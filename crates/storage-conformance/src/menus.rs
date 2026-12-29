@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 
 use componentor_core::access::{Action, Caller, Permissions, roles};
 use componentor_core::content::Menu;
-use componentor_core::content::menu::{Goes, MenuItem, Opens, Shows, Step, Viewer, Where, places};
+use componentor_core::content::menu::{Goes, LOCATIONS, MenuItem, Opens, Shows, Step, Viewer, Where, places};
 use componentor_core::operations::menus::{ItemEdit, LeftOut, MenuDetails, MenuEdit, NewMenu, Summary};
 use componentor_core::operations::{EntryView, Library, Menus, NewEntry};
 use componentor_core::page::Elements;
@@ -106,14 +106,21 @@ impl<'a, S: Storage> Kitchen<'a, S> {
     }
 }
 
+/// The names of the locations.
+pub(crate) fn locations() -> BTreeSet<&'static str> {
+    LOCATIONS.iter().map(|location| location.name).collect()
+}
+
 /// What each location shows.
 pub(crate) async fn seen<S: Storage>(
     visitors: &Visitors<'_, S>,
     language: &str,
     instead: Option<(&str, &[MenuItem])>,
     viewer: &Viewer,
-) -> BTreeMap<&'static str, Vec<Link>> {
-    let trees = visitors.trees(&tag(language), instead).await.unwrap();
+) -> BTreeMap<String, Vec<Link>> {
+    // The draft of a menu that nothing shows by its id.
+    let instead = instead.map(|(location, items)| (Id::from_bytes([0; 16]), items, location));
+    let trees = visitors.trees(&tag(language), &locations(), instead).await.unwrap();
     visitors.menus(&tag(language), trees, viewer).await.unwrap().0
 }
 
@@ -496,7 +503,7 @@ pub async fn an_item_is_more_than_a_link<S: Storage>(storage: &S) {
     menus.place(&ada, "header", None, Shows::Menu(id)).await.unwrap();
 
     let visitors = Visitors::new(storage, Elements::built_in()).await.unwrap().unwrap();
-    let trees = visitors.trees(&tag("en"), None).await.unwrap();
+    let trees = visitors.trees(&tag("en"), &locations(), None).await.unwrap();
     assert!(!trees.differ());
     let (found, pictures) = visitors.menus(&tag("en"), trees, &Viewer::Visitor).await.unwrap();
     let links = &found["header"];
@@ -567,7 +574,7 @@ pub async fn an_item_is_for_who_was_chosen<S: Storage>(storage: &S) {
     kitchen.publish(&ada, &menu).await;
     menus.place(&ada, "header", None, Shows::Menu(id)).await.unwrap();
     let visitors = Visitors::new(storage, Elements::built_in()).await.unwrap().unwrap();
-    assert!(visitors.trees(&tag("en"), None).await.unwrap().differ());
+    assert!(visitors.trees(&tag("en"), &locations(), None).await.unwrap().differ());
     assert_eq!(kitchen.header("en").await, "All Out");
     assert_eq!(kitchen.header_for("author").await, "All In(Inside)");
     assert_eq!(kitchen.header_for("editor").await, "All In(Inside) Members");
@@ -883,7 +890,8 @@ pub async fn a_long_menu_of_subpages_takes_few_queries<S: Storage>(storage: &S) 
         costs.push((menu, deep, counting.queries()));
     }
     // The places, the menu, the pages in it, and those above them, which are all above something in it.
-    assert_eq!(costs, [(4, 4, 1), (4, 4, 1)]);
+    // An address with nothing at it: what is there, and what was.
+    assert_eq!(costs, [(4, 4, 2), (4, 4, 2)]);
 }
 
 /// The page of a menu says what was done last. That takes two versions, and not a hundred.

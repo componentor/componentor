@@ -77,13 +77,13 @@
     | Folder for every language | `example.com/en/about` | `example.com/no/om-oss` |
     | A domain per language | `example.com` | `example.no` |
 
-    - Changing the choice, the main language or a slug leaves redirects behind, so old links keep working.
+    - Changing the choice, the main language or a slug leaves redirects behind, so old links keep working. For a slug it's in 0016. The other two can't be changed yet.
     - The part in the address can differ from the tag: `/no/` for `nb`.
 19. **Visitors are never moved to another language by force.** If the browser prefers a language the page exists in, a small line offers it. *Why:* forced redirects annoy people and hide pages from search engines. The offer needs no cookie, because it's decided from the request.
 20. **What isn't translated** is a choice per language:
     - **Left out** (default): not in lists or menus, and its address answers 404 with a link to the versions that exist.
     - **Shown in the fallback language,** with a line that says so. Search engines are pointed to the original.
-21. **For search engines and AI tools, automatically:** the page's language and direction, links between all published versions in both directions, a default version for everyone else, one sitemap entry per language with its versions, and structured data in the right language. Drafts are never mentioned.
+21. **For search engines and AI tools, automatically:** the page's language and direction, links between all published versions in both directions, a default version for everyone else, one sitemap entry per language with its versions, and structured data in the right language. Drafts are never mentioned. How it's done is in 0016.
 22. **Right-to-left languages** work in the admin, in our themes and in the builder. Styles use "start" and "end" instead of left and right, and the builder shows the mirrored page.
 23. **Dates, numbers and alphabetical order** follow the language. The core uses ICU4X, the Unicode organization's own Rust library (verified: version 2.4, Unicode-3.0 license; **Unverified** and to be measured: that it stays small enough in the browser build).
     - The databases compare text byte by byte (0002, "As built"), which would sort å wrongly. Lists sorted by title therefore use a stored sort key made by ICU4X.

@@ -50,7 +50,7 @@ impl File {
 }
 
 /// In the order that people read them.
-const FILES: [File; 7] = [
+const FILES: [File; 9] = [
     File {
         name: "install.md",
         address: "/guide/install",
@@ -86,6 +86,24 @@ const FILES: [File; 7] = [
         about: "How to add your own SVG icons to a Componentor site, one by one or as a set, and use them in a menu.",
         source: include_str!("../../../docs/guide/icons.md"),
         from: Some("0.4.0"),
+    },
+    File {
+        name: "templates.md",
+        address: "/guide/templates",
+        lang: ENGLISH,
+        who: "You",
+        about: "How to make your own header and footer for a Componentor site, and decide what is around each post and page.",
+        source: include_str!("../../../docs/guide/templates.md"),
+        from: Some("0.5.0"),
+    },
+    File {
+        name: "search-engines.md",
+        address: "/guide/search-engines",
+        lang: ENGLISH,
+        who: "You",
+        about: "How a Componentor site is found in search engines, what you can choose for each page, and how to keep something out.",
+        source: include_str!("../../../docs/guide/search-engines.md"),
+        from: Some("0.5.0"),
     },
     File {
         name: "ai-tools.md",
@@ -177,6 +195,8 @@ pub struct Facts {
     has_menus: bool,
     /// Whether that version has the website builder.
     has_builder: bool,
+    /// Whether that version has templates, such as a header and a footer, and what search engines read.
+    has_templates: bool,
     /// The folder with the files, without a slash at the end.
     downloads: String,
     image: String,
@@ -270,6 +290,7 @@ pub fn opened(config: &Config) -> Option<Opened> {
         updates_itself: is_reached("0.2.0", newest),
         has_menus: is_reached("0.3.0", newest),
         has_builder: is_reached("0.4.0", newest),
+        has_templates: is_reached("0.5.0", newest),
         downloads: settings.downloads.trim_end_matches('/').to_owned(),
         image: settings.image.clone(),
         source: source(&settings.downloads),
@@ -481,7 +502,10 @@ mod tests {
     use super::*;
 
     fn all() -> Vec<Arc<Page>> {
-        ["0.1.0", "0.2.0", "0.3.0"].into_iter().flat_map(at).collect()
+        ["0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0"]
+            .into_iter()
+            .flat_map(at)
+            .collect()
     }
 
     fn at(version: &str) -> Vec<Arc<Page>> {
@@ -491,6 +515,7 @@ mod tests {
             updates_itself: true,
             has_menus: true,
             has_builder: false,
+            has_templates: false,
             downloads: "https://downloads.example/files".into(),
             image: "images.example/componentor".into(),
             source: None,
@@ -563,6 +588,21 @@ mod tests {
     }
 
     #[test]
+    fn templates_and_search_engines_are_in_the_guide_from_the_version_that_has_them() {
+        let (before, after) = (at("0.4.1"), at("0.5.0"));
+        assert_eq!((before.len(), after.len()), (7, 9));
+        for (place, address) in [(4, "/guide/templates"), (5, "/guide/search-engines")] {
+            assert!(before.iter().all(|page| !page.html.contains(address)), "{address}");
+            assert_eq!(after[place].address, address);
+            let others = after.iter().filter(|page| page.address != address);
+            assert!(
+                others.filter(|page| page.html.contains(address)).count() > 0,
+                "{address}"
+            );
+        }
+    }
+
+    #[test]
     fn a_mark_holds_until_the_next_one() {
         let source = "a\n<!-- before 0.2.0 -->\nb\n<!-- from 0.2.0 -->\nc\n<!-- always -->\nd\n";
         assert_eq!(true_now(source, "0.1.9".parse().unwrap()), "a\nb\nd\n");
@@ -571,7 +611,7 @@ mod tests {
 
     #[test]
     fn every_link_leads_somewhere() {
-        for pages in [at("0.1.0"), at("0.2.0"), at("0.3.0"), at("0.4.0")] {
+        for pages in [at("0.1.0"), at("0.2.0"), at("0.3.0"), at("0.4.0"), at("0.5.0")] {
             lead_somewhere(&pages);
         }
     }
@@ -642,6 +682,7 @@ mod tests {
             updates_itself: true,
             has_menus: true,
             has_builder: false,
+            has_templates: false,
             downloads: String::new(),
             image: "<script>".into(),
             source: None,

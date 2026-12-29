@@ -2,6 +2,7 @@ elements-layout = Layout
 elements-text = Text
 elements-basic = Buttons and icons
 elements-media = Pictures and video
+elements-site = From the site
 
 width-base = Desktop
 width-tablet = Tablet

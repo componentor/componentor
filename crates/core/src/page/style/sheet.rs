@@ -45,24 +45,10 @@ impl<'a> Sheet<'a> {
         if style.is_empty() && definition.starts.is_empty() {
             return;
         }
-        for (index, (width, below)) in WIDTHS.iter().enumerate() {
+        for (index, (_, below)) in WIDTHS.iter().enumerate() {
             let mut css = String::new();
             for property in &definition.properties {
-                let own = |width: &str| style.get(width)?.get(property.name);
-                let named = |width: &str| named?.get(width)?.get(property.name);
-                // What an element has on narrow windows from its named style, or from the start, no longer counts when
-                // someone has chosen something nearer for wider ones. Columns are the exception: they are under each other
-                // on phones until someone says otherwise there (decision 19).
-                let has_wider = |says: &dyn Fn(&str) -> bool| {
-                    property.name != "columns" && WIDTHS[..index].iter().any(|(wider, _)| says(wider))
-                };
-                let of_name = || named(width).filter(|_| !has_wider(&|wider| own(wider).is_some()));
-                let start = || {
-                    let start = definition.starts.get(*width)?.get(property.name)?;
-                    (!has_wider(&|wider| own(wider).is_some() || named(wider).is_some())).then_some(start)
-                };
-                let value = own(width).or_else(of_name).or_else(start);
-                if let Some(value) = value {
+                if let Some(value) = says(definition, style, named, index, property.name) {
                     property.write(value, &mut css);
                 }
             }
@@ -126,17 +112,59 @@ impl<'a> Sheet<'a> {
     }
 }
 
+/// What is said for one width about the property `name`, by the element itself, by the named style that it follows or from the
+/// start.
+fn says<'a>(
+    definition: &'a Definition,
+    style: &'a Map<String, Json>,
+    named: Option<&'a Map<String, Json>>,
+    index: usize,
+    name: &str,
+) -> Option<&'a Json> {
+    let width = WIDTHS[index].0;
+    let own = |width: &str| style.get(width)?.get(name);
+    let named = |width: &str| named?.get(width)?.get(name);
+    // What an element has on narrow windows from its named style, or from the start, no longer counts when someone has
+    // chosen something nearer for wider ones. Columns are the exception: they are under each other on phones until someone
+    // says otherwise there (decision 19).
+    let has_wider =
+        |says: &dyn Fn(&str) -> bool| name != "columns" && WIDTHS[..index].iter().any(|(wider, _)| says(wider));
+    let of_name = || named(width).filter(|_| !has_wider(&|wider| own(wider).is_some()));
+    let start = || {
+        let start = definition.starts.get(width)?.get(name)?;
+        (!has_wider(&|wider| own(wider).is_some() || named(wider).is_some())).then_some(start)
+    };
+    own(width).or_else(of_name).or_else(start)
+}
+
+/// What counts on one width about the property `name`: a narrower one takes over what the wider ones say.
+pub(in crate::page) fn counts<'a>(
+    definition: &'a Definition,
+    style: &'a Map<String, Json>,
+    named: Option<&'a Map<String, Json>>,
+    index: usize,
+    name: &str,
+) -> Option<&'a Json> {
+    (0..=index)
+        .rev()
+        .find_map(|index| says(definition, style, named, index, name))
+}
+
 /// A class for a rule: `s-` and eight letters and digits that come from what it says (FNV-1a, 64 bits).
 fn class_of(salt: u32, css: &str) -> String {
+    format!("s-{}", hash_of(salt, css))
+}
+
+pub(super) fn hash_of(salt: u32, text: &str) -> String {
     let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-    for byte in salt.to_le_bytes().iter().chain(css.as_bytes()) {
+    for byte in salt.to_le_bytes().iter().chain(text.as_bytes()) {
         hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3);
     }
-    let mut class = String::from("s-");
+    let mut name = String::new();
     for _ in 0..8 {
         let digit = u32::try_from(hash % 36).unwrap_or_default();
-        class.push(char::from_digit(digit, 36).unwrap_or('0'));
+        name.push(char::from_digit(digit, 36).unwrap_or('0'));
         hash /= 36;
     }
-    class
+    name
 }

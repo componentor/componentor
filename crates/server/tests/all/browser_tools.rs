@@ -299,6 +299,33 @@ async fn a_change_of_the_open_page_is_made_by_the_page(app: Application) {
 
 const INVENTED: &str = "0197a000-0000-4000-8000-000000000000";
 
+/// A tool finds the setting, and visitors get the section once there's something in its list.
+#[laravel::test]
+async fn a_tool_lets_a_section_hide_while_its_list_is_empty(app: Application) {
+    shelf(&app);
+    let mut ann = ann(&app).await;
+    let page = ann.write("page", "Bread", "Rye").await;
+    let claude = Tool::connect(&mut ann, &USUAL).await;
+    let list = claude.call("list_elements", json!({ "element": "entries" })).await;
+    assert!(list.to_string().contains("hide-section"), "{list}");
+    let text = "<paragraph>We bake</paragraph>\n<section><heading level=\"2\">Read more</heading>\
+                <entries hide-section><heading level=\"3\" from.text=\"{entry.title}\"/></entries></section>";
+    let written = json!({ "id": page["id"], "version": page["version"], "text": text });
+    claude.call("write_page", written).await;
+    let page = claude
+        .call("get_content", json!({ "id": page["id"], "view": "text" }))
+        .await;
+    assert!(page["text"].as_str().unwrap().contains("hide-section"), "{page}");
+    ann.act(&page, "publish").await;
+    app.get("/bread")
+        .await
+        .assert_see("We bake")
+        .assert_dont_see("Read more</h2>");
+    let post = ann.write("post", "Oats", "All about oats").await;
+    ann.act(&post, "publish").await;
+    app.get("/bread").await.assert_see("Read more</h2>").assert_see("Oats");
+}
+
 /// The tools for building, over an ordinary connection.
 #[laravel::test]
 async fn a_tool_writes_a_page_as_text_and_checks_it(app: Application) {
@@ -358,4 +385,26 @@ async fn a_tool_writes_a_page_as_text_and_checks_it(app: Application) {
         .filter_map(|one| one["about"].as_str())
         .collect();
     assert!(about.contains(&"headings"), "{checked}");
+}
+
+/// Whoever may change the design may let a tool in their browser work on the template that they have open, and nobody else.
+#[laravel::test]
+async fn a_page_with_a_template_offers_the_same_tools(app: Application) {
+    shelf(&app);
+    let mut ann = ann(&app).await;
+    let mut eva = invited(&mut ann, ("Eva Editor", "eva@example.com"), "editor").await;
+    let header = json!({ "title": "Header", "fields": { "part": "header" }, "content": { "root": [] } });
+    let header = ann.api("/content/_template", header).await;
+    let at = format!("on=entry&entry={}", header["id"].as_str().unwrap());
+    let mut page = Page::new(&mut ann, ANN.1).await;
+    let names = page.names(&at).await;
+    for name in ["edit_content", "write_page", "check_page", "get_design"] {
+        assert!(has(&names, name), "{name} isn't in {names:?}");
+    }
+    let said = page.call("get_site", json!({})).await;
+    assert!(said.to_string().contains("_template"), "{said}");
+    let mut page = Page::new(&mut eva, "eva@example.com").await;
+    assert!(!has(&page.names(&at).await, "edit_content"));
+    let said = page.call("get_content", json!({ "id": header["id"] })).await;
+    assert_eq!(said["failed"], true, "{said}");
 }

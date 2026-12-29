@@ -52,7 +52,7 @@
 ## Together with other work
 
 18. **Templates (0005, 0.5.0).** The order at `/` is: the page that was chosen, inside the template for pages (`single`). Without one, the newest posts, inside the template `list`. At `/post`, the newest posts are inside `list` too. So `list` is the look of the list of posts, wherever it is. In the rules of a template, `front` means whatever is at `/`: a header that is only for the front page then shows on the chosen page, and not at `/post`.
-19. **Search engines (0016, after 0.4.0).** The sitemap gets `/` instead of the page's own address by itself, because all addresses are made in one place. `/post` has to be added to it.
+19. **Search engines (0016, from 0.5.0).** The sitemap gets `/` instead of the page's own address by itself, because all addresses are made in one place. `/post` is in it too from 0.5.0, when there are posts there.
 
 ## Going back
 

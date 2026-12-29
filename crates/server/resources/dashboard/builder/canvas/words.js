@@ -1,8 +1,11 @@
 
 // ---- A text on the page, as the page stores it: the characters, and marks on them that count whole characters.
 
-/** Where somebody writes in an element, or null when it has no text. */
-function hostOf(element) {
+/** Where somebody writes in an element, or null when it has no text of its own. */
+const hostOf = (element) => (state.filled.has(idOf(element)) ? null : wordsOf(element));
+
+/** Where the text of an element is, also when it comes from the entry. */
+function wordsOf(element) {
   const { text } = kindOf(element);
   if (!text) return null;
   if (text === 'plain') return element.querySelector(':scope > span');

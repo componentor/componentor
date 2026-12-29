@@ -53,9 +53,9 @@ test('the page of a bakery is right for everyone, on every screen', async ({ pag
   expect(await columns(page)).toBe(1);
   await check(page, 'bakery');
   expect(await columns(page), 'under each other on a phone').toBe(3);
-  // Nothing is fetched from anywhere else, and no script of any kind.
+  // Nothing is fetched from anywhere else, and no script of any kind. What search engines read is data in one (record 0016).
   expect(asked.filter(({ hostname }) => hostname !== 'localhost').map(String)).toEqual([]);
-  expect(await page.locator('script').count()).toBe(0);
+  expect(await page.locator('script:not([type="application/ld+json"])').count()).toBe(0);
   // Everything but the letters and the pictures, as it's sent (record 0005, decision 41).
   const html = await (await page.request.get(address)).body();
   const size = gzipSync(html).length;

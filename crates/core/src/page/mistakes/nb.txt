@@ -154,8 +154,35 @@ en stil ser slik ut: `gap: space.4; columns: 3`
 `more.settings` is an object in JSON, between { and }
 `more.settings` er et objekt i JSON, mellom { og }
 
-there's no `{a}`. For narrower screens there are `style.tablet` and `style.phone`
-det finnes ikke noe som heter `{a}`. For smalere skjermer er det `style.tablet` og `style.phone`
+there's no `{a}`. For narrower screens there are `style.tablet` and `style.phone`, and for a value of the entry `from.text`
+det finnes ikke noe som heter `{a}`. For smalere skjermer er det `style.tablet` og `style.phone`, og for en verdi fra innholdet `from.text`
+
+nothing of a `{a}` can come from the entry or the site
+ingenting i en `{a}` kan komme fra innholdet eller nettstedet
+
+`{a}` of a `{b}` can't come from the entry or the site. Only `{c}` can
+`{a}` i en `{b}` kan ikke komme fra innholdet eller nettstedet. Det kan bare `{c}`
+
+`from.{a}` must be text, not {B}
+`from.{a}` må være tekst, ikke {B}
+
+`from.{a}` must be text of at most {b} characters
+`from.{a}` må være tekst på høyst {b} tegn
+
+`from.{a}` can't have `{b}`. {C}
+`from.{a}` kan ikke ha `{b}`. {C}
+
+`from.{a}` has no value in it. {B}
+`from.{a}` har ingen verdi i seg. {B}
+
+`from.{a}` is one value, with nothing around it. {B}
+`from.{a}` er én verdi, uten noe rundt. {B}
+
+It can have `{a}`, or a field of the entry
+Den kan ha `{a}`, eller et felt i innholdet
+
+`from` in a `style` is an object, such as `{"text": "{entry.title}"}`, not {A}
+`from` i en `style` er et objekt, for eksempel `{"text": "{entry.title}"}`, ikke {A}
 
 the text is between the tags: `{a}`
 teksten står mellom taggene: `{a}`

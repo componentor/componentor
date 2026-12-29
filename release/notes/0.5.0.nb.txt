@@ -1,0 +1,13 @@
+Nå kan du lage alt rundt sidene dine selv: toppen, bunnen, det som er rundt hvert innlegg, listen over de nyeste innleggene, og det besøkende ser når en side ikke finnes. Og nettstedet ditt er lettere å finne i søkemotorer.
+
+- Lag din egen topp og bunn i sidebyggeren, under Maler i kontrollpanelet. Begynn med en ferdig, eller helt fra bunnen av. Nettstedet ser ut som i dag til du publiserer en.
+- Bestem hva som er rundt innleggene og sidene dine. Tittelen, bildet, datoen og forfatteren fylles inn av seg selv.
+- Vis de nyeste innleggene, eller noe annet du publiserer, der du vil på en side. Er listen tom, kan hele seksjonen være skjult til det er noe å vise.
+- Velg hvor en mal brukes: overalt, på innlegg, på én bestemt side eller på ett språk. Siden Maler sier hva besøkende ser hvor, og du kan gå tilbake med ett klikk.
+- Nytt i sidebyggeren: logoen din, en meny, en innholdsliste og lenker til den samme siden på andre språk. På telefon ligger menyen bak en knapp.
+- Når du endrer adressen til en side, fører den gamle til den nye.
+- Søkemotorer får en liste over alt du har publisert, og AI-verktøy som leser nettet, får en oversikt over det. Begge holdes oppdatert av seg selv.
+- Velg tittelen, beskrivelsen og bildet som søkemotorer og delte lenker viser, og se hvordan det kan se ut før du publiserer. Du kan også holde én side, eller hele nettstedet, utenfor søkemotorer.
+- AI-verktøy som du har koblet til, kan arbeide med maler hvis du tillater det. Det er av til du slår det på.
+- Mens du velger et ikon, blir listen stående der den er når andre legger til ikoner.
+- På Mac gir en oppdatering ikke lenger opp når maskinen bruker lang tid på å se gjennom den nye versjonen.

@@ -57,6 +57,7 @@ pub struct Connection {
     may_trash: bool,
     may_create_types: bool,
     may_upload: bool,
+    may_change_templates: bool,
     may_publish: bool,
     pub redirect_uri: String,
     code_challenge: String,
@@ -77,6 +78,7 @@ impl Connection {
             trash: self.may_trash,
             types: self.may_create_types,
             upload: self.may_upload,
+            templates: self.may_change_templates,
             publish: self.may_publish,
         }
     }
@@ -155,6 +157,7 @@ pub async fn agree(by: By, agreement: Agreement<'_>) -> laravel::Result<Agreed> 
                 may_trash: may.trash,
                 may_create_types: may.types,
                 may_upload: may.upload,
+                may_change_templates: may.templates,
                 may_publish: may.publish,
                 redirect_uri: agreement.redirect_uri,
                 code_challenge: agreement.code_challenge,
@@ -244,6 +247,7 @@ pub async fn change(by: By, id: Uuid, may: Permissions) -> laravel::Result<bool>
                 may_trash: may.trash,
                 may_create_types: may.types,
                 may_upload: may.upload,
+                may_change_templates: may.templates,
                 may_publish: may.publish,
             })
             .await?;

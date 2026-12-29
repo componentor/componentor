@@ -83,6 +83,46 @@ export function on(page, id) {
   };
 }
 
+/** What the frame hears of a pointer over something in it, when the page around it hears nothing: each move is where it is in the
+ * height of that, and whether the button is down. The last may be the pointer coming up. With `isAhead`, it hears that before
+ * anything that the page around it says meanwhile. */
+export const hear = (target, events, isAhead = false) => target.evaluate((over, [events, isAhead]) => {
+  const { left, top, width, height } = over.getBoundingClientRect();
+  const say = () => {
+    for (const [type, part, buttons] of events) {
+      over.dispatchEvent(new PointerEvent(type, { bubbles: true, composed: true, isPrimary: true, pointerId: 1, pointerType: 'mouse', button: type === 'pointerup' ? 0 : -1, buttons, clientX: left + width / 2, clientY: top + height * part }));
+    }
+  };
+  if (!isAhead) return say();
+  const first = ({ data }) => {
+    if (!['new', 'lift'].includes(data?.do)) return;
+    removeEventListener('message', first, { capture: true });
+    say();
+  };
+  addEventListener('message', first, { capture: true });
+}, [events, isAhead]);
+
+/** Press something with the mouse and take it along, a little. */
+export async function carry(page, what, isMoved = true) {
+  await what.scrollIntoViewIfNeeded();
+  const { x, y, height } = await what.boundingBox();
+  await page.mouse.move(x + 20, y + height / 2);
+  await page.mouse.down();
+  if (!isMoved) return;
+  await page.mouse.move(x + 30, y + height / 2 + 4, { steps: 2 });
+  await expect(page.locator('.build-ghost')).toBeVisible();
+}
+
+/** It has landed as the frame heard it. The button of the mouse is still down for the page around that, which hears it come up
+ * after all, and nothing more happens. */
+export async function letGoLate(page) {
+  await page.mouse.move(700, 300);
+  await page.mouse.move(400, 20);
+  await page.mouse.up();
+  await page.mouse.move(700, 310);
+  await expect(page.locator('.build-ghost')).toHaveCount(0);
+}
+
 /** A file from the computer, in the library that is open. Playwright also gives a file to a dialog that is closed, which nobody
  * can do: then nothing has been asked for yet, and the picture has nowhere to go. */
 export async function bring(page, file) {

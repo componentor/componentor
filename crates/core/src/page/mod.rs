@@ -36,6 +36,7 @@ mod element;
 mod flat;
 mod gathered;
 mod linked;
+mod list;
 mod markup;
 mod mistakes;
 mod own_icons;
@@ -46,8 +47,10 @@ mod render;
 mod revert;
 #[cfg(test)]
 mod review;
+mod room;
 mod sections;
 mod sent_on;
+mod site;
 mod size;
 mod style;
 #[cfg(test)]
@@ -55,6 +58,7 @@ mod tests;
 mod text;
 mod together;
 mod trace;
+mod value;
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
@@ -75,15 +79,17 @@ pub(crate) use element::one_line;
 pub(crate) use element::words;
 pub use element::{Elements, Folder, LANGUAGES, MAX_WORDS, style_schemas};
 pub(crate) use gathered::Gathered;
+pub use list::{EntryList, Listed, Order, Which};
 pub use markup::Lines;
 pub use mistakes::mistake_in;
 pub use own_icons::Icons;
 pub use patch::Patch;
 pub(crate) use picture::ids_in;
-pub use picture::{Look, Pictures, Placed, picture_html};
+pub use picture::{Fetch, Look, Pictures, Placed, picture_html};
 pub use reminder::{Lacks, Reminder};
-pub use render::{OutlineItem, Rendered};
-pub use sections::ready_sections;
+pub use render::{OutlineItem, Rendered, Together};
+pub use sections::{ready_parts, ready_sections};
+pub use site::{Site, SiteLink};
 pub(crate) use style::tokens_for;
 pub use style::{NamedStyle, NamedStyles};
 pub(crate) use text::check_href;
@@ -92,6 +98,8 @@ pub use text::{MAX_CHARS, MAX_MARKS, Mark, MarkKind, Text};
 pub(crate) use together::together;
 pub use trace::LinkChange;
 pub(crate) use trace::Trace;
+pub use value::names as value_names;
+pub use value::{Content, Given, Value, Values};
 
 use element::{Definition, Known};
 
@@ -108,6 +116,9 @@ pub const MAX_ELEMENTS: usize = 2_000;
 pub const MAX_DEPTH: usize = 20;
 /// The most bytes a page takes, as JSON.
 pub const MAX_BYTES: usize = 2 * 1024 * 1024;
+/// What an element says that can't be without a picture, and that has only the one of the entry. So a version from before
+/// values can still read the page.
+const NO_PICTURE: &str = "00000000-0000-0000-0000-000000000000";
 /// The most characters in the type of an element and the name of a slot.
 const MAX_NAME: usize = 64;
 
@@ -322,6 +333,16 @@ impl Element {
             .and_then(|_| self.props.get("text")?.as_str())
     }
 
+    /// Its text, for as long as that is the example that it was [made with](Page::as_examples).
+    #[must_use]
+    pub fn example(&self) -> Option<&str> {
+        let mark = self.style.get(style::EXAMPLE)?.as_str()?;
+        if self.from("text").is_some() {
+            return None;
+        }
+        self.plain().filter(|text| style::mark_of(text) == mark)
+    }
+
     /// The element without what is inside it.
     fn bare(&self) -> Self {
         Self {
@@ -523,18 +544,23 @@ impl Page {
         })
     }
 
-    /// What people who listen to the page would miss, in the order of the page. It can be published anyway.
+    /// What people who listen to the page would miss, and the texts that are still our examples, in the order of the page. It
+    /// can be published anyway.
     #[must_use]
     pub fn reminders(&self) -> Vec<Reminder> {
         let lacks = |element: &Element| {
             let definition = element.definition()?;
             let says = |name: &String| {
                 let text = element.props.get(name).and_then(Json::as_str);
-                text.is_some_and(|text| !text.trim().is_empty())
+                element.from(name).is_some() || text.is_some_and(|text| !text.trim().is_empty())
             };
             let named_by = &definition.named_by;
             if !named_by.is_empty() && !named_by.iter().any(says) {
                 return Some(Lacks::Name(named_by.clone()));
+            }
+            definition.setting("description")?;
+            if element.from("picture").is_some() {
+                return None;
             }
             Placed::read(&element.props)?
                 .lacks_description()
@@ -545,10 +571,46 @@ impl Page {
                 Some(Reminder {
                     element: element.id,
                     ty: element.ty.clone(),
-                    lacks: lacks(element)?,
+                    lacks: lacks(element).or_else(|| Some(Lacks::Words(element.example()?.to_owned())))?,
                 })
             })
             .collect()
+    }
+
+    /// This page with every text marked as an example of what to write there, for what is made already. A number is none.
+    #[must_use]
+    pub fn as_examples(mut self) -> Self {
+        fn all(elements: &mut [Element]) {
+            for element in elements {
+                let is_one = |text: &&str| text.chars().any(char::is_alphabetic);
+                let own = element.plain().filter(|_| element.from("text").is_none());
+                if let Some(mark) = own.filter(is_one).map(style::mark_of) {
+                    element.style.insert(style::EXAMPLE.to_owned(), mark.into());
+                }
+                element.slots.values_mut().for_each(|inside| all(inside));
+            }
+        }
+        all(&mut self.root);
+        self
+    }
+
+    /// What was an example in `before`, for a page that comes from a text, where nothing says that.
+    fn take_examples_of(&mut self, before: &Self) {
+        fn take(elements: &mut [Element], marks: &BTreeMap<BlockId, &Json>) {
+            for element in elements {
+                if let Some(mark) = marks.get(&element.id) {
+                    element.style.insert(style::EXAMPLE.to_owned(), (*mark).clone());
+                }
+                element.slots.values_mut().for_each(|inside| take(inside, marks));
+            }
+        }
+        let marked = before.elements();
+        let marks: BTreeMap<_, _> = marked
+            .filter_map(|element| Some((element.id, element.style.get(style::EXAMPLE)?)))
+            .collect();
+        if !marks.is_empty() {
+            take(&mut self.root, &marks);
+        }
     }
 
     /// Whether it's made of sections, which go from edge to edge. Other pages have the look of a text.
@@ -568,7 +630,10 @@ impl Page {
                     && element.ty == element::HEADING
                     && element.props.get("level").and_then(Json::as_u64) == Some(1)
                     && element.plain().is_some_and(|text| !text.trim().is_empty());
-                !style::hides(&element.style) && (is_title || element.slots.values().any(|inside| has(inside)))
+                let may_go = element.ty == element::SECTION && !element.hiding_lists().is_empty();
+                !style::hides(&element.style)
+                    && !may_go
+                    && (is_title || element.slots.values().any(|inside| has(inside)))
             })
         }
         has(&self.root)
@@ -680,6 +745,20 @@ fn only_keys(object: &Map<String, Json>, known: &[&str], what: &str) -> Result<(
     }
 }
 
+/// An element that can't be without a picture says so when it only has the one of the entry.
+fn say_no_picture(element: &mut Map<String, Json>, definition: Option<&Definition>) {
+    let has_from = element
+        .get("style")
+        .is_some_and(|style| style["from"]["picture"].is_string());
+    let setting = definition.and_then(|definition| definition.setting("picture"));
+    if has_from && setting.is_some_and(|setting| setting.required) {
+        let props = element.entry("props").or_insert_with(|| json!({}));
+        if let Some(props) = props.as_object_mut() {
+            props.entry("picture").or_insert_with(|| NO_PICTURE.into());
+        }
+    }
+}
+
 /// Fill in what a sender may leave out of an element.
 fn complete(json: &mut Json, elements: &Elements, rng: &impl Rng, depth: usize) -> Result<()> {
     let Some(element) = json.as_object_mut() else {
@@ -699,6 +778,12 @@ fn complete(json: &mut Json, elements: &Elements, rng: &impl Rng, depth: usize) 
         element.insert("version".into(), newest.map_or(1, |newest| newest.version).into());
     }
     element.entry("props").or_insert_with(|| json!({}));
+    let newest = element
+        .get("type")
+        .and_then(Json::as_str)
+        .and_then(|ty| elements.newest(ty));
+    let newest = newest.cloned();
+    say_no_picture(element, newest.as_deref());
     let slots = element.get_mut("slots").and_then(Json::as_object_mut);
     for inside in slots.into_iter().flat_map(Map::values_mut) {
         for element in inside.as_array_mut().into_iter().flatten() {

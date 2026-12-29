@@ -14,13 +14,19 @@ const WEIGHTS = [300, 400, 500, 600, 700, 800];
 /** From the narrowest: the first that says something counts. */
 const FROM = { base: ['base'], tablet: ['tablet', 'base'], phone: ['phone', 'tablet', 'base'] };
 
+/** What a setting is written in itself, and not where it comes from otherwise. */
+const OWN = ':is(select, input, textarea):not(.build-from-box *)';
+
+/** A setting that has nothing to say now. */
+const HIDDEN = [];
+
 export class Panel {
   /** `edit` does something to the page and says whether it could, `write` puts words in an element, `pictures` knows the library,
    * and `waiting` keeps what isn't on the page. `named` has the named styles, `name` gives an element another name, and `hide`
    * says whether it's seen. `kinds` knows what a text can become, and `become` makes it that. `act` does what the keys do.
-   * `leftOut` offers to bring something back that was let go. */
-  constructor(root, { book, catalog, say, edit, write, pictures, choose, waiting, named, name, hide, leftOut, kinds, become, act }) {
-    Object.assign(this, { root, book, catalog, say, edit, write, pictures, choose, waiting, named, name, hide, leftOut, kinds, become, act });
+   * `values` knows what can come from the entry and the site, and `leftOut` offers to bring something back that was let go. */
+  constructor(root, { book, catalog, say, edit, write, pictures, choose, waiting, named, name, hide, leftOut, kinds, become, act, values }) {
+    Object.assign(this, { root, book, catalog, say, edit, write, pictures, choose, waiting, named, name, hide, leftOut, kinds, become, act, values });
     /** What the choices here are for. It's another thing than the width that somebody looks at the page on. */
     this.width = 'base';
     this.tab = 'content';
@@ -231,11 +237,13 @@ export class Panel {
 
   setting(setting) {
     const id = newId();
-    const { type, name, choices, required: isNeeded, min, max } = setting;
+    const { type, name, required: isNeeded, min, max } = setting;
+    const choices = this.filterFor(setting) ?? setting.choices;
+    if (choices === HIDDEN) return '';
     const send = (value, { isDone }) => this.set(name, value, isDone);
     const common = { id, name, changed: name === 'text' ? (value, { isDone, before }) => this.writeText(value, isDone, before) : send, wrong: (typed) => this.wrong(setting.label, name, typed), isNeeded, none: this.say('none') };
     const made = {
-      text: () => text({ ...common, max }),
+      text: () => (choices ? select({ ...common, choices }) : text({ ...common, max })),
       rich_text: () => text({ ...common, type }),
       true_false: () => yes({ ...common, label: setting.label }),
       select: () => (choices.length <= 3 ? segments({ ...common, choices, isNeeded: true }) : select({ ...common, choices })),
@@ -243,16 +251,21 @@ export class Panel {
       link: () => link({ ...common, placeholder: this.say('menu-add-find'), found: this.say('leads-list'), read: (value) => (value ? toAddress(value) ?? undefined : '') }),
       video: () => whole({ ...common, inputMode: 'url', placeholder: 'https://', read: (value) => value || undefined }),
       icon: () => icon({ ...common, icons: this.catalog.icons, own: this.catalog.own, say: this.say }),
-      image: () => picture({ ...common, words: this.say('other-picture'), shotOf: (value) => this.pictures.shotOf(value), choose: () => this.choosePicture() }),
+      menu: () => select({ ...common, choices: this.catalog.menus, isNeeded: true }),
+      entry_type: () => select({ ...common, choices: this.catalog.types, isNeeded: true }),
+      image: () => picture({ ...common, clear: !isNeeded && { words: this.say('take-away'), act: () => send(null, { isDone: true }) }, words: this.say('other-picture'), shotOf: (value) => this.pictures.shotOf(value), choose: () => this.choosePicture() }),
     }[type]?.() ?? text({ ...common, max });
-    const [field, missing] = this.field(setting, { ...made, id });
+    const value = this.values.beside(this.id, setting, { label: setting.label, changed: (pattern, { isDone }) => this.from(name, pattern, isDone) });
+    const [field, missing] = this.field(setting, { ...made, id }, value ? [value.button] : []);
+    if (value) made.element.before(...value.before);
     field.dataset.setting = name;
     this.bringWrong(name, made);
     this.controls.push({
       show: () => {
-        const { props = {} } = this.book.find(this.id);
+        const { props = {}, style = {} } = this.book.find(this.id);
+        value?.show(style.from?.[name]);
         const held = name === 'text' ? this.waiting.get(`words ${this.id}`)?.held?.text : undefined;
-        made.show(held ?? props[name] ?? (type === 'select' ? choices[0].value : undefined));
+        made.show(held ?? props[name] ?? ({ select: choices?.[0].value, menu: 'header', entry_type: 'post' })[type]);
         const lacks = this.lacks(name);
         missing.hidden = !lacks;
         // It says what the help says, and why.
@@ -261,6 +274,23 @@ export class Panel {
       },
     });
     return field;
+  }
+
+  /** What a list can choose by: the fields of the type that it shows, and what those can be. */
+  filterFor({ name }) {
+    if (this.type !== 'core/entries' || !['field', 'is'].includes(name)) return undefined;
+    const { type = 'post', field } = this.book.find(this.id).props ?? {};
+    this.filteredBy = `${type} ${field}`;
+    const filters = this.catalog.types.find(({ value }) => value === type)?.filters ?? [];
+    if (name === 'field') return filters.length || field ? [...filters, ...(field && !filters.some(({ value }) => value === field) ? [{ value: field, label: field }] : [])] : HIDDEN;
+    if (!field) return HIDDEN;
+    return filters.find(({ value }) => value === field)?.choices?.map(({ value, label }) => ({ value, label: label ?? this.say(`value-${value}`) }));
+  }
+
+  /** The text, the picture or the link comes from the entry or the site, or no longer does. */
+  from(name, pattern, isDone) {
+    if ((this.book.find(this.id)?.style?.from?.[name] ?? null) === pattern) return this.turn += Number(isDone);
+    return this.edit([{ do: 'set_style', block: this.id, style: { from: { [name]: pattern } } }], { key: this.key(`from ${name}`, isDone) });
   }
 
   /** What was typed in a field and isn't right stays there, also when somebody has been at another element meanwhile. */
@@ -308,7 +338,8 @@ export class Panel {
       const element = this.book.find(id);
       if (!element) return false;
       const { description, decorative } = element.props ?? {};
-      return this.edit([{ do: 'set', block: id, settings: { picture: props.picture, ...(!description && !decorative && { description: props.description }) } }], { about: [id], pictures });
+      const isSaid = this.catalog.kind(element.type)?.settings.some(({ name }) => name === 'description');
+      return this.edit([{ do: 'set', block: id, settings: { picture: props.picture, ...(isSaid && !description && !decorative && { description: props.description }) } }], { about: [id], pictures });
     });
   }
 
@@ -316,6 +347,7 @@ export class Panel {
   lacks(name) {
     const found = this.book.reminders.find(({ element }) => element === this.id)?.lacks;
     if (found === 'description' && name === 'description') return found;
+    if (found === 'words' && name === 'text') return found;
     return found === 'name' && name === 'text' ? found : null;
   }
 
@@ -358,6 +390,13 @@ export class Panel {
     return field;
   }
 
+  /** Other fields are to be there now. Whoever is in one of them stays there. */
+  rebuild() {
+    const at = this.body.contains(document.activeElement) ? document.activeElement.closest('[data-setting]')?.dataset.setting : null;
+    this.build();
+    if (at) this.body.querySelector(`[data-setting="${at}"] ${OWN}`)?.focus();
+  }
+
   colorName(token) {
     return this.say(`color-${token.slice(6)}`) || token.slice(6);
   }
@@ -392,6 +431,10 @@ export class Panel {
   show() {
     if (!this.book.find(this.id)) return;
     this.about();
+    if (this.tab === 'content' && this.type === 'core/entries') {
+      const { type = 'post', field } = this.book.find(this.id).props ?? {};
+      if (this.filteredBy !== `${type} ${field}`) return this.rebuild();
+    }
     for (const { show } of this.controls) show();
   }
 
@@ -426,7 +469,7 @@ export class Panel {
   /** Go to the field where something is missing. */
   remind(name) {
     this.go('content');
-    this.body.querySelector('.build-reminder:not([hidden])')?.closest('.field').querySelector('input, textarea')?.focus();
+    this.body.querySelector('.build-reminder:not([hidden])')?.closest('.field').querySelector(OWN)?.focus();
     return name;
   }
 }

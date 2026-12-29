@@ -32,7 +32,8 @@ pub mod time;
 pub mod visitors;
 
 pub use changeset::{
-    Actor, ActorKind, ChangeEvent, ChangeSet, ChangeSetBuilder, Guard, Operation, Revision, RevisionInfo, Saved, Write,
+    Actor, ActorKind, ChangeEvent, ChangeSet, ChangeSetBuilder, Guard, Holder, Left, Move, Operation, Place, Revision,
+    RevisionInfo, Saved, Write,
 };
 pub use error::{Error, Result};
 pub use hlc::{Hlc, HlcClock, NodeId};

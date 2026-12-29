@@ -1,9 +1,11 @@
 /* The page as it is for whoever builds it: what is empty can be seen, and nothing on it is pressed by mistake. */
 @layer building {
   html { overscroll-behavior: none; }
-  .is-built article > :is(h1, .date, .versions, .main-picture), body > :is(header, footer) { opacity: .55; }
-  body > :is(header, footer), .main-picture { pointer-events: none; }
-  .text { min-height: 40vh; padding-block-end: 8rem; }
+  .is-built article > :is(h1, .date, .versions, .main-picture), body > :is(header, footer):not(:has([data-page])), body:has([data-page='part']) > main { opacity: .55; }
+  body > :is(header, footer):not(:has([data-page])), body:has([data-page='part']) > main, .main-picture { pointer-events: none; }
+  [data-page='template'] .c-content > *, .text:has([data-page]) > :not(:has([data-page]), [data-page]) { opacity: .55; pointer-events: none; }
+  main [hidden] { display: none; }
+  [data-page]:not([data-page='part']) { min-height: 40vh; padding-block-end: 8rem; }
   [data-block] { cursor: default; -webkit-touch-callout: none; }
   [data-block]:not([data-writing], [data-writing] *) { -webkit-user-select: none; user-select: none; }
   [data-block] iframe { pointer-events: none; }

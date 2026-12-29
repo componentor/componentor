@@ -9,6 +9,7 @@
 mod convert;
 mod files;
 mod log;
+mod places;
 mod query;
 mod saves;
 mod sorted;
@@ -18,12 +19,12 @@ use std::sync::LazyLock;
 
 use componentor_core::changeset::conflict;
 use componentor_core::files::FileKey;
-use componentor_core::ports::{Applied, ChangeQuery, Seq, Storage, StoredChange, Unused};
+use componentor_core::ports::{Applied, ChangeQuery, PlaceLeft, Seq, Storage, StoredChange, Unused};
 use componentor_core::{
-    ChangeSet, Error, Guard, Id, Kind, Operation, Page, Query, Record, Result, Revision, RevisionInfo, Row, Saved,
-    Timestamp, Write,
+    ChangeSet, Error, Guard, Id, Kind, LanguageTag, Operation, Page, Query, Record, Result, Revision, RevisionInfo,
+    Row, Saved, Timestamp, Write,
 };
-use laravel::db::{self, Connection, DatabaseError, ErrorKind, Values, col};
+use laravel::db::{self, AssertSqlSafe, Connection, DatabaseError, ErrorKind, Values, col};
 use tokio::sync::watch;
 
 use crate::convert::{read_id, read_record, read_scalar, record_values, uuid};
@@ -153,6 +154,7 @@ impl Storage for LaravelStore {
                 log::append_changes(&connection, &positions, &changes.events, &sittings).await?;
                 files::write(&connection, changes).await?;
                 saves::write(&connection, changes).await?;
+                places::write(&connection, changes).await?;
                 for guard in &changes.guards {
                     check(&connection, guard).await?;
                 }
@@ -194,6 +196,28 @@ impl Storage for LaravelStore {
 
     async fn last_save(&self, window: Id) -> Result<Option<Saved>> {
         saves::last(&self.connection()?, window).await
+    }
+
+    async fn places_left(&self, post_type: &str, language: &LanguageTag, slugs: &[String]) -> Result<Vec<PlaceLeft>> {
+        places::left(&self.connection()?, post_type, language, slugs).await
+    }
+
+    async fn published_parts(&self, size: u32) -> Result<Vec<Id>> {
+        // The same on every database.
+        const SQL: &str = "SELECT translation_group FROM (SELECT translation_group, ROW_NUMBER() OVER \
+                           (ORDER BY translation_group, id) AS nth FROM posts WHERE status = 'publish') numbered \
+                           WHERE nth % {size} = {first} ORDER BY translation_group";
+        let sql = SQL
+            .replace("{size}", &size.max(1).to_string())
+            .replace("{first}", if size > 1 { "1" } else { "0" });
+        let connection = self.connection()?;
+        let rows = connection.query(AssertSqlSafe(sql)).select().await.map_err(port)?;
+        let mut groups = rows
+            .iter()
+            .map(|row| read_id(row, "translation_group"))
+            .collect::<Result<Vec<_>>>()?;
+        groups.dedup();
+        Ok(groups)
     }
 
     async fn changes_after(&self, after: Seq, limit: u32) -> Result<Vec<StoredChange>> {

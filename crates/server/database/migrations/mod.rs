@@ -54,5 +54,9 @@ componentor_migrations::sequence! {
             "2026_12_28_100000_create_icon_tables.rs",
             "2026_12_28_100100_set_history_of_icons_aside.rs",
         ],
+        "0.5.0" => [
+            "2026_12_28_120000_add_may_change_templates_to_connections.rs",
+            "2026_12_28_130000_create_old_addresses_table.rs",
+        ],
     }
 }

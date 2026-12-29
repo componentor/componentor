@@ -24,6 +24,7 @@ const EVERYTHING: Permissions = Permissions {
     trash: true,
     types: true,
     upload: true,
+    templates: true,
     publish: true,
 };
 /// So many that they can't all be compared one by one when the first and the last differ.

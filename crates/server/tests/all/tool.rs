@@ -112,12 +112,13 @@ pub fn answer(response: &TestResponse) -> BTreeMap<String, String> {
 }
 
 pub const USUAL: [(&str, &str); 3] = [("read", "on"), ("write", "on"), ("answer", "allow")];
-pub const EVERYTHING: [(&str, &str); 7] = [
+pub const EVERYTHING: [(&str, &str); 8] = [
     ("read", "on"),
     ("write", "on"),
     ("trash", "on"),
     ("types", "on"),
     ("upload", "on"),
+    ("templates", "on"),
     ("publish", "on"),
     ("answer", "allow"),
 ];

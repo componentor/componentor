@@ -696,6 +696,20 @@ async fn an_entry_lives_its_whole_life_over_the_api(app: Application) -> laravel
     let front = client.ok("post", "/front-page", choice(1, &json!(null))).await;
     assert_eq!(front["languages"][0]["address"], "/");
 
+    let said = client.ok("get", "/search-engines", json!({})).await;
+    let change = json!({ "version": said["version"], "hidden": true, "descriptions": { "en": "Bread since 1920." } });
+    let said = client.ok("post", "/search-engines", change.clone()).await;
+    assert_eq!(said["descriptions"], json!({ "en": "Bread since 1920." }));
+    client
+        .refused("post", "/search-engines", change, (409, "read_again"))
+        .await;
+    for wrong in [
+        json!({ "hidden": true }),
+        json!({ "version": said["version"], "descriptions": { "xx": "?" } }),
+    ] {
+        client.refused("post", "/search-engines", wrong, (422, "invalid")).await;
+    }
+
     let elsewhere = |of| matches!(of, Operation::Pictures(_) | Operation::Menus(_) | Operation::Icons(_));
     let all = ENDPOINTS.iter().filter(|one| !elsewhere(one.operation));
     let all: BTreeSet<_> = all.map(|endpoint| endpoint.name).collect();

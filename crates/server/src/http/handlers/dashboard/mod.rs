@@ -27,6 +27,7 @@ mod profile;
 mod settings;
 mod setup;
 mod sign_in;
+mod templates;
 mod tools;
 mod updates;
 mod users;
@@ -80,6 +81,7 @@ pub fn routes(route: &mut Router) {
         icons::routes(route);
         leads::routes(route);
         menus::routes(route);
+        templates::routes(route);
         preview::routes(route);
         settings::routes(route);
         tools::routes(route);

@@ -4,7 +4,7 @@ import { complete } from '../../resources/dashboard/builder/complete.js';
 import { linesOf } from '../../resources/dashboard/builder/highlight.js';
 import { moveMarks } from '../../resources/dashboard/builder/marks.js';
 import { Stood } from '../../resources/dashboard/editor/stood.js';
-import { MOD, api, build, element, go, letters, on } from './building.js';
+import { MOD, api, build, carry, element, go, hear, letGoLate, letters, on } from './building.js';
 import { put } from './pictures.js';
 import { check, expect, forgetLostRequests, heading, join, PHONE, reach, test, unheard } from './support.js';
 
@@ -126,7 +126,7 @@ test('a quick drag lands, and nothing sticks to the pointer after it', async ({ 
   await page.mouse.move(from[0] + 9, from[1] + 3);
   await expect(ghost).toHaveCount(0);
 
-  // The same in the tree, and on the page itself: out of the frame, where nothing can land.
+  // The same in the tree, and on the page itself: out of the frame.
   await page.getByRole('tab', { name: 'Structure' }).click();
   const [first, last] = [it.tree.getByRole('treeitem', { name: /Bread/ }).last(), it.tree.getByRole('treeitem', { name: /Every morning/ }).last()];
   for (const [what, to] of [[last, await middle(first)], [it.canvas.locator('h2'), await middle(it.panel)]]) {
@@ -145,6 +145,8 @@ test('a quick drag lands, and nothing sticks to the pointer after it', async ({ 
   // Let go where nobody hears it, it's over with the next move.
   for (const [what, heard] of [[last, page.locator('body')], [it.canvas.locator('h2'), it.canvas.locator('body')]]) {
     const at = await middle(what);
+    // The last drag was from the page itself, which lands also when it's let go beside the frame.
+    await it.saved();
     const before = await it.stored();
     for (const isFar of [false, true]) {
       await unheard(heard);
@@ -166,40 +168,12 @@ test('a drag that only the frame hears the end of lands there, and lands once', 
   const it = await build(page, browserName, { root: [section(heading1('Bread', 2), element('paragraph', { text: 'Every morning' }))] });
   const ghost = page.locator('.build-ghost');
   const types = async () => (await it.stored()).flatMap(([type, , ...inside]) => [type, ...inside.map(([one]) => one)]);
-  /** What the frame hears: each move is where it is in the height of the text, and whether the button is down. The last may be
-   * the pointer coming up. With `isAhead`, it hears that before anything that the page around it says meanwhile. */
-  const inFrame = (events, isAhead = false) => it.canvas.getByText('Every morning').evaluate((text, [events, isAhead]) => {
-    const { left, top, width, height } = text.getBoundingClientRect();
-    const say = () => {
-      for (const [type, part, buttons] of events) {
-        text.dispatchEvent(new PointerEvent(type, { bubbles: true, composed: true, isPrimary: true, pointerId: 1, pointerType: 'mouse', button: type === 'pointerup' ? 0 : -1, buttons, clientX: left + width / 2, clientY: top + height * part }));
-      }
-    };
-    if (!isAhead) return say();
-    const first = ({ data }) => {
-      if (!['new', 'lift'].includes(data?.do)) return;
-      removeEventListener('message', first, { capture: true });
-      say();
-    };
-    addEventListener('message', first, { capture: true });
-  }, [events, isAhead]);
-  const press = async (what, isMoved = true) => {
-    await what.scrollIntoViewIfNeeded();
-    const { x, y, height } = await what.boundingBox();
-    await page.mouse.move(x + 20, y + height / 2);
-    await page.mouse.down();
-    if (isMoved) await page.mouse.move(x + 30, y + height / 2 + 4, { steps: 2 });
-    if (isMoved) await expect(ghost).toBeVisible();
-  };
+  const inFrame = (events, isAhead) => hear(it.canvas.getByText('Every morning'), events, isAhead);
+  const press = (what, isMoved) => carry(page, what, isMoved);
   const lands = async (...all) => {
     await expect(ghost).toHaveCount(0);
     await expect.poll(types).toEqual(all);
-    // The button of the mouse is still down for the page around the frame, which hears it come up after all.
-    await page.mouse.move(700, 300);
-    await page.mouse.move(400, 20);
-    await page.mouse.up();
-    await page.mouse.move(700, 310);
-    await expect(ghost).toHaveCount(0);
+    await letGoLate(page);
     await it.saved();
     expect(await types()).toEqual(all);
   };
@@ -453,12 +427,12 @@ test('before publishing, it asks kindly for what is missing, and goes on anyway 
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'One thing lacks a few words' });
   await dialog.getByRole('button', { name: 'Describe it' }).click();
-  await expect(it.panel.locator('[data-fields]').getByLabel('Description')).toBeFocused();
+  await expect(it.panel.locator('[data-fields]').getByLabel('Description', { exact: true })).toBeFocused();
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await dialog.getByRole('button', { name: 'Publish anyway' }).click();
   await expect(page.locator('c-toasts')).toContainText('It’s published');
   await expect(page.getByRole('button', { name: 'Publish changes' })).toBeDisabled();
-  await it.panel.locator('[data-fields]').getByLabel('Description').fill('A round loaf');
+  await it.panel.locator('[data-fields]').getByLabel('Description', { exact: true }).fill('A round loaf');
   await it.saved();
   await expect(page.getByRole('button', { name: 'Publish changes' })).toBeEnabled();
   await page.getByRole('button', { name: 'Publish changes' }).click();

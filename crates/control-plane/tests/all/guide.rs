@@ -398,3 +398,31 @@ async fn without_an_address_for_the_source_code_nothing_says_that_it_is_open(app
         .assert_see("The source repository is not public yet.")
         .assert_dont_see("{source}");
 }
+
+/// From 0.5.0 on, the header, templates, lists and the sitemap are in what people download. Before it, nothing says so.
+#[laravel::test]
+async fn what_goes_around_the_pages_is_in_the_test_version_from_0_5_0_on(app: Application) {
+    drop(app);
+    let sitemap = "A sitemap and structured data for search engines";
+    for (version, is_out) in [("0.4.1", false), ("0.5.0", true), ("0.6.0", true)] {
+        let mut settings = SETTINGS;
+        settings[1].1 = version;
+        let app = with(&settings);
+        let builder = app.get("/website-builder").await.text();
+        assert_eq!(
+            builder.contains("The whole site, not only the pages"),
+            is_out,
+            "{version}"
+        );
+        assert_eq!(builder.contains("What comes after"), !is_out, "{version}");
+        assert_eq!(builder.contains("state-now"), !is_out, "{version}");
+        let fast = app.get("/fast").await.text();
+        assert_eq!(fast.contains("structured data are planned"), !is_out, "{version}");
+        assert_eq!(fast.contains("keeps a sitemap up to date"), is_out, "{version}");
+        let home = app.get("/").await.text();
+        assert_eq!(home.matches(sitemap).count(), 1, "{version}");
+        let planned = home.split("Planned</h3>").nth(1).unwrap_or_default();
+        assert_eq!(planned.contains(sitemap), !is_out, "{version}");
+        assert_eq!(app.get("/download").await.text().contains(sitemap), is_out, "{version}");
+    }
+}

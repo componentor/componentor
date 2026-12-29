@@ -3,7 +3,7 @@
 
 use serde_json::{Value as Json, json};
 
-use super::{Reader, all, is_name};
+use super::{Reader, all, is_name, template};
 use crate::ports::Storage;
 use crate::record::{Kind, Scalar};
 use crate::{Error, Id, Query, Record, Result};
@@ -101,7 +101,7 @@ pub fn new_record(id: Id, name: &str, label: &str, hierarchical: bool) -> Result
         .with("schema_version", Scalar::Int(1)))
 }
 
-/// Every post type of the site: the built-in ones, then its own by name.
+/// Every post type of the site: the built-in ones, its own by name, and last the hidden one of the [templates](super::template).
 ///
 /// # Errors
 ///
@@ -115,7 +115,8 @@ pub async fn list<S: Storage>(storage: &S) -> Result<Vec<PostType>> {
         }
     }
     own.sort_by(|one, other| one.name.cmp(&other.name));
-    Ok(BUILT_IN.into_iter().map(PostType::built_in).chain(own).collect())
+    let built_in = BUILT_IN.into_iter().map(PostType::built_in);
+    Ok(built_in.chain(own).chain([template::post_type()]).collect())
 }
 
 /// The post type called `name`.
@@ -127,11 +128,18 @@ pub async fn find<S: Storage>(storage: &S, name: &str) -> Result<PostType> {
     if let Some(found) = BUILT_IN.into_iter().find(|(built_in, ..)| *built_in == name) {
         return Ok(PostType::built_in(found));
     }
+    if name == template::TYPE {
+        return Ok(template::post_type());
+    }
     let types = list(storage).await?;
     if let Some(found) = types.iter().find(|ty| ty.name == name) {
         return Ok(found.clone());
     }
-    let names: Vec<_> = types.iter().map(|ty| ty.name.as_str()).collect();
+    let names: Vec<_> = types
+        .iter()
+        .filter(|ty| !ty.hidden)
+        .map(|ty| ty.name.as_str())
+        .collect();
     Err(Error::Invalid(format!(
         "this site has no content type {:?}. It has `{}`",
         name.chars().take(40).collect::<String>(),

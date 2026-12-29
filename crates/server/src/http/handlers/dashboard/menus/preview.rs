@@ -13,7 +13,7 @@ use super::super::visit::Visit;
 use super::more::Known;
 use super::{languages, page_of};
 use crate::api::ServerHost;
-use crate::http::handlers::visitors::{PreviewedMenu, preview_menu};
+use crate::http::handlers::visitors::{Draft, PreviewedAround, PreviewedMenu, preview_around};
 
 #[laravel::query]
 #[derive(Debug)]
@@ -90,9 +90,12 @@ pub async fn in_the_sites_look(
         viewers.push((name, address(&visit.request, like), index == now));
     }
     let viewer = choices.get(now).map_or(&Viewer::Visitor, |(_, viewer)| viewer);
-    let previewed = PreviewedMenu {
-        items,
-        location,
+    let previewed = PreviewedAround {
+        draft: Draft::Menu(PreviewedMenu {
+            id: details.view.menu.id,
+            items,
+            location,
+        }),
         tag: &tag,
         viewer,
         viewers: &viewers,
@@ -101,7 +104,7 @@ pub async fn in_the_sites_look(
         back: (&visit.text(texts.1)?, &page_of(details.view.menu.id)),
         language: visit.language.tag(),
     };
-    Ok(preview_menu(previewed, elements).await?.for_preview())
+    Ok(preview_around(previewed, elements).await?.for_preview())
 }
 
 /// How the address names a role. The others are somebody who isn't signed in, and `user`.

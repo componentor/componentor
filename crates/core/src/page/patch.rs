@@ -5,6 +5,7 @@
 
 use serde_json::{Value as Json, json};
 
+use super::element::{ENTRIES, SECTION};
 use super::{BlockId, Element, Look, Page};
 
 /// The way from one page on a screen to the next.
@@ -63,6 +64,16 @@ fn has_same_order(was: &[Element], now: &[Element]) -> bool {
     was.len() == now.len() && was.iter().zip(now).all(|(was, now)| was.id == now.id)
 }
 
+/// Whether the same lists can hide both, and ask for the same. What each of them says depends on all of them.
+fn can_hide_alike(was: &Element, now: &Element) -> bool {
+    let (was, now) = (was.hiding_lists(), now.hiding_lists());
+    was.len() == now.len()
+        && was
+            .iter()
+            .zip(&now)
+            .all(|(was, now)| (was.id, &was.props) == (now.id, &now.props))
+}
+
 fn compare<'a>(was: &Element, now: &'a Element, changed: &mut Vec<&'a Element>) {
     let is_same_box = (&was.ty, was.version, &was.props, &was.style) == (&now.ty, now.version, &now.props, &now.style)
         && was.slots.len() == now.slots.len()
@@ -71,8 +82,15 @@ fn compare<'a>(was: &Element, now: &'a Element, changed: &mut Vec<&'a Element>) 
             .iter()
             .zip(&now.slots)
             .all(|((was_name, was), (name, now))| was_name == name && has_same_order(was, now));
-    if !is_same_box {
+    if !is_same_box || (now.ty == SECTION && !can_hide_alike(was, now)) {
         changed.push(now);
+        return;
+    }
+    if now.ty == ENTRIES {
+        // What is in it is there once for each entry.
+        if was != now {
+            changed.push(now);
+        }
         return;
     }
     for (was, now) in was.children().zip(now.children()) {
@@ -133,6 +151,29 @@ mod tests {
         assert_eq!(
             found.changed.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(),
             ["ssssssssss"]
+        );
+
+        // What lists say about the section around them is about all of it.
+        let list = |hides: bool, says: &str| {
+            json!([section(
+                "ssssssssss",
+                &[
+                    text("aaaaaaaaaa", "Rye"),
+                    json!({
+                        "id": "llllllllll", "type": "core/entries", "version": 1, "props": { "hide-section": hides },
+                        "slots": { "default": [text("bbbbbbbbbb", says)] },
+                    })
+                ]
+            )])
+        };
+        let found = patch(&list(false, "Oats"), &list(true, "Oats"));
+        assert!(
+            found.changed[0].0.as_str() == "ssssssssss" && found.changed[0].1.contains("see this section now"),
+            "{found:?}"
+        );
+        assert_eq!(
+            patch(&list(true, "Oats"), &list(true, "Wheat")).changed[0].0.as_str(),
+            "llllllllll"
         );
 
         // On the page itself, only what is new is made.

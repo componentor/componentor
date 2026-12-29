@@ -1,0 +1,9 @@
+Title, date and picture
+<section width="text" style="gap: space.3; paddingBlockEnd: space.10">
+  <heading level="1" from.text="{entry.title}"/>
+  <paragraph from.text="{entry.date}" style="color: color.soft"/>
+  <languages style="color: color.soft"/>
+  <picture from.picture="{entry.picture}" style="marginBlockStart: space.6; ratio: 16:9"/>
+</section>
+<content/>
+<spacer style="height: space.20"/>

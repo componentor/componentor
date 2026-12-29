@@ -17,6 +17,7 @@ pub mod identities;
 pub mod menus;
 mod pictures;
 pub mod roles;
+mod search;
 #[cfg(test)]
 mod tests;
 pub mod users;
@@ -28,7 +29,7 @@ use std::fmt;
 
 use serde_json::{Value as Json, json};
 
-use crate::content::{PostStatus, all};
+use crate::content::{PostStatus, all, template};
 use crate::ports::Storage;
 use crate::record::{Kind, Record, Scalar};
 use crate::{Actor, Error, Filter, Id, Query, Result, Target};
@@ -119,6 +120,10 @@ pub enum Action {
     UseFrontPage,
     /// Choose what the front page shows, which visitors see at once.
     ChangeFrontPage,
+    /// See what the site says to search engines. This and the next are in [`Action::SEARCH_ENGINES`].
+    UseSearchEngines,
+    /// Change what the site says to search engines, which the whole site does at once.
+    ChangeSearchEngines,
 }
 
 impl Action {
@@ -167,6 +172,8 @@ impl Action {
 
     /// Every action on what the front page shows.
     pub const FRONT_PAGE: [Self; 2] = [Self::UseFrontPage, Self::ChangeFrontPage];
+    /// Every action on what the site says to search engines.
+    pub const SEARCH_ENGINES: [Self; 2] = [Self::UseSearchEngines, Self::ChangeSearchEngines];
 
     /// The name in history, errors and the API.
     #[must_use]
@@ -207,6 +214,8 @@ impl Action {
             Self::ChangeDesign => "change_design",
             Self::UseFrontPage => "use_front_page",
             Self::ChangeFrontPage => "change_front_page",
+            Self::UseSearchEngines => "use_search_engines",
+            Self::ChangeSearchEngines => "change_search_engines",
         }
     }
 
@@ -250,6 +259,9 @@ pub struct Permissions {
     pub types: bool,
     /// Add pictures to the library (record 0009, decision 22).
     pub upload: bool,
+    /// Work on templates, which are around every page (record 0005, step 6). What it may do with them is what it may do with
+    /// other content.
+    pub templates: bool,
     /// Publish, if the site's setting allows it too.
     pub publish: bool,
 }
@@ -263,6 +275,7 @@ impl Default for Permissions {
             trash: false,
             types: false,
             upload: false,
+            templates: false,
             publish: false,
         }
     }
@@ -282,7 +295,8 @@ impl Permissions {
             | Action::UseMenu
             | Action::UseIcon
             | Action::UseDesign
-            | Action::UseFrontPage => (true, ""),
+            | Action::UseFrontPage
+            | Action::UseSearchEngines => (true, ""),
             // The only two that give nothing back which the tool didn't send.
             Action::Create if self.write => return None,
             Action::CreateType if self.types => return None,
@@ -296,9 +310,11 @@ impl Permissions {
             | Action::RestorePicture
             | Action::TrashMenu
             | Action::RestoreMenu => (self.trash, "move things to the trash and back"),
-            Action::Publish | Action::Unpublish | Action::PublishMenu | Action::ChangeFrontPage => {
-                (self.publish, "publish")
-            }
+            Action::Publish
+            | Action::Unpublish
+            | Action::PublishMenu
+            | Action::ChangeFrontPage
+            | Action::ChangeSearchEngines => (self.publish, "publish"),
             Action::UploadPicture | Action::AddIcon => (self.upload, "upload pictures"),
             Action::Discard
             | Action::Delete
@@ -595,6 +611,9 @@ impl Access {
         if action.is_for_people() {
             return Some(FOR_PEOPLE.into());
         }
+        if subject.post_type == template::TYPE && !connection.may.templates {
+            return Some(not_given(&connection.tool, "work on templates"));
+        }
         // The site before the connection: while the site says no, no connection can be given it.
         if matches!(action, Action::Publish | Action::Unpublish) && !self.ai_may_publish {
             return Some("this site doesn't let AI tools publish. A person can publish the draft".into());
@@ -640,6 +659,10 @@ impl Access {
             }
             needed
         };
+        // Visitors see templates only around something else, so nobody may read one by itself either.
+        if ty == template::TYPE && Action::ALL.contains(&action) {
+            return vec![design::CHANGE.into()];
+        }
         match action {
             Action::Find => vec!["read".into()],
             Action::Read if subject.status == PostStatus::Publish => vec!["read".into()],
@@ -656,8 +679,8 @@ impl Access {
             }
             Action::Trash | Action::Restore | Action::Delete => with("delete"),
             Action::CreateType => vec![roles::MANAGE_OPTIONS.into()],
-            // Pictures, menus, icons, the design and the front page have rules of their own, in the files called that. As
-            // an entry's, nobody may do them.
+            // Pictures, menus, icons, the design, the front page and search engines have rules of their own, in the files
+            // called that. As an entry's, nobody may do them.
             Action::UsePicture
             | Action::UploadPicture
             | Action::ChangePicture
@@ -679,7 +702,9 @@ impl Access {
             | Action::UseDesign
             | Action::ChangeDesign
             | Action::UseFrontPage
-            | Action::ChangeFrontPage => vec![action.as_str().into()],
+            | Action::ChangeFrontPage
+            | Action::UseSearchEngines
+            | Action::ChangeSearchEngines => vec![action.as_str().into()],
         }
     }
 }

@@ -405,7 +405,7 @@ Both hold, so Decisions 15 and 26 stand as they are. They stay as tests in `crat
 - **A copy can be given its ID** (`as`). The others inside it follow from that one. *Why:* the browser and the server do the same edits, and must end with the same page.
 - **The ordinary editor shows a built part as one box, with a field for each text in it.** The part can't be taken apart there. *Alternative:* showing its headings and texts as lines among the others. Then a line could be joined with one from another column.
 - **When a page is built** (it has a section at the top level), its sections go from edge to edge, and the page's own heading 1 replaces the title that is otherwise shown. *Why:* a page needs exactly one title for screen readers and search engines.
-- **AI tools are told about elements once,** in `edit_content`. The whole list of tools may take 40,000 characters. *Why:* it's read into every conversation. `create_content` refers to it.
+- **AI tools are told about elements once,** in `edit_content`. The whole list of tools may take 42,000 characters. *Why:* it's read into every conversation. `create_content` refers to it.
 
 ### The text form (Decision 10b)
 
@@ -589,6 +589,88 @@ A connected tool builds a page with the same actions as people, or as text. A pa
 - **No header says who may offer tools.** Without one, browsers let only the page itself do it, and the frame with the page is refused. That is what we want, and a test holds it. *Why not say it anyway:* a browser that doesn't know the word yet writes an error on every page.
 - **An owner's token** is `BROWSER_TOOLS_TOKEN`, and is sent only with pages that offer tools. We haven't registered for any trial, so it isn't tried with a real token.
 - **Tested with the real thing:** the Chromium that the tests use (161) has it behind a flag, so there's no stand-in. In the other browsers, two small files are loaded, look, and do nothing.
+
+### Step 6: templates, content lists and dynamic values
+
+Being built, for version 0.5.0. **Chosen while building, and not seen by the founder yet.**
+
+#### Header and footer
+
+- **A template is an entry of the type `_template`,** with a field `part` that says what it is. *Differs from Decision 22,* which calls the type `template`: a site can have made a type of its own with that name, and those always begin with a letter. The type is only in the program, so there's no migration.
+- **They have a page of their own, "Templates",** with a card for each part: what visitors see now, and a button to make one. They will be found under Themes when themes exist (step 8).
+- **Whoever may change the design may change templates,** because both are on every page.
+- **Until somebody publishes one, the site looks as it always has.** A header alone replaces only the header.
+- **Two elements are from the site: the logo and the menu.** The logo is a picture, or else the name of the site, and leads to the front page. The menu is the one of a place, or a certain one. So there's one place to change a menu, and it's the same as before.
+- **The menu shows all that a menu can have** (0013): headings, panels with pictures and words, icons, links in a new tab, and who sees what. In a column there's no room for a panel, so everything in it is open, without pictures and words.
+- **Who sees an item is decided on the server here too.** A page with such a menu is kept by caches for visitors only, and never for somebody who is signed in. A menu that a template replaces isn't read, so it can't make a page private that is the same for everyone.
+- **Whoever builds sees a menu as a visitor does** who isn't signed in. How it looks to others is in the preview of the menu, with the header around it.
+- **An icon in a template is one that is used,** and is listed before it's deleted. A link in a template to the page that was chosen as the front page says `/`, like all others.
+- **A header is a page to the program.** The same builder, text form, saving, history and undo work on it. On the canvas it's at its place, with the front page faded as an example.
+- **It begins as one of a few that are made already,** with the site's own name and menu in them: four headers and three footers.
+- **One that has no version in the language of the page is shown in the main language.** *Why:* a page without a header is worse than one in another language.
+- **When two headers are for the same pages, the one that was published last counts.** The page Templates says which one visitors see.
+- **Preview of a menu shows the header of the site too,** with the draft of the menu in it.
+- **Publishing a second header says whose place it takes,** in the same dialog that asks about what is missing.
+- **A template that is put back on the site counts as published last.** Nobody expects it to stay hidden behind the one they just replaced.
+- **The texts that came with a design are examples until somebody writes their own.** The element remembers a short mark of the text that it was made with (`example` in its style), so nothing compares words with a list, undo brings the example back as one, and the same words written by a person are no example.
+    - Publishing with one left lists them, each with "Write my own" and "It's right", and "Publish anyway". It asks again each time until they are changed or said to be right. Publishing from a list, or without scripts, leads to the same list.
+    - It holds for pages too, and the code view doesn't show the mark. AI tools read which texts are examples among the reminders of an entry.
+- **A menu is one line where there's room for it, and a button where there isn't.** Which width that is follows from the words in it, worked out when the page is made: from 768, 1,024 or 1,280 pixels, or never. So a menu never breaks into two lines, and there's no script to wait for. The button, Escape and the way back of the focus are the browser's own (`popover`).
+- **A header can stay at the top while somebody scrolls.** It's off from the start, and never on in windows lower than 30 rem, such as a phone on its side. The room above what a link leads to is worked out from what is in the header, rather too much than too little, because CSS can't ask how high something is and the page has no script.
+- **The logo is a picture, a name or both.** With only a picture, the site's name is read aloud, or other words that somebody writes. The room for it is there before it comes, and it's fetched with the page.
+- **On a short page the footer stands at the bottom of the window,** on the canvas too.
+
+#### Around the content, the newest posts, and "page not found"
+
+- **Three more parts:** `single` is around the content of a post, a page or another entry, `list` is the list of the newest posts, and `not_found` is where an address has nothing at it. *Not made:* search results, because the site has no search yet; a list for each type or category, because those have no address yet; and shared sections (Decision 22), which come after this.
+- **The place where the content goes is an element, "The content".** Publishing a template without it says that visitors won't see what is written on each page. Such a template is left out while somebody builds a page, so that there's always a place to write.
+- **A page is built inside its template,** which is faded around it. The title in the template follows what somebody writes as the title. When the page has a title of its own, that one counts, and the template leaves its own out, so there's always one heading of the first level.
+- **A template is shown with something real from the site:** the newest entry that its rules are about. Without any, it's something made up that says so.
+- **`list` is for the list of posts, wherever that is:** at `/`, or at `/post` when somebody chose a page as the front page. That page gets the template `single`, like any page (0017). So the dashboard calls this part "Newest posts", and no longer "Front page". *Why:* otherwise somebody could make a front page twice, and wonder why only one of them is seen.
+- **Older posts** at `/?older=…` lead to `/post` when a page is the front page, unless that page has a content list with older ones of its own. Then the address is the page's.
+- **The texts in these starts aren't examples.** "Read more" and "Nothing here" are right as they are.
+
+#### Where a template is used
+
+- **The rules are rows in a field of the template,** `where`, each with `does` (`show` or `hide`), `what` (`site`, `front`, `type`, `entry`, `not_found` or `language`) and `of`. So they're saved, published, undone in the history and translated along with the rest. Without any, a template is everywhere that one of its kind can be.
+- **An entry before a type, a type before the whole site.** At the same level, "not on" counts before "on", as decided. "Page not found" is at the level of a type.
+- **"The front page" is whatever is at `/`,** the chosen page or the newest posts, and never `/post` (0017). On a chosen page it comes after the line for just that page and before the one for all pages, because there is only one front page. The table on the page Templates has a line for "Newest posts" too, when they have an address of their own.
+- **A language is a filter beside the others,** and no level of its own: "Posts" and "Norwegian" together mean Norwegian posts. *Why:* people read two lines as both. Of two templates that say as much, the one for just that language comes first.
+- **An entry is named by its translation group,** so one line is for all of its languages.
+- **When two still say as much, the one that was published last counts, and publishing says so before it happens.** *Differs from Decision 23,* where the editor asks which comes first: that would be an order to look after, much like the priority number that the decision left out.
+- **No rule for a category yet,** because entries can't be put in one in the dashboard. A rule that a version doesn't know is left alone, and counts for nothing there.
+- **The page Templates says it in plain words:** where each is used, where another one is seen instead and why, and a table of what visitors see on each kind of page, in each language where it differs.
+
+#### Values that fill themselves in
+
+- **A value is kept beside the setting, in the style,** as a pattern: `"from": {"text": "By {entry.author}"}`, and `from.text="By {entry.author}"` in the text form. The setting itself is what is shown when there's no value. *Why in the style:* every version keeps what it doesn't know there, so 0.4.0 shows the setting, and loses nothing.
+- **The names:** `entry.title`, `entry.start`, `entry.date`, `entry.author`, `entry.picture`, `entry.link`, `site.name`, `site.home`, and `field.` with the name of a field. Texts take texts, dates, numbers and choices. Pictures take pictures, and links take links.
+- **When one value in a pattern is missing, the whole pattern gives way to the setting.** Nobody reads "By " with nothing after it. When that is empty too, visitors get no element at all, and whoever builds sees that there's nothing to show.
+- **An author whose name is an email address is left out.** That is what somebody has who never wrote a name.
+- **Title, picture, date, author and beginning are ready to drag** where there's an entry to take them from. A button beside each setting does the same for the rest.
+
+#### Content lists
+
+- **A list is an element, and what is inside it is how one entry looks.** That is shown once for each. On the canvas only the first can be changed, and the others follow.
+- **What it asks for:** a type; all of them, those by the same author, or the pages under this one; one field that has a value; the order, by date, title or the order of pages; how many, 50 at most; and a sentence for when there's nothing. With no sentence, the whole list is left out.
+- **A section can hide when the list in it is empty.** It's a setting of the list, "Hide the section when the list is empty", and it's on in the two ready-made designs with a heading over the list. Then visitors get neither the heading nor the background, and also not the sentence for when there's nothing. It's the closest section around the list. With several such lists in one section, it goes when all of them are empty. Whoever builds still sees all of it, with a line that says why visitors don't. *Why a setting of the list, and not of the section:* the list is what knows, and a section with anything else in it has nothing to ask. *Why not always:* somebody may want "No courses right now" under the heading. A first-level heading in such a section doesn't count as the title of the page, since it can go. Added on 29 December 2026, after a site with one post showed "Read more" over nothing. The founder hasn't seen it yet.
+- **It has only what every visitor can see,** whoever looks, so a page is the same for everyone and can be kept by any cache. The page that somebody is on is never in its own list.
+- **Links to older ones** work for lists with the newest first, with `?older=` in the address as the front page always had. All such lists on a page go on together.
+- **One question to the database for each different list,** and then one for the addresses, one for the authors, one for the pictures and one for the fields, however many entries there are. A test holds that.
+- **A list inside a list shows nothing.** It would ask once for each entry.
+- **Numbers can only be compared when they're whole,** because the databases don't agree about the others.
+
+#### AI tools and templates
+
+- **AI tools make templates with the tools they have,** in the same drafts, history and undo: `create_content` with the type `_template`, then `write_page` or `edit_content`. So there's nothing new to learn, and no more to read for those who only write. `get_site` says how templates work, and `get_design` has the ready ones, both only for whoever may work on them.
+- **It takes a permission of its own,** "Work on templates", which is off from the start and only somebody who may change the design can give. *Why:* a template is on every page, so a mistake in one is a mistake on all of them. An owner who lets a tool write posts hasn't thought of that. Tools that are connected already don't get it.
+- **Publishing one takes the same as publishing anything else:** the permission, the site's own switch, and the person's role.
+- **A tool in the browser** may work on templates when the person who is signed in may, as with the rest (Decision 39a), and the page asks that person before one is published.
+
+#### Beside the version before
+
+- **0.4.0 beside 0.5.0** doesn't know the type, and shows the header that every site has from the start, for those seconds or after going back. Nothing is lost.
+- **There's one migration,** a column for the new permission, which is off unless somebody says otherwise. 0.4.0 connects tools without knowing it, and they don't get it.
 
 ### What the next steps need to know
 

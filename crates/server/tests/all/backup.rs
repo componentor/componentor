@@ -191,7 +191,12 @@ impl Site {
 
     /// Wait until an app that was dropped has let go. What it does in the background may take a moment more.
     pub async fn closed(&self) {
-        let open = || std::fs::File::create(self.folder.join("database.sqlite.in-use")).unwrap();
+        let path = self.folder.join("database.sqlite.in-use");
+        // One of the tests has a pipe there, which nobody can lock, and which waits for a reader when it's opened.
+        if path.exists() && !path.is_file() {
+            return;
+        }
+        let open = || std::fs::File::create(&path).unwrap();
         let lock = open();
         while lock.try_lock().is_err() {
             tokio::task::yield_now().await;
@@ -220,6 +225,8 @@ impl Site {
         let db = connect(&self.url());
         let mut rows = rows(&db).await;
         db.close().await;
+        drop(app);
+        self.closed().await;
         rows.retain(|table, _| !NOT_CONTENT.contains(&table.as_str()));
         Content { rows, files }
     }

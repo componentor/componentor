@@ -17,11 +17,12 @@ async fn page(app: &Application, path: &str) -> TestResponse {
     );
     assert!(!policy.contains("http") && !policy.contains("unsafe"), "{policy}");
     page.assert_header_missing("set-cookie")
-        .assert_dont_see("<script")
         .assert_dont_see(" style=")
         .assert_dont_see("rel=\"stylesheet\"");
     // It brings its own look, and no other is let in.
     its_look(&page);
+    // What it says to search engines is data in one block, and no other script is there.
+    crate::search::data_of(&page);
     page
 }
 
@@ -173,7 +174,7 @@ async fn a_page_from_an_earlier_version_still_finds_its_look(app: Application) {
         .assert_header_contains("content-type", "text/css")
         .assert_header("cache-control", "public, no-cache")
         .assert_header_missing("set-cookie")
-        .assert_see("header button");
+        .assert_see("#menu:popover-open");
     for never in ["/site/6f1ed002ab559585.js", "/site/look.css", "/site/", "/site"] {
         assert_eq!(app.get(never).await.status().as_u16(), 404, "{never}");
     }

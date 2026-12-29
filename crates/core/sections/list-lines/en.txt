@@ -1,0 +1,9 @@
+Under each other
+<section width="text">
+  <entries number="10" more style="gap: space.16">
+    <picture from.picture="{entry.picture}" style="ratio: 16:9"/>
+    <heading level="2" from.text="{entry.title}"/>
+    <paragraph from.text="{entry.date}" style="color: color.soft; fontSize: size.s"/>
+    <paragraph from.text="{entry.start}" style="color: color.soft"/>
+  </entries>
+</section>

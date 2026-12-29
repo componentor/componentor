@@ -19,20 +19,21 @@ own.replaceSync(`
   .body.is-loose { min-height: 0; max-width: none; padding: 1rem; }
   /* A section that is shorter than its place has more of the page below it. */
   :host(.build-shot) { background: var(--color-page) !important; }
-  .is-loose main { padding: 0; }
+  .is-loose main, .is-part main { padding: 0; }
+  .body.is-part { min-height: 0; padding: 0; }
   .is-loose .text { min-height: 0; margin: 0; padding: 0; }
   .is-loose .text > * { margin: 0 !important; width: auto !important; }
 `);
 
 /** Draw `html` with `css` in `host`, as if its window were `width` wide. `look` is that of the site. It's as large in the end as
- * the host is wide, or `most` pixels at most. */
-export function draw(host, { html, css, look, width, isLoose = false, scale }) {
+ * the host is wide, or `most` pixels at most. `isPart` is for a header or a footer, which has nothing after it. */
+export function draw(host, { html, css, look, width, isLoose = false, scale, isPart = false }) {
   const root = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
   const more = new CSSStyleSheet();
   more.replaceSync(css);
   root.adoptedStyleSheets = [...(look ? [look] : []), more, own];
   const body = document.createElement('div');
-  body.className = `body ${isLoose ? 'is-loose' : 'is-built'}`;
+  body.className = `body ${isLoose ? 'is-loose' : isPart ? 'is-built is-part' : 'is-built'}`;
   const main = document.createElement('main');
   const article = document.createElement('article');
   const text = document.createElement('div');
@@ -40,6 +41,7 @@ export function draw(host, { html, css, look, width, isLoose = false, scale }) {
   text.innerHTML = html;
   // Nothing plays, and nothing can be reached with the keyboard.
   for (const frame of text.querySelectorAll('iframe')) frame.remove();
+  for (const first of text.querySelectorAll('[autofocus]')) first.removeAttribute('autofocus');
   body.inert = true;
   article.append(text);
   main.append(article);

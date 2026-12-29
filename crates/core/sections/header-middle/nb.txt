@@ -1,0 +1,5 @@
+I midten
+<section style="align: center; gap: space.2; paddingBlock: space.6">
+  <logo style="fontSize: size.2xl"/>
+  <menu/>
+</section>

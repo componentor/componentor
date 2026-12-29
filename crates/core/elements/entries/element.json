@@ -1,0 +1,29 @@
+{
+  "type": "core/entries",
+  "version": 1,
+  "group": "site",
+  "icon": "M4 5h6v6H4ZM14 6h6M14 9.500h4M4 14h6v6H4ZM14 15h6M14 18.500h4",
+  "settings": [
+    { "name": "type", "type": "entry_type" },
+    { "name": "which", "type": "select", "choices": ["all", "author", "under"] },
+    { "name": "field", "type": "text", "max": 64 },
+    { "name": "is", "type": "text", "max": 200 },
+    { "name": "order", "type": "select", "choices": ["newest", "oldest", "name", "own"] },
+    { "name": "number", "type": "number", "min": 1, "max": 50 },
+    { "name": "more", "type": "true_false" },
+    { "name": "empty", "type": "text", "max": 300 },
+    { "name": "hide-section", "type": "true_false" }
+  ],
+  "holds": "anything",
+  "styles": ["columns", "layout", "margin", "typography", "size", "place"],
+  "starts": {
+    "base": { "columns": 1, "gap": "space.10" }
+  },
+  "example": {
+    "props": { "type": "post", "number": 3 },
+    "style": { "base": { "columns": 3 }, "phone": { "columns": 1 } },
+    "slots": { "default": [
+      { "type": "core/heading", "props": { "level": 3, "text": "" }, "style": { "from": { "text": "{entry.title}" } } }
+    ] }
+  }
+}

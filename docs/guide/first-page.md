@@ -61,6 +61,10 @@ Write in the page again. Visitors keep seeing the old text until you choose **Pu
 
 Everything can be taken back. The three dots at the top lead to **History**, which has each change that you or anyone else made.
 
+<!-- from 0.5.0 -->
+You can also make your own [header and footer](templates.md), and choose what [search engines](search-engines.md) show.
+<!-- always -->
+
 ## Who can see it
 
 On your own computer, only you. For others to visit, Componentor must run [on a server with its own address](install.md#on-a-server-with-its-own-address).

@@ -36,7 +36,7 @@ use serde_json::{Map, Value as Json};
 
 pub use catalog::style_schemas;
 pub use set::{Elements, Folder};
-use template::{Put, Template};
+use template::{Around, Put, Template};
 pub(crate) use video::Video;
 pub use words::LANGUAGES;
 use words::Words;
@@ -47,6 +47,9 @@ use crate::{Error, Result};
 
 pub(super) const LIST_ITEM: &str = "core/list-item";
 pub(super) const HEADING: &str = "core/heading";
+pub(super) const LOGO: &str = "core/logo";
+/// The one that shows other entries.
+pub(super) const ENTRIES: &str = "core/entries";
 /// The one that goes from edge to edge.
 pub(super) const SECTION: &str = "core/section";
 
@@ -54,6 +57,25 @@ pub(super) const SECTION: &str = "core/section";
 pub const MAX_WORDS: usize = 2_000;
 /// How wide a picture is: as the text, or wider.
 pub(super) const WIDTHS: &[&str] = &["text", "wide"];
+
+/// What an element with a menu says around the links.
+pub(super) const MENU_WORDS: [&str; 6] = [
+    "menu-open",
+    "menu-close",
+    "menu-more",
+    "menu-home",
+    "menu-empty",
+    "menu-new-tab",
+];
+
+/// What a list says around the entries.
+const LIST_WORDS: [&str; 5] = [
+    "list-section-hidden",
+    "list-hidden",
+    "list-more",
+    "list-newest",
+    "list-older",
+];
 
 /// The slot for what is inside an element that has one place for it.
 pub(super) const DEFAULT_SLOT: &str = "default";
@@ -79,6 +101,10 @@ pub(super) enum Kind {
     Icon,
     /// The address of a video.
     Video,
+    /// A menu of the site: the place that it was chosen for, such as `header`, or its id.
+    Menu,
+    /// The name of a type of entries, such as `post`.
+    EntryType,
 }
 
 #[derive(Debug)]
@@ -312,6 +338,16 @@ impl Definition {
             Put::Words(name) => Some(name.clone()),
             _ => None,
         }));
+        if self.setting("menu").is_some() {
+            names.extend(MENU_WORDS.map(str::to_owned));
+        }
+        for put in self.template.puts() {
+            match put {
+                Put::Around(Around::Entries) => names.extend(LIST_WORDS.map(str::to_owned)),
+                Put::Around(Around::Content) => names.push("content-here".to_owned()),
+                _ => {}
+            }
+        }
         names
     }
 
@@ -383,6 +419,9 @@ impl Setting {
             "icon" if name == "icon" => Kind::Icon,
             "icon" => return Err("an icon is always called `icon`".into()),
             "video" => Kind::Video,
+            "menu" if name == "menu" => Kind::Menu,
+            "menu" => return Err("a menu is always called `menu`".into()),
+            "entry_type" => Kind::EntryType,
             other => return Err(format!("`{name}` has no type that anyone knows: {other:?}")),
         };
         Ok(Self {

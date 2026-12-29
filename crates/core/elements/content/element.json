@@ -1,0 +1,8 @@
+{
+  "type": "core/content",
+  "version": 1,
+  "group": "site",
+  "icon": "M4 5h16v14H4ZM7.500 9h9M7.500 12h9M7.500 15h5",
+  "styles": ["margin", "typography"],
+  "example": {}
+}

@@ -6,11 +6,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use componentor_core::files::FileKey;
-use componentor_core::ports::{Applied, ChangeQuery, Seq, Storage, StoredChange, Unused};
+use componentor_core::ports::{Applied, ChangeQuery, PlaceLeft, Seq, Storage, StoredChange, Unused};
 use componentor_core::record::Scalar;
 use componentor_core::{
-    ChangeSet, Comparison, Error, Filter, Id, Kind, Operation, Page, Query, Record, Result, Revision, RevisionInfo,
-    Row, Saved, Target, Timestamp,
+    ChangeSet, Comparison, Error, Filter, Id, Kind, LanguageTag, Operation, Page, Query, Record, Result, Revision,
+    RevisionInfo, Row, Saved, Target, Timestamp,
 };
 
 #[derive(Default)]
@@ -263,6 +263,14 @@ impl Storage for Memory {
     }
 
     async fn last_save(&self, _: Id) -> Result<Option<Saved>> {
+        unimplemented!()
+    }
+
+    async fn places_left(&self, _: &str, _: &LanguageTag, _: &[String]) -> Result<Vec<PlaceLeft>> {
+        unimplemented!()
+    }
+
+    async fn published_parts(&self, _: u32) -> Result<Vec<Id>> {
         unimplemented!()
     }
 

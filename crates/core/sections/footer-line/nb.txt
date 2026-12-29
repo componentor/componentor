@@ -1,0 +1,7 @@
+Én linje
+<section style="background: color.surface; paddingBlock: space.8">
+  <container style="align: center; direction: row; gap: space.6; justify: between; wrap: true">
+    <logo/>
+    <menu menu="footer"/>
+  </container>
+</section>

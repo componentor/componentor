@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use componentor_core::access::{Caller, Through};
 use componentor_core::operations::{
-    Content, Designs, EntryEdit, EntryView, Find, FrontPages, HistoryItem, Host as _, NewEntry, Place, Save, Sort,
-    Version,
+    Content, Designs, EntryEdit, EntryView, Find, FrontPages, HistoryItem, Host as _, NewEntry, Place, Save,
+    SearchEngines, Sort, Version,
 };
 use componentor_core::ports::Storage;
 use componentor_core::{Error, Id, Result};
@@ -77,6 +77,12 @@ impl Asked {
     }
 
     /// The members of the body, which must be exactly these.
+    /// All of it, when any of its members may be left out.
+    pub(super) fn object(&self) -> Result<Map<String, Json>> {
+        let says = || Error::Invalid("send an object".into());
+        self.body.as_object().cloned().ok_or_else(says)
+    }
+
     pub(super) fn members<const N: usize>(&self, names: [&str; N]) -> Result<[&Json; N]> {
         let says = || Error::Invalid(format!("send an object with `{}`", names.join("` and `")));
         let body: &Map<String, Json> = self.body.as_object().ok_or_else(says)?;
@@ -264,6 +270,14 @@ pub(super) async fn perform<S: Storage>(
             let pages = FrontPages::new(storage, host);
             pages.change(caller, seen, page).await?.to_json()
         }
+        Operation::SearchEngines => SearchEngines::new(storage, host).get(caller).await?.to_json(),
+        Operation::ChangeSearchEngines => {
+            let (seen, changes) = search_changes(asked.object()?)?;
+            SearchEngines::new(storage, host)
+                .change(caller, seen, &changes)
+                .await?
+                .to_json()
+        }
         Operation::Elements => {
             // Whoever may use the design makes pages.
             Designs::new(storage, host).get(caller).await?;
@@ -295,4 +309,11 @@ pub fn front_page_change([version, page]: [&Json; 2]) -> Result<(u64, Option<Id>
         }
     };
     Ok((seen, page))
+}
+
+/// A change of what the site says to search engines: the version that somebody saw, and the rest.
+pub fn search_changes(mut all: Map<String, Json>) -> Result<(u64, Json)> {
+    let version = all.remove("version").and_then(|version| version.as_u64());
+    let seen = version.ok_or_else(|| Error::Invalid("`version` must be a number".into()))?;
+    Ok((seen, Json::Object(all)))
 }

@@ -25,6 +25,15 @@ pub const CONTENT: &str = "content";
 /// The picture that stands for an entry: at the top, in lists and when someone shares it (record 0009, decision 5). Posts
 /// and pages have it without a definition, and any other type has it when it gets an image field with this name.
 pub const MAIN_PICTURE: &str = "main_picture";
+/// What search engines show as the title of an entry, when it isn't the entry's own (record 0016). Every post type has this and
+/// the next three without a definition.
+pub const SEARCH_TITLE: &str = "search_title";
+/// What search engines and shared links say about an entry, when it isn't the start of its text.
+pub const SEARCH_DESCRIPTION: &str = "search_description";
+/// What shared links show, when it isn't the main picture.
+pub const SEARCH_PICTURE: &str = "search_picture";
+/// Whether search engines are asked to leave an entry out.
+pub const SEARCH_HIDDEN: &str = "search_hidden";
 /// The key of a flexible row that says which layout it has.
 pub const LAYOUT: &str = "layout";
 

@@ -8,7 +8,7 @@ use super::input::NewType;
 use super::{Content, Host};
 use crate::access::{Access, Action, Caller, PictureSubject, Subject, roles};
 use crate::changeset::conflict;
-use crate::content::{FieldGroup, Language, PostType, all, field_group, fields, language, post_type};
+use crate::content::{FieldGroup, Language, PostType, all, field_group, fields, language, post_type, template};
 use crate::ports::Storage;
 use crate::record::{Kind, Scalar};
 use crate::schema::{CONTENT, Field, Location};
@@ -58,6 +58,8 @@ pub struct SiteView {
     pub may_trash: bool,
     /// Whether the caller may upload pictures.
     pub may_upload: bool,
+    /// What templates have, for whoever may work on them.
+    pub templates: Option<TypeView>,
 }
 
 impl SiteView {
@@ -82,6 +84,7 @@ impl SiteView {
             "may_trash": self.may_trash,
             "may_upload": self.may_upload,
         });
+        json["templates"] = self.templates.as_ref().map(TypeView::to_json).into();
         if let Some((site, connection)) = self.publishing_switches {
             json["publishing_is_on"] = json!({ "for_the_site": site, "for_this_connection": connection });
         }
@@ -98,9 +101,11 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
     pub async fn site(&self, caller: &Caller) -> Result<SiteView> {
         let access = self.access(caller).await?;
         access.check(Action::Find, &Subject::of_type("post"))?;
-        let mut types = Vec::new();
+        let (mut types, mut templates) = (Vec::new(), None);
         for ty in post_type::list(self.storage).await? {
-            if !ty.hidden {
+            if ty.name == template::TYPE && access.check(Action::Edit, &Subject::of_type(template::TYPE)).is_ok() {
+                templates = Some(self.view_type(&access, ty).await?);
+            } else if !ty.hidden {
                 types.push(self.view_type(&access, ty).await?);
             }
         }
@@ -121,6 +126,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
             may_upload: access
                 .check_picture(Action::UploadPicture, PictureSubject::default())
                 .is_ok(),
+            templates,
             types,
         })
     }

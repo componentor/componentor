@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value as Json, json};
 
-use super::{BlockId, Element, NamedStyle, Page, element, style};
+use super::{BlockId, Element, Lacks, NamedStyle, Page, element, style};
 use crate::design::Design;
 
 /// The most texts that a page should have different sizes of.
@@ -26,7 +26,7 @@ const PHONE: f64 = 320.0;
 pub struct Advice {
     /// The element that it's about. None for the page.
     pub element: Option<BlockId>,
-    /// What it's about, in one word: `name`, `description`, `title`, `headings`, `empty`, `contrast`, `sizes` or `width`.
+    /// What it's about, in one word: `name`, `description`, `words`, `title`, `headings`, `empty`, `contrast`, `sizes` or `width`.
     pub about: &'static str,
     /// What to do about it.
     pub says: String,
@@ -51,7 +51,11 @@ impl Page {
                 let json = one.to_json();
                 Advice {
                     element: Some(one.element),
-                    about: if json["lacks"] == "name" { "name" } else { "description" },
+                    about: match one.lacks {
+                        Lacks::Name(_) => "name",
+                        Lacks::Description => "description",
+                        Lacks::Words(_) => "words",
+                    },
                     says: json["says"].as_str().unwrap_or_default().to_owned(),
                 }
             })

@@ -14,12 +14,13 @@ use componentor_core::operations::{
     Part, QUIET_MINUTES, Sort, Version,
 };
 use componentor_core::page::{Elements, Page, What};
-use componentor_core::ports::{Applied, ChangeQuery, Clock, Seq, Storage, StoredChange, Unused};
+use componentor_core::ports::{Applied, ChangeQuery, Clock, PlaceLeft, Seq, Storage, StoredChange, Unused};
 use componentor_core::record::Scalar;
 use componentor_core::schema::Location;
-use componentor_core::visitors::{At, Shown, Visitors};
+use componentor_core::visitors::{At, OtherVersion, Shown, Visitors};
 use componentor_core::{
-    ActorKind, ChangeSet, Error, Id, Kind, Query, Record, Result, Revision, RevisionInfo, Row, Saved, Timestamp,
+    ActorKind, ChangeSet, Error, Id, Kind, LanguageTag, Query, Record, Result, Revision, RevisionInfo, Row, Saved,
+    Timestamp,
 };
 use serde_json::{Value as Json, json};
 
@@ -139,6 +140,7 @@ pub(crate) const EVERYTHING: Permissions = Permissions {
     trash: true,
     types: true,
     upload: true,
+    templates: true,
     publish: true,
 };
 
@@ -1389,6 +1391,14 @@ impl<S: Storage> Storage for Meanwhile<'_, S> {
         self.ask().last_save(window).await
     }
 
+    async fn places_left(&self, post_type: &str, language: &LanguageTag, slugs: &[String]) -> Result<Vec<PlaceLeft>> {
+        self.ask().places_left(post_type, language, slugs).await
+    }
+
+    async fn published_parts(&self, size: u32) -> Result<Vec<Id>> {
+        self.ask().published_parts(size).await
+    }
+
     async fn changes_after(&self, after: Seq, limit: u32) -> Result<Vec<StoredChange>> {
         self.ask().changes_after(after, limit).await
     }
@@ -2031,8 +2041,16 @@ async fn at<S: Storage>(storage: &S, path: &str) -> Option<Shown> {
             assert_eq!(shown.address, path);
             Some(*shown)
         }
-        Ok(At::Newest(_)) | Err(Error::NotFound) => None,
+        Ok(At::Newest(_) | At::Moved(_)) | Err(Error::NotFound) => None,
         Err(error) => panic!("{error}"),
+    }
+}
+
+fn version(language: &str, address: &str) -> OtherVersion {
+    OtherVersion {
+        language: tag(language),
+        address: address.into(),
+        is_hidden: false,
     }
 }
 
@@ -2193,7 +2211,7 @@ pub async fn a_menu_reads_no_content<S: Storage>(storage: &S) {
     );
     assert_eq!(
         visitors.versions(&history.post).await.unwrap(),
-        [(tag("nb"), "/nb/om-oss/historien".to_owned())]
+        [version("nb", "/nb/om-oss/historien")]
     );
     assert_eq!(counting.whole_posts(), 0);
     let nowhere = visitors.at(&["nowhere".into()]).await;
@@ -2223,7 +2241,7 @@ pub async fn visitors_see_each_language_apart<S: Storage>(storage: &S) {
     assert_eq!(shown.post.language, tag("nb"));
     assert_eq!(
         visitors.versions(&shown.post).await.unwrap(),
-        [(tag("en"), "/post/bread".to_owned())]
+        [version("en", "/post/bread")]
     );
     assert!(at(storage, "/post/brød").await.is_none() && at(storage, "/nb/post/bread").await.is_none());
     assert_eq!(visitors.at(&["nb".into()]).await, Ok(At::Newest(tag("nb"))));
@@ -2284,6 +2302,7 @@ pub async fn a_page_can_be_the_front_page<S: Storage>(storage: &S) {
         match visitors.at(&parts).await.unwrap() {
             At::Newest(tag) => ("posts".to_owned(), visitors.posts(&tag).unwrap()),
             At::Entry(shown) => (shown.post.title.clone(), shown.address),
+            At::Moved(address) => ("moved".to_owned(), address),
         }
     };
     let is = |what: &str, address: &str| (what.to_owned(), address.to_owned());
@@ -2344,11 +2363,21 @@ pub async fn a_page_can_be_the_front_page<S: Storage>(storage: &S) {
     assert_eq!(get("/nb/velkommen").await, is("Velkommen", "/nb"));
     assert_eq!(get("/nb/post").await, is("posts", "/nb/post"));
     let now = visitors().await;
-    assert_eq!(now.versions(&live.post).await.unwrap(), [(tag("nb"), "/nb".to_owned())]);
+    let versions = now.versions(&live.post).await.unwrap();
+    assert_eq!(versions.len(), 1);
+    assert_eq!(
+        (&versions[0].language, versions[0].address.as_str()),
+        (&tag("nb"), "/nb")
+    );
     assert_eq!(now.address(&live.post).await.unwrap().as_deref(), Some("/"));
     assert_eq!(now.own_address(&live.post).await.unwrap().as_deref(), Some("/welcome"));
     assert_eq!(header(&now, "en").await, [is("Welcome", "/")]);
-    let posts = async |language: &str| now.trees(&tag(language), None).await.unwrap().posts;
+    let posts = async |language: &str| {
+        now.trees(&tag(language), &crate::menus::locations(), None)
+            .await
+            .unwrap()
+            .posts
+    };
     assert_eq!(posts("en").await.as_deref(), Some("/post"));
     assert_eq!((posts("nb").await, posts("fr").await), (None, None), "it has no posts");
     let view = fronts.get(&eve).await.unwrap();

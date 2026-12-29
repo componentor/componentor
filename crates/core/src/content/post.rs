@@ -17,7 +17,7 @@ use crate::ports::{Clock, Rng, Storage};
 use crate::record::{FIELDS, Kind, Record, Scalar};
 use crate::schema::Location;
 use crate::visitors;
-use crate::{ChangeSetBuilder, Error, Id, LanguageTag, Result, Timestamp};
+use crate::{ChangeSetBuilder, Error, Holder, Id, LanguageTag, Left, Move, Place, Result, Timestamp};
 
 /// A post's status, with the familiar names (record 0002, decision 6). Trash is a status; emptying the trash
 /// deletes for real.
@@ -310,7 +310,9 @@ pub async fn create<S: Storage, C: Clock, R: Rng>(
     post: Post,
     source: Option<&Source<'_>>,
 ) -> Result<Post> {
-    entry::create(storage, builder, may, post, source).await
+    let post = entry::create(storage, builder, may, post, source).await?;
+    note_move(builder, None, &post)?;
+    Ok(post)
 }
 
 /// Save `after` over `before`, the post as read. A changed field that is the same in every language
@@ -337,7 +339,53 @@ pub async fn save<S: Storage, C: Clock, R: Rng>(
     source: Option<&Source<'_>>,
 ) -> Result<Post> {
     term::check_language(storage, builder, before, after).await?;
-    entry::save(storage, builder, may, before, after, source).await
+    let saved = entry::save(storage, builder, may, before, after, source).await?;
+    note_move(builder, Some(&Post::from_record(before)?), &saved)?;
+    Ok(saved)
+}
+
+/// Where it is on the site. Nowhere without a last part, and a template is around everything instead.
+fn place_of(post: &Post) -> Option<Place> {
+    (!post.slug.is_empty() && post.post_type != super::template::TYPE).then(|| Place {
+        post_type: post.post_type.clone(),
+        language: post.language.clone(),
+        parent: post.parent_id,
+        slug: post.slug.clone(),
+    })
+}
+
+/// Say where visitors find a post from now on, if that changes, and what leads to it from before (record 0016).
+fn note_move<C: Clock, R: Rng>(
+    builder: &mut ChangeSetBuilder<'_, C, R>,
+    before: Option<&Post>,
+    after: &Post,
+) -> Result<()> {
+    let (was, is) = (before.and_then(place_of), place_of(after));
+    let moves = was != is;
+    // Nobody has a link to what was never published.
+    let known = before.filter(|post| moves && post.published_at.is_some());
+    let leaves = match (known, was) {
+        (Some(post), Some(place)) => Some(Left {
+            id: builder.new_id()?,
+            place,
+            was: match post.status {
+                PostStatus::Publish => Holder::Public,
+                PostStatus::Trash => Holder::Trashed,
+                _ => Holder::Hidden,
+            },
+        }),
+        _ => None,
+    };
+    let is_new = moves || before.is_none_or(|post| post.status != PostStatus::Publish);
+    let takes = is.filter(|_| is_new && after.status == PostStatus::Publish);
+    if leaves.is_some() || takes.is_some() {
+        builder.moves(Move {
+            entry: after.id,
+            leaves,
+            takes,
+        });
+    }
+    Ok(())
 }
 
 /// Delete a post for good, and with it its draft, what is kept in it, where its parts came from, which terms it had and what its fields

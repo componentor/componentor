@@ -20,8 +20,10 @@ const ARCHIVE: &str = "archive.tar.gz";
 /// How much an unpacked archive takes, with the archive itself, as a multiple of it. They hold two to three times as
 /// much.
 const ROOM: u64 = 6;
-/// How long the new program may think about what it is.
-const TO_SAY: Duration = Duration::from_mins(1);
+/// How long a program has to say what it is. That takes a moment, but a Mac first looks through each program that is new to
+/// it, one after another, and that is part of this time. While somebody builds programs there, it's minutes. The site goes
+/// on meanwhile, so this is only for a program that never answers.
+const TO_SAY: Duration = Duration::from_mins(30);
 
 /// How far it has come, for the page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -181,6 +183,18 @@ pub(super) async fn about(program: &Path) -> Result<About, Why> {
     serde_json::from_slice(&answer.stdout).map_err(|_| failed("it doesn't say what it is".into()))
 }
 
+/// Start each of these versions once, while the site still runs. The starter gives a version two minutes, and what a Mac
+/// needs before the first start isn't the version's fault. Whether they work is for the starter to see.
+pub(super) async fn start_once(programs: &Programs, versions: [Release; 2]) {
+    let Ok(state) = read(programs) else { return };
+    for version in versions {
+        // One that somebody changed isn't started, here either.
+        if is_whole(programs, &state, version).await.unwrap_or_default() {
+            let _ = about(&programs.program(version)).await;
+        }
+    }
+}
+
 /// On a Mac, the new program must be signed, and by the same company as this one. One that nobody has signed as a
 /// company, such as one that somebody built, is only followed by our signature on the list.
 async fn is_from_the_same_company(program: &Path) -> Result<(), Why> {
@@ -209,4 +223,42 @@ async fn company(program: &Path) -> Option<String> {
     let said = String::from_utf8_lossy(&said.stderr).into_owned();
     let team = said.lines().find_map(|line| line.strip_prefix("TeamIdentifier="))?;
     (team != "not set").then(|| team.to_owned())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use super::*;
+
+    /// As on a Mac that has a long line of new programs to look through before this one.
+    #[tokio::test]
+    async fn a_program_that_begins_late_is_still_heard() {
+        let folder = tempfile::tempdir().unwrap();
+        let (program, may_begin) = (folder.path().join("program"), folder.path().join("may-begin"));
+        let about_it = r#"{"version":"0.5.1","database":"0.5.0","usable_from":"0.4.0","beside":"0.4.0","keys":1}"#;
+        let script = format!(
+            "#!/bin/sh\nuntil [ -e '{}' ]; do /bin/sleep 0.05; done\necho '{about_it}'\n",
+            may_begin.display()
+        );
+        fs::write(&program, script).unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+
+        let asked = tokio::spawn(async move { about(&program).await });
+        // Until it runs and has its limit. The clock only goes on when the test says so, as long as this never rests.
+        for _ in 0..100 {
+            tokio::task::yield_now().await;
+        }
+        tokio::time::pause();
+        tokio::time::advance(Duration::from_mins(20)).await;
+        for _ in 0..100 {
+            tokio::task::yield_now().await;
+        }
+        assert!(!asked.is_finished(), "it isn't given up");
+        fs::write(may_begin, "").unwrap();
+        while !asked.is_finished() {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(asked.await.unwrap().unwrap().version, "0.5.1".parse().unwrap());
+    }
 }

@@ -12,7 +12,7 @@ use super::element;
 use super::own_icons;
 use super::render::escape_all;
 use super::style::{self, NamedStyles};
-use super::{Element, Icons, Page};
+use super::{Element, Icons, NO_PICTURE, Page};
 use crate::Id;
 use crate::content::icon_set::own_icon;
 use crate::content::media::{CopyKind, PictureCopy};
@@ -128,7 +128,7 @@ impl<'a> Placed<'a> {
         let words = |name: &str| value.get(name).and_then(Json::as_str).unwrap_or_default();
         let decorative = value.get("decorative") == Some(&Json::Bool(true));
         Some(Self {
-            id: words("picture").parse().ok()?,
+            id: Some(words("picture")).filter(|id| *id != NO_PICTURE)?.parse().ok()?,
             description: if decorative { "" } else { words("description") },
             decorative,
             caption: words("caption").trim(),
@@ -162,6 +162,10 @@ pub struct Look<'a> {
     pub ids: bool,
     /// The named styles of the site, which elements can have the look of.
     pub styles: &'a NamedStyles,
+    /// The site around it.
+    pub site: &'a super::Site,
+    /// What it can show of the entry that it's about, and of others.
+    pub given: &'a super::Given,
 }
 
 impl<'a> Look<'a> {
@@ -177,6 +181,8 @@ impl<'a> Look<'a> {
             language: "en",
             ids: false,
             styles: &style::NONE,
+            site: &super::site::NONE,
+            given: &super::value::NOTHING,
         }
     }
 }
@@ -204,7 +210,11 @@ pub(crate) fn ids_in(page: &Json) -> [Vec<Id>; 2] {
         for element in elements.and_then(Json::as_array).into_iter().flatten() {
             // Every element calls them that. So one is also in use on an element whose plugin is turned off.
             let setting = |name| element.pointer(name).and_then(Json::as_str);
-            found[0].extend(setting("/props/picture").and_then(|id| id.parse::<Id>().ok()));
+            found[0].extend(
+                setting("/props/picture")
+                    .filter(|id| *id != NO_PICTURE)
+                    .and_then(|id| id.parse::<Id>().ok()),
+            );
             found[1].extend(setting("/props/icon").and_then(own_icon));
             for inside in element
                 .get("slots")
@@ -221,12 +231,23 @@ pub(crate) fn ids_in(page: &Json) -> [Vec<Id>; 2] {
     found
 }
 
+/// When a browser gets a picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fetch {
+    /// Before anything else: it's probably what the page is about.
+    First,
+    /// With the page.
+    WithPage,
+    /// When it's near what is on the screen.
+    Near,
+}
+
 /// A picture as HTML, without what is around it. `key` is a name for it that nothing else on the page has.
 ///
 /// One in the trash leaves an empty place of the same shape, so that the page doesn't change when it comes back. Of one
 /// that is gone for good there's nothing.
 #[must_use]
-pub fn picture_html(placed: &Placed<'_>, look: &Look<'_>, key: &str, at_once: bool) -> String {
+pub fn picture_html(placed: &Placed<'_>, look: &Look<'_>, key: &str, fetch: Fetch) -> String {
     let mut html = String::new();
     let Some(picture) = look.pictures.get(placed.id) else {
         return html;
@@ -259,10 +280,10 @@ pub fn picture_html(placed: &Placed<'_>, look: &Look<'_>, key: &str, at_once: bo
         let _ = write!(html, " width=\"{width}\" height=\"{height}\" alt=\"");
         escape_all(placed.description, &mut html);
         html.push('"');
-        html.push_str(if at_once {
-            " fetchpriority=\"high\""
-        } else {
-            " loading=\"lazy\""
+        html.push_str(match fetch {
+            Fetch::First => " fetchpriority=\"high\"",
+            Fetch::WithPage => "",
+            Fetch::Near => " loading=\"lazy\"",
         });
         html.push_str(" decoding=\"async\">");
         html

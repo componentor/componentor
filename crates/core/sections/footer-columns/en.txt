@@ -1,0 +1,24 @@
+Columns
+<section style="background: color.surface; paddingBlock: space.16" style.phone="paddingBlock: space.12">
+  <grid style="align: start; columns: 3; gap: space.12" style.phone="columns: 1; gap: space.8">
+    <container style="gap: space.2">
+      <logo/>
+      <paragraph style="color: color.soft">One sentence about what you do.</paragraph>
+    </container>
+    <menu menu="footer" look="column"/>
+    <container style="gap: 0">
+      <container style="align: center; direction: row; gap: space.3; minHeight: 2.75rem">
+        <icon icon="place" style="fontSize: size.xl"/>
+        <paragraph>Your street and town</paragraph>
+      </container>
+      <container style="align: center; direction: row; gap: space.3; minHeight: 2.75rem">
+        <icon icon="phone" style="fontSize: size.xl"/>
+        <paragraph>Your phone number</paragraph>
+      </container>
+      <container style="align: center; direction: row; gap: space.3; minHeight: 2.75rem">
+        <icon icon="mail" style="fontSize: size.xl"/>
+        <paragraph>Your email address</paragraph>
+      </container>
+    </container>
+  </grid>
+</section>

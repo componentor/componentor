@@ -130,7 +130,7 @@ test('address, place, picture for sharing, publishing, taking back and the trash
   await expect(picker.getByRole('radio')).toHaveCount(1);
   await picker.getByRole('radio').press(' ');
   await picker.getByRole('button', { name: 'Use it' }).click();
-  await about(page).getByLabel('Description').fill('The shop');
+  await about(page).locator('[data-field="field main_picture"]').getByLabel('Description').fill('The shop');
   await expect(about(page).locator('[data-shared] img')).toHaveCount(1);
   await expect(about(page).getByLabel('Show it at the top of the page too')).toBeHidden();
   await it.saved();

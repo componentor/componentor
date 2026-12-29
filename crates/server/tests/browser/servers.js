@@ -38,6 +38,8 @@ export const designPort = ({ config, project }) => (process.env.BROWSER_TEST_URL
 
 /** The same for the tests that choose a front page, which begin with a site without any page. */
 export const frontPort = ({ config, project }) => (process.env.BROWSER_TEST_URL ? PORT : PORT + 16 + config.projects.findIndex(({ name }) => name === project.name));
+/** And for those that change what is around every page. */
+export const templatesPort = (info) => (process.env.BROWSER_TEST_URL ? PORT : designPort(info) + 6);
 
 /** For a site that is signed in to from componentor.com, which from-there.spec.js plays. */
 export const SITE_THERE = '018f0000-0000-7000-8000-00000000000a';

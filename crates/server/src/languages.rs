@@ -125,6 +125,15 @@ impl Language {
         })
     }
 
+    /// A number as people write it.
+    pub fn number(self, number: f64) -> String {
+        let text = number.to_string();
+        match self {
+            Self::English => text,
+            Self::Norwegian => text.replace('.', ","),
+        }
+    }
+
     /// The size of a file as people write it. Two digits are enough to compare by.
     pub fn size(self, bytes: u64) -> String {
         const STEP: u64 = 1024;

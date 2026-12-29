@@ -1,0 +1,6 @@
+Tittel og innhold
+<section style="gap: space.3; paddingBlockEnd: space.6">
+  <heading level="1" from.text="{entry.title}"/>
+  <languages style="color: color.soft"/>
+</section>
+<content/>

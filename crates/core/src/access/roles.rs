@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{id, text};
-use crate::content::{all, post_type};
+use crate::content::{all, post_type, template};
 use crate::ports::{Clock, Rng, Storage};
 use crate::record::{Kind, Record, Scalar};
 use crate::{ChangeSetBuilder, Error, Id, Query, Result};
@@ -81,9 +81,13 @@ pub async fn find<S: Storage>(storage: &S, name: &str) -> Result<Role> {
     role.ok_or(Error::NotFound)
 }
 
-/// The capability to do `verb` with entries of a post type, such as `edit_others_posts`.
+/// The capability to do `verb` with entries of a post type, such as `edit_others_posts`. Templates are a part of the look of
+/// the whole site, so they take the right that the [design](super::design) takes.
 #[must_use]
 pub fn capability(verb: &str, post_type: &str) -> String {
+    if post_type == template::TYPE {
+        return super::design::CHANGE.to_owned();
+    }
     format!("{verb}_{post_type}s")
 }
 

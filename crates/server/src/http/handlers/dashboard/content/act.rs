@@ -5,7 +5,7 @@ use componentor_core::operations::Version;
 use laravel::prelude::*;
 
 use super::super::visit::{Visit, go};
-use super::{Desk, caller, front, list_of, no, page_of, sent, value};
+use super::{Desk, build_of, caller, front, list_of, no, page_of, sent, value};
 use crate::api::ServerHost;
 
 pub async fn act(
@@ -31,6 +31,14 @@ pub async fn act(
     let sent = sent(&visit.request);
     // Publishing and discarding are about what someone saw.
     let seen = value(&sent, "version").and_then(|version| version.parse::<Version>().ok());
+    // A text that is still an example doesn't get to visitors unless somebody has been told. The builder shows them.
+    if action == "publish"
+        && value(&sent, "anyway").is_none()
+        && let Ok(entry) = content.get(&me, id).await
+        && entry.page.elements().any(|element| element.example().is_some())
+    {
+        return go(&format!("{}?publish", build_of(id)));
+    }
     if let "unpublish" | "trash" = action.as_str()
         && value(&sent, "sure").is_none()
     {

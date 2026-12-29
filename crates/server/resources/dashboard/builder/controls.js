@@ -187,8 +187,8 @@ export function segments({ id, choices, name, isNeeded, changed }) {
   };
 }
 
-export function select({ id, choices, none, changed, read = (value) => value }) {
-  const input = make('select', { id, className: 'input', 'aria-describedby': `${id}-help` }, new Option(none, ''), ...choices.map(({ value, label }) => new Option(label, value)));
+export function select({ id, choices, none, isNeeded, changed, read = (value) => value }) {
+  const input = make('select', { id, className: 'input', 'aria-describedby': `${id}-help` }, ...(isNeeded ? [] : [new Option(none, '')]), ...choices.map(({ value, label }) => new Option(label, value)));
   input.addEventListener('change', () => changed(input.value ? read(input.value) : null, { isDone: true }));
   return { element: make('span', { className: 'input-icon' }, input, drawing('m7 10 5 5 5-5')), show: (value) => { input.value = value ?? ''; } };
 }
@@ -409,15 +409,24 @@ export function icon({ id, icons, own, say, none, isNeeded, changed }) {
   };
 }
 
-/** A picture of the library. `choose` opens it, and `shotOf` gives a small one. */
-export function picture({ id, words, choose, shotOf }) {
+/** A picture of the library. `choose` opens it, and `shotOf` gives a small one. One that nobody needs can be taken away: see `clear`. */
+export function picture({ id, words, choose, shotOf, clear }) {
   const shot = make('span', { className: 'build-picture' });
   // Its name is that of the field and what it says, for whoever asks for it by either.
   const button = make('button', { id, type: 'button', className: 'button button-line button-small', 'aria-labelledby': `${id}-label ${id}` }, words);
   button.addEventListener('click', choose);
+  const away = make('button', { type: 'button', className: 'button button-quiet button-small', hidden: true }, clear?.words ?? '');
+  away.addEventListener('click', () => {
+    clear.act();
+    button.focus();
+  });
   return {
-    element: make('div', { className: 'build-picture-field' }, shot, button),
-    show: (value) => shot.replaceChildren(...[shotOf(value)].filter(Boolean)),
+    element: make('div', { className: 'build-picture-field' }, shot, make('div', { className: 'buttons' }, button, ...(clear ? [away] : []))),
+    show(value) {
+      shot.replaceChildren(...[shotOf(value)].filter(Boolean));
+      shot.hidden = Boolean(clear) && !value;
+      away.hidden = !value;
+    },
   };
 }
 

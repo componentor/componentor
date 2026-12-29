@@ -5,9 +5,9 @@
 //   npm test
 //
 // It builds and starts the server by itself, on ports and databases of its own: once with a site that is
-// set up, and five times for each browser: three with a new site, of which one is set up with a passkey, one from an account at
-// componentor.com and one with a password, one that is set up and gets other designs, and one that gets a front
-// page. BROWSER_TEST_URL uses a server that already runs instead, and then only the parts can be tested.
+// set up, and six times for each browser: three with a new site, of which one is set up with a passkey, one from an account at
+// componentor.com and one with a password, and three that are set up: one gets other designs, one gets a front page, and one
+// gets templates. BROWSER_TEST_URL uses a server that already runs instead, and then only the parts can be tested.
 import { availableParallelism } from 'node:os';
 import { defineConfig, devices } from '@playwright/test';
 import { PORT, serverEnv, SITE, thereEnv } from './servers.js';
@@ -56,5 +56,6 @@ export default defineConfig({
     ...projects.map((_, index) => serve(port + 10 + index)),
     ...projects.map((_, index) => serve(port + 13 + index, [setUp])),
     ...projects.map((_, index) => serve(port + 16 + index, [setUp])),
+    ...projects.map((_, index) => serve(port + 19 + index, [setUp])),
   ],
 });

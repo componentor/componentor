@@ -57,9 +57,9 @@ type Found = BTreeMap<Id, (String, String)>;
 /// What each location shows, before anyone looks at it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Trees {
-    trees: BTreeMap<&'static str, Vec<MenuItem>>,
+    trees: BTreeMap<String, Vec<MenuItem>>,
     /// Those that no one chose a menu for.
-    usual: BTreeMap<&'static str, Vec<Link>>,
+    usual: BTreeMap<String, Vec<Link>>,
     /// The address of the newest posts, for the end of a menu that no one chose, when nothing else leads there.
     pub posts: Option<String>,
 }
@@ -99,14 +99,43 @@ fn pictures(links: &[Link]) -> BTreeSet<Id> {
 }
 
 impl<S: Storage> Visitors<'_, S> {
-    /// What each location shows. `instead` is a draft that somebody previews at a location.
+    /// The menus with these names: a location, or the id of one that a page shows by itself. A menu that visitors can't see
+    /// isn't there. `instead` is a draft that somebody previews: its id, its items and its location.
     ///
     /// # Errors
     ///
     /// Returns an error when storage fails.
-    pub async fn trees(&self, tag: &LanguageTag, instead: Option<(&str, &[MenuItem])>) -> Result<Trees> {
+    pub async fn trees(
+        &self,
+        tag: &LanguageTag,
+        names: &BTreeSet<&str>,
+        instead: Option<(Id, &[MenuItem], &str)>,
+    ) -> Result<Trees> {
         let mut found = Trees::default();
+        let ids: BTreeSet<Id> = names.iter().filter_map(|name| name.parse().ok()).collect();
+        let own = if ids.is_empty() {
+            Vec::new()
+        } else {
+            all_with_ids(self.storage, Kind::Menu, ids).await?
+        };
+        for record in own {
+            let menu = Menu::from_record(&record)?;
+            if menu.is_live() {
+                found.trees.insert(menu.id.to_string(), menu.live);
+            }
+        }
+        if let Some((id, draft, _)) = instead.filter(|(id, ..)| names.contains(id.to_string().as_str())) {
+            found.trees.insert(id.to_string(), draft.to_vec());
+        }
+        let instead = instead.map(|(_, items, location)| (location, items));
+        let is_wanted = |location: &Location| names.contains(location.name);
+        if !LOCATIONS.iter().any(is_wanted) {
+            return Ok(found);
+        }
         for (location, tree) in self.chosen(tag).await? {
+            if !is_wanted(location) {
+                continue;
+            }
             let tree = match (instead, tree) {
                 (Some((name, draft)), _) if name == location.name => draft.to_vec(),
                 (_, Tree::Menu(menu)) => menu.live,
@@ -128,7 +157,7 @@ impl<S: Storage> Visitors<'_, S> {
                             is_panel: false,
                             links: Vec::new(),
                         };
-                        found.usual.insert(location.name, pages.map(link).collect());
+                        found.usual.insert(location.name.to_owned(), pages.map(link).collect());
                         if self.fronts.contains_key(tag) && self.has_posts(tag).await? {
                             found.posts = self.posts(tag);
                         }
@@ -136,13 +165,12 @@ impl<S: Storage> Visitors<'_, S> {
                     continue;
                 }
             };
-            found.trees.insert(location.name, tree);
+            found.trees.insert(location.name.to_owned(), tree);
         }
         Ok(found)
     }
 
-    /// The menu of each location, by its name, as `viewer` sees it, with the pictures of its panels. One that shows
-    /// nothing isn't there.
+    /// Each menu by its name, as `viewer` sees it, with the pictures of the panels. One that shows nothing isn't there.
     ///
     /// # Errors
     ///
@@ -152,7 +180,7 @@ impl<S: Storage> Visitors<'_, S> {
         tag: &LanguageTag,
         shown: Trees,
         viewer: &Viewer,
-    ) -> Result<(BTreeMap<&'static str, Vec<Link>>, Pictures)> {
+    ) -> Result<(BTreeMap<String, Vec<Link>>, Pictures)> {
         let trees: BTreeMap<_, _> = shown
             .trees
             .into_iter()

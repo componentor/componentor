@@ -6151,6 +6151,192 @@
         }
       }
     },
+    "/search-engines": {
+      "get": {
+        "operationId": "getSearchEngines",
+        "summary": "What the site says to search engines: whether they may show it, and what it's about. What one entry says is in its fields `search_title`, `search_description`, `search_picture` and `search_hidden`.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchEngines"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "changeSearchEngines",
+        "summary": "Change what the site says to search engines. It counts at once, on every page. An AI tool also needs the permission to publish.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchEngines"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else changed the same since, and `clashes` holds both. Or the version is too far behind (`read_again`). Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "What was sent isn't `application/json`. That is needed even with nothing to send.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "What was sent isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "What was sent is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchEnginesEdit"
+              }
+            }
+          }
+        }
+      }
+    },
     "/elements": {
       "get": {
         "operationId": "listElements",
@@ -6306,6 +6492,10 @@
             },
             "description": "Fields with a value that can't be sent yet."
           },
+          "start": {
+            "type": "string",
+            "description": "How its text begins. Search engines get it when `search_description` is empty."
+          },
           "pictures": {
             "type": "array",
             "items": {
@@ -6431,8 +6621,13 @@
                 "lacks": {
                   "enum": [
                     "name",
-                    "description"
+                    "description",
+                    "words"
                   ]
+                },
+                "text": {
+                  "type": "string",
+                  "description": "Of words: the example that is still there."
                 },
                 "says": {
                   "type": "string",
@@ -6446,7 +6641,7 @@
               ],
               "additionalProperties": false
             },
-            "description": "What people who listen to the page would miss. It can be published anyway."
+            "description": "What people who listen to the page would miss, and texts that are still examples. It can be published anyway."
           },
           "allowed": {
             "type": "array",
@@ -6489,6 +6684,7 @@
           "parent",
           "fields",
           "withheld_fields",
+          "start",
           "pictures",
           "icons",
           "reminders",
@@ -6570,6 +6766,10 @@
             },
             "description": "Fields with a value that can't be sent yet."
           },
+          "start": {
+            "type": "string",
+            "description": "How its text begins. Search engines get it when `search_description` is empty."
+          },
           "pictures": {
             "type": "array",
             "items": {
@@ -6695,8 +6895,13 @@
                 "lacks": {
                   "enum": [
                     "name",
-                    "description"
+                    "description",
+                    "words"
                   ]
+                },
+                "text": {
+                  "type": "string",
+                  "description": "Of words: the example that is still there."
                 },
                 "says": {
                   "type": "string",
@@ -6710,7 +6915,7 @@
               ],
               "additionalProperties": false
             },
-            "description": "What people who listen to the page would miss. It can be published anyway."
+            "description": "What people who listen to the page would miss, and texts that are still examples. It can be published anyway."
           },
           "allowed": {
             "type": "array",
@@ -6790,6 +6995,7 @@
           "parent",
           "fields",
           "withheld_fields",
+          "start",
           "pictures",
           "icons",
           "reminders",
@@ -8074,6 +8280,250 @@
             "required": [
               "type",
               "props"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "description": "What the site is called, or its logo. It leads to the front page.",
+            "properties": {
+              "type": {
+                "const": "core/logo"
+              },
+              "id": {
+                "type": "string",
+                "description": "Leave it out for a new one."
+              },
+              "version": {
+                "type": "integer",
+                "description": "Can be left out."
+              },
+              "props": {
+                "type": "object",
+                "properties": {
+                  "picture": {
+                    "type": "string",
+                    "description": "The id of a picture in the library. Without one, the name of the site is written here."
+                  },
+                  "name": {
+                    "type": "boolean"
+                  },
+                  "label": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "For people who can’t see the logo. Without it, the name of the site is read."
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `hidden`."
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "description": "One of the site’s menus. What is in it is changed under Menus, and follows here at once.",
+            "properties": {
+              "type": {
+                "const": "core/menu"
+              },
+              "id": {
+                "type": "string",
+                "description": "Leave it out for a new one."
+              },
+              "version": {
+                "type": "integer",
+                "description": "Can be left out."
+              },
+              "props": {
+                "type": "object",
+                "properties": {
+                  "menu": {
+                    "type": "string",
+                    "description": "The id of a menu, or `header` or `footer` for the one that is chosen for that place. What is in it is changed under Menus."
+                  },
+                  "look": {
+                    "enum": [
+                      "line",
+                      "column"
+                    ]
+                  },
+                  "label": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "For people who listen to the page, when there are several menus on it."
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`."
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "description": "Shows other entries, such as the newest posts. What is inside is shown once for each of them.",
+            "properties": {
+              "type": {
+                "const": "core/entries"
+              },
+              "id": {
+                "type": "string",
+                "description": "Leave it out for a new one."
+              },
+              "version": {
+                "type": "integer",
+                "description": "Can be left out."
+              },
+              "props": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "description": "The name of a type, such as `post`."
+                  },
+                  "which": {
+                    "enum": [
+                      "all",
+                      "author",
+                      "under"
+                    ]
+                  },
+                  "field": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "description": "The name of a field, such as “price”. Empty shows everything."
+                  },
+                  "is": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "order": {
+                    "enum": [
+                      "newest",
+                      "oldest",
+                      "name",
+                      "own"
+                    ]
+                  },
+                  "number": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                  },
+                  "more": {
+                    "type": "boolean",
+                    "description": "Works when the newest come first."
+                  },
+                  "empty": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "description": "Without it, the whole list is left out."
+                  },
+                  "hide-section": {
+                    "type": "boolean",
+                    "description": "With its heading, until there’s something to show."
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `columns`, `columnWidth`, `gap`, `align`, `justify`, `alignSelf`, `grow`, `span`, `hidden`."
+              },
+              "slots": {
+                "type": "object",
+                "description": "Holds any element that can be on a page.",
+                "properties": {
+                  "default": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/NewElement"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "description": "Where the text of the post or the page goes. Everything around it is the same on all of them.",
+            "properties": {
+              "type": {
+                "const": "core/content"
+              },
+              "id": {
+                "type": "string",
+                "description": "Leave it out for a new one."
+              },
+              "version": {
+                "type": "integer",
+                "description": "Can be left out."
+              },
+              "props": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`."
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "description": "Links to the same post or page in the other languages of the site. It’s left out when there are none.",
+            "properties": {
+              "type": {
+                "const": "core/languages"
+              },
+              "id": {
+                "type": "string",
+                "description": "Leave it out for a new one."
+              },
+              "version": {
+                "type": "integer",
+                "description": "Can be left out."
+              },
+              "props": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`."
+              }
+            },
+            "required": [
+              "type"
             ],
             "additionalProperties": false
           }
@@ -9990,7 +10440,9 @@
                     "use_design",
                     "change_design",
                     "use_front_page",
-                    "change_front_page"
+                    "change_front_page",
+                    "use_search_engines",
+                    "change_search_engines"
                   ]
                 },
                 "description": "What the caller may do here."
@@ -10102,6 +10554,19 @@
               "null"
             ],
             "description": "The short name of one of the site's named styles for this type of element, such as `primary-button`. The element gets its look, and follows it when it changes. The design of the site says which there are."
+          },
+          "from": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Settings that fill themselves in, such as `{\"text\": \"By {entry.author}\"}`. What the setting has itself is shown when there is none."
           }
         },
         "additionalProperties": false
@@ -11799,6 +12264,71 @@
         "required": [
           "version",
           "page"
+        ],
+        "additionalProperties": false
+      },
+      "SearchEngines": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "description": "Send it back with a change."
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "Whether search engines are asked to leave the whole site out."
+          },
+          "descriptions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "What the site is about, by language: `{\"en\": \"Bread.\"}`. Search engines, shared links and AI tools show it with the front page."
+          },
+          "allowed": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "use_search_engines",
+                "change_search_engines"
+              ]
+            },
+            "description": "What the caller may do here."
+          }
+        },
+        "required": [
+          "version",
+          "hidden",
+          "descriptions",
+          "allowed"
+        ],
+        "additionalProperties": false
+      },
+      "SearchEnginesEdit": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "description": "The version that you saw."
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "Whether search engines are asked to leave the whole site out."
+          },
+          "descriptions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "What the site is about, by language: `{\"en\": \"Bread.\"}`. At most 500 characters. One that isn't named stays, `null` takes it away."
+          }
+        },
+        "required": [
+          "version"
         ],
         "additionalProperties": false
       }

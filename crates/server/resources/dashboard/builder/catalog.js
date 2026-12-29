@@ -5,9 +5,14 @@ const UNKNOWN = 'M4.500 4.500h15v15h-15ZM9.500 9.500a2.500 2.500 0 1 1 3.500 2.3
 
 export class Catalog {
   /** `hints` is what stands in an empty text, by the type of the element. `design` is that of the site, with its values and named
-   * styles, `own` are the icons of the site's own, and `says` has the words of the code that aren't about any element. */
-  constructor({ elements, styles, ...more }, { hints, design, own, says }) {
+   * styles, `own` are the icons of the site's own, and `says` has the words of the code that aren't about any element. `menus` are
+   * those of the site: what each is called in a page, and for people. */
+  constructor({ elements, styles, ...more }, { hints, design, own, says, menus = [], types = [] }) {
     Object.assign(this, more, { elements, design, own, hints, says });
+    /** The places that have a menu, and every menu of the site, to choose from. */
+    this.menus = menus.map(([value, label]) => ({ value, label }));
+    /** The types of the site, each with the fields that can be shown by themselves, and those that a list can choose by. */
+    this.types = types;
     this.kinds = new Map(elements.map((kind) => [kind.type, kind]));
     this.styles = new Map(styles.map((group) => [group.name, group]));
   }
@@ -108,14 +113,17 @@ export class Catalog {
     const [width, property] = name.includes('.') ? name.split('.') : ['base', name];
     const known = part === 'setting' ? this.kind(type)?.settings.find((one) => one.name === name)
       : [...this.styles.values()].flatMap(({ properties }) => properties).find((one) => one.name === property);
-    const choice = known?.choices?.find(({ value }) => value === theirs)?.label;
+    const choice = ({ menu: this.menus, entry_type: this.types }[known?.type] ?? known?.choices)?.find(({ value }) => value === theirs)?.label;
     const value = choice ?? (known?.type === 'icon' ? this.iconName(theirs) || names.say('menu-icon-gone') : null) ?? (typeof theirs === 'boolean' ? names.say(theirs ? 'value-yes' : 'value-no') : /^color\./.test(theirs) ? names.colorName(theirs) : /^[a-z]+\.[\w-]+$/.test(theirs) ? names.tokenName(theirs) : String(theirs));
     const where = width === 'base' ? '' : ` (${names.widthName(width)})`;
     return known ? `${known.label}${where}: ${value}` : value;
   }
 
   /** What an element says, in a few words. */
-  excerpt({ type, props = {}, slots }) {
+  excerpt({ type, props = {}, slots, style }) {
+    const from = style?.from?.text ?? style?.from?.picture;
+    if (from) return this.wordsOf(from);
+
     const own = [props.text, props.caption, props.description, props.title, props.label].find((words) => typeof words === 'string' ? words.trim() : words?.text?.trim());
     const words = typeof own === 'string' ? own : own?.text;
     if (words) return words.trim().replace(/\s+/g, ' ').slice(0, 60);

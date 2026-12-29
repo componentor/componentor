@@ -1,4 +1,4 @@
-//! What an element on a page lacks for people who listen to it.
+//! What an element on a page lacks: words for people who listen to it, or words of whoever makes the page.
 
 use serde_json::{Value as Json, json};
 
@@ -11,6 +11,8 @@ pub enum Lacks {
     Name(Vec<String>),
     /// What a picture shows.
     Description,
+    /// Words of one's own: this is an example that came with something that was made already.
+    Words(String),
 }
 
 /// An element that lacks something.
@@ -29,6 +31,7 @@ impl Reminder {
     #[must_use]
     pub fn to_json(&self) -> Json {
         let Self { element, ty, lacks } = self;
+        let mut text = None;
         let (lacks, says) = match lacks {
             Lacks::Name(settings) => (
                 "name",
@@ -44,7 +47,20 @@ impl Reminder {
                      `decorative` when it's only decoration"
                 ),
             ),
+            Lacks::Words(example) => {
+                text = Some(example.as_str());
+                (
+                    "words",
+                    format!(
+                        "the `{ty}` {element} still says what is only an example. Write what is true for this site"
+                    ),
+                )
+            }
         };
-        json!({ "element": element.as_str(), "lacks": lacks, "says": says })
+        let mut json = json!({ "element": element.as_str(), "lacks": lacks, "says": says });
+        if let Some(text) = text {
+            json["text"] = text.into();
+        }
+        json
     }
 }

@@ -8,6 +8,7 @@ use componentor_core::operations::{Overtaken, Part, Version};
 use componentor_core::page::Elements;
 use componentor_core::schema::{Fields, Location};
 use componentor_core::{Error, Id};
+use fluent_bundle::FluentArgs;
 use laravel::prelude::*;
 use serde::Serialize;
 use serde_json::{Value as Json, json};
@@ -395,6 +396,8 @@ impl Labels {
                 let list: Vec<_> = list.iter().filter_map(Json::as_str).collect();
                 list.join(", ")
             }
+            // Where a template is used.
+            Json::Array(rules) if rules.iter().all(|rule| rule["does"].is_string()) => rules_in_words(visit, rules)?,
             Json::Object(image) if image.contains_key("picture") => self.picture(visit, value)?,
             Json::Object(link) if link.contains_key("url") => {
                 let part = |name: &str| link.get(name).and_then(Json::as_str).unwrap_or_default();
@@ -554,6 +557,29 @@ pub async fn undo(
         }
         Err(error) => no(&visit, error, &back).await,
     }
+}
+
+/// Where a template is used, without looking up what each page is called.
+fn rules_in_words(visit: &Visit, rules: &[Json]) -> laravel::Result<String> {
+    let mut words = Vec::new();
+    for rule in rules {
+        let of = rule["of"].as_str().unwrap_or_default();
+        let place = match (rule["what"].as_str().unwrap_or_default(), of) {
+            ("type", "post") => visit.text("menu-posts")?,
+            ("type", "page") => visit.text("menu-pages")?,
+            ("site", _) => visit.text("place-site")?,
+            ("front", _) => visit.text("place-front")?,
+            ("not_found", _) => visit.text("place-not-found")?,
+            ("entry", _) => visit.text("place-one")?,
+            _ => of.to_owned(),
+        };
+        words.push(if rule["does"] == "hide" {
+            visit.text_with("place-left-out", &FluentArgs::from_iter([("place", place)]))?
+        } else {
+            place
+        });
+    }
+    Ok(words.join(", "))
 }
 
 #[cfg(test)]

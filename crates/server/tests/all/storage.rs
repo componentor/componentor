@@ -10,10 +10,11 @@ use componentor_core::operations::{Content, EntryEdit, Find, NewEntry};
 use componentor_core::ports::{Seq, Storage};
 use componentor_core::{ChangeSet, Id, Kind, Query, Record, Scalar};
 use componentor_storage_conformance::{
-    World, access, ai_tools, cases, fields, for_each_access_case, for_each_ai_tool_case, for_each_case,
-    for_each_field_case, for_each_language_case, for_each_library_case, for_each_mark_case, for_each_menu_case,
-    for_each_operation_case, for_each_picture_case, for_each_picture_tool_case, for_each_save_case, for_each_term_case,
-    languages, library, marks, menus, operations, picture_tools, pictures, saves, terms,
+    World, access, addresses, ai_tools, cases, fields, for_each_access_case, for_each_address_case,
+    for_each_ai_tool_case, for_each_case, for_each_field_case, for_each_language_case, for_each_library_case,
+    for_each_mark_case, for_each_menu_case, for_each_operation_case, for_each_picture_case, for_each_picture_tool_case,
+    for_each_save_case, for_each_template_case, for_each_term_case, languages, library, marks, menus, operations,
+    picture_tools, pictures, saves, templates, terms,
 };
 use componentor_store_laravel::LaravelStore;
 use futures_util::future::join_all;
@@ -98,6 +99,17 @@ macro_rules! operation_conformance {
 
 for_each_operation_case!(operation_conformance);
 
+macro_rules! address_conformance {
+    ($case:ident) => {
+        #[laravel::test]
+        async fn $case(_app: Application) {
+            addresses::$case(&LaravelStore::new()).await;
+        }
+    };
+}
+
+for_each_address_case!(address_conformance);
+
 macro_rules! save_conformance {
     ($case:ident) => {
         #[laravel::test]
@@ -158,6 +170,17 @@ macro_rules! menu_conformance {
 }
 
 for_each_menu_case!(menu_conformance);
+
+macro_rules! template_conformance {
+    ($case:ident) => {
+        #[laravel::test]
+        async fn $case(_app: Application) {
+            templates::$case(&LaravelStore::new()).await;
+        }
+    };
+}
+
+for_each_template_case!(template_conformance);
 
 macro_rules! picture_conformance {
     ($case:ident) => {

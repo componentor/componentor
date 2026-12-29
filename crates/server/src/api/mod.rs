@@ -42,7 +42,7 @@ pub use callers::{Callers, SignedIn};
 pub use document::document;
 pub use endpoints::{ENDPOINTS, Endpoint, Method, OnIcons, OnMenus, OnPictures, Operation, Parameter};
 pub use host::ServerHost;
-pub(crate) use perform::front_page_change;
+pub(crate) use perform::{front_page_change, search_changes};
 pub(crate) use schemas::{object, schemas};
 
 /// Registers what the API needs.

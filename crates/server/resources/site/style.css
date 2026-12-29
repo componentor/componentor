@@ -26,10 +26,10 @@ a:hover { text-decoration-color: currentColor; }
 .preview { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; margin: .75rem -.25rem 0; padding: .125rem 1rem; border-radius: 10px; background: var(--color-surface); color: var(--color-soft); font-size: 1rem; }
 .preview a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--color-text); font-weight: 550; }
 
-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem 2rem; padding-block: 1.75rem 1.5rem; }
+header:where(:not(.part)) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem 2rem; padding-block: 1.75rem 1.5rem; }
 .name { font-size: 1.125rem; font-weight: 550; letter-spacing: -.015em; line-height: 1.5; }
 .name a, nav a { text-decoration: none; }
-.name a, :is(header, footer) nav a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.name a, :is(header:where(:not(.part)), footer:where(:not(.part))) nav a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .name a:hover, nav a:hover { text-decoration: underline; text-decoration-thickness: 1px; }
 nav [aria-current] { color: var(--color-text); font-weight: 550; }
 
@@ -39,10 +39,10 @@ nav [aria-current] { color: var(--color-text); font-weight: 550; }
 #menu li { min-width: 0; }
 #menu a { min-width: 0; color: var(--color-soft); font-size: 1rem; }
 #menu :is([aria-current], .is-around) { color: var(--color-text); }
-header button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-width: 2.75rem; min-height: 2.75rem; padding: 0; border: 0; background: none; color: var(--color-text); font: inherit; font-size: 1rem; font-weight: 550; cursor: pointer; }
-header button:focus-visible { outline-offset: -3px; } :is(.open-menu, .close-menu) { padding-inline: .625rem; margin-inline-end: -.625rem; }
-header button:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .22em; }
-header svg { flex: none; width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+header:where(:not(.part)) button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-width: 2.75rem; min-height: 2.75rem; padding: 0; border: 0; background: none; color: var(--color-text); font: inherit; font-size: 1rem; font-weight: 550; cursor: pointer; }
+header:where(:not(.part)) button:focus-visible { outline-offset: -3px; } :is(.open-menu, .close-menu) { padding-inline: .625rem; margin-inline-end: -.625rem; }
+header:where(:not(.part)) button:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .22em; }
+header:where(:not(.part)) svg { flex: none; width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
 #menu:popover-open { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; padding: 1.75rem max(1.25rem, 50vw - 21.75rem) 3rem; overflow: auto; overscroll-behavior: contain; background: var(--color-page); }
 #menu:popover-open::backdrop { background: var(--color-page); }
@@ -65,9 +65,9 @@ body:has(#menu:popover-open) :is(main, footer, .name, .skip, .preview, .open-men
 
 #menu:not(:popover-open) .close-menu { display: none; }
 @media (min-width: 46rem) {
-  header:not(.is-long) .open-menu { display: none; }
-  header:not(.is-long) #menu:not(:popover-open) { display: block; position: static; width: auto; height: auto; overflow: visible; }
-  header:not(.is-long) #menu:not(:popover-open) > ul { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
+  header:where(:not(.part)):not(.is-long) .open-menu { display: none; }
+  header:where(:not(.part)):not(.is-long) #menu:not(:popover-open) { display: block; position: static; width: auto; height: auto; overflow: visible; }
+  header:where(:not(.part)):not(.is-long) #menu:not(:popover-open) > ul { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
   #menu:not(:popover-open) > ul > li { display: flex; align-items: center; }
   #menu li > button { min-width: 1.75rem; margin-inline-end: -.375rem; color: var(--color-soft); } #menu li > button svg { width: 1.125rem; height: 1.125rem; }
 }
@@ -76,11 +76,11 @@ body:has(#menu:popover-open) :is(main, footer, .name, .skip, .preview, .open-men
 #menu:not(:popover-open) ul:popover-open ul { padding-inline-start: 1.125rem; }
 @supports (position-area: block-end span-inline-start) { #menu:not(:popover-open) ul:popover-open { margin: .25rem 0; position-area: block-end span-inline-start; position-try-fallbacks: flip-inline; } }
 
-footer { margin-top: 5rem; padding-top: 1.25rem; border-top: 1px solid var(--color-rule); }
-footer ul { list-style: none; } footer a { color: var(--color-soft); font-size: 1rem; line-height: 1.4; }
-footer nav > ul { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
-footer .has-levels > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr)); gap: 1.25rem 2rem; }
-.has-levels > ul > li > a { color: var(--color-text); font-weight: 550; } footer li li li { padding-inline-start: 1rem; }
+footer:where(:not(.part)) { margin-top: 5rem; padding-top: 1.25rem; border-top: 1px solid var(--color-rule); }
+footer:where(:not(.part)) ul { list-style: none; } footer:where(:not(.part)) a { color: var(--color-soft); font-size: 1rem; line-height: 1.4; }
+footer:where(:not(.part)) nav > ul { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
+footer:where(:not(.part)) .has-levels > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr)); gap: 1.25rem 2rem; }
+.has-levels > ul > li > a { color: var(--color-text); font-weight: 550; } footer:where(:not(.part)) li li li { padding-inline-start: 1rem; }
 
 main { padding-top: clamp(2rem, 7vh, 4.5rem); }
 main > h1, article > h1 { font-size: clamp(2.125rem, 6vw, 3.25rem); letter-spacing: -.04em; line-height: 1.1; }
@@ -123,8 +123,8 @@ figcaption { margin-top: .75rem; color: var(--color-soft); font-size: 1rem; line
 
 /* A page that is made of sections goes from edge to edge. What isn't in one has the width of a text. */
 .is-built { --edge: clamp(1.25rem, 5vw, 3rem); max-width: none; padding: 0; }
-.is-built > :is(header, footer, .preview) { margin-inline: 0; padding-inline: max(var(--edge), (100% - var(--width-wide)) / 2); border-radius: 0; }
-.is-built > header { padding-block: 1.25rem; } .is-built > footer { margin-top: 0; padding-block: 2rem 3rem; }
+.is-built > :is(header:where(:not(.part)), footer:where(:not(.part)), .preview) { margin-inline: 0; padding-inline: max(var(--edge), (100% - var(--width-wide)) / 2); border-radius: 0; }
+.is-built > header:where(:not(.part)) { padding-block: 1.25rem; } .is-built > footer:where(:not(.part)) { margin-top: 0; padding-block: 2rem 3rem; }
 .is-built > main, .is-built .text { padding: 0; margin: 0; } .is-built .text { overflow: clip; }
 .is-built article > :is(h1, .date, .versions, .main-picture), .is-built .text > :not(section) { width: calc(100% - 2 * var(--edge)); max-width: var(--width-text); margin-inline: auto; }
 .is-built article > :is(h1, .date, .versions, .main-picture) { max-width: var(--width-wide); }
@@ -134,6 +134,15 @@ figcaption { margin-top: .75rem; color: var(--color-soft); font-size: 1rem; line
 .is-built .text h3 { font-size: var(--size-xl); letter-spacing: -.018em; line-height: 1.3; }
 .is-built figcaption { margin-top: .625rem; }
 .is-built figure img { width: 100%; }
+
+/* What a site has made itself of what is around its pages. The page between is as wide as it was. */
+.has-parts { display: flex; flex-direction: column; min-height: 100vh; min-height: 100svh; max-width: none; padding: 0; }
+.has-parts > :where(:not(.skip)) { flex: none; width: 100%; } .has-parts > main { flex-grow: 1; }
+.part.stays { background: var(--color-page); }
+@media (height >= 30rem) { .part.stays { position: sticky; top: 0; z-index: 2; } }
+.has-parts:not(.is-built) > :is(main, .preview, header:not(.part), footer:not(.part)) { max-width: 46rem; margin-inline: auto; padding-inline: 1.25rem; }
+.has-parts:not(.is-built) > :is(main, footer:not(.part)):last-child { padding-bottom: 6rem; } .has-parts:not(.is-built) > main:has(+ .part) { padding-bottom: 5rem; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* What moves can be stopped without a script: the box is ticked, and the still picture takes its place. */
 .moving { position: relative; }
@@ -159,6 +168,6 @@ main > h1 + .posts { margin-top: 2.5rem; }
 .go { display: inline-flex; align-items: center; min-height: 2.75rem; }
 
 /* A browser from before popovers has no way to open the menu, so it's there from the start. */
-@supports not selector(:popover-open) { header button { display: none; } #menu ul ul { padding-inline-start: 1.25rem; } }
+@supports not selector(:popover-open) { header:where(:not(.part)) button { display: none; } #menu ul ul { padding-inline-start: 1.25rem; } }
 
-@media print { header :is(nav, button), footer, .more, .skip, .stop + label { display: none; } }
+@media print { header:where(:not(.part)) :is(nav, button), footer:where(:not(.part)), .more, .skip, .stop + label { display: none; } }

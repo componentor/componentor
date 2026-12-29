@@ -731,6 +731,15 @@ impl Updates {
                 "a person must say first that there is a copy of the database",
             )));
         }
+        // This one too, because the site comes back to it when the other one doesn't work.
+        let started = prepare::start_once(programs, [to, this()]);
+        #[cfg(unix)]
+        tokio::select! {
+            () = started => {}
+            () = link::stopping() => return Ok(Gone::NotYet),
+        }
+        #[cfg(not(unix))]
+        started.await;
         if wish.waits && !is_quiet().await? {
             return Ok(Gone::NotYet);
         }

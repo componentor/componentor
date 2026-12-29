@@ -33,6 +33,10 @@ CREATE TABLE `menu_locations` (`id` varchar not null, `version` integer not null
 CREATE UNIQUE INDEX `menu_locations_location_language_unique` on `menu_locations` (`location`, `language`);
 CREATE INDEX `menu_locations_menu_id_index` on `menu_locations` (`menu_id`);
 CREATE TABLE `menus` (`id` varchar not null, `version` integer not null, `clocks` text not null, `name` varchar not null, `items` text not null, `live` text not null, `published_at` datetime null, `trashed_at` datetime null, `created_at` datetime not null, `updated_at` datetime not null, primary key (`id`));
+CREATE TABLE `old_addresses` (`id` varchar not null, `entry_id` varchar not null, `type` varchar not null, `language` varchar not null, `parent_id` varchar null, `slug` varchar not null, `taken` tinyint(1) not null, `left_at` datetime not null, primary key (`id`));
+CREATE INDEX `old_addresses_entry_id_index` on `old_addresses` (`entry_id`);
+CREATE INDEX `old_addresses_parent_id_index` on `old_addresses` (`parent_id`);
+CREATE INDEX `old_addresses_type_language_slug_index` on `old_addresses` (`type`, `language`, `slug`);
 CREATE TABLE `options` (`id` varchar not null, `version` integer not null, `clocks` text not null, `name` varchar not null, `value` text not null, `autoload` tinyint(1) not null, `secret` tinyint(1) not null, `source` varchar not null, `created_at` datetime not null, `updated_at` datetime not null, primary key (`id`));
 CREATE INDEX `options_autoload_index` on `options` (`autoload`);
 CREATE UNIQUE INDEX `options_name_unique` on `options` (`name`);

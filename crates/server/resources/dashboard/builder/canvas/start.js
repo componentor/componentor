@@ -155,6 +155,11 @@ const HEARD = {
     design.replaceSync(`@layer base { ${css} }`);
     drawAgain();
   },
+  /** Whether the header stays where it is while somebody reads on. */
+  stays: ({ stays }) => {
+    sitePart?.classList.toggle('stays', stays);
+    drawAgain();
+  },
   direction: ({ dir }) => {
     document.documentElement.dir = dir;
     drawAgain();

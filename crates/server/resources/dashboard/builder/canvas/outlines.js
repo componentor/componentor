@@ -80,6 +80,20 @@ drawn.append(near, taking, chosen, line, before, after, tools);
 for (const one of [near, chosen, taking, line, tools, before, after]) one.hidden = true;
 document.body.append(over);
 
+/** How wide the page is by itself. */
+let pageWidth = 0;
+/** Lie over all of the page and no more. What is drawn at its edge is cut off there: if it stuck out, it would give the page a
+ * scrollbar, which takes room from the page, so that more sticks out. */
+function cover() {
+  const { style } = over;
+  const root = document.documentElement;
+  Object.assign(style, { overflow: 'clip', width: '0', height: '0' });
+  const { scrollWidth, scrollHeight, clientWidth } = root;
+  pageWidth = scrollWidth;
+  // Beside the window, a page that is wider goes to the left or to the right.
+  Object.assign(style, { overflow: scrollWidth > clientWidth ? 'visible' : 'clip', width: '100%', height: `${scrollHeight}px` });
+}
+
 /** Where an element is on the whole page, and not only in the window. */
 const areaOf = (element) => {
   const { left, top, width, height } = element.getBoundingClientRect();
@@ -88,7 +102,7 @@ const areaOf = (element) => {
 /** A little room around it, so that a line never touches the letters. Not outside the page, where nobody would see the line. */
 const around = ({ left, top, width, height }) => {
   const room = 4 / state.scale;
-  const [start, end] = [Math.max(0, left - room), Math.min(document.documentElement.scrollWidth, left + width + room)];
+  const [start, end] = [Math.max(0, left - room), Math.min(pageWidth, left + width + room)];
   const from = Math.max(0, top - room);
   return { left: start, top: from, width: end - start, height: top + height + room - from };
 };
@@ -181,7 +195,7 @@ function isFree({ left, top, width, height }, beside = null) {
   const { clientWidth, clientHeight } = document.documentElement;
   if (box.left < 0 || box.top < 0 || box.right > clientWidth || box.bottom > clientHeight) return false;
   // Nobody can press these here, so they aren't found under a point.
-  if ([...document.querySelectorAll('body > header, body > footer, .main-picture')].some((one) => meets(one.getBoundingClientRect(), box))) return false;
+  if ([...document.querySelectorAll('body > :is(header, footer), .main-picture')].filter((one) => one !== sitePart).some((one) => meets(one.getBoundingClientRect(), box))) return false;
   const seen = new Set([over]);
   const [across, down] = [Math.ceil(width / 24), Math.ceil(height / 12)];
   for (let row = 0; row <= down; row += 1) {
@@ -268,8 +282,20 @@ function placeAdder(spot, element, area, across, isFirst, one, taken) {
   return [];
 }
 
+/** How high the tools are when they're at the edge of the window, as the builder has heard it. */
+let stripHeight = 0;
+
 /** Put all of it where it belongs now. */
 function draw() {
+  cover();
+  drawChosen();
+  // What the builder shows at that edge itself is above them.
+  const height = !tools.hidden && toolsAt.name === 'strip' ? tools.offsetHeight : 0;
+  if (height !== stripHeight) tell('strip', { height });
+  stripHeight = height;
+}
+
+function drawChosen() {
   const element = find(state.chosen);
   if (hovered && !hovered.isConnected) hovered = null;
   if (hovered && hovered !== element && !drag && hovered.getClientRects().length) put(near, around(areaOf(hovered)));

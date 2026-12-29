@@ -1,0 +1,16 @@
+Med de nyeste innleggene
+<section style="align: center; paddingBlock: space.24" style.phone="paddingBlock: space.16">
+  <container style="align: center; gap: space.5; maxWidth: width.text; textAlign: center">
+    <heading level="1">Her er det ingenting</heading>
+    <paragraph style="color: color.soft; fontSize: size.l">Denne adressen har ingen side. Den kan være flyttet, eller det kan være en skrivefeil i adressen.</paragraph>
+    <button from.link="{site.home}">Gå til forsiden</button>
+  </container>
+</section>
+<section style="background: color.surface; gap: space.8">
+  <heading level="2">De nyeste innleggene</heading>
+  <entries number="3" hide-section style="columns: 3; gap: space.8" style.tablet="columns: 2" style.phone="columns: 1">
+    <picture from.picture="{entry.picture}" style="ratio: 3:2"/>
+    <heading level="3" from.text="{entry.title}"/>
+    <paragraph from.text="{entry.date}" style="color: color.soft"/>
+  </entries>
+</section>

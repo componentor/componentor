@@ -157,10 +157,15 @@ jobs:
         run: cargo test -p componentor-server -p componentor-migrations -p componentor-accounts -p componentor-control-plane --test budget -- --ignored --nocapture
 
   browser:
-    # Decision 83: the website is tested in real browsers.
-    name: Website in browsers
+    # Decision 83: the website and the dashboard are tested in real browsers. In parts, because all of it in one job
+    # takes longer than the job may.
+    name: Browsers (${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [website, chromium, firefox, webkit]
     # The browsers and everything they need, in the same version as in
     # crates/control-plane/tests/browser/package.json.
     container:
@@ -182,27 +187,36 @@ jobs:
           "$HOME/.cargo/bin/rustup" show active-toolchain || "$HOME/.cargo/bin/rustup" toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Build the control plane, and the one with stand-ins for Google and GitHub
+        if: matrix.part == 'website'
         run: cargo build -p componentor-control-plane -p componentor-server && cargo build -p componentor-control-plane --example stand_in
+      - name: Build the server
+        if: matrix.part != 'website'
+        run: cargo build -p componentor-server
       - name: Install the test tools
+        if: matrix.part == 'website'
         working-directory: crates/control-plane/tests/browser
         run: npm ci
-      - name: Test in Chromium, Firefox and WebKit
+      - name: Test the website in Chromium, Firefox and WebKit
+        if: matrix.part == 'website'
         working-directory: crates/control-plane/tests/browser
         run: npm test
 
       # The parts of the dashboard, with the browsers and tools that are here already.
       - name: Install the test tools of the dashboard
+        if: matrix.part != 'website'
         working-directory: crates/server/tests/browser
         run: npm ci
 
-      - name: Test the dashboard in Chromium, Firefox and WebKit
+      - name: Test the dashboard in one browser
+        if: matrix.part != 'website'
         working-directory: crates/server/tests/browser
-        run: npm test
+        run: npm test -- --project ${{ matrix.part }}
 
       # Record 0005, decisions 15 and 26: the same page from the server and from a browser, and dragging into a frame.
-      - name: Test what the builder stands on in Chromium, Firefox and WebKit
+      - name: Test what the builder stands on in one browser
+        if: matrix.part != 'website'
         working-directory: crates/server/tests/browser
-        run: npm run test:builder
+        run: npm run test:builder -- --project ${{ matrix.part }}
 
   coverage:
     # Decision 83: shows the lines that no test runs. It never blocks.

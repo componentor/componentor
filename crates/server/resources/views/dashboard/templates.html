@@ -1,0 +1,37 @@
+{# What is around the content of every page, and which of them visitors see. The pictures show where each is. #}
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.parts" import icon, status, menu, when, toasts %}
+{% from "server::dashboard.content.parts" import last %}
+{% set here = page.base %}{% set trail = [(t("menu-templates"), page.base)] %}
+{% block title %}{{ t("menu-templates") }}{% endblock %}
+{% block scripts %}<link rel="stylesheet" href="/dashboard/templates.css">{% endblock %}
+{# A window with this part of it filled in. #}
+{% macro drawn(part) %}<svg class="template-drawn" viewBox="0 0 96 72" aria-hidden="true"><rect class="drawn-page" x=".75" y=".75" width="94.5" height="70.5" rx="6"/>
+  {% if part == "header" %}<path class="drawn-text" d="M22 29h34M22 38h52M22 46h52M22 54h40"/><path class="drawn-part" d="M.75 17V6.750a6 6 0 0 1 6-6h82.500a6 6 0 0 1 6 6V17Z"/><path class="drawn-on" d="M9 9h12M57 9h8M69 9h8M81 9h6"/>
+  {% elif part == "footer" %}<path class="drawn-text" d="M22 15h34M22 24h52M22 32h52M22 40h40"/><path class="drawn-part" d="M.75 51v14.250a6 6 0 0 0 6 6h82.500a6 6 0 0 0 6-6V51Z"/><path class="drawn-on" d="M9 58h12M9 64h18M57 58h10M57 64h7M75 58h12M75 64h9"/>
+  {% else %}<path class="drawn-text" d="M9 8h12M69 8h6M81 8h6M9 64h18M75 64h12"/><rect class="drawn-part" x="9" y="15" width="78" height="42" rx="3"/>
+  {% if part == "single" %}<path class="drawn-on" d="M17 24h30M17 32h48M17 39h48M17 46h34"/>{% elif part == "list" %}<path class="drawn-on" d="M17 25h14M17 36h14M17 47h14M39 25h38M39 36h32M39 47h36"/>{% else %}<path class="drawn-on" d="M41 29a7 7 0 1 1 9 6.700q-2 .8-2 3.300M48 46v.1"/>{% endif %}{% endif %}</svg>{% endmacro %}
+{# Make one more of a part: for a type, or for all of them. #}
+{% macro another(group, look) %}<form class="template-new" method="post" action="{{ page.base }}"><input type="hidden" name="part" value="{{ group.part }}">
+  {% if group.can_be_for %}<label class="field"><span class="field-label">{{ t("template-for") }}</span><span class="input-icon"><select class="input" name="for">{% for name, label in group.can_be_for %}<option value="{{ name }}">{{ label }}</option>{% endfor %}<option value="">{{ t("template-for-all") }}</option></select>{{ icon("down") }}</span></label>{% endif %}
+  <button class="button {{ look }}">{{ t("template-make-another") if group.rows else t("template-make-" ~ group.part) }}</button></form>{% endmacro %}
+{% macro act(row, name, label) %}<form method="post" action="/dashboard/entries/{{ row.id }}/{{ name }}"><input type="hidden" name="version" value="{{ row.version }}"><button>{{ label }}</button></form>{% endmacro %}
+{% block content %}<div class="page"><h1>{{ t("menu-templates") }}</h1><p>{{ t("templates-text") }}</p>
+{% for group in page.groups %}<section class="card template" aria-labelledby="part-{{ group.part }}" data-key="{{ group.part }}">
+  {{ drawn(group.part) }}
+  <div class="template-about"><h2 id="part-{{ group.part }}">{{ t("template-" ~ group.part) }}</h2><p>{{ t("template-" ~ group.part ~ "-text") }}</p>
+  {% if not group.is_own_seen %}<p class="help">{{ t("template-usual-footer") if group.part == "footer" else t("template-usual") }}</p>{% endif %}
+  {% if not group.rows %}{{ another(group, "button-solid") }}{% endif %}</div>
+  {% if group.rows %}<ul class="things">{% for row in group.rows %}{% set title = row.title or t("no-title") %}<li data-key="{{ row.id }}"><div><b><a class="link" href="/dashboard/entries/{{ row.id }}">{{ title }}</a>{% if not page.only_one_language %} <span class="tag">{{ row.language }}</span>{% endif %}</b>
+    {% if row.used %}<small>{{ row.used }}</small>{% endif %}
+    <small>{% if row.state not in ["published", "changed"] %}{{ t("template-waits") }}{% elif row.is_seen %}{{ t("template-seen") }}{% elif not row.instead %}{{ t("template-nowhere") }}{% endif %}{% for says in row.instead %} {{ says }}{% endfor %}</small></div>
+    <div class="buttons">{{ status(row.state) }}{% call menu("more-" ~ row.id, t("more-about", title=title)) %}<a href="/dashboard/entries/{{ row.id }}">{{ t("edit") }}</a><a href="/dashboard/entries/{{ row.id }}/preview">{{ t("preview") }}</a><a href="/dashboard/entries/{{ row.id }}/history">{{ t("history") }}</a>
+      {% for tag, language in row.others %}<form method="post" action="{{ page.base }}"><input type="hidden" name="part" value="{{ group.part }}"><input type="hidden" name="of" value="{{ row.id }}"><button name="language" value="{{ tag }}">{{ t("template-version-in", language=language) }}</button></form>{% endfor %}
+      {% if row.may_unpublish or row.may_trash %}<hr>{% endif %}{% if row.may_unpublish %}{{ act(row, "unpublish", t("unpublish")) }}{% endif %}{% if row.may_trash %}{{ act(row, "trash", t("move-to-trash")) }}{% endif %}{% endcall %}</div></li>{% endfor %}</ul>{% if group.has_room %}<div class="template-more">{{ another(group, "button-line button-small") }}</div>{% endif %}{% endif %}
+</section>{% endfor %}
+{% if page.table %}<section class="group" aria-labelledby="seen-where"><h2 id="seen-where">{{ t("template-table") }}</h2><p class="help">{{ t("template-table-text") }}</p>
+  <table class="card template-table"><thead><tr><th scope="col">{{ t("template-table-page") }}</th><th scope="col">{{ t("template-header") }}</th><th scope="col">{{ t("template-table-main") }}</th><th scope="col">{{ t("template-footer") }}</th></tr></thead>
+  <tbody>{% for line in page.table %}<tr><th scope="row">{{ line.place }}</th>{% for id in line.parts %}<td data-label="{{ [t("template-header"), t("template-table-main"), t("template-footer")][loop.index0] }}">{% if id %}<a class="link" href="/dashboard/entries/{{ id }}">{{ page.titles[id] }}</a>{% else %}<span class="as-from-start">{{ t("template-table-usual") }}</span>{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table></section>{% endif %}
+{% if page.trash %}<section class="group" aria-labelledby="trash"><h2 id="trash">{{ t("filter-trash") }}</h2>
+  <ul class="card things">{% for row in page.trash %}<li data-key="{{ row.id }}"><div><b>{{ row.title or t("no-title") }}</b><small>{{ when(row.when) }}</small></div><form method="post" action="/dashboard/entries/{{ row.id }}/restore"><button class="button button-line button-small">{{ t("restore") }}<span class="hide">: {{ row.title }}</span></button></form></li>{% endfor %}</ul></section>{% endif %}
+</div>{{ toasts() }}{% endblock %}

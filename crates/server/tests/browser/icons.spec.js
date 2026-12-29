@@ -94,6 +94,31 @@ test('a ZIP file becomes a set, which is renamed and deleted', async ({ page, br
   await expect(page.getByRole('link', { name: `${name} 2` })).toHaveCount(0);
 });
 
+test('what somebody looks at while choosing an icon stays there when others bring theirs', async ({ page, context, browserName }) => {
+  await join(page, browserName, 'editor', 'Ida Icon');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const menu = await api(page, 'POST', '/menus', { name: `Menu ${crypto.randomUUID().slice(0, 8)}`, items: [{ address: '/bread', names: { en: 'Bread' } }] });
+  await page.goto(`/dashboard/menus/${menu.id}`);
+  const { picker } = await choose(page);
+  // Enough above it to go through, whatever else the site has.
+  const [name, first] = [unique(), `A ${unique()}`];
+  await drop(page, [zip(`${name}.zip`, [line(), filled(), colors()])]);
+  const set = picker.getByRole('region', { name });
+  await expect(set.getByRole('button')).toHaveCount(3);
+  await expect(set).toBeInViewport({ ratio: 0.9 });
+  await set.evaluate((one) => { one.closest('[data-found]').scrollTop += one.getBoundingClientRect().top - one.closest('[data-found]').getBoundingClientRect().top; });
+  const top = () => set.evaluate((one) => Math.round(one.getBoundingClientRect().top));
+  const before = await top();
+  const other = await context.newPage();
+  await other.goto('/dashboard/icons');
+  await other.locator('[data-bring] [type=file]').setInputFiles(zip(`${first}.zip`, [line(), filled(), colors()]));
+  await expect(other.getByRole('heading', { level: 1 })).toHaveText(first);
+  await expect(picker.getByRole('region', { name: first })).toBeAttached();
+  // WebKit scrolls by whole points only.
+  expect(Math.abs(await top() - before)).toBeLessThanOrEqual(1);
+  await expect(set).toBeInViewport({ ratio: 0.9 });
+});
+
 test('files that are chosen before the page is ready go too', async ({ page, browserName }) => {
   await join(page, browserName, 'editor', 'Eva Early');
   let letGo;

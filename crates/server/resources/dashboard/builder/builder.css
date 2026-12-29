@@ -62,7 +62,9 @@ body:has(> .build) { overflow: hidden; }
 .build-start > div { display: grid; justify-items: center; gap: var(--space-2); width: min(60rem, 100%); margin: auto; padding: var(--space-8) var(--space-6); text-align: center; }
 .build-start h2 { font-size: var(--size-title); letter-spacing: -.02em; } .build-start p { color: var(--soft); text-wrap: pretty; }
 .build-start-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-5); width: 100%; margin-block: var(--space-5) var(--space-3); }
-.build-start .build-shot { width: 100%; height: auto !important; aspect-ratio: 16 / 10; } .build-start .build-section { cursor: pointer; text-align: center; align-content: start; }
+.build-start .build-shot { width: 100%; } .build:not([data-part]) .build-start .build-shot { height: auto !important; aspect-ratio: 16 / 10; } .build-start .build-section { cursor: pointer; text-align: center; align-content: start; }
+/* A header is wide and low, so each has the whole width, and is as high as it is. */
+.build[data-part] .build-start-tiles { grid-template-columns: 1fr; gap: var(--space-4); max-width: 46rem; } .build[data-part] .build-start .build-shot { min-height: 0; border-color: var(--rule); }
 .build[data-dragging] .build-start { opacity: 0; pointer-events: none; }
 
 /* What is chosen. */
@@ -185,7 +187,8 @@ button.build-color, button.build-color:hover { background: var(--panel); border-
 
 /* What floats over the page. */
 .build-adder[popover] { inset: auto; position-area: none; width: min(22rem, calc(100vw - 1.5rem)); max-width: none; max-height: min(30rem, calc(100dvh - 6rem)); margin: 0; padding: var(--space-3); }
-.build-told { position: absolute; inset-block-end: 1rem; inset-inline-start: 1rem; display: grid; justify-items: start; gap: .5rem; }
+/* Above the tools of an element, when those are at the edge of the window. */
+.build-told { position: absolute; inset-block-end: calc(1rem + var(--strip, 0px)); inset-inline-start: 1rem; display: grid; justify-items: start; gap: .5rem; }
 .build-by-ai .build-mark, .build-mark.is-by-ai { background: var(--ai); }
 .build-missing { display: flex; align-items: center; gap: .5rem; min-height: var(--control); padding-inline: .875rem; border-radius: 2rem; background: var(--panel); box-shadow: var(--shadow-float); font-weight: 500; } .build-missing:hover { background: var(--raised); }
 .build-notices { position: absolute; z-index: 4; inset-block-start: 0; inset-inline: 0; display: grid; align-content: start; gap: var(--space-2); width: min(32.5rem, 100%); max-height: 60%; margin-inline: auto; padding: .75rem max(.75rem, min(2rem, 100% - 28rem)) 2.5rem; overflow: auto; overscroll-behavior: contain; pointer-events: none; } .build-notices > * { pointer-events: auto; } .build-notices:not(:has(> :not([hidden], template))) { display: none; }
@@ -200,6 +203,7 @@ button.build-color, button.build-color:hover { background: var(--panel); border-
 .build-notices blockquote { margin-top: .25rem; padding-inline-start: .75rem; border-inline-start: 2px solid var(--edge); overflow-wrap: anywhere; }
 .build-reminders ul { display: grid; gap: var(--space-3); } .build-reminders li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--space-3); } .build-reminders li:has(.build-picture:not(:empty)) { grid-template-columns: 3.5rem 1fr auto; }
 .build-reminders li > span:not(.build-picture) { color: var(--soft); font-size: var(--size-small); } .build-reminders li b { display: block; color: var(--text); font-size: var(--size-base); }
+.build-reminders ul { max-height: 50vh; overflow: auto; } .build-reminders-about { display: block !important; color: var(--soft); } .build-reminders q { overflow-wrap: anywhere; quotes: none; padding-inline-start: .75rem; border-inline-start: 2px solid var(--edge); } .build-reminders .is-example .buttons { flex-wrap: nowrap; }
 .build-stage > .without-script { margin: var(--space-6); }
 .build-bar { display: none; }
 .build-plain { max-width: 46rem; margin-inline: auto; padding: var(--space-6) var(--space-4) var(--space-8); } .build-plain > * + * { margin-top: var(--space-4); } .build-plain .buttons { flex-wrap: wrap; }
@@ -233,3 +237,13 @@ button.build-color, button.build-color:hover { background: var(--panel); border-
   :is(.build-left, .build-panel, .build-code), .build[data-code] .build-left, .build[data-sheet="code"] .build-code { height: 100%; border-radius: 0; }
   .build-bar button { min-height: 2.75rem; } .build-notices { max-height: 100%; }
 }
+/* What comes from the entry or the site, beside the setting that it's for. */
+.build-value .icon { width: 1.125rem; height: 1.125rem; } .build-value[aria-expanded='true'] { color: var(--text); }
+/* A finger gets all of its room, and the line that it's on stays as low as it is. */
+@media (max-width: 60rem) { .build-value { width: 2.75rem; height: 2.75rem; margin-block: -.375rem; } }
+.build-from-box { display: grid; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--rule); border-radius: var(--round); margin-bottom: var(--space-2); }
+.build-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.build-tile.is-value { border-style: dashed; }
+/* Where a template is used: a line for each place. */
+.build-rules { display: grid; gap: var(--space-2); } .build-rules:empty { display: none; }
+.build-rule { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto; align-items: center; gap: var(--space-2); } .build-rule-one { grid-column: 1 / -1; } .build-rule-one[hidden] { display: none; }

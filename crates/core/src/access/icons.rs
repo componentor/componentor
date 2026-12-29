@@ -83,7 +83,7 @@ mod tests {
                 _ => &[Action::UseIcon],
             };
             assert_eq!(person, expected, "{role}");
-            for bits in 0_u8..64 {
+            for bits in 0_u8..128 {
                 let may = Permissions {
                     read: bits & 1 != 0,
                     write: bits & 2 != 0,
@@ -91,6 +91,7 @@ mod tests {
                     types: bits & 8 != 0,
                     upload: bits & 16 != 0,
                     publish: bits & 32 != 0,
+                    templates: bits & 64 != 0,
                 };
                 let given = |action: &Action| match action {
                     Action::UseIcon => may.read,

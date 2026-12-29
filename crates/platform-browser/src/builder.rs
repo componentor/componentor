@@ -2,13 +2,14 @@
 //!
 //! | Question | Answer |
 //! |---|---|
-//! | `open`: `page`, `language`, `pictures`, `design`, `speaks` | What the page is, as below. `speaks` is the language of whoever works |
+//! | `open`: `page`, `language`, `pictures`, `design`, `speaks`, `site` | What the page is, as below. `speaks` is the language of whoever works, `site` what a page can show of the site it's on, and `given` what it can show of its entry and of others |
 //! | `know`: `icons` | Icons of the site's own, as they are now. Each `drawn`, by its id, and whether the page `is_different` with them |
 //! | `design`: `now`, `changes` | The `css`, `tokens` and `styles` of the site's design with these changes, which is what `show` uses then |
 //! | `wear`: `blocks`, `text`, `key`, `about` | The same as `edit`: these elements get the look of the first element in the text |
 //! | `edit`: `edits` as the API takes them, `key`, `about` | The same, and `inserted`. Nothing is done if one can't be |
 //! | `undo`, `redo` | The same, and `about`, or `clashed` when somebody else has changed it since |
 //! | `take`: `page`, `pictures` | The same. This is what the site has now, and nobody's step |
+//! | `give`: `given`, `pictures` | The same. This is what is in the lists that it said it `wants` |
 //! | `show` | What to show again since the last time, with the id of each element in `data-block` |
 //! | `text`: `is_held` | The page as `text`, and the `lines` of each element. It's what `write` compares with when it's held |
 //! | `hold`: `page`, `text` | The page that a field shows from an earlier time, or that a `text` was begun from |
@@ -18,18 +19,20 @@
 //! | `merge`: `base`, `mine`, `theirs` | The `page` with what both did, and what isn't on it or is somewhere else, as below |
 //! | `put_back`: `from`, `blocks` | The same as `edit`: elements of the page `from` that somebody has taken away |
 //! | `sample`: `blocks` or `text` | How something looks that isn't on the page: its `html` and `css`, and the `blocks` |
-//! | `elements`: `language` | Everything a page can be made of, with names, and the `sections` that are made already |
+//! | `elements`: `language`, `part` | Everything a page can be made of, with names, and the `sections` that are made already: those for a header or a footer when that is the `part` |
 //!
 //! What the page is: `page` as it's stored, `reminders` of what people who listen to it would miss, `undo` and `redo` when
-//! there's something to do that to, and `is_text_old` when it's no longer what the text says that is held. What can't be done
+//! there's something to do that to, `wants`, the lists that nobody has said yet what is in, and `is_text_old` when it's no longer what the text says that is held. What can't be done
 //! is answered with `error`, in the words of the server or in the `language` that it says.
 //!
 //! When two people's changes are put together, `left_out` has the elements whose change isn't on the page, because somebody
 //! took them away, and `elsewhere` those that are in something else than where they were put.
 
+use componentor_core::content::template::Part;
 use componentor_core::design::Design;
 use componentor_core::page::{
-    BlockId, Edit, Element, Elements, Icons, Lines, Look, Page, Pictures, Reminder, mistake_in, ready_sections,
+    BlockId, Edit, Element, Elements, EntryList, Given, Icons, Lines, Look, Page, Pictures, Reminder, Site, mistake_in,
+    ready_parts, ready_sections,
 };
 use componentor_core::ports::Rng;
 use componentor_core::{Error, Result};
@@ -59,6 +62,12 @@ pub struct Builder {
     design: Design,
     /// The language of whoever works here, which can be another one than that of the page.
     speaks: String,
+    /// What the page can show of the site around it.
+    site: Site,
+    /// What it can show of its entry and of others.
+    given: Given,
+    /// Whether more of that came since the page was shown.
+    is_given: bool,
 }
 
 impl Builder {
@@ -81,6 +90,8 @@ impl Builder {
                     pictures: Pictures::from_json(&question["pictures"]),
                     design: Design::from_stored(&question["design"]),
                     speaks: words("speaks").unwrap_or("en").to_owned(),
+                    site: Site::from_json(&question["site"]),
+                    given: Given::from_json(&question["given"]),
                     ..Self::default()
                 };
                 Ok(self.now())
@@ -134,6 +145,12 @@ impl Builder {
                 self.page = page_in(question, "page")?;
                 Ok(self.now())
             }
+            Some("give") => {
+                self.pictures.extend(Pictures::from_json(&question["pictures"]));
+                self.given.lists.extend(Given::from_json(&question["given"]).lists);
+                self.is_given = true;
+                Ok(self.now())
+            }
             Some("show") => Ok(self.show(question["all"] == true)),
             Some("text") => {
                 if question["is_held"] == true {
@@ -179,7 +196,10 @@ impl Builder {
             Some("elements") => {
                 let language = words("language").unwrap_or("en");
                 let mut all = Elements::built_in().catalog(language);
-                all["sections"] = ready_sections(language);
+                all["sections"] = match words("part").and_then(Part::find) {
+                    Some(part) => ready_parts(part, language, &self.site),
+                    None => ready_sections(language),
+                };
                 Ok(all)
             }
             _ => Err(Error::Invalid("nobody knows this question".into())),
@@ -195,20 +215,40 @@ impl Builder {
             "undo": undo,
             "redo": redo,
             "is_text_old": self.page != self.text,
+            "wants": self.page.lists().iter().filter(|list| !self.given.lists.contains_key(&list.key()))
+                .map(EntryList::to_json).collect::<Json>(),
         })
     }
 
     fn sample(&self, question: &Json, rng: &impl Rng) -> Result<Json> {
         let elements = Elements::built_in();
         let page = match question["text"].as_str() {
-            Some(text) => Page::from_new_text(text, &elements, rng)?,
+            // Only what is made already is put on a page this way, and its texts say what to write there.
+            Some(text) => {
+                let page = Page::from_new_text(text, &elements, rng)?;
+                if question["is_ready"] == true {
+                    page
+                } else {
+                    page.as_examples()
+                }
+            }
             None => Page::from_new_json(&json!({ "root": question["blocks"] }), &elements, rng)?,
         };
+        // A list shows what is in it, or something made up while nobody knows.
+        let mut given = self.given.clone();
+        for list in page.lists() {
+            let listed = given.lists.entry(list.key()).or_default();
+            if let Some(example) = self.given.example.as_ref().filter(|_| listed.entries.is_empty()) {
+                listed.entries = vec![example.clone(); list.number.min(6) as usize];
+            }
+        }
         let shown = page.render(&Look {
             language: &self.language,
             stop: None,
             icons: &self.icons,
             styles: self.design.styles(),
+            site: &self.site,
+            given: &given,
             ..Look::plain(&self.pictures)
         });
         Ok(json!({ "html": shown.html, "css": shown.css, "blocks": page.to_json()["root"] }))
@@ -340,10 +380,14 @@ impl Builder {
             stop: None,
             icons: &self.icons,
             styles: self.design.styles(),
+            site: &self.site,
+            given: &self.given,
             ..Look::plain(&self.pictures)
         };
         let shown = self.page.render(&look);
-        let was = self.shown.take().filter(|_| !all);
+        // What is new in a list isn't new on the page, so all of it is shown.
+        let was = self.shown.take().filter(|_| !all && !self.is_given);
+        self.is_given = false;
         let patch = was.as_ref().and_then(|(was, _)| self.page.patch_from(was, &look));
         let mut answer = match &patch {
             Some(patch) => patch.to_json(),
@@ -351,12 +395,18 @@ impl Builder {
         };
         // What is new on the screen, and what kind of element it is: that says what can be put in it.
         let mut types = Map::new();
+        // Nobody writes in a text that comes from the entry.
+        let mut filled = Vec::new();
         for element in self.page.root() {
             each(element, &mut |element| {
                 types.insert(element.id().to_string(), element.ty().into());
+                if element.is_filled() {
+                    filled.push(element.id().to_string());
+                }
             });
         }
         answer["types"] = types.into();
+        answer["filled"] = filled.into();
         if was.is_none_or(|(_, css)| css != shown.css) {
             answer["css"] = shown.css.as_str().into();
         }

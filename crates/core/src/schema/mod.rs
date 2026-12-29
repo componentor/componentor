@@ -16,7 +16,10 @@ mod location;
 
 pub(crate) use check::MAX_PROBLEMS;
 pub use check::{Checked, Moment, Pointer, Problem};
-pub use definition::{CONTENT, Choice, Field, FieldType, Layout, MAIN_PICTURE, ShowWhen, TYPES, Target};
+pub use definition::{
+    CONTENT, Choice, Field, FieldType, Layout, MAIN_PICTURE, SEARCH_DESCRIPTION, SEARCH_HIDDEN, SEARCH_PICTURE,
+    SEARCH_TITLE, ShowWhen, TYPES, Target,
+};
 pub use location::Location;
 
 /// The fields that one entry has, from every field group that applies to it.

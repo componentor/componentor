@@ -183,11 +183,18 @@ async fn at_address(
     let Ok(path) = path.decode_utf8() else {
         return Ok(None);
     };
-    let parts: Vec<String> = match path.as_ref() {
-        "" => Vec::new(),
-        path => path.split('/').map(str::to_owned).collect(),
+    let parts = |path: &str| -> Vec<String> {
+        match path {
+            "" => Vec::new(),
+            path => path.split('/').map(str::to_owned).collect(),
+        }
     };
-    let (name, kind) = match visitors.at(&parts).await {
+    let mut found = visitors.at(&parts(&path)).await;
+    // An old address leads to what was there, wherever that is now.
+    if let Ok(At::Moved(now)) = &found {
+        found = visitors.at(&parts(now.trim_start_matches('/'))).await;
+    }
+    let (name, kind) = match found {
         Ok(At::Newest(tag)) if visitors.front_page(&tag).is_some() => posts(visit, &tag)?,
         Ok(At::Newest(tag)) => front(visit, &tag)?,
         Ok(At::Entry(shown)) if visitors.is_front(&shown.post) => (shown.post.title, visit.text("menu-item-front")?),
@@ -198,7 +205,7 @@ async fn at_address(
                 kind.map_or_else(|| visit.text("menu-item-entry"), Ok)?,
             )
         }
-        Err(componentor_core::Error::NotFound) => return Ok(None),
+        Ok(At::Moved(_)) | Err(componentor_core::Error::NotFound) => return Ok(None),
         Err(error) => return Err(error.into()),
     };
     Ok(Some(Lead {

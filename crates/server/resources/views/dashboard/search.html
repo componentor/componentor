@@ -1,0 +1,17 @@
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.parts" import icon, settings_tabs %}
+{% from "server::dashboard.content.parts" import found %}
+{% set here = "/dashboard/settings" %}{% set trail = [(t("menu-settings"), "/dashboard/settings"), (t("search-engines"), "")] %}
+{% block title %}{{ t("search-engines") }}{% endblock %}
+{% block content %}<div class="page">{{ settings_tabs("search") }}<h1>{{ t("search-engines") }}</h1><p>{{ t("search-engines-text") }}</p>
+{% if page.problem %}<div class="notice notice-danger" role="alert">{{ icon("alert") }}<div><p>{{ page.problem }}</p></div></div>{% endif %}
+{% if page.is_hidden %}<div class="notice">{{ icon("info") }}<div><b>{{ t("search-site-hidden-title") }}</b><p>{{ t("search-site-hidden-text") }}</p></div></div>{% endif %}
+<form class="form" method="post" action="/dashboard/settings/search"><input type="hidden" name="version" value="{{ page.version }}">
+{% for one in page.languages %}{% set id = "about-" ~ one.tag %}<div class="field"><label for="{{ id }}">{{ t("search-about-in", language=one.name) if page.languages|length > 1 else t("search-about") }}</label>
+<textarea class="input" id="{{ id }}" name="description:{{ one.tag }}" rows="3" maxlength="{{ page.most }}" lang="{{ one.tag }}" aria-describedby="{{ id }}-help">{{ one.text }}</textarea><p class="help" id="{{ id }}-help">{{ t("search-about-help") }}</p></div>
+{% endfor %}<label class="choice"><input class="switch" type="checkbox" role="switch" name="hidden" value="on" aria-describedby="hidden-help"{% if page.hidden %} checked{% endif %}><span>{{ t("search-hide-site") }}</span><span class="help" id="hidden-help">{{ t("search-hide-site-help") }}</span></label>
+<div class="form-end"><button class="button button-solid">{{ t("save") }}</button></div></form>
+<section class="group" aria-labelledby="looks"><h2 id="looks">{{ t("search-looks") }}</h2>
+{% for one in page.languages %}{{ found(one.told.title, one.address, one.told.description or t("search-no-text"), one.tag) }}{% endfor %}<p class="help">{{ t("search-looks-help") }}</p></section>
+<section class="group" aria-labelledby="lists"><h2 id="lists">{{ t("search-lists") }}</h2>{% if page.is_hidden %}<p>{{ t("search-site-hidden-text") }}</p>{% else %}<p>{{ t("search-lists-text") }}</p>{% endif %}
+<ul class="card things">{% for name, about in page.lists if not page.is_hidden or name == "robots.txt" %}<li><div><b><a class="link" href="/{{ name }}">{{ name }}</a></b><small>{{ t(about) }}</small></div></li>{% endfor %}</ul></section></div>{% endblock %}

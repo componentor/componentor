@@ -151,6 +151,7 @@ mod tests {
                     trash: bits & 4 != 0,
                     types: bits & 8 != 0,
                     upload: bits & 16 != 0,
+                    templates: false,
                     publish: bits & 32 != 0,
                 };
                 let site = bits & 64 != 0;

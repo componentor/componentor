@@ -24,6 +24,7 @@
 #![forbid(unsafe_code)]
 
 pub mod access;
+pub mod addresses;
 pub mod ai_tools;
 mod approved;
 pub mod cases;
@@ -37,6 +38,7 @@ pub mod picture_tools;
 pub mod pictures;
 pub mod races;
 pub mod saves;
+pub mod templates;
 pub mod terms;
 
 use std::sync::Mutex;
@@ -193,6 +195,18 @@ macro_rules! for_each_operation_case {
     };
 }
 
+/// Calls `$callback!(name)` for every case in [`addresses`].
+#[macro_export]
+macro_rules! for_each_address_case {
+    ($callback:ident) => {
+        $callback!(an_old_address_leads_to_the_new_one);
+        $callback!(an_address_belongs_to_who_took_it);
+        $callback!(what_is_under_a_page_moves_with_it);
+        $callback!(an_old_address_stays_in_its_language);
+        $callback!(what_is_published_is_listed);
+    };
+}
+
 /// Calls `$callback!(name)` for every case in [`saves`].
 #[macro_export]
 macro_rules! for_each_save_case {
@@ -306,6 +320,19 @@ macro_rules! for_each_menu_case {
         $callback!(an_item_is_for_who_was_chosen);
         $callback!(a_stored_address_is_checked_too);
         $callback!(an_address_has_an_end);
+    };
+}
+
+/// Calls `$callback!(name)` for every case in [`templates`].
+#[macro_export]
+macro_rules! for_each_template_case {
+    ($callback:ident) => {
+        $callback!(a_header_is_around_every_page_when_it_is_published);
+        $callback!(a_template_speaks_the_language_of_the_page);
+        $callback!(templates_are_for_those_who_change_the_design);
+        $callback!(a_template_is_nothing_by_itself);
+        $callback!(a_list_has_only_what_visitors_can_see);
+        $callback!(a_template_is_where_its_rules_say);
     };
 }
 

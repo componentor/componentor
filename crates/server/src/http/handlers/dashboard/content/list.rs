@@ -13,7 +13,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use super::super::visit::{Visit, go};
-use super::{Desk, Names, Row, caller, front, list_of, name_of, sent, type_for, value};
+use super::{Desk, Names, Row, build_of, caller, front, list_of, name_of, sent, type_for, value};
 use crate::api::ServerHost;
 use crate::people;
 
@@ -352,7 +352,20 @@ pub async fn act(
     let me = caller(person);
     let mut done = 0;
     let mut problems = BTreeSet::new();
+    let is_one = entries.len() == 1;
     for (id, version) in entries {
+        // A text that is still an example doesn't get to visitors unless somebody has been told. The builder shows them.
+        if action == Action::Publish
+            && let Ok(entry) = content.get(&me, id).await
+            && entry.page.elements().any(|element| element.example().is_some())
+        {
+            if is_one {
+                return go(&format!("{}?publish", build_of(id)));
+            }
+            let title = FluentArgs::from_iter([("title", entry.title.clone())]);
+            problems.insert(visit.text_with("examples-in-list", &title)?);
+            continue;
+        }
         let result = match action {
             Action::Publish => content.publish(&me, id, version).await.map(drop),
             Action::Unpublish => content.unpublish(&me, id).await.map(drop),

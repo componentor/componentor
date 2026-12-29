@@ -5,8 +5,14 @@
 // So whatever is on a page, now or from a pack of somebody else, can do no more than ask for changes to this page.
 //
 // `state` is what the page around it has said: which kind of element each is, what every kind can hold, and the words.
-const page = document.querySelector('.text');
-const state = { types: {}, kinds: {}, texts: {}, chosen: null, scale: 1, held: new Map(), isStale: false };
+const page = document.querySelector('[data-page]');
+/** The header or the footer of the site is around every page, and what is between them here is only to see it at its place. */
+const sitePart = page.dataset.page === 'part' ? page.closest('body > :is(header, footer)') : null;
+/** Whether it's the template of what is between them. */
+const isTemplate = page.dataset.page === 'template';
+/** Where a page is inside the template of all of its kind: that shows the title. */
+const templateAround = page.closest('.c-content');
+const state = { filled: new Set(), types: {}, kinds: {}, texts: {}, chosen: null, scale: 1, held: new Map(), isStale: false };
 
 const tell = (say, more = {}) => parent.postMessage({ say, ...more }, '*');
 const say = (name) => state.texts[name] ?? '';
@@ -23,7 +29,9 @@ const blockOf = (target) => {
 };
 /** What an element is in: another one, or the page. */
 const holderOf = (element) => blockOf(element.parentElement) ?? page;
-const inside = (holder) => [...holder.children].filter(idOf);
+/** Where the elements in one stand: those of a list are in the first of what it shows. */
+const boxOf = (holder) => holder.querySelector(':scope > ul > .inside') ?? holder;
+const inside = (holder) => [...boxOf(holder).children].filter(idOf);
 
 /** Whether an element of a type can be in this one. The core has the last word, by the same rules. */
 function takes(holder, type) {
@@ -39,6 +47,6 @@ const isTurned = () => getComputedStyle(page).direction === 'rtl';
 function isAcross(holder) {
   const [first, second] = inside(holder).filter((one) => one.offsetHeight || one.offsetWidth).map((one) => one.getBoundingClientRect());
   if (second) return first.bottom > second.top + 1 && second.bottom > first.top + 1;
-  const { display, flexDirection, gridTemplateColumns } = getComputedStyle(holder);
+  const { display, flexDirection, gridTemplateColumns } = getComputedStyle(boxOf(holder));
   return display === 'flex' ? flexDirection.startsWith('row') : display === 'grid' && gridTemplateColumns.split(' ').length > 1;
 }

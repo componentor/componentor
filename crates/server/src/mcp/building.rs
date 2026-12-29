@@ -1,21 +1,39 @@
 //! What the tools for building a page do (record 0005, decisions 10b, 37 and 38): what there is to build with, the page as
 //! text, and what could be better on it.
 
+use std::collections::BTreeSet;
+
 use componentor_core::Error;
-use componentor_core::access::Caller;
+use componentor_core::access::{Access, Action, Caller, Subject};
+use componentor_core::content::template::{self, Part};
 use componentor_core::content::{design, language};
-use componentor_core::operations::{Changes, Content, Designs, EditedEntry, EntryView};
-use componentor_core::page::{Elements, Page, ready_sections};
+use componentor_core::operations::{Changes, Content, Designs, EditedEntry, EntryView, Host as _};
+use componentor_core::page::{Elements, Page, ready_parts, ready_sections, value_names};
 use serde_json::{Map, Value as Json, json};
 
 use super::tools::Arguments;
 use crate::api::ServerHost;
+use crate::http::handlers::visitors::site_for_building;
 use crate::limits::Counted;
 
 /// How a page is written as text, for whoever has never seen one.
 const AS_TEXT: &str = "Write the page as in `example`: `<heading level=\"2\">Bread</heading>`. A setting is an attribute. \
                        `style=\"gap: space.4\"` is for every width, `style.tablet` and `style.phone` for narrower ones. In a \
                        text, `<b>`, `<i>`, `<br>` and `<a href=\"/about\">` work. Sections go outermost.";
+
+/// How a setting gets its value from the entry or the site.
+const FROM: &str = "`from.text=\"By {entry.author}\"` on an element fills a setting in by itself: from the entry that is shown, from \
+                    each one inside `<entries>`, or from the site. `{field.price}` is a field of it. What the setting has itself is \
+                    shown when there is none. `values` has the names, by the type of the setting.";
+
+/// How templates work, for whoever may work on them.
+pub(super) const TEMPLATES: &str = "A template is an entry of the type `_template`, so the same tools make, change and publish it. `part` \
+     says what it is: the `header` or the `footer` of every page, `single` (what is around the text of a post or a page, which goes \
+     where `<content/>` is), `list` (the newest posts, at `/`, or at `/post` when a page is the front page) or `not_found`. `where` says where it's used, as rows of `does` (`show` or \
+     `hide`), `what` (`site`, `front`, `type`, `entry`, `not_found` or `language`) and `of` (the name of the type, the \
+     `translation_group` of the entry, or the language). Without it, it's used everywhere. Of several, visitors see the one for just \
+     that page, then the one for its type, and of two alike the one that was published last. It changes every page it's on when it's \
+     published, so show the person a preview first. get_design has ready ones under `ready_templates`.";
 
 /// What a check without a browser can't find.
 const NOT_CHECKED: &str =
@@ -45,7 +63,13 @@ pub(super) fn elements(host: &ServerHost, elements: &Elements, wanted: Option<&s
             }
             json
         });
-        return Ok(json!({ "elements": elements.collect::<Json>(), "how": AS_TEXT }));
+        let values: Map<_, _> = value_names()
+            .into_iter()
+            .map(|(kind, names)| (kind.to_owned(), json!(names)))
+            .collect();
+        return Ok(
+            json!({ "elements": elements.collect::<Json>(), "how": AS_TEXT, "fills_in": FROM, "values": values }),
+        );
     };
     let one = all.iter().find(|one| one["type"] == wanted || name(one) == wanted);
     let one = one.ok_or_else(|| {
@@ -128,10 +152,27 @@ pub(super) async fn design_of(
     let main = language::main(storage).await?;
     let sections = ready_sections(main.as_str());
     let sections = sections.as_array().map(Vec::as_slice).unwrap_or_default();
+    let mut templates = Vec::new();
+    let access = Access::load(storage, caller).await?;
+    if access.check(Action::Edit, &Subject::of_type(template::TYPE)).is_ok() {
+        let (site, _) = site_for_building(&main, BTreeSet::new(), host.elements()).await?;
+        for part in Part::ALL {
+            templates.push((part, ready_parts(part, main.as_str(), &site)));
+        }
+    }
+    let of_parts = || {
+        templates
+            .iter()
+            .flat_map(|(_, all)| all.as_array().into_iter().flatten())
+    };
     if let Some(wanted) = section {
-        let found = sections.iter().find(|one| one["name"] == wanted);
+        let found = sections.iter().chain(of_parts()).find(|one| one["name"] == wanted);
         let found = found.ok_or_else(|| {
-            let names: Vec<_> = sections.iter().filter_map(|one| one["name"].as_str()).collect();
+            let names: Vec<_> = sections
+                .iter()
+                .chain(of_parts())
+                .filter_map(|one| one["name"].as_str())
+                .collect();
             Error::Invalid(format!("there is no such section. There are `{}`", names.join("`, `")))
         })?;
         return Ok(json!({ "section": wanted, "text": found["text"] }));
@@ -158,13 +199,27 @@ pub(super) async fn design_of(
         .styles()
         .iter()
         .map(|(name, style)| json!({ "named": name, "for": tag(&style.element), "is_called": style.name }));
-    Ok(json!({
+    let mut json = json!({
         "tokens": tokens,
         "named_styles": styles.collect::<Json>(),
         "ready_sections": sections.iter().map(|one| one["name"].clone()).collect::<Json>(),
         "note": "A color is for light and for dark pages. Use tokens in `style`, never values of your own. A named style is \
                  `named: its-name` in `style`. Ask for a ready section by its name, and change its words.",
-    }))
+    });
+    if !templates.is_empty() {
+        let names = |all: &Json| -> Json {
+            all.as_array()
+                .into_iter()
+                .flatten()
+                .map(|one| one["name"].clone())
+                .collect()
+        };
+        let ready = templates
+            .iter()
+            .map(|(part, all)| (part.as_str().to_owned(), names(all)));
+        json["ready_templates"] = ready.collect::<Map<_, _>>().into();
+    }
+    Ok(json)
 }
 
 /// What could be better on the working copy of an entry.

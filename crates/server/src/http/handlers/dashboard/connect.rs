@@ -6,7 +6,7 @@
 
 use componentor_accounts::rate_limits::TooMany;
 use componentor_core::access::roles::MANAGE_OPTIONS;
-use componentor_core::access::{Permissions, UPLOAD};
+use componentor_core::access::{Permissions, UPLOAD, design};
 use fluent_bundle::FluentArgs;
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -104,6 +104,7 @@ pub async fn can_give(person: &Person) -> laravel::Result<Permissions> {
         trash: true,
         types: person.access.has(MANAGE_OPTIONS),
         upload: person.access.has(UPLOAD),
+        templates: person.access.has(design::CHANGE),
         publish: site::ai_may_publish().await?,
     })
 }
@@ -141,7 +142,7 @@ async fn show(
 pub fn switches(may: Permissions) -> impl serde::Serialize {
     data! {
         read => may.read, write => may.write, trash => may.trash, types => may.types, upload => may.upload,
-        publish => may.publish,
+        templates => may.templates, publish => may.publish,
     }
 }
 
@@ -153,6 +154,7 @@ pub struct Rights {
     trash: Option<String>,
     types: Option<String>,
     upload: Option<String>,
+    templates: Option<String>,
     publish: Option<String>,
     answer: Option<String>,
 }
@@ -166,6 +168,7 @@ impl Rights {
             trash: self.trash.is_some() && can.trash,
             types: self.types.is_some() && can.types,
             upload: self.upload.is_some() && can.upload,
+            templates: self.templates.is_some() && can.templates,
             publish: self.publish.is_some() && can.publish,
         }
     }

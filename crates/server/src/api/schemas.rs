@@ -5,6 +5,7 @@ mod design;
 mod front_page;
 mod icons;
 mod menus;
+mod search;
 
 use componentor_core::access::Action;
 use componentor_core::content::PostStatus;
@@ -285,6 +286,13 @@ fn entry(with: (&str, Json)) -> Json {
             "withheld_fields",
             about(list(&text()), "Fields with a value that can't be sent yet."),
         ),
+        (
+            "start",
+            about(
+                text(),
+                "How its text begins. Search engines get it when `search_description` is empty.",
+            ),
+        ),
         ("pictures", pictures_used()),
         ("icons", icons_used()),
         (
@@ -292,10 +300,12 @@ fn entry(with: (&str, Json)) -> Json {
             about(
                 list(&object(&[
                     ("element", text()),
-                    ("lacks", json!({ "enum": ["name", "description"] })),
+                    ("lacks", json!({ "enum": ["name", "description", "words"] })),
+                    ("text?", about(text(), "Of words: the example that is still there.")),
                     ("says", about(text(), "What is missing, and what to do about it.")),
                 ])),
-                "What people who listen to the page would miss. It can be published anyway.",
+                "What people who listen to the page would miss, and texts that are still examples. It can be published \
+                 anyway.",
             ),
         ),
         ("allowed", actions()),
@@ -368,6 +378,7 @@ pub fn schemas(elements: &Elements) -> Json {
                 &Action::ICONS,
                 &Action::DESIGN,
                 &Action::FRONT_PAGE,
+                &Action::SEARCH_ENGINES,
             ]
             .concat()),
         ),
@@ -701,6 +712,7 @@ pub fn schemas(elements: &Elements) -> Json {
         .chain(menus::schemas())
         .chain(icons::schemas())
         .chain(front_page::schemas())
+        .chain(search::schemas())
     {
         all[name] = schema;
     }

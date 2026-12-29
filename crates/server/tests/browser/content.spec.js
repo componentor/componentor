@@ -1,4 +1,5 @@
 // The lists, the history and the first page. The lists and the history also work without scripts.
+import { go } from './building.js';
 import { check, expect, heading, join, notice, PHONE, press, test } from './support.js';
 
 const send = (page, method, path, body) => page.evaluate(async ([method, path, body]) => {
@@ -46,6 +47,30 @@ test('the lists, the history and the first page are easy to use for everyone', a
   await page.getByRole('link', { name: /Published/ }).click();
   await expect(page.getByRole('heading', { name: 'Status' })).toBeVisible();
   await check(page, 'history-status');
+});
+
+test('the trail and the window say what something is called as soon as it is saved', async ({ page, browserName }) => {
+  await join(page, browserName, 'editor', 'Tina Title');
+  const site = 'Harbour Workshop';
+  const save = page.locator('[data-save]');
+  const { id: post } = await send(page, 'POST', '/content/post', { title: '' });
+  await page.goto(`/dashboard/entries/${post}`);
+  const here = page.locator('.crumbs [aria-current="page"]');
+  await expect(here).toHaveText('No title');
+  await expect(page).toHaveTitle(`No title · ${site}`);
+  await page.getByRole('textbox', { name: 'Title', exact: true }).fill('Rye bread');
+  await expect(here).toHaveText('Rye bread');
+  await expect(page).toHaveTitle(`Rye bread · ${site}`);
+  await expect(save).toHaveAttribute('data-save', 'saved');
+  await page.getByRole('textbox', { name: 'Title', exact: true }).fill('');
+  await expect(here).toHaveText('No title');
+  await expect(page).toHaveTitle(`No title · ${site}`);
+
+  const { id } = await send(page, 'POST', '/content/page', { title: '' });
+  await go(page, id);
+  await expect(page).toHaveTitle(`No title · ${site}`);
+  await page.getByRole('textbox', { name: 'Title', exact: true }).fill('Our bakery');
+  await expect(page).toHaveTitle(`Our bakery · ${site}`);
 });
 
 test('taking something back that has changed again shows both', async ({ page, browserName }) => {

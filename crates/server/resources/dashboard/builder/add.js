@@ -1,6 +1,7 @@
 // What can be put on a page: every element with its drawing, and sections that are made already, drawn as they'd look here. It's
 // at the side, and once more where somebody presses a plus.
 import { draw } from './miniature.js';
+import { READY } from './values.js';
 
 /** How wide a window the sections are drawn for. */
 const WINDOW = 1100;
@@ -25,7 +26,7 @@ export function drawing(path) {
 }
 
 /** A button with a section in it that is made already. */
-export function sectionTile(section, { sample, look }) {
+export function sectionTile(section, { sample, look, isPart }) {
   const shot = make('span', 'build-shot');
   const tile = make('button', 'build-section', shot, make('span', '', section.label));
   tile.type = 'button';
@@ -34,7 +35,7 @@ export function sectionTile(section, { sample, look }) {
   const seen = new IntersectionObserver(([{ isIntersecting }]) => {
     if (!isIntersecting) return;
     seen.disconnect();
-    draw(shot, { ...sample({ text: section.text }), look, width: WINDOW });
+    draw(shot, { ...sample({ text: section.text, is_ready: section.is_ready }), look, width: WINDOW, isPart });
   });
   seen.observe(tile);
   return tile;
@@ -43,8 +44,8 @@ export function sectionTile(section, { sample, look }) {
 export class Add {
   /** `root` has the field to search in, and a place for the rest. `chosen` hears what somebody pressed:
    * `{ type }` or `{ section }`. */
-  constructor(root, { catalog, sample, look, chosen, say }) {
-    Object.assign(this, { root, catalog, sample, look, say });
+  constructor(root, { catalog, sample, look, chosen, say, isPart, part }) {
+    Object.assign(this, { root, catalog, sample, look, say, isPart, part });
     this.search = root.querySelector('[type="search"]');
     this.place = root.querySelector('[data-all]');
     this.none = root.querySelector('[data-none]');
@@ -57,16 +58,21 @@ export class Add {
     this.place.addEventListener('click', ({ target }) => {
       const tile = target.closest('button');
       if (!tile) return;
-      const { type, section } = tile.dataset;
-      chosen(type ? { type } : { section: this.catalog.sections.find(({ name }) => name === section) });
+      const { type, section, value } = tile.dataset;
+      chosen(type ? { type, value } : { section: this.catalog.sections.find(({ name }) => name === section) });
     });
     this.fill();
+    this.filter();
   }
 
   fill() {
-    const { catalog } = this;
-    const groups = catalog.groups.map(({ name, label }) => {
-      const tiles = catalog.elements.filter(({ group }) => group === name).map(({ type, icon, label: words, description }) => {
+    const { catalog, part } = this;
+    /** The content is only in what is around one, and a page is in its languages by itself. */
+    const isHere = (type) => (type !== 'core/content' || part === 'single') && (type !== 'core/languages' || Boolean(part));
+    // What a header and a footer are for comes first there.
+    const isFirst = ({ name }) => Number(this.isPart && name === 'site');
+    const groups = catalog.groups.toSorted((one, other) => isFirst(other) - isFirst(one)).map(({ name, label }) => {
+      const tiles = catalog.elements.filter(({ group, type }) => group === name && isHere(type)).map(({ type, icon, label: words, description }) => {
         const tile = make('button', 'build-tile', drawing(icon), make('span', '', words));
         tile.type = 'button';
         tile.dataset.type = type;
@@ -81,7 +87,15 @@ export class Add {
       tile.dataset.words = section.label.toLocaleLowerCase();
       return tile;
     });
-    this.place.replaceChildren(...groups, this.group(this.say('ready-made'), make('div', 'build-sections', ...sections)));
+    // A title, a date and so on, that are filled in by themselves: where there's one entry, and in a list of them.
+    const values = Object.entries(READY).map(([value, { icon, element }]) => {
+      const tile = make('button', 'build-tile is-value', drawing(icon), make('span', '', this.say(`from-entry-${value}`)));
+      tile.type = 'button';
+      Object.assign(tile.dataset, { type: element.type, value, words: this.say(`from-entry-${value}`).toLocaleLowerCase() });
+      return tile;
+    });
+    this.values = this.group(this.say('from-tiles'), make('div', 'build-tiles', ...values));
+    this.place.replaceChildren(this.values, ...groups, this.group(this.say('ready-made'), make('div', 'build-sections', ...sections)));
   }
 
   group(label, tiles) {
@@ -89,7 +103,8 @@ export class Add {
   }
 
   /** Only what can be at this place: `holder` is the type of what it's in, or null for the page. */
-  only(holder) {
+  only(holder, isInList = false) {
+    this.isInList = isInList;
     this.allowed = (type) => this.catalog.takes(holder, type) || (holder === null && !this.catalog.kind(type).only_in);
     this.filter();
   }
@@ -101,7 +116,7 @@ export class Add {
       let here = 0;
       for (const tile of group.querySelectorAll('button')) {
         const { words, type } = tile.dataset;
-        tile.hidden = !words.includes(wanted) || !(this.allowed?.(type ?? 'core/section') ?? true);
+        tile.hidden = (group === this.values && !this.isInList && this.part !== 'single') || !words.includes(wanted) || !(this.allowed?.(type ?? 'core/section') ?? true);
         here += Number(!tile.hidden);
       }
       group.hidden = !here;

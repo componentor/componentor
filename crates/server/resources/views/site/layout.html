@@ -16,18 +16,36 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}{{ page.frame.site }}{% endblock %}</title>
-{% block head %}{% endblock %}
-<meta name="theme-color" content="{{ page.frame.colors[0] }}" media="(prefers-color-scheme: light)">
+{% set head = page.head %}{% if not head or head.is_hidden %}<meta name="robots" content="noindex">
+{% endif %}{% if head %}{% if head.description %}<meta name="description" content="{{ head.description }}">
+{% endif %}<link rel="canonical" href="{{ head.canonical }}">
+{% if head.link %}<meta property="og:type" content="{{ head.kind }}">
+<meta property="og:site_name" content="{{ head.site }}">
+<meta property="og:title" content="{{ head.link }}">
+<meta property="og:url" content="{{ head.canonical }}">
+{% if head.description %}<meta property="og:description" content="{{ head.description }}">
+{% endif %}{% if head.picture %}<meta property="og:image" content="{{ head.picture.address }}">
+<meta property="og:image:type" content="image/webp">
+<meta property="og:image:width" content="{{ head.picture.width }}">
+<meta property="og:image:height" content="{{ head.picture.height }}">
+{% if head.picture.description %}<meta property="og:image:alt" content="{{ head.picture.description }}">
+{% endif %}<meta name="twitter:card" content="summary_large_image">
+{% endif %}{% endif %}{% for tag, address in head.languages %}<link rel="alternate" hreflang="{{ tag }}" href="{{ address }}">
+{% endfor %}{% if head.default %}<link rel="alternate" hreflang="x-default" href="{{ head.default }}">
+{% endif %}{% if head.data %}<script type="application/ld+json">{{ head.data|safe }}</script>
+{% endif %}{% endif %}<meta name="theme-color" content="{{ page.frame.colors[0] }}" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="{{ page.frame.colors[1] }}" media="(prefers-color-scheme: dark)">
 <link rel="preload" href="/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
 <style>{{ look|safe }}</style>
 </head>
-<body{% if page.is_built %} class="is-built"{% endif %}>
+{% set classes = [("is-built" if page.is_built), ("has-parts" if page.frame.has_parts)]|select|join(" ") %}
+<body{% if classes %} class="{{ classes }}"{% endif %}>
 <a class="skip" href="#content">{{ t("site-skip") }}</a>
 {% if page.preview and page.preview.note %}<aside class="preview" lang="{{ page.preview.language }}" dir="ltr"><span>{{ page.preview.note }}</span> <a href="{{ page.preview.href }}">{{ page.preview.text }}</a>{% if page.preview.viewers %}
   <nav aria-labelledby="seen-by"><span id="seen-by">{{ page.preview.seen_by }}</span>{% for name, address, is_now in page.preview.viewers %} <a href="{{ address }}"{% if is_now %} aria-current="true"{% endif %}>{{ name }}</a>{% endfor %}</nav>{% endif %}</aside>{% endif %}
-<header{% if page.frame.header.is_long %} class="is-long"{% endif %}>
-  {% if page.is_first %}<h1 class="name">{{ page.frame.site }}</h1>{% else %}<p class="name"><a href="{{ page.frame.home }}">{{ page.frame.site }}</a></p>{% endif %}
+{% if page.frame.built.header is not none %}<header class="part is-built{% if page.frame.built.stays %} stays{% endif %}"><div class="text"{% if page.edits|default("") == "header" %} data-page="part"{% endif %}>{{ page.frame.built.header|safe }}</div></header>
+{% else %}<header{% if page.frame.header.is_long %} class="is-long"{% endif %}>
+  {% if page.is_first and not page.frame.has_main %}<h1 class="name">{{ page.frame.site }}</h1>{% else %}<p class="name"><a href="{{ page.frame.home }}">{{ page.frame.site }}</a></p>{% endif %}
   {% if page.frame.header %}<button class="open-menu" type="button" popovertarget="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg>{{ t("site-open-menu") }}</button>
   <nav id="menu" popover aria-label="{{ t("site-menu") }}">
     <button class="close-menu" type="button" popovertarget="menu" popovertargetaction="hide" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>{{ t("site-close-menu") }}</button>
@@ -35,11 +53,14 @@
       {% for column in link.columns %}<li class="column{% if column.is_shared %} is-shared{% endif %}">{% if column.is_shared %}<ul>{{ entries(column.links) }}</ul>{% else %}{{ entry(column.links[0]) }}{% if column.links[0].links %}<ul>{{ entries(column.links[0].links) }}</ul>{% endif %}{% endif %}</li>{% endfor %}</ul>
       {% elif link.links %}{% if loop.depth == 1 %}{{ opens(link) }}{{ folds(link) }}<ul id="{{ link.id }}" popover>{% else %}<ul>{% endif %}{{ loop(link.links) }}</ul>{% endif %}</li>{% endfor %}</ul>
   </nav>{% endif %}
-</header>
-<main id="content">
-{% block content %}{% endblock %}
+</header>{% endif %}
+<main id="content"{% if page.title_there|default("") and page.frame.has_main %} data-title="{{ page.title_there }}"{% endif %}>
+{% if page.frame.built.main is not none %}{% set edits = page.edits|default("") %}{% if not page.frame.built.has_title and not edits %}<h1 class="unseen">{{ page.title|default("") or page.frame.site }}</h1>{% endif %}
+<article><div class="text"{% if edits and edits != "page" and edits != "header" and edits != "footer" %} data-page="template"{% endif %}>{{ page.frame.built.main|safe }}</div></article>
+{% else %}{% block content %}{% endblock %}{% endif %}
 </main>
-{% if page.frame.footer %}<footer><nav aria-label="{{ t("site-footer-menu") }}"{% if page.frame.footer.has_levels %} class="has-levels"{% endif %}>
+{% if page.frame.built.footer is not none %}<footer class="part is-built"><div class="text"{% if page.edits|default("") == "footer" %} data-page="part"{% endif %}>{{ page.frame.built.footer|safe }}</div></footer>
+{% elif page.frame.footer %}<footer><nav aria-label="{{ t("site-footer-menu") }}"{% if page.frame.footer.has_levels %} class="has-levels"{% endif %}>
   <ul>{% for link in page.frame.footer.links recursive %}<li>{{ leads(link) }}{% if link.links %}<ul>{{ loop(link.links) }}</ul>{% endif %}</li>{% endfor %}</ul>
 </nav></footer>{% endif %}
 </body>

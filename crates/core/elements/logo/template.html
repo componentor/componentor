@@ -1,0 +1,1 @@
+<a href="{{ site.home }}" aria-label="{% if picture.file %}{% if not name %}{% if label %}{{ label }}{% else %}{{ site.name }}{% end %}{% end %}{% end %}">{% if picture.file %}{{ picture }}{% if name %}<span>{{ site.name }}</span>{% end %}{% else %}<span>{{ site.name }}</span>{% end %}</a>

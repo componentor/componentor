@@ -61,7 +61,8 @@ impl Elements {
             let folders = folders! {
                 "section" styled, "container" styled, "grid" styled, "spacer" styled, "divider" styled,
                 "heading" plain, "paragraph" plain, "list" plain, "list-item" plain, "quote" plain,
-                "button" styled, "link" styled, "icon" styled, "picture" plain, "video" styled,
+                "button" styled, "link" styled, "icon" styled, "picture" plain, "video" styled, "logo" styled, "menu" styled,
+                "entries" styled, "content" styled, "languages" styled,
             };
             // The files are built in, so a mistake in one is found by the first test.
             Elements::none()

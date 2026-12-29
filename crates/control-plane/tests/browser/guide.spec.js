@@ -42,6 +42,8 @@ test.describe('when it is open', () => {
 
     for (const width of [320, 360, 390, 768, 1024, 1280, 1440]) {
       test(`${path} fits a window of ${width} pixels, with motion`, async ({ browser, baseURL, extraHTTPHeaders }) => {
+        // It reads through the whole page at a person's pace, which takes long on a busy machine.
+        test.slow();
         const context = await browser.newContext({ baseURL, extraHTTPHeaders, ...WITH_MOTION.contextOptions, viewport: { width, height: 900 } });
         const page = await context.newPage();
         await page.goto(path);

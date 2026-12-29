@@ -48,6 +48,9 @@ on:
 
 env:
   DOCKER_CLI_VERSION: "27.5.1"
+  # Cargo takes one build per core otherwise, and a machine with many cores then runs out of memory.
+  CARGO_BUILD_JOBS: "8"
+  RUST_TEST_THREADS: "16"
 
 jobs:
   test:
@@ -160,10 +163,11 @@ jobs:
         run: .forgejo/keep-log.sh test
 
   browser:
-    # In parts, because all of it in one job takes longer than a job may. At most two at a time, next to the test job.
+    # In parts, because all of it in one job takes longer than a job may. One at a time, next to the test
+    # job: the runner takes three jobs in all, and other repositories need a place too.
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 1
       matrix:
         part: [website, chromium, firefox, webkit]
     runs-on: docker
@@ -229,6 +233,8 @@ jobs:
         run: .forgejo/keep-log.sh browser-${{ matrix.part }}
 
   coverage:
+    # After the tests, so that it doesn't take a third place.
+    needs: test
     runs-on: docker
     timeout-minutes: 60
     env:

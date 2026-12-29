@@ -1,0 +1,13 @@
+{
+  "type": "core/logo",
+  "version": 1,
+  "group": "site",
+  "icon": "M12 3.5l2.6 5.300 5.900.850-4.250 4.150 1 5.850L12 16.900l-5.250 2.750 1-5.850L3.500 9.650l5.900-.850Z",
+  "settings": [
+    { "name": "picture", "type": "image" },
+    { "name": "name", "type": "true_false" },
+    { "name": "label", "type": "text", "max": 200 }
+  ],
+  "styles": ["typography", "margin", "size", "place"],
+  "example": {}
+}

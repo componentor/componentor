@@ -41,6 +41,13 @@ async fn a_tool_changes_a_page_and_undoes_it(app: Application) {
     let claude = Tool::connect(&mut ann, &USUAL).await;
 
     let site = claude.call("get_site", json!({})).await;
+    // What every type has is said once.
+    assert_eq!(
+        site.to_string().matches("\"name\":\"search_title\"").count(),
+        1,
+        "{site}"
+    );
+    assert_eq!(site["every_type_has"].as_array().unwrap().len(), 4);
     assert_eq!((&site["title"], &site["address"]), (&json!("The Shop"), &json!(SITE)));
     assert_eq!(
         (&site["may_publish"], &site["may_create_types"]),
@@ -114,6 +121,11 @@ async fn a_tool_does_only_what_it_was_given(app: Application) {
                 "publish",
                 json!({ "version": 0, "page": entry["id"] }),
             ),
+            (
+                "change_search_engines",
+                "publish",
+                json!({ "version": 0, "hidden": true }),
+            ),
         ]
     };
     for given in ["read", "write", "trash", "types", "publish"] {
@@ -145,6 +157,15 @@ async fn a_tool_does_only_what_it_was_given(app: Application) {
     let all = Tool::connect(&mut ann, &EVERYTHING).await;
     all.call("publish_content", publish()).await;
     app.get("/draft").await.assert_ok();
+    // What the site says to search engines counts at once too.
+    let said = all.call("get_site", json!({})).await["search_engines"].clone();
+    assert_eq!((&said["version"], &said["hidden"]), (&json!(0), &json!(false)));
+    let about = json!({ "version": 0, "descriptions": { "en": "Open every day." } });
+    let said = all.call("change_search_engines", about.clone()).await;
+    assert_eq!(said["descriptions"]["en"], "Open every day.");
+    app.get("/").await.assert_see("Open every day.");
+    let error = all.try_call("change_search_engines", about).await.unwrap_err();
+    assert_eq!(error["code"], "read_again");
     // The front page counts at once too, and it doesn't go to the trash without a word.
     let front = all.call("get_site", json!({})).await["front_page"].clone();
     assert_eq!((&front["version"], &front["page"]), (&json!(0), &json!(null)));
@@ -210,6 +231,7 @@ async fn there_are_no_tools_for_what_ai_must_not_do(app: Application) {
             "choose_front_page",
             "get_icons",
             "save_icon_set",
+            "change_search_engines",
         ]
     );
     for other in [
@@ -730,7 +752,7 @@ async fn a_tool_makes_a_content_type_and_fills_it(app: Application) {
     assert_eq!((&made["name"], &made["may_create"]), (&json!("recipe"), &json!(true)));
     let note = made["note"].as_str().unwrap();
     assert!(
-        note.contains("don't see its fields") && note.contains("no page lists"),
+        note.contains("{field.price}") && note.contains("<entries type"),
         "{note}"
     );
     let entry = json!({ "type": "recipe", "title": "Bread", "fields": { "minutes": 90, "level": "easy" } });
@@ -874,4 +896,69 @@ async fn a_tool_builds_with_elements_and_the_sites_own_design(app: Application) 
     // A person may.
     let at = format!("/entries/{}/edits", id.as_str().unwrap());
     ann.api(&at, json!({ "version": version, "edits": free })).await;
+}
+
+/// Record 0005, step 6: with a permission of its own, a tool makes the header and the footer with the same tools as pages.
+#[laravel::test]
+async fn a_tool_works_on_templates_when_it_was_given_that(app: Application) {
+    shelf(&app);
+    let mut ann = ann(&app).await;
+    let_ai_publish(&mut ann).await;
+    let footer = || json!({ "type": "_template", "title": "Our footer", "fields": { "part": "footer" } });
+    let without: Vec<_> = EVERYTHING
+        .into_iter()
+        .filter(|(name, _)| *name != "templates")
+        .collect();
+    let tool = Tool::connect(&mut ann, &without).await;
+    assert_eq!(tool.call("get_site", json!({})).await["templates"], Value::Null);
+    let error = tool.refused("create_content", footer()).await;
+    assert!(error.contains("permission to work on templates"), "{error}");
+    assert_eq!(tool.call("get_design", json!({})).await["ready_templates"], Value::Null);
+
+    let tool = Tool::connect(&mut ann, &EVERYTHING).await;
+    let site = tool.call("get_site", json!({})).await;
+    let templates = &site["templates"];
+    assert!(templates["how"].as_str().unwrap().contains("`where`"));
+    let fields: Vec<_> = templates["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|field| &field["name"])
+        .collect();
+    assert_eq!(fields, ["part", "stays", "where"]);
+    let types = site["types"].as_array().unwrap();
+    assert!(types.iter().all(|ty| ty["name"] != "_template"));
+    let ready = tool.call("get_design", json!({})).await;
+    assert_eq!(ready["ready_templates"]["footer"][1], "footer-line");
+    let line = tool.call("get_design", json!({ "section": "footer-line" })).await;
+    let made = tool.call("create_content", footer()).await;
+    let text = line["text"].as_str().unwrap();
+    let wrong =
+        json!({ "id": made["id"], "version": made["version"], "text": "<paragraph from.text=\"{entry.weight}\"/>" });
+    let error = tool.try_call("write_page", wrong).await.unwrap_err().to_string();
+    assert!(error.contains("{entry.author}"), "{error}");
+    let edited = tool
+        .call(
+            "write_page",
+            json!({ "id": made["id"], "version": made["version"], "text": format!("{text}\n<section><paragraph from.text=\"This is {{site.name}}\"/></section>") }),
+        )
+        .await;
+    let only_pages = json!([{ "does": "show", "what": "type", "of": "page" }]);
+    let edits = json!([{ "do": "set_field", "field": "where", "value": only_pages }]);
+    let edited = tool
+        .call(
+            "edit_content",
+            json!({ "id": made["id"], "version": edited["entry"]["version"], "edits": edits }),
+        )
+        .await;
+    let page = ann.write("page", "Hours", "Open").await;
+    ann.act(&page, "publish").await;
+    app.get("/hours").await.assert_dont_see("This is ");
+    tool.call(
+        "publish_content",
+        json!({ "id": made["id"], "version": edited["entry"]["version"] }),
+    )
+    .await;
+    app.get("/hours").await.assert_see("This is ");
+    app.get("/nothing").await.assert_dont_see("This is ");
 }

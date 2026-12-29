@@ -12,9 +12,10 @@
 //!
 //! What a newer version saved, and this one can't read, is kept and not shown.
 //!
-//! Beside the widths, a style has two [words](WORDS) about the element: `called`, which is what people call it where they
-//! build, and `named`, the [named style](named) that it has the look of. They are here, and not beside `props`, because
-//! every version so far keeps whatever is in a style and refuses a page with anything else that it doesn't know.
+//! Beside the widths, a style has [words](WORDS) about the element: `called`, which is what people call it where they
+//! build, `named`, the [named style](named) that it has the look of, and `example`, which says that its text came with
+//! something that was made already. And `from` says what it shows of the entry or the site: see [`value`](super::value). They are here, and not beside `props`, because every version so far keeps whatever is
+//! in a style and refuses a page with anything else that it doesn't know.
 
 mod named;
 mod sheet;
@@ -24,12 +25,13 @@ use std::fmt::Write as _;
 use serde_json::{Map, Value as Json, json};
 
 use super::element::{Definition, one_line};
+use super::value::{self, FROM};
 use crate::design::{self, Color, Group, Length, Number, rounded};
 use crate::schema::describe;
 use crate::{Error, Result};
 pub(super) use named::NONE;
 pub use named::{NamedStyle, NamedStyles};
-pub(super) use sheet::Sheet;
+pub(super) use sheet::{Sheet, counts};
 
 /// The widths that a style can be for, with the one below which each counts. A narrower one takes over what the wider
 /// ones say, until it says something itself.
@@ -39,8 +41,14 @@ pub const WIDTHS: [(&str, Option<u32>); 3] = [("base", None), ("tablet", Some(10
 pub(super) const CALLED: &str = "called";
 /// The [named style](NamedStyles) that an element has the look of.
 pub(super) const NAMED: &str = "named";
+/// The [mark](mark_of) of the text that an element was made with, when that is an example of what to write there. It's an
+/// example for as long as the text has the same mark. So whoever writes something else has nothing to take away, undo brings
+/// the example back as one, and nobody's own words are ever taken for one of ours.
+pub(super) const EXAMPLE: &str = "example";
 /// What a style says beside the widths.
-pub(super) const WORDS: [&str; 2] = [CALLED, NAMED];
+const WORDS: [&str; 3] = [CALLED, NAMED, EXAMPLE];
+/// Those that are written in the code.
+pub(super) const IN_CODE: [&str; 2] = [CALLED, NAMED];
 /// The most characters in what an element is called.
 const MAX_CALLED: usize = 80;
 /// The property that nothing is seen of an element with.
@@ -321,6 +329,13 @@ impl Property {
         }
     }
 
+    /// `value` in CSS, by itself.
+    fn css_of(&self, value: &Json) -> Option<String> {
+        let mut css = String::new();
+        self.write(value, &mut css);
+        css.split_once(':').map(|(_, value)| value.to_owned())
+    }
+
     /// The property with `value` as CSS, when it's one that can be read.
     fn write(&self, value: &Json, css: &mut String) {
         let Some(value) = self.read(value) else { return };
@@ -444,12 +459,31 @@ pub(super) fn check(definition: &Definition, style: Map<String, Json>) -> Result
         if WORDS.contains(&name.as_str()) {
             let word = check_word(&name, &value)?;
             checked.extend(word.map(|word| (name, word)));
+        } else if name == FROM {
+            let Json::Object(patterns) = value else {
+                return Err(not_patterns(&value));
+            };
+            let mut found = Map::new();
+            for (setting, pattern) in patterns {
+                let pattern = value::check(definition, &setting, &pattern)?;
+                found.insert(setting, pattern);
+            }
+            if !found.is_empty() {
+                checked.insert(name, found.into());
+            }
         } else {
             widths.insert(name, value);
         }
     }
     checked.extend(check_among(&definition.properties, &definition.name, widths)?);
     Ok(checked)
+}
+
+fn not_patterns(value: &Json) -> Error {
+    Error::Invalid(format!(
+        "`{FROM}` in a `style` is an object, such as `{{\"text\": \"{{entry.title}}\"}}`, not {}",
+        describe(value)
+    ))
 }
 
 /// What a style says of each width, when it takes these properties. `whose` says in a message what it's the style of.
@@ -481,6 +515,7 @@ fn check_word(name: &str, value: &Json) -> Result<Option<Json>> {
     let text = value.as_str().map(|text| one_line(text).trim().to_owned());
     let is_right = |text: &String| match name {
         CALLED => text.chars().count() <= MAX_CALLED,
+        EXAMPLE => text.is_empty() || (text.len() == 8 && text.bytes().all(|byte| byte.is_ascii_alphanumeric())),
         _ => text.is_empty() || design::is_name(text),
     };
     match text.filter(is_right) {
@@ -488,6 +523,9 @@ fn check_word(name: &str, value: &Json) -> Result<Option<Json>> {
         Some(text) => Ok(Some(text.into())),
         None if name == CALLED => Err(Error::Invalid(format!(
             "`{CALLED}` is what people call the element, in at most {MAX_CALLED} characters"
+        ))),
+        None if name == EXAMPLE => Err(Error::Invalid(format!(
+            "`{EXAMPLE}` is the mark of a text that somebody still has to write. Take it away with `null`"
         ))),
         None => Err(Error::Invalid(format!(
             "`{NAMED}` is the short name of one of the site's named styles, such as `primary-button`"
@@ -553,6 +591,30 @@ pub(super) fn change(
             names.push(width.clone());
             continue;
         }
+        if width == FROM {
+            let taken = Map::new();
+            let patterns = match properties {
+                // All of them at once.
+                Json::Null => {
+                    style.remove(FROM);
+                    names.push(FROM.to_owned());
+                    &taken
+                }
+                Json::Object(patterns) => patterns,
+                other => return Err(not_patterns(other)),
+            };
+            for (setting, pattern) in patterns {
+                let pattern = if pattern.is_null() {
+                    None
+                } else {
+                    Some(value::check(definition, setting, pattern)?)
+                };
+                let name = format!("{FROM}.{setting}");
+                put(style, &name, pattern);
+                names.push(name);
+            }
+            continue;
+        }
         check_width(width)?;
         let Some(properties) = properties.as_object() else {
             return Err(Error::Invalid(format!(
@@ -588,6 +650,7 @@ pub(super) fn to_look_like(
     is_same_type: bool,
 ) -> Map<String, Json> {
     let takes = |name: &str| match name.split_once('.') {
+        Some((FROM, _)) => false,
         Some((_, HIDDEN)) => false,
         Some((_, name)) => definition.properties.iter().any(|property| property.name == name),
         None => name == NAMED && is_same_type,
@@ -595,7 +658,11 @@ pub(super) fn to_look_like(
     let mut names: Vec<String> = names(style).chain(names(other).filter(|name| takes(name))).collect();
     names.sort();
     names.dedup();
-    let is_of_look = |name: &String| name != CALLED && !name.ends_with(&format!(".{HIDDEN}"));
+    let is_of_look = |name: &String| {
+        ![CALLED, EXAMPLE].contains(&name.as_str())
+            && !name.starts_with(&format!("{FROM}."))
+            && !name.ends_with(&format!(".{HIDDEN}"))
+    };
     let mut changes = Map::new();
     for name in names.iter().filter(|name| is_of_look(name)) {
         let value = get(other, name).filter(|_| takes(name));
@@ -656,6 +723,16 @@ pub(super) fn put(style: &mut Map<String, Json>, name: &str, value: Option<Json>
             }
         }
     }
+}
+
+/// The value of the property `name` in CSS, such as `var(--space-4)`.
+pub(super) fn css_value(name: &str, value: &Json) -> Option<String> {
+    ALL.iter().find(|property| property.name == name)?.css_of(value)
+}
+
+/// A short mark of a text: eight letters and digits that come from it.
+pub(super) fn mark_of(text: &str) -> String {
+    sheet::hash_of(0, text)
 }
 
 /// Whether an element with this style isn't shown on some width.

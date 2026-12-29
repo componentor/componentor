@@ -11,9 +11,10 @@ use componentor_core::access::users::Standing;
 use componentor_core::content::post;
 use componentor_core::operations::{
     Changes, Content, EditedEntry, EntryEdit, EntryView, Find, FrontPages, HistoryItem, Host as _, NewEntry, NewType,
-    Sort, Version,
+    SearchEngines, Sort, Version,
 };
 use componentor_core::page::Elements;
+use componentor_core::schema::{SEARCH_DESCRIPTION, SEARCH_HIDDEN, SEARCH_PICTURE, SEARCH_TITLE};
 use componentor_core::visitors::Visitors;
 use componentor_core::{Error, Id, LanguageTag, Result};
 use componentor_store_laravel::LaravelStore;
@@ -88,15 +89,17 @@ pub(super) enum Does {
     FrontPage,
     GetIcons,
     SaveIconSet,
+    SearchEngines,
 }
 
 /// Every tool, in the order that an AI sees them. It's the same for everyone: a tool that a connection may not use
 /// says so, and who can change that.
-pub const TOOLS: [Tool; 27] = [
+pub const TOOLS: [Tool; 28] = [
     Tool {
         name: "get_site",
         title: "Look at the site",
-        description: "Get the site's title, languages and content types with their fields, and what you may do. Call \
+        description: "Get the site's title, languages and content types with their fields, and what you may do. `templates` says how \
+                      to work on the header, the footer and what else is around the pages, if you may. Call \
                       this first.",
         effect: Effect::Reads,
         does: Does::Site,
@@ -193,7 +196,7 @@ pub const TOOLS: [Tool; 27] = [
         title: "See the history",
         description: "List the changes of an entry, a picture or a menu, the newest first: what was done, when, by whom and with which \
                       tool. `yours` marks what was done over this connection, which is what you can undo. With `change`, \
-                      you get one change of an entry, with what it was before and after.",
+                      one change of an entry, before and after.",
         effect: Effect::Reads,
         does: Does::History,
     },
@@ -203,7 +206,7 @@ pub const TOOLS: [Tool; 27] = [
         description: "Undo a change of yours, by its `change` from list_changes. With `sitting`, also all you did \
                       around the same time, on every entry, without 30 quiet minutes in between. Undoing that you \
                       made an entry or a menu, or uploaded a picture, moves it to the trash, if nobody else has \
-                      changed or used it. Nothing is lost: undoing is a change too. If someone else changed the same \
+                      changed or used it. If someone else changed the same \
                       part since, nothing happens and you get both texts.",
         effect: Effect::Changes,
         does: Does::Undo,
@@ -230,8 +233,8 @@ pub const TOOLS: [Tool; 27] = [
         title: "Make a content type",
         description: "Make another kind of content, such as recipes or events, with fields of its own. Every entry \
                       has a title and a page of text already. Visitors see an entry's title, pictures and text at its \
-                      own address, but not its fields, and no page lists the entries yet. So put what visitors need \
-                      in the text too, and tell the person this first. get_site shows the types there are. It can't \
+                      own address. Its fields, and a list of the entries, they see only where a page or a template has \
+                      them, so make those too, or put what they need in the text. get_site shows the types there are. It can't \
                       be undone here, so ask first.",
         effect: Effect::Adds,
         does: Does::CreateType,
@@ -348,6 +351,15 @@ pub const TOOLS: [Tool; 27] = [
         effect: Effect::Adds,
         does: Does::SaveIconSet,
     },
+    Tool {
+        name: "change_search_engines",
+        title: "Change what search engines are told",
+        description: "Change what the site says to search engines: whether they may show it, and what it's about, for each \
+                      language. It counts at once, so only when the person asks. get_site has it under `search_engines`. \
+                      What one entry says is in its `search_` fields.",
+        effect: Effect::Publishes,
+        does: Does::SearchEngines,
+    },
 ];
 
 impl Tool {
@@ -414,7 +426,10 @@ impl Tool {
             Does::Write => input(&[id(), version(), ("text", text("The whole page.")), only_try()]),
             Does::Check => input(&[id()]),
             Does::Elements => input(&[("element?", text("The name of one, such as `button`."))]),
-            Does::Design => input(&[("section?", text("The name of one of `ready_sections`."))]),
+            Does::Design => input(&[(
+                "section?",
+                text("The name of one of `ready_sections` or `ready_templates`."),
+            )]),
             Does::Trash => input(&[menu(), ("sure?", yes_no("Also when it's the front page of the site."))]),
             Does::Preview => input(&[menu()]),
             Does::History => input(&[
@@ -481,11 +496,11 @@ impl Tool {
                     ("from_pages?", yes_no(from_pages)),
                 ])
             }
-            Does::PlaceMenu | Does::FrontPage => {
-                let members = members_of(if self.does == Does::PlaceMenu {
-                    "MenuPlacing"
-                } else {
-                    "FrontPageEdit"
+            Does::PlaceMenu | Does::FrontPage | Does::SearchEngines => {
+                let members = members_of(match self.does {
+                    Does::PlaceMenu => "MenuPlacing",
+                    Does::FrontPage => "FrontPageEdit",
+                    _ => "SearchEnginesEdit",
                 });
                 let members: Vec<_> = members
                     .iter()
@@ -752,9 +767,10 @@ pub(super) async fn said(
 }
 
 /// Goes along with a new content type, because people expect more of it than there is.
-const TYPE_NOTE: &str = "Visitors see the title, pictures and text of each entry, at its own address. They don't see its \
-                         fields, and no page lists the entries yet. Put what visitors need in the text too, and tell the \
-                         person.";
+const TYPE_NOTE: &str = "Visitors see the title, pictures and text of each entry, at its own address. Its fields \
+                         show where an element has them, such as `from.text=\"{field.price}\"`, and the entries in an \
+                         `<entries type=…>`, on a page or in a template. Without those, put what visitors need in the text, and \
+                         tell the person.";
 
 /// Said once before the front page goes to the trash, so that nobody is surprised.
 const FRONT_PAGE_FIRST: &str = "this is the front page of the site, and visitors would get the newest posts instead. Tell the \
@@ -809,6 +825,34 @@ async fn note(using: &Using<'_>, main_language: &LanguageTag) -> laravel::Result
     ))
 }
 
+/// Every type has the same fields for search engines. Whoever reads about the site pays for each word, so they are said once,
+/// under `every_type_has`. One that a type has itself, with such a name, stays there.
+fn say_shared_fields_once(site: &mut Json) {
+    let mut shared: Vec<Json> = Vec::new();
+    for ty in site["types"].as_array_mut().into_iter().flatten() {
+        let Some(fields) = ty["fields"].as_array_mut() else {
+            continue;
+        };
+        fields.retain(|field| {
+            let name = field["name"].as_str().unwrap_or_default();
+            let is_ours = [SEARCH_TITLE, SEARCH_DESCRIPTION, SEARCH_PICTURE, SEARCH_HIDDEN].contains(&name);
+            if !is_ours || field["label"] != field["name"] {
+                return true;
+            }
+            match shared.iter().find(|one| one["name"] == field["name"]) {
+                Some(one) => one != field,
+                None => {
+                    shared.push(field.clone());
+                    false
+                }
+            }
+        });
+    }
+    if !shared.is_empty() {
+        site["every_type_has"] = shared.into();
+    }
+}
+
 async fn perform(
     server: &Server,
     site: &Site,
@@ -837,8 +881,12 @@ async fn perform(
         Does::Site => {
             let view = content.site(caller).await?;
             let mut json = view.to_json();
+            say_shared_fields_once(&mut json);
             json["title"] = crate::site::title().await?.into();
             json["address"] = site.name().into();
+            if view.templates.is_some() {
+                json["templates"]["how"] = building::TEMPLATES.into();
+            }
             if let Some(version) = version(using).await? {
                 json["version"] = version;
             }
@@ -847,6 +895,11 @@ async fn perform(
             }
             match FrontPages::new(&storage, &*server.host).get(caller).await {
                 Ok(front) => json["front_page"] = front.to_json(),
+                Err(Error::Refused(_)) => {}
+                Err(error) => return Err(error.into()),
+            }
+            match SearchEngines::new(&storage, &*server.host).get(caller).await {
+                Ok(search) => json["search_engines"] = search.to_json(),
                 Err(Error::Refused(_)) => {}
                 Err(error) => return Err(error.into()),
             }
@@ -996,6 +1049,11 @@ async fn perform(
         }
         Does::GetIcons => super::icons::get(&server.host, &storage, using, arguments).await?,
         Does::SaveIconSet => super::icons::save(&server.host, &storage, using, arguments).await?,
+        Does::SearchEngines => {
+            let (seen, changes) = api::search_changes(arguments.all.clone())?;
+            let engines = SearchEngines::new(&storage, &*server.host);
+            engines.change(caller, seen, &changes).await?.to_json()
+        }
     };
     Ok(json.into())
 }
@@ -1038,7 +1096,8 @@ mod tests {
             }
         }
         // An AI has all of this in front of it in every conversation.
-        assert!(tools.to_string().len() < 44_000, "{}", tools.to_string().len());
+        let long = tools.to_string().len();
+        assert!(long < 44_000, "{long}");
     }
 
     /// What browsers advise for the tools of a page, which are these too (record 0005, decision 39a).

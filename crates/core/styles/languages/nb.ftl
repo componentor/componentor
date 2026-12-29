@@ -2,6 +2,7 @@ elements-layout = Oppsett
 elements-text = Tekst
 elements-basic = Knapper og ikoner
 elements-media = Bilder og video
+elements-site = Fra nettstedet
 
 width-base = Datamaskin
 width-tablet = Nettbrett

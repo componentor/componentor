@@ -65,7 +65,12 @@ The **Event log** in the menu shows everything that each tool has done, and what
 
 - **You decide, for each tool.** Publishing and moving to the trash are off until you turn them on. It never gets to do more than you can.
 - **It can take back what it did itself.** A draft that it made goes to the trash then, as long as nobody else has worked on it and it was never published.
+<!-- before 0.5.0 -->
 - **It can make a new kind of content, such as recipes, if you allow it.** Visitors see the title, pictures and text of each one, but not its fields yet, and there is no page that lists them.
+<!-- from 0.5.0 -->
+- **It can make a new kind of content, such as recipes, if you allow it.** Visitors see the title, pictures and text of each one. Its fields, and a list of them, are shown where you put them, on a page or in a [template](templates.md).
+- **It can change the header, the footer and other [templates](templates.md), if you allow it.** They are around every page, so that is off until you turn it on.
+<!-- always -->
 - **Some things it never can:** change users or how people sign in, and delete anything for good.
 - **It ends by itself** after 30 days unless you renew it, or after 7 days without use.
 - **You can end it at any time** with **Disconnect**, under **AI connections**.

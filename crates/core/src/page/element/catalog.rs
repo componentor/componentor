@@ -6,7 +6,7 @@ use serde_json::{Map, Value as Json, json};
 
 use super::{DEFAULT_SLOT, Definition, Elements, Holds, Kind, LANGUAGES, Setting, Words, closest};
 use crate::icons;
-use crate::page::style;
+use crate::page::{style, value};
 
 /// The names of the styles, and of the groups of elements.
 static WORDS: LazyLock<[Words; LANGUAGES.len()]> = LazyLock::new(|| {
@@ -132,6 +132,12 @@ pub fn style_schemas() -> [Json; 2] {
                                     `primary-button`. The element gets its look, and follows it when it changes. The \
                                     design of the site says which there are.",
                 },
+                "from": {
+                    "type": ["object", "null"],
+                    "additionalProperties": { "type": ["string", "null"] },
+                    "description": "Settings that fill themselves in, such as `{\"text\": \"By {entry.author}\"}`. What the \
+                                    setting has itself is shown when there is none.",
+                },
             },
             "additionalProperties": false,
         }),
@@ -145,6 +151,10 @@ impl Definition {
         let setting = |setting: &Setting| {
             let mut json = setting.describe();
             json["name"] = setting.name.as_str().into();
+            // What it can show of the entry or the site instead of what is written here.
+            if let Some(values) = value::names_for(&setting.kind) {
+                json["values"] = values.into();
+            }
             json["label"] = text(&format!("setting-{}", setting.name)).into();
             if let Some(help) = text(&format!("setting-{}-help", setting.name)) {
                 json["help"] = help.into();
@@ -253,6 +263,8 @@ impl Setting {
             Kind::Link => json!({ "type": "link" }),
             Kind::Icon => json!({ "type": "icon" }),
             Kind::Video => json!({ "type": "video" }),
+            Kind::Menu => json!({ "type": "menu" }),
+            Kind::EntryType => json!({ "type": "entry_type" }),
         }
     }
 
@@ -264,6 +276,11 @@ impl Setting {
             Kind::TrueFalse => json!({ "type": "boolean" }),
             Kind::Select(choices) => json!({ "enum": choices }),
             Kind::Image => json!({ "type": "string", "description": "The id of a picture in the library." }),
+            Kind::Menu => json!({
+                "type": "string",
+                "description": "The id of a menu, or `header` or `footer` for the one that is chosen for that place.",
+            }),
+            Kind::EntryType => json!({ "type": "string", "description": "The name of a type, such as `post`." }),
             Kind::Link => json!({
                 "type": "string",
                 "description": "An address: on this site, such as `/about`, or with `https://`, `mailto:` or `tel:`.",

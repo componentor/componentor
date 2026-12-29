@@ -22,6 +22,7 @@
 //! | `menus` | [`Menus`]: the same for menus (record 0013) |
 //! | `design` | [`Designs`]: the design of the site (record 0005) |
 //! | `front_page` | [`FrontPages`]: what the front page shows (record 0017) |
+//! | `search` | [`SearchEngines`]: what the site says to search engines (record 0016) |
 //! | `saving` | a save that is done once, however often it's sent |
 //! | `edit`, `lifecycle`, `undo`, `marks`, `news`, `find`, `history`, `site` | the operations |
 
@@ -42,6 +43,7 @@ pub mod menus;
 mod news;
 mod past;
 mod saving;
+mod search;
 mod site;
 mod states;
 mod undo;
@@ -63,6 +65,7 @@ pub use menus::Menus;
 pub use news::{Called, News};
 pub use past::{MOST_BEHIND, MOST_BEHIND_FOR_AI};
 pub use saving::Save;
+pub use search::{SearchEngines, SearchView};
 pub use site::{SiteView, TypeView};
 pub use undo::{QUIET_MINUTES, UndoneSession};
 pub use uses::{EntryUse, Uses};

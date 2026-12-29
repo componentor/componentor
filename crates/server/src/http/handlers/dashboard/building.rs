@@ -6,16 +6,23 @@
 
 use std::sync::LazyLock;
 
-use componentor_core::Timestamp;
 use componentor_core::access::Action;
-use componentor_core::content::post_type::Editor;
+use componentor_core::content::fields;
+use componentor_core::content::menu::LOCATIONS;
+use componentor_core::content::post_type::{self, Editor};
+use componentor_core::content::template::{self, Part, Rule};
 use componentor_core::operations::Designs;
-use componentor_core::page::Elements;
+use componentor_core::page::{Elements, EntryList};
+use componentor_core::schema::{Field, FieldType, Location, MAIN_PICTURE};
+use componentor_core::visitors::shown_as;
+use componentor_core::{Error, Timestamp};
 use laravel::prelude::*;
 use serde_json::{Value as Json, json};
 use sha2::{Digest as _, Sha256};
 
 use super::content::{self, Desk, Details};
+use super::menus;
+use super::templates::Places;
 use super::visit::Visit;
 use crate::api::ServerHost;
 use crate::changes::id;
@@ -29,6 +36,9 @@ static CORE_TAG: LazyLock<String> = LazyLock::new(|| {
     let hash: String = hash.iter().take(8).map(|byte| format!("{byte:02x}")).collect();
     format!("\"{hash}\"")
 });
+
+/// How many lists somebody can ask for at once. The rest are asked for after that.
+const MOST_LISTS: usize = 10;
 
 /// Only our own scripts and pictures, and the core, which browsers count as something that is made while it runs.
 const POLICY: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob:; object-src 'none'; \
@@ -54,7 +64,7 @@ macro_rules! files {
     };
 }
 /// The page around the frame. `screen.js` begins, and gets the others.
-const FILES: [(&str, &[u8]); 28] = files!(
+const FILES: [(&str, &[u8]); 30] = files!(
     "screen.js",
     "core.js",
     "book.js",
@@ -64,6 +74,8 @@ const FILES: [(&str, &[u8]); 28] = files!(
     "dragging.js",
     "add.js",
     "panel.js",
+    "values.js",
+    "where.js",
     "controls.js",
     "marks.js",
     "pictures.js",
@@ -88,6 +100,7 @@ const FILES: [(&str, &[u8]); 28] = files!(
 pub fn routes(route: &mut Router) {
     route.get("/dashboard/entries/{id}/build", show);
     route.get("/dashboard/entries/{id}/build/page", canvas);
+    route.get("/dashboard/entries/{id}/build/lists", lists);
     route.get("/dashboard/builder/core.wasm", core);
     route.get("/dashboard/builder/{name}", |Params(name): Params<String>| async move {
         let found = FILES.iter().find(|(known, _)| *known == name);
@@ -130,6 +143,7 @@ fn texts(visit: &Visit) -> laravel::Result<serde_json::Map<String, Json>> {
         "history",
         "publish",
         "publish-changes",
+        "publish-without",
         "offline-title",
         "offline-text",
         "not-saved",
@@ -231,13 +245,52 @@ async fn show(
         // It's written, or can be read, on its own page.
         return super::visit::go(&visit.with_query(&content::page_of(opened.entry.id)));
     }
-    let details = Details::of(&visit, person, &desk, &opened).await?;
+    let details = match Details::of(&visit, person, &desk, &opened).await? {
+        Ok(details) => details,
+        Err(response) => return Ok(response),
+    };
     let design = Designs::new(desk.storage(), desk.host())
         .get(&content::caller(person))
         .await?;
+    let menus = match desk.menus().list(&content::caller(person), false).await {
+        Ok(menus) => menus,
+        // Whoever may not see them can't choose one, and still sees those that visitors see.
+        Err(Error::Refused(_)) => Vec::new(),
+        Err(error) => return Err(error.into()),
+    };
+    let (site, in_menus) = visitors::site_for_building(
+        &opened.entry.post.language,
+        menus.iter().map(|view| view.menu.id).collect(),
+        desk.elements().clone(),
+    )
+    .await?;
+    let places = LOCATIONS
+        .iter()
+        .map(|place| Ok((place.name.to_owned(), menus::name_of_place(&visit, place.name)?)));
+    let mut names = places.collect::<laravel::Result<Vec<_>>>()?;
+    names.extend(
+        menus
+            .iter()
+            .map(|view| (view.menu.id.to_string(), view.menu.name.clone())),
+    );
     let content::Opened { entry, .. } = &opened;
+    let mut given = visitors::given_for_building(entry, None, now()).await?;
+    if let (Some(all), Json::Array(more)) = (given["pictures"].as_array_mut(), in_menus.to_json(false)) {
+        all.extend(more);
+    }
     let mut data = details.for_page;
+    let part = Part::of(&entry.fields).map(Part::as_str);
+    let types = types_of(&visit, &desk).await?;
+    // Only a template says where it's used.
+    let places = if part.is_some() {
+        let places = Places::of(&visit, &desk, std::iter::once(&entry.fields)).await?;
+        let rules = Rule::all(&entry.fields);
+        json!({ "languages": places.languages.iter().map(|(tag, name)| [tag.as_str(), name]).collect::<Json>(), "entries": places.titles(&rules) })
+    } else {
+        Json::Null
+    };
     data.insert("builds", true);
+    data.insert("part", part);
     data.insert("widths", &Elements::built_in().catalog(visit.language.tag())["widths"]);
     data.insert("may_design", design.allowed.contains(&Action::ChangeDesign));
     data.insert(
@@ -251,8 +304,10 @@ async fn show(
             "labels": details.labels, "marks": details.marks, "texts": texts(&visit)?,
             "language": visit.language.tag(), "contentLanguage": entry.post.language.as_str(),
             "files": content::files(&visit)?, "address": format!("{}/page", content::build_of(entry.id)),
+            "lists": format!("{}/lists", content::build_of(entry.id)),
             "core": "/dashboard/builder/core.wasm",
-            "design": design.to_json(),
+            "design": design.to_json(), "site": site.to_json(), "menus": names, "part": part,
+            "given": given, "types": types, "places": places,
         }),
     );
     let page = visit.page("build", data).await?;
@@ -283,9 +338,80 @@ async fn canvas(
         return Ok(StatusCode::FORBIDDEN.into_response());
     }
     let entry = opened.entry;
-    let now = Timestamp::from_unix_millis(laravel::now().timestamp().as_millisecond());
-    let page = visitors::canvas(&entry, entry.post.published_at.unwrap_or(now), visit.language.tag()).await?;
+    let page = visitors::canvas(
+        &entry,
+        entry.post.published_at.unwrap_or_else(now),
+        visit.language.tag(),
+    )
+    .await?;
     Ok(page.for_building(CANVAS, CANVAS_LOOK))
+}
+
+fn now() -> Timestamp {
+    Timestamp::from_unix_millis(laravel::now().timestamp().as_millisecond())
+}
+
+/// The types that a list can show, each with the fields that have something to show by themselves.
+async fn types_of(visit: &Visit, desk: &Desk) -> laravel::Result<Json> {
+    let mut types = post_type::list(desk.storage()).await?;
+    types.retain(|ty| !ty.hidden && ty.name != template::TYPE);
+    let at: Vec<_> = types.iter().map(|ty| Location::PostType(ty.name.clone())).collect();
+    let fields = fields::of_each(desk.storage(), &at).await?;
+    let mut all = Vec::new();
+    for (ty, fields) in types.iter().zip(fields) {
+        let filters: Json = fields.0.iter().filter_map(filter).collect();
+        let fields = fields.0.iter().filter(|field| field.name != MAIN_PICTURE);
+        let fields = fields
+            .filter_map(|field| Some(json!({ "name": field.name, "label": field.label, "as": shown_as(&field.ty)? })));
+        all.push(json!({ "value": ty.name, "label": content::name_of(visit, ty)?, "fields": fields.collect::<Json>(), "filters": filters }));
+    }
+    Ok(all.into())
+}
+
+/// A field that a list can choose by, with what it can be when that isn't any text.
+fn filter(field: &Field) -> Option<Json> {
+    let choices: Json = match &field.ty {
+        FieldType::Text { multiline: false, .. }
+        | FieldType::Date { time: false }
+        | FieldType::Number { whole: true, .. } => Json::Null,
+        FieldType::Select {
+            choices,
+            multiple: false,
+        } => choices
+            .iter()
+            .map(|choice| json!({ "value": choice.value, "label": choice.label }))
+            .collect(),
+        FieldType::TrueFalse => json!([{ "value": "yes" }, { "value": "no" }]),
+        _ => return None,
+    };
+    Some(json!({ "value": field.name, "label": field.label, "choices": choices }))
+}
+
+/// What is in some lists, for somebody who has just put them on the page: `lists` has what each asks for.
+async fn lists(
+    Params(entry): Params<String>,
+    host: Inject<ServerHost>,
+    session: Session,
+    request: Request,
+) -> laravel::Result<Response> {
+    let visit = Visit::begin(session, request).await?;
+    let Some(person) = &visit.person else {
+        return Ok(StatusCode::UNAUTHORIZED.into_response());
+    };
+    let desk = match Desk::open(&visit, person, host).await? {
+        Ok(desk) => desk,
+        Err(response) => return Ok(response),
+    };
+    let opened = match content::open(&visit, person, &desk, &entry).await? {
+        Ok(opened) => opened,
+        Err(response) => return Ok(response),
+    };
+    let query = visit.request.uri().query().unwrap_or_default();
+    let asked = form_urlencoded::parse(query.as_bytes()).find(|(name, _)| name == "lists");
+    let asked: Option<Json> = asked.and_then(|(_, lists)| serde_json::from_str(&lists).ok());
+    let lists = asked.as_ref().and_then(Json::as_array).into_iter().flatten();
+    let lists: Vec<_> = lists.filter_map(EntryList::from_json).take(MOST_LISTS).collect();
+    Ok(Json(visitors::given_for_building(&opened.entry, Some(lists), now()).await?).into_response())
 }
 
 #[cfg(test)]

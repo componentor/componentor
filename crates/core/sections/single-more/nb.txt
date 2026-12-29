@@ -1,0 +1,17 @@
+Med flere innlegg under
+<section width="text" style="gap: space.3; paddingBlockEnd: space.10">
+  <heading level="1" from.text="{entry.title}"/>
+  <paragraph from.text="{entry.date}" style="color: color.soft"/>
+  <languages style="color: color.soft"/>
+  <picture from.picture="{entry.picture}" style="marginBlockStart: space.6; ratio: 16:9"/>
+</section>
+<content/>
+<spacer style="height: space.20"/>
+<section style="background: color.surface; gap: space.8">
+  <heading level="2">Les mer</heading>
+  <entries number="3" hide-section style="columns: 3; gap: space.8" style.tablet="columns: 2" style.phone="columns: 1">
+    <picture from.picture="{entry.picture}" style="ratio: 3:2"/>
+    <heading level="3" from.text="{entry.title}"/>
+    <paragraph from.text="{entry.date}" style="color: color.soft"/>
+  </entries>
+</section>

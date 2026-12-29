@@ -10,9 +10,9 @@ use componentor_core::access::Caller;
 use componentor_core::content::PostStatus;
 use componentor_core::files::FileKey;
 use componentor_core::operations::{Content, EntryEdit, EntryView};
-use componentor_core::ports::{Applied, ChangeQuery, Seq, Storage, StoredChange, Unused};
+use componentor_core::ports::{Applied, ChangeQuery, PlaceLeft, Seq, Storage, StoredChange, Unused};
 use componentor_core::{
-    ChangeSet, Error, Id, Kind, Page, Query, Record, Result, Revision, RevisionInfo, Row, Saved, Timestamp,
+    ChangeSet, Error, Id, Kind, LanguageTag, Page, Query, Record, Result, Revision, RevisionInfo, Row, Saved, Timestamp,
 };
 use componentor_migrations::testing::{connect, rows};
 use componentor_storage_conformance::World;
@@ -191,6 +191,16 @@ impl Storage for Pausing {
     async fn rows(&self, query: &Query, columns: &[&str]) -> Result<Vec<Row>> {
         yield_now().await;
         self.0.rows(query, columns).await
+    }
+
+    async fn places_left(&self, post_type: &str, language: &LanguageTag, slugs: &[String]) -> Result<Vec<PlaceLeft>> {
+        yield_now().await;
+        self.0.places_left(post_type, language, slugs).await
+    }
+
+    async fn published_parts(&self, size: u32) -> Result<Vec<Id>> {
+        yield_now().await;
+        self.0.published_parts(size).await
     }
 
     async fn changes_after(&self, after: Seq, limit: u32) -> Result<Vec<StoredChange>> {

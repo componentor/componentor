@@ -8,11 +8,16 @@
 //! |---|---|
 //! | `{{ text }}` | A setting. What it says is always escaped. |
 //! | `{{ inside }}` | The elements inside this one. |
+//! | `{{ entries }}` | The same, once for each entry that the element lists. |
+//! | `{{ content }}`, `{{ languages }}` | The content that a template is around, and the links to it in other languages. |
 //! | `{{ t.show }}` | One of the element's own texts, in the language of the page. |
 //! | `{{ symbol.play }}` | An icon that always is the same. |
+//! | `{{ site.name }}`, `{{ site.home }}` | What the site is called, and the address of its front page. |
+//! | `{{ menu }}` | A menu of the site, with its links. |
 //! | `{{ video.cover }}`, `{{ video.site }}` | What is in its frame until somebody presses it, and the site it plays from. |
 //! | `{% if caption %}…{% else %}…{% end %}` | Only when the setting says something. `{% if not … %}` too. |
 //! | `{% if look is quiet %}` | Only with that choice. |
+//! | `{% if content %}` | Only when there is any. The same with `entries` and `languages`. |
 //! | `{% if picture.file %}` | Only when the picture is there, and not in the trash. |
 //! | `{% if icon.drawn %}` | Only when the icon is there. One of the site's own can be deleted. |
 //!
@@ -40,6 +45,7 @@ const TAGS: &[&str] = &[
     "hr",
     "iframe",
     "li",
+    "nav",
     "ol",
     "p",
     "section",
@@ -103,10 +109,38 @@ pub(crate) enum Piece {
 pub(crate) enum Put {
     Setting(String),
     Inside,
+    /// What is around the page.
+    Around(Around),
     Words(String),
     Symbol(String),
     Cover(String),
     Site(String),
+    /// What the site is called.
+    SiteName,
+    /// The address of its front page.
+    SiteHome,
+}
+
+/// What an element shows that isn't on the page itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Around {
+    /// The entries of its list.
+    Entries,
+    /// The content that a template is around.
+    Content,
+    /// The other languages of the entry.
+    Languages,
+}
+
+impl Around {
+    fn find(name: &str) -> Option<Self> {
+        Some(match name {
+            "entries" => Self::Entries,
+            "content" => Self::Content,
+            "languages" => Self::Languages,
+            _ => return None,
+        })
+    }
 }
 
 #[derive(Debug)]
@@ -121,6 +155,8 @@ pub(crate) enum Test {
     Is(String, String),
     /// Whether the picture has a file that can be shown.
     File,
+    /// Whether there is any of it.
+    Any(Around),
     /// Whether an icon can be drawn.
     Drawn(String),
 }
@@ -343,6 +379,9 @@ impl<'a> Reading<'a> {
         Ok(match name.split_once('.') {
             None if name == "inside" => Put::Inside,
             None => {
+                if let Some(around) = Around::find(name) {
+                    return Ok(Put::Around(around));
+                }
                 self.kind(name)?;
                 Put::Setting(name.to_owned())
             }
@@ -353,6 +392,8 @@ impl<'a> Reading<'a> {
                 }
                 Put::Symbol(name.to_owned())
             }
+            Some(("site", "name")) => Put::SiteName,
+            Some(("site", "home")) => Put::SiteHome,
             Some((name, what)) => {
                 let is_video = matches!(self.kind(name)?, Kind::Video);
                 match what {
@@ -379,6 +420,8 @@ impl<'a> Reading<'a> {
                 return Err(format!("`{name}` is no picture"));
             }
             Test::File
+        } else if let Some(around) = Around::find(test) {
+            Test::Any(around)
         } else if let Some(name) = test.strip_suffix(".drawn") {
             if !matches!(self.kind(name)?, Kind::Icon) {
                 return Err(format!("`{name}` is no icon"));
@@ -401,11 +444,11 @@ impl<'a> Reading<'a> {
     fn check_in_text(&self, put: &Put) -> Result<(), String> {
         match put {
             Put::Setting(name) => match self.kind(name)? {
-                Kind::RichText | Kind::Text { .. } | Kind::Image | Kind::Icon => Ok(()),
+                Kind::RichText | Kind::Text { .. } | Kind::Image | Kind::Icon | Kind::Menu => Ok(()),
                 _ => Err(format!("`{name}` is nothing to show")),
             },
-            Put::Cover(_) => Err("an address isn't shown".into()),
-            Put::Inside | Put::Words(_) | Put::Symbol(_) | Put::Site(_) => Ok(()),
+            Put::Cover(_) | Put::SiteHome => Err("an address isn't shown".into()),
+            Put::Inside | Put::Around(_) | Put::Words(_) | Put::Symbol(_) | Put::Site(_) | Put::SiteName => Ok(()),
         }
     }
 
@@ -424,7 +467,9 @@ impl<'a> Reading<'a> {
         };
         let is_right = match (tag, name) {
             // An address is always one whole setting that was checked as one.
-            ("a", "href") => matches!(value, [Piece::Put(put)] if matches!(kind_of(put), Some(Kind::Link))),
+            ("a", "href") => {
+                matches!(value, [Piece::Put(put)] if *put == Put::SiteHome || matches!(kind_of(put), Some(Kind::Link)))
+            }
             ("iframe", "srcdoc") => matches!(value, [Piece::Put(Put::Cover(_))]),
             ("iframe", "sandbox") => match value {
                 [] => true,
@@ -433,7 +478,8 @@ impl<'a> Reading<'a> {
             },
             (_, name) if FIXED.contains(&name) => only(value, &|_| false),
             (_, name) if SPOKEN.contains(&name) => only(value, &|put| {
-                matches!(put, Put::Words(_) | Put::Site(_)) || matches!(kind_of(put), Some(Kind::Text { .. }))
+                matches!(put, Put::Words(_) | Put::Site(_) | Put::SiteName)
+                    || matches!(kind_of(put), Some(Kind::Text { .. }))
             }),
             _ => return Err(format!("`{name}` can't be on <{tag}>")),
         };

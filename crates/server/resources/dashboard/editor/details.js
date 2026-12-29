@@ -6,11 +6,19 @@ const isOwnPart = (name) => name === 'slug' || name === 'parent';
 
 export class Details {
   /** `root` has the fields. `say` gives a text, `labels` has what each field is called, also those that aren't here, and
-   * `changed` hears that somebody filled in something. `picture` makes the field for a picture from its element. */
-  constructor(root, { say, labels, changed, picture }) {
+   * `changed` hears that somebody filled in something. `picture` makes the field for a picture from its element, and `where` that for
+   * where a template is used. */
+  constructor(root, { say, labels, changed, picture, where }) {
     Object.assign(this, { root, say, labels });
-    this.fields = [...root.querySelectorAll('[data-field]')].map((element) => (element.dataset.kind === 'image' ? picture(element, this) : new Field(element)));
+    /** Somebody filled in something, in a field that hears of it by itself. */
+    this.told = () => {
+      this.follow();
+      changed();
+    };
+    this.fields = [...root.querySelectorAll('[data-field]')].map((element) => ({ image: picture, where }[element.dataset.kind]?.(element, this) ?? new Field(element)));
     for (const field of this.fields) {
+      // It tells by itself, when a line of it is finished.
+      if (field.kind === 'where') continue;
       field.element.addEventListener(field.name === 'slug' ? 'change' : 'input', () => {
         field.tidy();
         this.follow();
@@ -47,6 +55,21 @@ export class Details {
     const start = this.root.querySelector('[data-start]');
     const parent = this.fields.find(({ name }) => name === 'parent');
     if (start) start.textContent = parent?.input.selectedOptions[0]?.dataset.address || start.dataset.start;
+    this.find();
+  }
+
+  /** How it can look in a search engine, with what is filled in now. */
+  find() {
+    const found = this.root.querySelector('[data-in-search]');
+    if (!found) return;
+    const said = (name) => this.at(`field:${name}`)?.now();
+    const put = (part, text) => { found.querySelector(`[data-found-${part}]`).textContent = text; };
+    put('title', said('search_title')?.trim() || `${this.title || this.say('no-title')} · ${found.dataset.searchSite}`);
+    // The front page is at the address of the site, and says what the site is about.
+    const front = this.root.querySelector('[data-front-at]')?.dataset.frontAt;
+    put('text', said('search_description')?.trim() || (front && found.dataset.searchAbout) || found.dataset.searchStart || found.dataset.searchNone);
+    put('address', front ?? `${this.root.querySelector('[data-start]')?.textContent ?? ''}${this.at('slug')?.now() ?? ''}`);
+    this.root.querySelector('[data-found-hidden]').hidden = !said('search_hidden');
   }
 
   /** The field at a place, as marks and the history call one: `slug`, `parent` or `field:price`. */
@@ -64,7 +87,9 @@ export class Details {
     if (value === null || value === undefined || value === '') return '';
     if (what === 'setting:level') return this.say('style-level', { level: value });
     if (typeof value === 'boolean') return this.say(value ? 'value-yes' : 'value-no');
-    const { element } = (place && this.at(place)) || {};
+    const field = place && this.at(place);
+    if (field?.says) return field.says(value);
+    const { element } = field || {};
     if (!element) return textOf(value);
     return [value].flat().map((one) => {
       const option = [...element.querySelectorAll('option')].find((choice) => choice.value === one);
@@ -80,12 +105,20 @@ export class Details {
     const name = !error ? null
       : error.code === 'taken' ? (error.free ? 'address-taken' : 'address-taken-now')
         : part === 'slug' ? 'address-wrong' : part === 'parent' ? 'not-possible' : 'field-wrong';
+    // Not where nobody sees it.
+    if (name) field.element.closest('details')?.setAttribute('open', '');
     field.error(name && this.say(name, { free: error.free, field: field.label }));
   }
 
   /** Where the entry stands, right after it was saved. Until the side is brought up to date, it only knows what the entry was. */
   saved(stored) {
     this.stored = stored;
+    this.named(stored.title);
+    const found = this.root.querySelector('[data-in-search]');
+    if (found) {
+      found.dataset.searchStart = stored.start ?? '';
+      this.find();
+    }
     const { status, unpublished_changes: isChanged } = stored;
     if (status !== 'publish') return;
     const now = isChanged ? 'changed' : 'published';
@@ -94,9 +127,21 @@ export class Details {
     for (const discard of document.querySelectorAll('[data-discard]')) discard.hidden = now !== 'changed';
   }
 
+  /** What it's called where the page and the window say it: as it's stored, also when that was just now. */
+  named(title) {
+    const name = title.trim() || this.say('no-title');
+    // The builder has no trail.
+    const here = document.querySelector('.crumbs [aria-current="page"]');
+    if (here) here.textContent = name;
+    const { site } = document.querySelector('title').dataset;
+    document.title = site ? `${name} · ${site}` : name;
+  }
+
   /** What others see where somebody shares it. `picture` is an element, or null. */
   share(title, picture) {
-    this.root.querySelector('[data-shared-title]').textContent = title || this.say('no-title');
+    this.title = title.trim();
+    this.find();
+    this.root.querySelector('[data-shared-title]').textContent = this.at('field:search_title')?.now()?.trim() || title || this.say('no-title');
     const place = this.root.querySelector('[data-shared]');
     if (place.firstElementChild?.src === picture?.src && place.childElementCount === Number(Boolean(picture))) return;
     if (picture?.alt) picture.alt = '';

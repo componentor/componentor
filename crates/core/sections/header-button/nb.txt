@@ -1,0 +1,10 @@
+Med en knapp
+<section style="paddingBlock: space.4">
+  <container style="align: center; direction: row; gap: space.6; justify: between" style.phone="gap: space.4">
+    <logo/>
+    <container style="align: center; direction: row; gap: space.5" style.phone="gap: space.4">
+      <menu/>
+      <button style.phone="paddingInline: space.4">Ta kontakt</button>
+    </container>
+  </container>
+</section>

@@ -9,6 +9,10 @@
 {% if one or wanted %}{% if wanted %}<input type="hidden" name="language" value="{{ wanted }}">{% endif %}<button class="button button-solid">{{ label }}</button>
 {% else %}<c-menu class="menu-holder"><button class="button button-solid" type="button" popovertarget="new-in">{{ label }}{{ icon("down") }}</button><div class="menu" id="new-in" popover aria-label="{{ label }}">{% for language in languages %}<button name="language" value="{{ language.value }}" lang="{{ language.value }}">{{ language.name }}</button>{% endfor %}</div></c-menu>{% endif %}</form>{% endmacro %}
 
+{# How something can look in a search engine. The script keeps it up to date from the rest. The builder has more on its page, so
+   what is here has names that nothing else has. #}
+{% macro found(title, address, text, language, start="", site="", about="", without="") %}<div class="search-look" data-in-search data-search-site="{{ site }}" data-search-about="{{ about }}" data-search-start="{{ start }}" data-search-none="{{ without }}"><small data-found-address>{{ address }}</small><b lang="{{ language }}" data-found-title>{{ title }}</b><p lang="{{ language }}" data-found-text>{{ text }}</p></div>{% endmacro %}
+
 {# What is wrong with a field. The script fills it in. #}
 {% macro wrong(id) %}<p class="error" id="{{ id }}-error" hidden>{{ icon("alert") }}<span></span></p>{% endmacro %}
 
@@ -35,7 +39,7 @@
 {# The front page, in what is known about a page. The buttons belong to the form `entry`, and the builder does it without
    leaving the page. #}
 {% macro front_page(page) %}{% set front = page.front %}<div class="as-is" data-live="front">{% if front %}<div class="field"><span class="field-label">{{ t("front-page") }}</span>
-  {% if front.state == "is" %}<p class="front-mark">{{ icon("home") }}{{ t("front-page-is") }}</p><p class="help">{{ t("front-page-is-help", address=front.address) }}</p>
+  {% if front.state == "is" %}<p class="front-mark" data-front-at="{{ front.address }}">{{ icon("home") }}{{ t("front-page-is") }}</p><p class="help">{{ t("front-page-is-help", address=front.address) }}</p>
   {% elif front.state == "waits" %}<p class="front-mark">{{ icon("home") }}{{ t("front-page-waits") }}</p><p class="help">{{ t("front-page-waits-help") }}</p>
   {% elif front.state == "can" %}<p class="help">{{ t("front-page-use-help", address=front.address) }}</p>
   {% else %}<p class="help">{{ t("front-page-later") }}</p>{% endif %}

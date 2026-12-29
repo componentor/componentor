@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use super::{Access, Action, Caller, Connection, Permissions, Subject, Through, roles};
-use crate::content::PostStatus;
+use crate::content::{PostStatus, template};
 use crate::{Error, Id};
 
 pub(super) const ME: Id = Id::from_bytes([1; 16]);
@@ -37,6 +37,7 @@ const EVERYTHING: Permissions = Permissions {
     trash: true,
     types: true,
     upload: true,
+    templates: true,
     publish: true,
 };
 
@@ -177,12 +178,12 @@ fn creating_needs_no_entry() {
 #[test]
 fn an_ai_tool_never_has_more_than_its_person_or_its_permissions() {
     for (role, _) in roles::BUILT_IN {
-        for ty in ["post", "page", "recipe"] {
+        for ty in ["post", "page", "recipe", template::TYPE] {
             for status in PostStatus::ALL {
                 for author in [ME, SOMEONE] {
                     let subject = entry(ty, status, author);
                     let person = access(role, Through::Dashboard, true).allowed(&subject);
-                    for bits in 0_u8..128 {
+                    for bits in 0..=u8::MAX {
                         let may = Permissions {
                             read: bits & 1 != 0,
                             write: bits & 2 != 0,
@@ -190,11 +191,13 @@ fn an_ai_tool_never_has_more_than_its_person_or_its_permissions() {
                             publish: bits & 8 != 0,
                             types: bits & 32 != 0,
                             upload: bits & 64 != 0,
+                            templates: bits & 128 != 0,
                         };
                         let site = bits & 16 != 0;
                         // What it made itself it takes back with the permission to write.
                         let undone = access(role, ai(may), site).check_undo_making(&subject).is_ok();
-                        let may_undo = may.read && may.write && person.contains(&Action::Trash);
+                        let is_let = ty != template::TYPE || may.templates;
+                        let may_undo = is_let && may.read && may.write && person.contains(&Action::Trash);
                         assert_eq!(undone, may_undo, "{role} {status} {may:?}");
                         for action in access(role, ai(may), site).allowed(&subject) {
                             assert!(person.contains(&action), "{role} {action}");
@@ -207,7 +210,7 @@ fn an_ai_tool_never_has_more_than_its_person_or_its_permissions() {
                                 Action::Publish | Action::Unpublish => may.read && may.publish && site,
                                 _ => false,
                             };
-                            assert!(given, "{role} {action} {may:?}");
+                            assert!(is_let && given, "{role} {ty} {action} {may:?}");
                         }
                     }
                 }

@@ -14,20 +14,20 @@ const inOrder = (_, value) => (value && typeof value === 'object' && !Array.isAr
 export const isSame = (one, other) => JSON.stringify(one, inOrder) === JSON.stringify(other, inOrder);
 
 export class Book extends EventTarget {
-  /** `ask` is the core, `speaks` is the language of whoever works here, and `refused` hears what couldn't be done. `parted` hears what of somebody's work isn't where they put
+  /** `ask` is the core, `speaks` is the language of whoever works here, `site` has what the page can show of the site it's on, `given` what it can show of its entry and of others, and `refused` hears what couldn't be done. `parted` hears what of somebody's work isn't where they put
    * it, because others have changed the page meanwhile: see `merged`. `wroteOver` hears which elements somebody changed as they saw them, when
    * others have changed them since. */
-  constructor(ask, { page, pictures, language, speaks, refused, parted, wroteOver }) {
+  constructor(ask, { page, pictures, language, speaks, site, given, refused, parted, wroteOver }) {
     super();
     Object.assign(this, { ask, refused, parted, wroteOver });
-    this.take(this.ask({ do: 'open', page, pictures, language, speaks }), 'open');
+    this.take(this.ask({ do: 'open', page, pictures, language, speaks, site, given }), 'open');
   }
 
   /** What the core says that the page is now. `by` says where it was changed. */
-  take({ page, reminders, undo, redo, is_text_old: isTextOld }, by) {
+  take({ page, reminders, undo, redo, wants, is_text_old: isTextOld }, by) {
     /** The page before this change: what is gone now is there. */
     this.before = { page: this.page, found: this.found };
-    Object.assign(this, { page, reminders, undoes: undo, redoes: redo, isTextOld });
+    Object.assign(this, { page, reminders, wants, undoes: undo, redoes: redo, isTextOld });
     this.found = new Map();
     this.owners = new Map();
     for (const [element, owner] of walk(page.root)) {
@@ -35,6 +35,12 @@ export class Book extends EventTarget {
       this.owners.set(element.id, owner);
     }
     this.dispatchEvent(new CustomEvent('changed', { detail: { by } }));
+  }
+
+  /** What is in the lists that it `wants`. The page is the same, and shows more. */
+  give({ given, pictures }) {
+    this.wants = this.ask({ do: 'give', given, pictures }).wants;
+    this.dispatchEvent(new CustomEvent('given'));
   }
 
   find(id) {

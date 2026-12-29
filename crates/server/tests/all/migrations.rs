@@ -123,7 +123,7 @@ async fn posts_from_before_languages_get_the_main_language_and_a_group_each() {
 
         // The real sequence, on a database that has run release 0.1.0 as it was.
         let ran = Migrator::new(db.clone(), &SITE).forward(None, quiet).await.unwrap();
-        assert_eq!(ran.migrations.len(), 34);
+        assert_eq!(ran.migrations.len(), 36);
         assert_eq!(language::main(&storage).await.unwrap().as_str(), "en");
         let languages = language::list(&storage).await.unwrap();
         assert_eq!(languages.len(), 1);

@@ -16,7 +16,7 @@ use crate::files::FileKey;
 use crate::ports::{Clock, Rng};
 use crate::query::{Comparison, Filter, Query, Target};
 use crate::record::{Kind, Record, Scalar};
-use crate::{Error, Hlc, Id, Result, Timestamp};
+use crate::{Error, Hlc, Id, LanguageTag, Result, Timestamp};
 
 /// The status of what is in the trash.
 const TRASH: &str = "trash";
@@ -388,8 +388,58 @@ pub struct ChangeSet {
     pub room: Option<u64>,
     /// Which save of which window it is, when it's one.
     pub saved: Option<Saved>,
+    /// The entries that visitors find somewhere else after it.
+    pub moves: Vec<Move>,
     /// When it was made.
     pub at: Timestamp,
+}
+
+/// A place on the site: under what, and what it's called there. The address of an entry is made of its own place and those
+/// of the pages above it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Place {
+    /// The name of the entry's type.
+    pub post_type: String,
+    /// The language it's written in.
+    pub language: LanguageTag,
+    /// The page above it.
+    pub parent: Option<Id>,
+    /// The last part of its address.
+    pub slug: String,
+}
+
+/// A published entry changes places. It's written in the same transaction as the change, so that its old address leads to it
+/// from the moment that it has a new one (record 0016).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Move {
+    /// The entry.
+    pub entry: Id,
+    /// Where it was, if it leaves that.
+    pub leaves: Option<Left>,
+    /// Where visitors find it from now on. What was there before leads nowhere any more: the address is its own now.
+    pub takes: Option<Place>,
+}
+
+/// The place that an entry leaves.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Left {
+    /// The id of the line that remembers it.
+    pub id: Id,
+    /// The place.
+    pub place: Place,
+    /// How sure it is that the address was its own.
+    pub was: Holder,
+}
+
+/// Whether an entry had an address to itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Holder {
+    /// Visitors could see it there until now.
+    Public,
+    /// It was published before, and nobody else could be there meanwhile. Whether visitors ever saw it there isn't known.
+    Hidden,
+    /// It comes out of the trash, and somebody else may have taken its address.
+    Trashed,
 }
 
 /// The last save of a window that somebody writes in, with what came of it. It's written in the same transaction as the
@@ -439,6 +489,7 @@ impl ChangeSet {
                 leaves: Vec::new(),
                 room: None,
                 saved: None,
+                moves: Vec::new(),
                 at: clock.now(),
             },
             actions: BTreeMap::new(),
@@ -562,6 +613,11 @@ impl<C: Clock, R: Rng> ChangeSetBuilder<'_, C, R> {
     /// Remember which save this is.
     pub fn save(&mut self, saved: Saved) {
         self.changes.saved = Some(saved);
+    }
+
+    /// Say that an entry changes places.
+    pub(crate) fn moves(&mut self, moved: Move) {
+        self.changes.moves.push(moved);
     }
 
     /// Take field values as they are. Otherwise a write that changes them is refused, unless it comes

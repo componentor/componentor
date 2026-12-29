@@ -16,6 +16,7 @@ use crate::ports::Storage;
 use crate::query::{Filter, MAX_LIMIT, Query, Target};
 use crate::record::{Kind, Record, Scalar};
 use crate::schema::{Fields, Location};
+use crate::visitors;
 use crate::{Actor, ChangeSet, ChangeSetBuilder, Error, Guard, Hlc, Id, Operation, Result, RevisionInfo, Write};
 
 /// A version of an entry: the number of the live entry, and that of its working copy if it has one. As text
@@ -194,6 +195,7 @@ impl EntryView {
             "parent": self.parent.map(|id| id.to_string()),
             "fields": self.fields,
             "withheld_fields": self.withheld,
+            "start": visitors::description_of(&self.page),
             "pictures": self.pictures.to_json(self.working_copy),
             "icons": self.icons.to_json(self.working_copy, false),
             "reminders": self.page.reminders().iter().map(crate::page::Reminder::to_json).collect::<Json>(),

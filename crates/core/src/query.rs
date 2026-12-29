@@ -275,14 +275,17 @@ impl Query {
         Ok(())
     }
 
-    /// The kind's own columns that are called `names`.
+    /// The kind's own columns that are called `names`, and when it was changed.
     ///
     /// # Errors
     ///
-    /// Returns [`Error::Invalid`] when the kind has no such column of its own.
+    /// Returns [`Error::Invalid`] when the kind has no such column.
     pub fn columns(&self, names: &[&str]) -> Result<Vec<&'static Column>> {
         let own = self.kind.columns();
-        let find = |name: &&str| own.iter().find(|column| column.name == *name);
+        let find = |name: &&str| match *name {
+            "updated_at" => self.kind.column(name),
+            _ => own.iter().find(|column| column.name == *name),
+        };
         names
             .iter()
             .map(|name| find(name).ok_or_else(|| self.no_column(name)))

@@ -38,7 +38,7 @@ use super::stored::has;
 use crate::migrations::SITE;
 
 /// The tables that aren't compared, and why nobody would miss what only an earlier one has in them.
-pub const LEFT_OUT: [(&str, &str); 23] = [
+pub const LEFT_OUT: [(&str, &str); 24] = [
     ("sessions", LOGIN),
     ("links", LOGIN),
     ("connections", LOGIN),
@@ -66,6 +66,10 @@ pub const LEFT_OUT: [(&str, &str); 23] = [
     (
         "saves",
         "which save of a window was the last. What it saved is compared",
+    ),
+    (
+        "old_addresses",
+        "where entries were before. The entries are compared, with the addresses that they have",
     ),
     ("contact", "about the place where a site runs, and not about the site"),
     ("updates", "about the place where a site runs, and not about the site"),

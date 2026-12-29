@@ -88,7 +88,7 @@ const fn screens(does: Does) -> &'static [Screen] {
         Does::GetIcons | Does::SaveIconSet => &[Content, Entry, Menus],
         Does::GetMenus | Does::SaveMenu | Does::PlaceMenu => &[Menus],
         // Settings are for people, in the dashboard.
-        Does::Preview | Does::UploadAddress | Does::FrontPage => &[],
+        Does::Preview | Does::UploadAddress | Does::FrontPage | Does::SearchEngines => &[],
     }
 }
 
@@ -175,7 +175,7 @@ impl May {
             Does::PlaceMenu => menu(Action::PublishMenu),
             Does::GetIcons => self.icons.contains(&Action::UseIcon),
             Does::SaveIconSet => self.icons.contains(&Action::AddIcon),
-            Does::Preview | Does::UploadAddress | Does::FrontPage => false,
+            Does::Preview | Does::UploadAddress | Does::FrontPage | Does::SearchEngines => false,
         }
     }
 }

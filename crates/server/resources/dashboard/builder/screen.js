@@ -5,7 +5,7 @@ import { Leaving } from '../editor/leaving.js';
 import { notice } from '../editor/notices.js';
 import { entryFrom, Saver } from '../editor/saver.js';
 import { carry, clean, toAddress } from '../editor/text.js';
-import { api } from '../media/api.js';
+import { api, asMe } from '../media/api.js';
 import { $, $$, toast } from '../media/common.js';
 import { Leads } from '../leads.js';
 import { refresh } from '../refresh.js';
@@ -31,7 +31,9 @@ import { blocksFrom, pasteEdits } from './paste.js';
 import { Library } from './pictures.js';
 import { Tokens } from './tokens.js';
 import { CLOSED, EYE, PENCIL, Tree } from './tree.js';
+import { readyIn, Values } from './values.js';
 import { Waiting } from './waiting.js';
+import { WhereField } from './where.js';
 
 const isMac = /Mac|iP(hone|ad|od)/.test(navigator.platform);
 const SECTION = 'core/section';
@@ -71,11 +73,14 @@ class Builder extends HTMLElement {
     const ask = await core(data.core);
     const hints = Object.fromEntries(['heading', 'paragraph', 'list-item', 'button', 'link'].map((name) => [name, this.say(`hint-${name}`)]));
     this.waiting = new Waiting($('[data-notices]', this), this.say);
-    this.book = new Book(ask, { parted: (what) => this.parted(what), wroteOver: (elements) => this.saver.wroteOver(elements), page: data.entry.content, pictures: data.entry.pictures, language: data.contentLanguage, speaks: data.language, refused: (says) => this.refused(says) });
+    this.book = new Book(ask, { parted: (what) => this.parted(what), wroteOver: (elements) => this.saver.wroteOver(elements), page: data.entry.content, pictures: [...data.given.pictures, ...data.entry.pictures], language: data.contentLanguage, speaks: data.language, site: data.site, given: { ...data.given.given, pictures: undefined }, refused: (says) => this.refused(says) });
     this.design = new Design(ask, data.design);
     this.icons = new OwnIcons(ask, { template: $('[data-bring-icons]', this) });
     this.icons.learn(data.entry.icons);
-    this.catalog = new Catalog(ask({ do: 'elements', language: data.language }), { hints, design: this.design, own: this.icons, says: (word) => this.say(`code-${word}`) });
+    this.catalog = new Catalog(ask({ do: 'elements', language: data.language, part: data.part }), { menus: data.menus, types: data.types, hints, design: this.design, own: this.icons, says: (word) => this.say(`code-${word}`) });
+    this.values = new Values({ book: this.book, catalog: this.catalog, say: this.say, part: data.part, type: data.entry.type });
+    this.catalog.wordsOf = (pattern) => this.values.words(pattern);
+    this.lists = data.lists;
     this.sample = (what) => ask({ do: 'sample', ...what });
     this.chosen = null;
     /** Whether somebody chose it themselves, and didn't only come there. Only then does a key take it away. */
@@ -85,7 +90,7 @@ class Builder extends HTMLElement {
     /** The last thing that was written on the page, and is in the book. */
     this.heardLast = 0;
     this.library = new Library({ files: data.files, say: this.say, waiting: this.waiting });
-    this.library.learn(data.entry.pictures);
+    this.library.learn([...data.given.pictures, ...data.entry.pictures]);
     this.kinds = new Kinds(this.book);
     this.details = new Details($('[data-page-settings]', this), {
       say: this.say,
@@ -94,6 +99,7 @@ class Builder extends HTMLElement {
         this.share();
         this.saver.changed();
       },
+      where: (element, { told }) => new WhereField(element, { say: this.say, changed: told, part: data.part, types: data.types, places: data.places }),
       picture: (element) => new PictureField(element, { library: this.library, say: this.say, changed: () => {
         this.share();
         this.saver.changed();
@@ -101,7 +107,7 @@ class Builder extends HTMLElement {
     });
 
     this.frame = new Frame($('iframe', this), { heard: this.hears() });
-    const names = ['out', 'up', 'down', 'copy', 'remove', 'bold', 'italic', 'link', 'done', 'move', 'unknown', 'text-tools', 'add-before', 'add-after'];
+    const names = ['out', 'up', 'down', 'copy', 'remove', 'bold', 'italic', 'link', 'done', 'move', 'unknown', 'text-tools', 'add-before', 'add-after', 'from-none'];
     this.siteLook = await this.frame.open(data.address, { kinds: this.catalog.forFrame(), texts: Object.fromEntries(names.map((name) => [name, this.say(name)])), language: data.language });
     this.look = lookOf(this.siteLook);
     this.parts(this.look);
@@ -121,8 +127,11 @@ class Builder extends HTMLElement {
     this.listen();
     this.lookAs(this.frame.widthThatFits());
     this.show(true);
+    this.book.addEventListener('given', () => this.showPage(false, 'site'));
+    this.fillLists();
     this.book.addEventListener('changed', ({ detail }) => {
       this.show(false, detail.by);
+      this.fillLists();
       this.saver.changed();
     });
     this.waiting.addEventListener('changed', () => {
@@ -135,7 +144,28 @@ class Builder extends HTMLElement {
     for (const news of early) this.heard(news);
     if (await this.saver.bringBack()) toast(this.say('restored-text'));
     this.toggleAttribute('data-ready', true);
+    // Somebody pressed "Publish" where it couldn't be shown what there is to know about it.
+    if (new URLSearchParams(location.search).has('publish')) {
+      history.replaceState(null, '', location.pathname);
+      this.publish();
+    }
     this.ready({ saver: this.saver, put: (entry, stored) => this.putByTool(entry, stored) });
+  }
+
+  /** Ask the site what is in the lists that nobody has asked about yet. One question at a time, and the last answer counts for all of
+   * those that somebody chose meanwhile. */
+  async fillLists() {
+    if (this.isFilling) return;
+    this.isFilling = true;
+    while (this.book.wants.length) {
+      const asked = JSON.stringify(this.book.wants.slice(0, 10));
+      const answer = await fetch(`${this.lists}?lists=${encodeURIComponent(asked)}`, { headers: { accept: 'application/json' } }).then((found) => (found.ok ? found.json() : null), () => null);
+      // It's asked again when something else changes on the page.
+      if (!answer) break;
+      this.library.learn(answer.pictures);
+      this.book.give(answer);
+    }
+    this.isFilling = false;
   }
 
   /** An AI tool in this browser made the page into this. It's one step to undo, as what somebody does themselves. */
@@ -199,7 +229,9 @@ class Builder extends HTMLElement {
   /** Everything beside the page. */
   parts(look) {
     const { book, catalog, say, sample } = this;
-    const common = { book, catalog, say, sample, look };
+    const isPart = 'part' in this.dataset;
+    const { part } = this.dataset;
+    const common = { book, catalog, say, sample, look, isPart, part };
     this.tree = new Tree($('.build-tree', this), { ...common, choose: (id) => this.choose(id, 'tree'), act: (what, id) => this.act(what, id), near: (id) => this.frame.tell('near', { id }), name: (id, name) => this.name(id, name) });
     this.dragging = new Dragging({
       frame: this.frame,
@@ -231,9 +263,10 @@ class Builder extends HTMLElement {
       },
     });
     const taken = (tile) => {
-      const { type, section } = tile.dataset;
+      const { type, section, value } = tile.dataset;
+      if (value) return { type, value, blocks: [readyIn(value)] };
       if (type) return { type, blocks: [catalog.needs(type) || !catalog.textOf(type) ? catalog.example(type) : catalog.example(type)] };
-      return { type: SECTION, section, blocks: sample({ text: catalog.sections.find(({ name }) => name === section).text }).blocks };
+      return { type: SECTION, section, blocks: this.blocksOf(catalog.sections.find(({ name }) => name === section)) };
     };
     for (const root of [this.add.root, this.adder, $('[data-start]', this)]) this.dragging.from(root, '[data-type], [data-section]', taken);
     this.dragging.from(this.tree.root, '[role="treeitem"]', ({ dataset: { id } }) => this.tree.naming !== id && ({ id, type: book.find(id).type, blocks: [book.find(id)] }));
@@ -251,6 +284,7 @@ class Builder extends HTMLElement {
       hide: (id, isHidden) => this.hide(id, isHidden),
       leftOut: (back) => this.leftOut(back),
       kinds: this.kinds,
+      values: this.values,
       become: (id, kind) => this.become(id, kind),
       act: (what) => this.act(what),
     });
@@ -268,7 +302,9 @@ class Builder extends HTMLElement {
     const side = $('#build-design', this);
     if (side) this.tokens = new Tokens(side, { design: this.design, say, names: this.panel, waiting: this.waiting, save: () => this.saveDesign(), letGo: () => this.leaveDesign() });
     const start = $('[data-start] [data-tiles]', this);
-    start.append(...FIRST.map((name) => sectionTile(catalog.sections.find((section) => section.name === name), { sample, look })));
+    // A header or a footer can begin as any of its own.
+    const first = isPart ? catalog.sections : FIRST.map((name) => catalog.sections.find((section) => section.name === name));
+    start.append(...first.map((section) => sectionTile(section, { sample, look, isPart })));
     start.addEventListener('click', ({ target }) => {
       const { section } = target.closest('[data-section]')?.dataset ?? {};
       if (section) this.put({ section: catalog.sections.find(({ name }) => name === section) }, { end_of: null });
@@ -368,7 +404,7 @@ class Builder extends HTMLElement {
     const { length } = book.reminders;
     const missing = $('[data-missing]', this);
     missing.hidden = !length;
-    $('span', missing).textContent = length === 1 ? this.say('missing-one') : this.say('missing-many', { count: length });
+    $('span', missing).textContent = this.countReminders();
   }
 
   /** Choose an element, or nothing. `by` is where, so that the place somebody works in stays as it is. */
@@ -685,9 +721,16 @@ class Builder extends HTMLElement {
   }
 
   /** Something new was pressed or dropped. Some of it has to be chosen first, such as a picture. */
-  put({ type, section }, wanted) {
+  put({ type, section, value }, wanted) {
     const { catalog } = this;
-    if (section) return this.insert(this.sample({ text: section.text }).blocks, wanted);
+    if (section) return this.insert(this.blocksOf(section), wanted);
+    if (value) {
+      const at = this.placeFor(type, wanted);
+      if (!at) return this.announce('not-possible');
+      const holder = this.holderOf(at);
+      const isInList = holder !== null && [holder, ...this.book.above(holder)].some((id) => this.book.find(id).type === 'core/entries');
+      return this.insert([readyIn(value, isInList ? 'core/entries' : null)], at);
+    }
     const at = this.placeFor(type, wanted);
     if (!at) return this.announce('not-possible');
     const needs = catalog.needs(type);
@@ -696,10 +739,15 @@ class Builder extends HTMLElement {
     return this.insert([catalog.fresh(type)], at);
   }
 
+  /** The elements of a section that is made already. */
+  blocksOf({ text, is_ready: isReady }) {
+    return this.sample({ text, is_ready: isReady }).blocks;
+  }
+
   insert(blocks, wanted, { pictures } = {}) {
     let at = this.placeFor(blocks[0].type, wanted);
     if (!at) return null;
-    const isLoose = this.holderOf(at) === null && this.isOfSections && blocks[0].type !== SECTION;
+    const isLoose = this.holderOf(at) === null && this.isOfSections && ![SECTION, 'core/content'].includes(blocks[0].type);
     const all = isLoose ? [{ type: SECTION, slots: { default: blocks } }] : blocks;
     // Each new one is after the one before, so they are put there from the last.
     const edits = [...all].reverse().map((block) => ({ do: 'insert', block, at }));
@@ -728,7 +776,9 @@ class Builder extends HTMLElement {
 
   /** The elements in this one that somebody can write in, with itself. */
   wordsIn(id) {
-    const { type } = this.book.find(id);
+    const { type, style } = this.book.find(id);
+    // Nobody writes what comes from the entry.
+    if (style?.from?.text) return [];
     if (this.catalog.textOf(type)) return [id];
     return this.book.inside(id).flatMap((child) => this.wordsIn(child.id));
   }
@@ -739,10 +789,10 @@ class Builder extends HTMLElement {
   }
 
   /** Something was let go. */
-  land({ id, type, section, blocks }, at) {
+  land({ id, type, section, value, blocks }, at) {
     if (id) return this.move(id, at);
     if (section) return this.insert(blocks, at);
-    return this.put({ type }, at);
+    return this.put({ type, value }, at);
   }
 
   move(id, wanted) {
@@ -1022,6 +1072,7 @@ class Builder extends HTMLElement {
       },
       stray: (what) => this.strayed(what),
       stale: () => this.showPage(true),
+      strip: ({ height }) => $('.build-told', this).style.setProperty('--strip', `${height}px`),
       joined: (what) => this.join(what),
       split: (what) => this.split(what),
       pasted: (what) => this.pasteInText(what),
@@ -1099,7 +1150,7 @@ class Builder extends HTMLElement {
     this.addAt = at;
     const holder = this.holderOf(at);
     this.more.begin();
-    this.more.only(holder && this.book.find(holder).type);
+    this.more.only(holder && this.book.find(holder).type, [holder, ...(holder ? this.book.above(holder) : [])].some((id) => id && this.book.find(id).type === 'core/entries'));
     const { adder } = this;
     this.isAdded = false;
     adder.showPopover();
@@ -1366,8 +1417,10 @@ class Builder extends HTMLElement {
 
   /** What others see where somebody shares the page. */
   share() {
-    const { main_picture: main } = this.details.filled(this.entry).fields;
-    this.details.share(this.headline.value, main?.picture ? this.library.shotOf(main.picture) : null);
+    const { search_picture: own, main_picture: main, stays } = this.details.filled(this.entry).fields;
+    if ('part' in this.dataset) this.frame.tell('stays', { stays: Boolean(stays) });
+    const picture = own?.picture ?? main?.picture;
+    this.details.share(this.headline.value, picture ? this.library.shotOf(picture) : null);
   }
 
   /** The title from others, also in the middle of it: the cursor stays at the same words. */
@@ -1459,7 +1512,8 @@ class Builder extends HTMLElement {
 
   async publish() {
     this.frame.tell('stop');
-    if ((this.book.reminders.length || this.waiting.told.length) && !(await this.remind())) return;
+    const news = 'part' in this.dataset ? await this.beforePublishing() : [];
+    if ((news.length || this.book.reminders.length || this.waiting.told.length) && !(await this.remind(news))) return;
     if (!(await this.flush())) return;
     const button = $('[data-do="publish"]', this);
     button.setAttribute('aria-busy', 'true');
@@ -1499,14 +1553,45 @@ class Builder extends HTMLElement {
     return this.say(reasons[code] ?? (status ? 'publish-failed' : 'publish-offline'));
   }
 
-  /** What people who listen to the page would miss, once more before everybody can. It never stops anybody. */
-  remind() {
-    const dialog = $('#build-reminder', this);
+  /** What happens to the site when this template is published, as the site says it: `[{ title, text }]`. */
+  async beforePublishing() {
+    try {
+      const answer = await fetch(`/dashboard/templates/${this.saver.id}/before`, { headers: { accept: 'application/json', ...asMe() } });
+      return answer.ok ? (await answer.json()).says : [];
+    } catch {
+      // Publishing says what is wrong, if anything is.
+      return [];
+    }
+  }
+
+  /** What stands on the page without a word from whoever makes it, or what people who listen to it would miss. */
+  countReminders() {
     const { reminders } = this.book;
+    const kind = reminders.length && reminders.every(({ lacks }) => lacks === 'words') ? 'examples' : 'missing';
+    return reminders.length === 1 ? this.say(`${kind}-one`) : this.say(`${kind}-many`, { count: reminders.length });
+  }
+
+  /** What to know once more before everybody sees it: `news` about the site, what is only an example, and what people who listen to
+   * the page would miss. It never stops anybody. */
+  remind(news = []) {
+    const dialog = $('#build-reminder', this);
+    const examples = this.book.reminders.filter(({ lacks }) => lacks === 'words');
+    const reminders = this.book.reminders.filter(({ lacks }) => lacks !== 'words');
     const { told } = this.waiting;
-    $('h2', dialog).textContent = told.length ? this.say('not-with') : reminders.length === 1 ? this.say('missing-one') : this.say('missing-many', { count: reminders.length });
-    $('#build-reminder-text', dialog).textContent = this.say(told.length ? 'not-with-text' : 'missing-text');
+    const first = told.length ? 'not-with' : news.length ? null : examples.length ? 'examples' : 'missing';
+    const title = $('h2', dialog);
+    title.textContent = told.length ? this.say('not-with') : news.length ? news[0].title : this.countReminders();
+    const text = $('#build-reminder-text', dialog);
+    text.textContent = first ? this.say(`${first}-text`) : news[0].text;
     const list = $('ul', dialog);
+    /** Nothing is done "anyway" when there's nothing that speaks against it. */
+    const go = $('[data-go]', dialog);
+    const label = () => {
+      go.textContent = this.say(told.length || this.book.reminders.length ? 'publish-without' : 'publish');
+    };
+    label();
+    /** What comes after the first says what it is. */
+    const about = (kind, all) => (all.length && kind !== first ? [make('li', { className: 'build-reminders-about' }, this.say(`${kind}-text`))] : []);
     return new Promise((answered) => {
       let isGoing = false;
       const left = told.map(({ title, text, acts, notice }) => {
@@ -1519,7 +1604,33 @@ class Builder extends HTMLElement {
         });
         return make('li', {}, make('span', {}, make('b', {}, title), ' ', text), button);
       });
-      list.replaceChildren(...left, ...reminders.map(({ element, lacks }) => {
+      const texts = examples.map(({ element, text: words }) => {
+        const show = make('button', { type: 'button', className: 'button button-line button-small' }, this.say('examples-write'));
+        show.addEventListener('click', () => {
+          dialog.close();
+          this.showMissing(element);
+          if (!isSmall()) this.frame.tell('write', { id: element });
+        });
+        const keep = make('button', { type: 'button', className: 'button button-quiet button-small' }, this.say('examples-right'));
+        keep.addEventListener('click', () => {
+          this.book.edit([{ do: 'set_style', block: element, style: { example: null } }], { about: [element], by: 'panel' });
+          const next = row.nextElementSibling ?? row.previousElementSibling;
+          row.remove();
+          if (first === 'examples') {
+            const isLeft = this.book.reminders.length > 0;
+            title.textContent = isLeft ? this.countReminders() : this.say('examples-none');
+            text.hidden = !isLeft;
+          }
+          label();
+          (next?.querySelector('button') ?? go).focus();
+          this.announce('examples-kept');
+        });
+        const row = make('li', { className: 'is-example' }, make('q', {}, words), make('span', { className: 'buttons' }, show, keep));
+        return row;
+      });
+      text.hidden = false;
+      const more = news.slice(told.length ? 0 : 1).map(({ title, text }) => make('li', {}, make('span', {}, make('b', {}, title), ' ', text)));
+      list.replaceChildren(...left, ...more, ...about('examples', examples), ...texts, ...about('missing', reminders), ...reminders.map(({ element, lacks }) => {
         const found = this.book.find(element);
         const button = make('button', { type: 'button', className: 'button button-line button-small' }, this.say(lacks === 'name' ? 'give-name' : 'describe'));
         button.addEventListener('click', () => {
@@ -1529,7 +1640,7 @@ class Builder extends HTMLElement {
         const shot = found.props?.picture && this.library.shotOf(found.props.picture);
         return make('li', {}, make('span', { className: 'build-picture' }, shot || ''), make('span', {}, make('b', {}, this.catalog.label(found.type)), ' ', this.say(`lacks-${lacks}`)), button);
       }));
-      $('[data-go]', dialog).onclick = () => {
+      go.onclick = () => {
         isGoing = true;
         dialog.close();
       };

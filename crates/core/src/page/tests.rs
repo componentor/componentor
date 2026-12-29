@@ -189,7 +189,7 @@ fn random_element(dice: &Dice, depth: usize, unknown: bool) -> Json {
             "type": "core/list", "props": { "ordered": dice.below(2) == 0 }, "slots": { "default": several(4, &item) },
         })
     };
-    let kinds = if unknown { 13 } else { 12 };
+    let kinds = if unknown { 14 } else { 13 };
     let mut element = match dice.below(kinds) {
         6 | 7 => {
             let inside = || random_element(dice, depth + 1, unknown);
@@ -206,6 +206,14 @@ fn random_element(dice: &Dice, depth: usize, unknown: bool) -> Json {
             "title": *dice.one(&TEXTS),
         } }),
         11 => json!({ "type": *dice.one(&["core/spacer", "core/divider"]) }),
+        12 => match dice.below(3) {
+            0 => json!({ "type": "core/logo", "props": { "picture": PICTURES[dice.below(5)] } }),
+            1 => json!({ "type": "core/logo" }),
+            _ => json!({ "type": "core/menu", "props": {
+                "menu": *dice.one(&["header", "footer", PICTURES[0]]), "look": *dice.one(&["line", "column"]),
+                "label": *dice.one(&TEXTS),
+            } }),
+        },
         0 => {
             let mut props = text();
             props["level"] = json!(1 + dice.below(6));
@@ -433,10 +441,34 @@ pub(super) fn assert_safe(html: &str) {
         }
         let (name, attributes) = tag.split_once(' ').unwrap_or((tag, ""));
         let allowed: &[&str] = match name {
-            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "ul" | "ol" | "li" | "blockquote" | "section" | "hr"
-            | "details" => &["data-block", "class"],
-            "strong" | "em" | "figcaption" | "small" | "summary" => &[],
-            "a" => &["data-block", "class", "href", "aria-label"],
+            "nav" => &["data-block", "class", "aria-label"],
+            "button" => &[
+                "class",
+                "type",
+                "popovertarget",
+                "popovertargetaction",
+                "aria-label",
+                "title",
+            ],
+            "ul" => &["data-block", "class", "id", "popover"],
+            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "ol" | "li" | "blockquote" | "section" | "hr" => {
+                &["data-block", "class"]
+            }
+            "details" => &["data-block", "class", "open"],
+            "summary" => &["aria-label"],
+            "strong" | "em" | "figcaption" | "small" => &[],
+            "a" => &[
+                "data-block",
+                "class",
+                "href",
+                "aria-label",
+                "aria-current",
+                "hreflang",
+                "lang",
+                "target",
+                "rel",
+                "title",
+            ],
             "iframe" => &["srcdoc", "title", "scrolling", "sandbox", "allow", "allowfullscreen"],
             "path" => &["d"],
             "p" => &["data-block", "class", "aria-hidden"],
@@ -444,7 +476,7 @@ pub(super) fn assert_safe(html: &str) {
             "input" => &["class", "type", "id"],
             "label" => &["for"],
             "span" => &["data-block", "class", "role", "aria-label", "aria-hidden"],
-            "div" => &["data-block", "class", "aria-hidden"],
+            "div" => &["data-block", "class", "aria-hidden", "id", "popover"],
             "picture" => &["class"],
             "source" => &["media", "srcset"],
             "img" => &[
@@ -1204,4 +1236,61 @@ fn what_is_where_it_was_is_found_for_all_at_once() {
         }
     }
     assert!(stayed > 100 && left > 100, "{stayed} {left}");
+}
+
+/// What came with something that was made already is known until somebody has written something else, whichever way.
+#[test]
+fn an_example_is_one_until_somebody_writes() {
+    let dice = Dice::new(1);
+    let text = "<section>\n  <heading level=\"2\">What you do</heading>\n  <paragraph>1</paragraph>\n  <button>Order</button>\n</section>";
+    let page = Page::from_new_text(text, &Elements::built_in(), &dice)
+        .unwrap()
+        .as_examples();
+    let left = |page: &Page| -> Vec<String> {
+        let all = page.elements().filter_map(crate::page::Element::example);
+        all.map(str::to_owned).collect()
+    };
+    assert_eq!(left(&page), ["What you do", "Order"]);
+    // It's stored, the code says nothing about it, and it's still one after something else has changed there.
+    let stored = Page::from_json(&page.to_json(), &Elements::built_in()).unwrap();
+    assert_eq!(left(&stored), ["What you do", "Order"]);
+    assert_eq!(page.to_text(false).trim(), text);
+    let in_code = |from: &Page, was: &str, now: &str| {
+        let edits = from
+            .edits_from_text(&from.to_text(false).replace(was, now), &dice)
+            .unwrap();
+        from.edited(&edits, &dice).unwrap().page
+    };
+    let wide = in_code(
+        &page,
+        "<heading level=\"2\">",
+        "<heading level=\"2\" style=\"color: color.soft\">",
+    );
+    assert_eq!(left(&wide), ["What you do", "Order"]);
+    let written = in_code(&wide, "What you do", "We bake");
+    assert_eq!(left(&written), ["Order"]);
+    let id = page
+        .elements()
+        .find(|element| element.plain() == Some("What you do"))
+        .unwrap()
+        .id();
+    let replace = |text: &str| Edit::ReplaceText {
+        block: id,
+        text: text.into(),
+        marks: Vec::new(),
+    };
+    let written = page.edited(&[replace("We bake")], &dice).unwrap().page;
+    assert_eq!(left(&written), ["Order"]);
+    assert_eq!(
+        left(&written.edited(&[replace("What you do")], &dice).unwrap().page),
+        ["What you do", "Order"]
+    );
+    // Somebody can say that it's right as it is, and the same words written by a person are no example.
+    let style = json!({ "example": null }).as_object().unwrap().clone();
+    let kept = page.edited(&[Edit::SetStyle { block: id, style }], &dice).unwrap().page;
+    assert_eq!(left(&kept), ["Order"]);
+    assert!(left(&Page::from_new_text(text, &Elements::built_in(), &dice).unwrap()).is_empty());
+    // A copy of an example is one too.
+    let copy = Edit::Duplicate { block: id, copy: None };
+    assert_eq!(left(&page.edited(&[copy], &dice).unwrap().page).len(), 3);
 }

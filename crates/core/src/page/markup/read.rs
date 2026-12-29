@@ -10,6 +10,7 @@ use super::{MAX_TEXT, Places};
 use crate::page::element::{DEFAULT_SLOT, Definition, Elements, Kind};
 use crate::page::style::{self, Takes};
 use crate::page::text::{Mark, MarkKind, Text};
+use crate::page::value::FROM;
 use crate::page::{BlockId, MAX_DEPTH, MAX_ELEMENTS, Page, Reading, too_deep};
 use crate::ports::Rng;
 use crate::{Error, Result};
@@ -153,6 +154,10 @@ impl<'a> Source<'a> {
             let mut json = serde_json::json!({ "id": id.as_str(), "type": node.ty, "version": version });
             json["props"] = node.props.clone().into();
             json["style"] = node.style.clone().into();
+            if let Some(json) = json.as_object_mut() {
+                let definition = reading.elements.get(&node.ty, version).cloned();
+                crate::page::say_no_picture(json, definition.as_deref());
+            }
             let known = Places::from([(id, node.at)]);
             let element = reading.element(&json, parent, 1);
             let mut element = element.map_err(|error| self.about(&known, id, &error))?;
@@ -711,11 +716,22 @@ fn attribute(node: &mut Node, definition: Option<&Definition>, at: usize, name: 
         }
         return Ok(());
     }
-    if style::WORDS.contains(&name) {
+    if style::IN_CODE.contains(&name) {
         let Value::Text(text) = value else {
             return wrong(at, format!("put the value of `{name}` in quotes: `{name}=\"…\"`"));
         };
         node.style.insert(name.to_owned(), text.into());
+        return Ok(());
+    }
+    if let Some(setting) = name.strip_prefix("from.") {
+        let Value::Text(text) = value else {
+            return wrong(
+                at,
+                format!("put the value of `{name}` in quotes: `{name}=\"{{entry.title}}\"`"),
+            );
+        };
+        let from = node.style.entry(FROM).or_insert_with(|| Map::new().into());
+        from[setting] = text.into();
         return Ok(());
     }
     if name == "more.settings" {
@@ -726,7 +742,9 @@ fn attribute(node: &mut Node, definition: Option<&Definition>, at: usize, name: 
         return Ok(());
     }
     if name.contains('.') {
-        let about = format!("there's no `{name}`. For narrower screens there are `style.tablet` and `style.phone`");
+        let about = format!(
+            "there's no `{name}`. For narrower screens there are `style.tablet` and `style.phone`, and for a value of the entry `from.text`"
+        );
         return wrong(at, about);
     }
     let kind = definition

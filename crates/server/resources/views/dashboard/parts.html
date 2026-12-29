@@ -92,4 +92,4 @@
 {% macro contact_switch(on) %}<label class="choice"><input class="switch" type="checkbox" role="switch" name="contact" value="on" aria-describedby="contact-help"{% if on %} checked{% endif %}><span>{{ t("contact-allow") }}</span><span class="help" id="contact-help">{{ t("contact-what") }}</span></label>{% endmacro %}
 
 {# The pages of the settings, for those who may open more than one. #}
-{% macro settings_tabs(here) %}<nav class="tabs" aria-label="{{ t("menu-settings") }}">{% for link, name in [("connections", "ai-connections"), ("front-page", "front-page"), ("version", "version")] %}<a href="/dashboard/settings/{{ link }}"{% if link == here %} aria-current="page"{% endif %}>{{ t(name) }}</a>{% endfor %}</nav>{% endmacro %}
+{% macro settings_tabs(here) %}<nav class="tabs" aria-label="{{ t("menu-settings") }}">{% for link, name in [("connections", "ai-connections"), ("front-page", "front-page"), ("search", "search-engines"), ("version", "version")] %}<a href="/dashboard/settings/{{ link }}"{% if link == here %} aria-current="page"{% endif %}>{{ t(name) }}</a>{% endfor %}</nav>{% endmacro %}

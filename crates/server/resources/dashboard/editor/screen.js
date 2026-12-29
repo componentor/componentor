@@ -46,7 +46,10 @@ class Editor extends HTMLElement {
     this.details = new Details(this, {
       labels,
       say: (...what) => this.say(...what),
-      changed: () => this.changed(),
+      changed: () => {
+        this.changed();
+        this.shared();
+      },
       picture: (element, details) => new PictureField(element, this, details),
     });
     this.entry = entryFrom(entry);
@@ -144,8 +147,10 @@ class Editor extends HTMLElement {
 
   /** What people see when someone shares it. A drawing can't be shown there. */
   shared() {
-    const figure = this.details.at('field:main_picture')?.element.querySelector('[data-picture]');
-    const isShown = figure?.dataset.state === 'placed' && !figure.querySelector('.is-drawing');
+    // The one that was chosen for that, or else the main picture.
+    const figures = ['search_picture', 'main_picture'].map((name) => this.details.at(`field:${name}`)?.element.querySelector('[data-picture]'));
+    const figure = figures.find((one) => one?.dataset.state === 'placed');
+    const isShown = figure && !figure.querySelector('.is-drawing');
     this.details.share(this.headline.value, isShown ? copyOfShot(figure) : null);
   }
 

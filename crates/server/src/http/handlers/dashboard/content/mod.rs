@@ -15,15 +15,16 @@ use std::sync::Arc;
 
 use componentor_core::access::{Caller, Through, roles};
 use componentor_core::content::post_type::{self, Editor};
-use componentor_core::content::{PostStatus, PostType};
+use componentor_core::content::{PostStatus, PostType, template};
 use componentor_core::operations::{Content, Host as _, Icons, Library, Menus};
 use componentor_core::page::{Effort, Elements};
-use componentor_core::schema::{Field, MAIN_PICTURE};
+use componentor_core::schema::{Field, MAIN_PICTURE, SEARCH_DESCRIPTION, SEARCH_HIDDEN, SEARCH_PICTURE, SEARCH_TITLE};
 use componentor_core::{Error, Id};
 use componentor_store_laravel::LaravelStore;
 use laravel::http::Method;
 use laravel::prelude::*;
 
+use super::templates;
 use super::visit::Visit;
 use crate::api::ServerHost;
 use crate::changes::id;
@@ -51,18 +52,40 @@ pub fn routes(route: &mut Router) {
 /// What a field is called. The main picture is ours, so it has a name in every language until someone gives it one. Where a
 /// page is built, it's only for sharing.
 fn label_of(visit: &Visit, ty: &PostType, field: &Field) -> laravel::Result<String> {
-    if field.name == MAIN_PICTURE && field.label == field.name {
+    if let Some(name) = search_text(field) {
+        visit.text(name)
+    } else if field.name == MAIN_PICTURE && field.label == field.name {
         visit.text(match ty.editor {
             Editor::Writes => "picture-main",
             Editor::Builds => "picture-for-sharing",
         })
+    } else if ty.name == template::TYPE && field.name == template::STAYS {
+        visit.text("template-stays")
+    } else if ty.name == template::TYPE && field.name == template::WHERE {
+        visit.text("template-where")
     } else {
         Ok(field.label.clone())
     }
 }
 
+/// The name of the text for a field that is ours, about search engines (record 0016). One that the site made itself has a label
+/// of its own.
+fn search_text(field: &Field) -> Option<&'static str> {
+    let name = match field.name.as_str() {
+        SEARCH_TITLE => "search-title",
+        SEARCH_DESCRIPTION => "search-description",
+        SEARCH_PICTURE => "search-picture",
+        SEARCH_HIDDEN => "search-hidden",
+        _ => return None,
+    };
+    (field.label == field.name).then_some(name)
+}
+
 /// The list of a type.
 pub fn list_of(ty: &str) -> String {
+    if ty == template::TYPE {
+        return templates::PAGE.to_owned();
+    }
     format!("/dashboard/content/{ty}")
 }
 
@@ -96,6 +119,7 @@ pub fn name_of(visit: &Visit, ty: &PostType) -> laravel::Result<String> {
     Ok(match ty.name.as_str() {
         "post" => visit.text("menu-posts")?,
         "page" => visit.text("menu-pages")?,
+        template::TYPE => visit.text("menu-templates")?,
         _ => ty.label.clone(),
     })
 }

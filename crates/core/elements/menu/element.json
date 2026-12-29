@@ -1,0 +1,13 @@
+{
+  "type": "core/menu",
+  "version": 1,
+  "group": "site",
+  "icon": "M4 6.500h16M4 12h16M4 17.500h10",
+  "settings": [
+    { "name": "menu", "type": "menu" },
+    { "name": "look", "type": "select", "choices": ["line", "column"] },
+    { "name": "label", "type": "text", "max": 200 }
+  ],
+  "styles": ["typography", "margin", "place"],
+  "example": {}
+}

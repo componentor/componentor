@@ -45,7 +45,7 @@ async fn visit<S: Storage>(storage: &S, path: &[&str]) -> Shown {
     let parts: Vec<String> = path.iter().map(|part| (*part).to_owned()).collect();
     match visitors.at(&parts).await.expect("something is there") {
         At::Entry(shown) => *shown,
-        At::Newest(_) => panic!("it's the front page"),
+        other => panic!("it's no entry: {other:?}"),
     }
 }
 

@@ -4,6 +4,7 @@ use serde_json::{Map, Value as Json};
 
 use super::{Definition, Kind, Setting, Video, one_line};
 use crate::content::icon_set::own_icon;
+use crate::content::menu::{LOCATIONS, location};
 use crate::icons;
 use crate::page::text::{Text, check_href};
 use crate::schema::describe;
@@ -83,6 +84,10 @@ impl Setting {
         };
         match &self.kind {
             Kind::Number { min, max } => {
+                if !self.required && props.get(name).is_none_or(Json::is_null) {
+                    props.remove(name);
+                    return Ok(());
+                }
                 let value = props.get(name).and_then(Json::as_u64);
                 if !value.is_some_and(|value| (*min..=*max).contains(&value)) {
                     return wrong(&format!("a whole number from {min} to {max}"), props.get(name));
@@ -98,6 +103,10 @@ impl Setting {
                 }
             }
             Kind::Image => {
+                if !self.required && props.get(name).is_none_or(Json::is_null) {
+                    props.remove(name);
+                    return Ok(());
+                }
                 let id = props.get(name).and_then(Json::as_str);
                 let Some(id) = id.and_then(|id| id.parse::<Id>().ok()) else {
                     return wrong("the id of a picture", props.get(name));
@@ -147,6 +156,33 @@ impl Setting {
                         &format!("the id of one of the site's own icons, or the name of an icon: `{names}`"),
                         Some(value),
                     );
+                }
+            }
+            Kind::Menu => {
+                let value = props.entry(name.clone()).or_insert_with(|| LOCATIONS[0].name.into());
+                let known = value.as_str().and_then(|menu| {
+                    let place = location(menu).map(|place| place.name.to_owned());
+                    place.or_else(|| Some(menu.parse::<Id>().ok()?.to_string()))
+                });
+                let Some(known) = known else {
+                    let places = LOCATIONS.map(|place| place.name).join("`, `");
+                    return wrong(
+                        &format!("the id of a menu, or the place of one: `{places}`"),
+                        Some(value),
+                    );
+                };
+                *value = known.into();
+            }
+            Kind::EntryType => {
+                let value = props.entry(name.clone()).or_insert_with(|| "post".into());
+                let is_name = |name: &str| {
+                    let mut bytes = name.bytes();
+                    name.len() <= 64
+                        && bytes.next().is_some_and(|first| first.is_ascii_lowercase())
+                        && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"_-".contains(&byte))
+                };
+                if !value.as_str().is_some_and(is_name) {
+                    return wrong("the name of a type, such as `post`", Some(value));
                 }
             }
             Kind::Video => {

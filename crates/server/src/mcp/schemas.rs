@@ -15,14 +15,18 @@ const HERE: &str = "#/$defs/";
 /// The members of what goes in. A name that ends in `?` may be left out.
 pub fn input(elements: &Elements, members: &[(&str, Json)]) -> Json {
     let mut schema = api::object(members);
+    if schema["required"].as_array().is_some_and(Vec::is_empty) {
+        schema.as_object_mut().map(|schema| schema.remove("required"));
+    }
     let mut parts = api::schemas(elements);
     parts["NewField"] = field();
     // There are many, so their names are asked for.
     parts["Icon"] = text("From get_icons: the name of a built-in one, or an id.");
     parts["MenuItemEdit"]["properties"]["icon"] =
         json!({ "type": ["string", "null"], "description": "From get_icons: the name of a built-in one, or an id." });
-    shorten(&mut parts["NewElement"]);
-    say_once(&mut parts);
+    parts["Inside"] = json!({ "type": "array", "items": part("NewElement") });
+    parts["Marks"] = json!({ "type": "array", "items": part("Mark") });
+    shorten(&mut parts);
     let mut found = Map::new();
     let mut waiting = Vec::new();
     move_refs(&mut schema, &mut waiting);
@@ -42,22 +46,78 @@ pub fn input(elements: &Elements, members: &[(&str, Json)]) -> Json {
 
 /// What an AI is told about the elements is in front of it in every conversation, so it's only what it can't do without.
 /// Which version an element has is the site's business, and an element that doesn't take a style says which it takes.
-fn shorten(elements: &mut Json) {
-    for element in elements["oneOf"].as_array_mut().into_iter().flatten() {
-        let properties = &mut element["properties"];
-        if let Some(properties) = properties.as_object_mut() {
-            properties.remove("version");
-            properties.insert("id".into(), json!({ "type": "string" }));
-            properties.insert("style".into(), part("Style"));
+/// What several of them have alike is said once.
+fn shorten(parts: &mut Json) {
+    let mut link = None;
+    for element in parts["NewElement"]["oneOf"].as_array_mut().into_iter().flatten() {
+        let Some(properties) = element["properties"].as_object_mut() else {
+            continue;
+        };
+        for name in ["version", "id", "style"] {
+            properties.remove(name);
         }
-        if properties["props"]["properties"]["icon"].is_object() {
-            properties["props"]["properties"]["icon"] = part("Icon");
+        if let Some(slots) = properties.get_mut("slots") {
+            *slots = match slots["description"].take() {
+                // An element that says nothing here takes any that can be on a page.
+                Json::String(says) if says.contains('`') => {
+                    json!({ "$ref": part("Slots")["$ref"], "description": says })
+                }
+                _ => part("Slots"),
+            };
+        }
+        let Some(props) = properties.get_mut("props") else {
+            continue;
+        };
+        if props["required"].as_array().is_some_and(Vec::is_empty) {
+            props.as_object_mut().map(|props| props.remove("required"));
+        }
+        // The core says so itself when there is no such setting, and which there are.
+        props.as_object_mut().map(|props| props.remove("additionalProperties"));
+        let Some(settings) = props["properties"].as_object_mut() else {
+            continue;
+        };
+        if settings.is_empty() {
+            properties.remove("props");
+            continue;
+        }
+        for (name, setting) in settings {
+            match name.as_str() {
+                "icon" => *setting = part("Icon"),
+                "marks" => *setting = part("Marks"),
+                "link" => {
+                    let first = link.get_or_insert_with(|| setting.clone());
+                    if first == setting {
+                        *setting = part("Link");
+                    }
+                }
+                _ => {}
+            }
         }
     }
-}
-
-/// What several settings have alike is said once.
-fn say_once(parts: &mut Json) {
+    let new = &mut parts["NewElement"];
+    for element in new["oneOf"].as_array_mut().into_iter().flatten() {
+        let needs_type_only = element["required"] == json!(["type"]);
+        if let Some(element) = element.as_object_mut() {
+            element.remove("type");
+            // The core says so itself too when an element has something that there isn't.
+            element.remove("additionalProperties");
+            if needs_type_only {
+                element.remove("required");
+            }
+        }
+    }
+    new["type"] = "object".into();
+    new["properties"] = json!({ "id": { "type": "string" }, "style": part("Style") });
+    new["required"] = json!(["type"]);
+    if let Some(link) = link {
+        parts["Link"] = link;
+    }
+    parts["Slots"] = json!({
+        "type": "object",
+        "description": "Any element that can be on a page, if nothing else is said.",
+        "properties": { "default": part("Inside") },
+        "additionalProperties": false,
+    });
     for (name, first) in [("Space", "gap"), ("Length", "borderWidth"), ("Color", "color")] {
         let properties = &mut parts["StyleProperties"]["properties"];
         let one = properties[first].clone();
@@ -68,10 +128,21 @@ fn say_once(parts: &mut Json) {
         }
         parts[name] = one;
     }
+    // Both sides at once.
+    for name in ["paddingBlock", "paddingInline", "marginBlock", "marginInline"] {
+        parts["StyleProperties"]["properties"][name] = json!({ "type": "string" });
+    }
+    parts["StyleProperties"]["description"] =
+        "`paddingBlock` is `paddingBlockStart` and `paddingBlockEnd` at once, and so on.".into();
     parts["Block"] = text("The id of an element.");
+    parts["Edit"]["type"] = "object".into();
     for edit in parts["Edit"]["oneOf"].as_array_mut().into_iter().flatten() {
+        edit.as_object_mut().map(|edit| edit.remove("type"));
         if edit["properties"]["block"]["type"] == "string" {
             edit["properties"]["block"] = part("Block");
+        }
+        if !edit["properties"]["marks"].is_null() {
+            edit["properties"]["marks"] = part("Marks");
         }
     }
 }

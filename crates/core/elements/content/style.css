@@ -1,0 +1,8 @@
+.is-built .text > .c-content { width: 100%; max-width: none; margin-block: 0; }
+.c-content > .text { overflow: visible; }
+section .c-content > .text > :not(section) { width: 100%; }
+.is-built .c-content > .is-written h1 { font-size: 2rem; letter-spacing: -.03em; line-height: 1.2; }
+.is-built .c-content > .is-written h2 { font-size: 1.625rem; letter-spacing: -.025em; line-height: 1.25; }
+.is-built .c-content > .is-written h3 { font-size: 1.3125rem; letter-spacing: -.015em; line-height: 1.35; }
+.is-built .c-content > .is-written > :is(h1, h2, h3, h4, h5, h6) { margin-block: 2.75rem .75rem; }
+.c-content > .is-written > :first-child { margin-block-start: 0; }

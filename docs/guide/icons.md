@@ -1,4 +1,4 @@
-# Add your own icons
+# Add your own *icons*
 
 Every site has a set of built-in icons to choose from in its menus and pages. If you have icons of your own, or have downloaded a set, you can add those too. They must be SVG files.
 

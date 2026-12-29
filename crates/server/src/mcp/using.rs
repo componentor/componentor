@@ -60,6 +60,7 @@ pub fn in_the_browser_of(person: Id) -> Caller {
                 trash: true,
                 types: true,
                 upload: true,
+                templates: true,
                 publish: true,
             },
         }),

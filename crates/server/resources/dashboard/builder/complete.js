@@ -74,7 +74,7 @@ export function complete(text, at, catalog) {
   if (!STYLES.includes(attribute)) {
     const setting = kind.settings.find(({ name: one }) => one === attribute);
     const all = setting?.type === 'icon' ? [...catalog.icons.map(({ name: word, label }) => ({ word, says: label, put: word })), ...catalog.own.all().map(([word, says]) => ({ word: says, put: word }))]
-      : (setting?.choices ?? []).map(({ value, label }) => ({ word: String(value), says: label, put: String(value) }));
+      : (setting?.type === 'menu' ? catalog.menus : setting?.choices ?? []).map(({ value, label }) => ({ word: String(value), says: label, put: String(value) }));
     return offer(inside, all);
   }
   const properties = kind.styles.flatMap((group) => catalog.styles.get(group).properties);

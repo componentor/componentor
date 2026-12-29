@@ -4,7 +4,7 @@
 use serde_json::Value as Json;
 
 use super::front_page::{self, FrontPage};
-use super::language;
+use super::{SearchSettings, language, search};
 use crate::changeset::ChangeSetBuilder;
 use crate::design::Design;
 use crate::ports::{Clock, Rng, Storage};
@@ -30,13 +30,14 @@ pub async fn load<S: Storage>(storage: &S) -> Result<(Design, Option<Record>)> {
     Ok((row.as_ref().map(read).unwrap_or_default(), row))
 }
 
-/// The main language, the design and what the front page shows, which every page needs, in one question.
+/// The main language, the design, what the front page shows and what the site says to search engines, which every page needs,
+/// in one question.
 ///
 /// # Errors
 ///
 /// Returns an error when the site has no main language yet, or when storage fails.
-pub(crate) async fn with_all<S: Storage>(storage: &S) -> Result<(LanguageTag, Design, FrontPage)> {
-    let names = [language::MAIN, DESIGN, front_page::FRONT_PAGE].map(|name| Scalar::Text(name.into()));
+pub(crate) async fn with_all<S: Storage>(storage: &S) -> Result<(LanguageTag, Design, FrontPage, SearchSettings)> {
+    let names = [language::MAIN, DESIGN, front_page::FRONT_PAGE, search::SEARCH].map(|name| Scalar::Text(name.into()));
     let query = Query::new(Kind::Option).filter(Filter::In {
         target: Target::Column("name".into()),
         values: names.into(),
@@ -51,6 +52,7 @@ pub(crate) async fn with_all<S: Storage>(storage: &S) -> Result<(LanguageTag, De
         main,
         named(DESIGN).map(read).unwrap_or_default(),
         named(front_page::FRONT_PAGE).map(front_page::read).unwrap_or_default(),
+        named(search::SEARCH).map(search::read).unwrap_or_default(),
     ))
 }
 
@@ -67,7 +69,7 @@ pub(crate) fn save<C: Clock, R: Rng>(
     save_setting(builder, before, (DESIGN, CHANGE), after.to_json())
 }
 
-/// Write a setting that is one row, over the row as it was read. The name comes with what the Event log calls the
+/// Write a setting that is one row, over the row as it was read. `called` is its name, and what the Event log calls the
 /// change.
 pub(super) fn save_setting<C: Clock, R: Rng>(
     builder: &mut ChangeSetBuilder<'_, C, R>,

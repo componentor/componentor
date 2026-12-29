@@ -7,6 +7,7 @@ use componentor_accounts::audit::Line;
 use componentor_core::access::Action;
 use componentor_core::content::design::CHANGE as CHANGE_DESIGN;
 use componentor_core::content::front_page::CHANGE as CHANGE_FRONT_PAGE;
+use componentor_core::content::search::CHANGE as CHANGE_SEARCH;
 use componentor_core::content::{PostType, all_with_ids};
 use componentor_core::operations::icons::IconCalled;
 use componentor_core::operations::library::{FindPictures, PictureCalled};
@@ -27,6 +28,7 @@ use super::icons::page_of as page_of_icons;
 use super::media::page_of as page_of_picture;
 use super::menus::{PAGE as MENUS, name_of_place, page_of as page_of_menu};
 use super::settings::CONNECTIONS;
+use super::templates;
 use super::visit::Visit;
 use crate::api::ServerHost;
 use crate::changes::{id, uuid};
@@ -206,9 +208,13 @@ async fn called(
     person: &Person,
     search: &str,
 ) -> laravel::Result<Vec<Id>> {
-    use componentor_core::content::PostStatus;
+    use componentor_core::content::{PostStatus, template};
     let mut entries = Vec::new();
-    for ty in types_for(person).await? {
+    let mut types = types_for(person).await?;
+    if templates::may_open(person) {
+        types.push(template::post_type());
+    }
+    for ty in types {
         // What is in the trash is only found when someone asks for it.
         for status in [None, Some(PostStatus::Trash)] {
             let find = Find {
@@ -271,7 +277,7 @@ impl Known {
                     if event.action.as_deref() == Some(CREATE_TYPE) {
                         types.push(event.entity_id);
                     } else if event.kind == Kind::Option {
-                        // The site has one design and one front page, and those need no name.
+                        // The site has one design and one front page, and says one thing to search engines. Those need no name.
                     } else if event.kind == Kind::Media {
                         pictures.push(event.entity_id);
                     } else if is_menu(event.kind) {
@@ -354,6 +360,7 @@ impl Known {
                     visit.text(match action {
                         CHANGE_DESIGN => "log-change-design",
                         CHANGE_FRONT_PAGE => "log-change-front-page",
+                        CHANGE_SEARCH => "log-change-search-engines",
                         _ => "log-other",
                     })?
                 } else if event.kind == Kind::Media {
@@ -638,7 +645,8 @@ mod tests {
         names.extend(Action::ICONS.map(|action| name_of("log-refused", action.as_str())));
         names.extend(Action::DESIGN.map(|action| name_of("log-refused", action.as_str())));
         names.extend(Action::FRONT_PAGE.map(|action| name_of("log-refused", action.as_str())));
-        names.extend([CHANGE_DESIGN, CHANGE_FRONT_PAGE].map(|action| name_of("log", action)));
+        names.extend(Action::SEARCH_ENGINES.map(|action| name_of("log-refused", action.as_str())));
+        names.extend([CHANGE_DESIGN, CHANGE_FRONT_PAGE, CHANGE_SEARCH].map(|action| name_of("log", action)));
         names.push(name_of("log-refused", CREATE_TYPE));
         names.extend(refusals::Place::ALL.map(|place| name_of("log-refused", place.as_str())));
         names.extend(What::ALL.map(|what| name_of("log-what", what.as_str())));

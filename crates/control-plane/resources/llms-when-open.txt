@@ -12,12 +12,21 @@
 <!-- from 0.4.0 -->
 - A website builder: drag and drop, code and AI tools change the same page
 <!-- always -->
+<!-- before 0.5.0 -->
 - Custom post types and fields, made by asking an AI tool. Visitors do not see the fields yet
+<!-- from 0.5.0 -->
+- Templates for the header, the footer and what is around each post and page, made in the same builder
+- Custom post types and fields, made by asking an AI tool. Fields are shown where a page or a template puts them
+<!-- always -->
 - AI tools connect through MCP (Model Context Protocol). What they change is marked and can be undone. Tested with Claude Code, and not yet with Claude on the web, ChatGPT or Gemini
 - Access for AI tools that lasts 15 minutes at a time, and no token valid for more than 30 days
 - Pictures and a library for them
 - Storage on PostgreSQL, MySQL, MariaDB and SQLite
+<!-- before 0.5.0 -->
 - Finished pages without scripts. Each post and page has a title, a description, a canonical address and tags for sharing. There is no sitemap and no structured data yet
+<!-- from 0.5.0 -->
+- Finished pages without scripts. Each post and page has a title, a description, a canonical address, tags for sharing and structured data. The site has a sitemap and an llms.txt, and old addresses lead to the new ones
+<!-- always -->
 <!-- before 0.2.0 -->
 - Backup, restore and upgrade. Updating is done by hand for now
 <!-- from 0.2.0 -->

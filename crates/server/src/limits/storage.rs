@@ -1,10 +1,10 @@
 //! The site's storage, where what each person writes is counted.
 
 use componentor_core::files::FileKey;
-use componentor_core::ports::{Applied, ChangeQuery, Seq, Storage, StoredChange, Unused};
+use componentor_core::ports::{Applied, ChangeQuery, PlaceLeft, Seq, Storage, StoredChange, Unused};
 use componentor_core::{
-    Actor, ActorKind, ChangeSet, Error, Id, Kind, Page, Query, Record, Result, Revision, RevisionInfo, Row, Saved,
-    Timestamp,
+    Actor, ActorKind, ChangeSet, Error, Id, Kind, LanguageTag, Page, Query, Record, Result, Revision, RevisionInfo,
+    Row, Saved, Timestamp,
 };
 use componentor_store_laravel::LaravelStore;
 use laravel::str::Uuid;
@@ -96,6 +96,14 @@ impl Storage for Counted {
 
     async fn last_save(&self, window: Id) -> Result<Option<Saved>> {
         self.0.last_save(window).await
+    }
+
+    async fn places_left(&self, post_type: &str, language: &LanguageTag, slugs: &[String]) -> Result<Vec<PlaceLeft>> {
+        self.0.places_left(post_type, language, slugs).await
+    }
+
+    async fn published_parts(&self, size: u32) -> Result<Vec<Id>> {
+        self.0.published_parts(size).await
     }
 
     async fn changes_after(&self, after: Seq, limit: u32) -> Result<Vec<StoredChange>> {

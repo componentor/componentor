@@ -181,7 +181,8 @@ impl Page {
         let (page, _) = source.build(&nodes, &self.elements)?;
         let same = matching::same(self, &page, &is_written);
         read::rename(&mut nodes, &same, self);
-        let (page, places) = source.build(&nodes, &self.elements)?;
+        let (mut page, places) = source.build(&nodes, &self.elements)?;
+        page.take_examples_of(self);
         Ok((nodes, page, places))
     }
 }

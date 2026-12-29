@@ -18,7 +18,7 @@ use laravel::str::Uuid;
 use laravel::view::minijinja::value::Value;
 use serde::{Deserialize, Serialize};
 
-use super::{content, media, menus, tools};
+use super::{content, media, menus, templates, tools};
 use crate::config::browser_tools::BrowserTools;
 use crate::contact;
 use crate::languages::Language;
@@ -375,6 +375,9 @@ impl Visit {
         }
         if menus::may_open(person) {
             menu.push(Item::new(self.text("menu-menus")?, menus::PAGE, "menus"));
+        }
+        if templates::may_open(person) {
+            menu.push(Item::new(self.text("menu-templates")?, templates::PAGE, "templates"));
         }
         if person.access.has(LIST_USERS) {
             menu.push(Item::new(self.text("menu-users")?, "/dashboard/users", "users"));

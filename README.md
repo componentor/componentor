@@ -29,11 +29,12 @@ Being built now, and **not in the released version:**
 | In it today | Planned, and not here yet |
 | --- | --- |
 | Setup in English or Norwegian, and sign-in with a passkey or a password | Themes |
-| A page builder, and an editor for posts: preview, publish, and go back to earlier versions | A sitemap and structured data for search engines |
-| Menus, and pictures with a library for them | Scheduled publishing and translation |
-| Users with different rights, and a log of who did what | Apps for the desktop, iOS and Android, and a version that runs in the browser |
-| AI tools through MCP, and an API | Hosting on [componentor.com](https://componentor.com) |
-| SQLite, PostgreSQL, MySQL and MariaDB | A second step, and Google, GitHub and Apple, for signing in to a site |
+| A page builder, also for the header, the footer and what is around each post, and an editor for posts: preview, publish, and go back to earlier versions | Scheduled publishing |
+| Menus, and pictures with a library for them | Translation |
+| A sitemap and structured data for search engines, and old addresses that lead to the new ones | Apps for the desktop, iOS and Android, and a version that runs in the browser |
+| Users with different rights, and a log of who did what | Hosting on [componentor.com](https://componentor.com) |
+| AI tools through MCP, and an API | A second step, and Google, GitHub and Apple, for signing in to a site |
+| SQLite, PostgreSQL, MySQL and MariaDB | |
 
 Each part starts as a written decision, with the reasons. They are in [docs/decisions](docs/decisions/). Do you want to help, or tell us what went wrong? [CONTRIBUTING.md](CONTRIBUTING.md) says how.
 

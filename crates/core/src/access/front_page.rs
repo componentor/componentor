@@ -79,6 +79,7 @@ mod tests {
             types: true,
             upload: true,
             publish: true,
+            templates: true,
         };
         for (role, _) in roles::BUILT_IN {
             let expected: &[Action] = match role {

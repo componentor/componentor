@@ -10,7 +10,7 @@ use super::past::Past;
 use super::{Content, Host, slug_from, until_written};
 use crate::access::{Access, Action, Caller};
 use crate::changeset::conflict;
-use crate::content::{MayEdit, Post, PostStatus, post};
+use crate::content::{MayEdit, Post, PostStatus, post, template};
 use crate::ports::Storage;
 use crate::record::Kind;
 use crate::{Error, Id, Result};
@@ -40,7 +40,9 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
             .await?
             .write_into(&mut post);
         post.status = PostStatus::Publish;
-        if post.published_at.is_none() {
+        // Of two templates for the same, the one that was put on the site last counts, also when it had been there before.
+        let is_put_back = post.post_type == template::TYPE && !before.state.post.status.is_live();
+        if post.published_at.is_none() || is_put_back {
             post.published_at = Some(self.host.now());
         }
         if let Some(parent) = post.parent_id

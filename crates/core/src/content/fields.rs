@@ -3,7 +3,7 @@
 
 use serde_json::{Map, Value as Json};
 
-use super::{field_group, relation};
+use super::{field_group, relation, template};
 use crate::changeset::conflict;
 use crate::ports::{Clock, Rng, Storage};
 use crate::query::{Filter, MAX_LIMIT, Query, Target};
@@ -11,7 +11,7 @@ use crate::record::{FIELDS, Kind, Record, Scalar};
 use crate::schema::{Field, FieldType, Fields, Location, MAX_PROBLEMS, Moment, Pointer, Problem};
 use crate::{ChangeSetBuilder, Error, Guard, Id, Result};
 
-pub use crate::schema::{CONTENT, MAIN_PICTURE};
+pub use crate::schema::{CONTENT, MAIN_PICTURE, SEARCH_DESCRIPTION, SEARCH_HIDDEN, SEARCH_PICTURE, SEARCH_TITLE};
 
 /// What the values of an entry were, and what happens to it.
 pub(super) struct Values<'a> {
@@ -28,6 +28,16 @@ pub(super) struct Values<'a> {
 pub async fn of<S: Storage>(storage: &S, location: &Location) -> Result<Fields> {
     let groups = field_group::all_records(storage).await?;
     fields_in(&groups, location)
+}
+
+/// The fields at each of these locations, with one question to the storage.
+///
+/// # Errors
+///
+/// Returns an error when storage fails or a stored field group isn't valid.
+pub async fn of_each<S: Storage>(storage: &S, locations: &[Location]) -> Result<Vec<Fields>> {
+    let groups = field_group::all_records(storage).await?;
+    locations.iter().map(|location| fields_in(&groups, location)).collect()
 }
 
 /// The same, for writing the entry `id`. The changeset may only be written while every field group is as
@@ -64,6 +74,11 @@ fn fields_in(groups: &[Record], location: &Location) -> Result<Fields> {
             Some(content) => content.ty = FieldType::Page,
             None => fields.0.push(Field::new(CONTENT, FieldType::Page)),
         }
+        if *location == Location::PostType(template::TYPE.into()) {
+            // Whatever a field group says, these are ours.
+            fields.0.retain(|field| field.name == CONTENT);
+            fields.0.extend(template::fields());
+        }
         if ["post", "page"]
             .map(|ty| Location::PostType(ty.into()))
             .contains(location)
@@ -71,8 +86,50 @@ fn fields_in(groups: &[Record], location: &Location) -> Result<Fields> {
         {
             fields.0.push(Field::new(MAIN_PICTURE, FieldType::Image));
         }
+        // A template has no page of its own.
+        let has_page = *location != Location::PostType(template::TYPE.into());
+        for field in for_search_engines() {
+            // One that the site has itself, with this name, stays what it is.
+            if has_page && fields.get(&field.name).is_none() {
+                fields.0.push(field);
+            }
+        }
     }
     Ok(fields)
+}
+
+/// What every entry with a page of its own can say to search engines (record 0016).
+fn for_search_engines() -> [Field; 4] {
+    let text = |multiline, most| FieldType::Text {
+        multiline,
+        max_length: Some(most),
+    };
+    [
+        (
+            SEARCH_TITLE,
+            text(false, 200),
+            "The title in search engines and shared links. Empty: the title.",
+        ),
+        (
+            SEARCH_DESCRIPTION,
+            text(true, 500),
+            "What it says there. Empty: how the text begins.",
+        ),
+        (
+            SEARCH_PICTURE,
+            FieldType::Image,
+            "The picture of shared links. Empty: the main picture.",
+        ),
+        (
+            SEARCH_HIDDEN,
+            FieldType::TrueFalse,
+            "Ask search engines to leave it out.",
+        ),
+    ]
+    .map(|(name, ty, help)| Field {
+        help: help.into(),
+        ..Field::new(name, ty)
+    })
 }
 
 /// Insert `record` with its field values checked, and return it as it will be stored.

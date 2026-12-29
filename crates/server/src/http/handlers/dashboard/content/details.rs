@@ -4,11 +4,12 @@
 use std::collections::BTreeMap;
 
 use componentor_core::access::Action;
+use componentor_core::content::template::{self, Part};
 use componentor_core::content::{Post, PostStatus, PostType, fields, language};
 use componentor_core::operations::{EntryView, Find};
 use componentor_core::page::Look;
 use componentor_core::schema::{Field, FieldType, Fields, Location, MAIN_PICTURE};
-use componentor_core::visitors::Visitors;
+use componentor_core::visitors::{Visitors, description_of};
 use componentor_core::{Error, Id};
 use laravel::config::config;
 use laravel::prelude::*;
@@ -19,11 +20,12 @@ use serde_json::{Value as Json, json};
 use super::super::visit::Visit;
 use super::edit::Opened;
 use super::view::When;
-use super::{Desk, Names, caller, front, label_of, list_of, name_of, page_of, state};
+use super::{Desk, Names, caller, front, label_of, list_of, name_of, page_of, search_text, state};
 use crate::address;
 use crate::http::handlers::visitors;
 use crate::limits::Counted;
 use crate::people::Person;
+use crate::site;
 
 /// The most pages to choose from as the one above.
 const PARENTS: u32 = 100;
@@ -41,10 +43,17 @@ pub(in super::super) struct Details {
 }
 
 impl Details {
-    pub async fn of(visit: &Visit, person: &Person, desk: &Desk, opened: &Opened) -> laravel::Result<Self> {
+    /// The answer instead, when somebody has deleted the entry since it was opened.
+    pub async fn of(
+        visit: &Visit,
+        person: &Person,
+        desk: &Desk,
+        opened: &Opened,
+    ) -> laravel::Result<Result<Self, Response>> {
         let Opened { entry, ty } = opened;
         let schema = fields::of(&desk.storage, &Location::PostType(ty.name.clone())).await?;
         let (fields, later) = shown(visit, ty, &schema, entry)?;
+        let (for_search, fields): (Vec<_>, Vec<_>) = fields.into_iter().partition(|field| field.is_for_search);
         let visitors = Visitors::new(&desk.storage, desk.elements().clone())
             .await?
             .ok_or(Error::NotFound)?;
@@ -72,6 +81,7 @@ impl Details {
         let marks = match desk.content().marks(&caller(person), entry.id).await {
             Ok(marks) => address::in_marks(marks.to_json()),
             Err(Error::Refused(_)) => json!({ "version": entry.version.to_string(), "marks": [] }),
+            Err(Error::NotFound) => return Ok(Err(visit.missing().await?)),
             Err(error) => return Err(error.into()),
         };
         let front = front::About::of(&visitors, person, entry).await?;
@@ -81,14 +91,14 @@ impl Details {
         }
         let names = Names::around(desk, person, entry).await?;
         let author = Names::of(entry.post.author_id).await?;
-        let site = config().app.url.trim_end_matches('/').to_owned();
+        let whole = config().app.url.trim_end_matches('/').to_owned();
         let language = language::find(&desk.storage, &entry.post.language).await?;
         let may = |action| entry.allowed.contains(&action);
         let state = state(entry.post.status, entry.unpublished_changes);
         let is_in_trash = entry.post.status == PostStatus::Trash;
         let for_page = data! {
             id => entry.id.to_string(), version => entry.version.to_string(), title => entry.title, slug => entry.slug,
-            state, base, site => site.split_once("://").map_or(site.as_str(), |(_, host)| host),
+            state, base, site => whole.split_once("://").map_or(whole.as_str(), |(_, host)| host),
             list => list_of(&ty.name), list_name => name_of(visit, ty)?, page => page_of(entry.id), ty => ty.name,
             language => entry.post.language.as_str(),
             language_name => language.map(|(language, _)| language.name),
@@ -96,7 +106,8 @@ impl Details {
             author => entry.post.author_id.map(|id| author.get(id)),
             published => entry.post.published_at.filter(|_| state != "draft").map(|at| When::new(visit, at)),
             hierarchical => ty.hierarchical, parent => entry.parent.map(|id| id.to_string()), parents,
-            fields, later, live, front,
+            fields, for_search, later, live, front, start => description_of(&entry.page), site_title => site::title().await?,
+            site_is_hidden => visitors.search().hidden, site_about => visitors.search().description(&entry.post.language),
             in_trash => is_in_trash,
             may_edit => opened.can_be_changed(),
             may_publish => may(Action::Publish) && !is_in_trash,
@@ -107,14 +118,15 @@ impl Details {
             has_changes => entry.unpublished_changes,
             html => entry.page.to_html(&Look { stop: None, icons: &entry.icons, ..Look::plain(&entry.pictures) }),
             may_upload => person.access.has("upload_files"),
+            examples => entry.page.elements().filter_map(|element| element.example()).collect::<Vec<_>>(),
             has_main_picture => schema.get(MAIN_PICTURE).is_some(),
         };
-        Ok(Self {
+        Ok(Ok(Self {
             for_page,
             names,
             labels,
             marks,
-        })
+        }))
     }
 }
 
@@ -133,6 +145,8 @@ struct Shown {
     step: &'static str,
     choices: Vec<(String, String)>,
     value: Json,
+    /// Whether it's what we ask about search engines, on every site.
+    is_for_search: bool,
     /// `{ "field": …, "is": [ … ] }`, as text for the script.
     show_when: Option<String>,
 }
@@ -146,13 +160,34 @@ fn shown(
 ) -> laravel::Result<(Vec<Shown>, Vec<String>)> {
     let (mut can, mut later) = (Vec::new(), Vec::new());
     for field in &schema.0 {
-        if field.ty == FieldType::Page {
+        // Only a header can stay at the top.
+        let is_for_others =
+            ty.name == template::TYPE && field.name == template::STAYS && Part::of(&entry.fields) != Some(Part::Header);
+        if field.ty == FieldType::Page || is_for_others {
             continue;
         }
-        match control(field, entry.fields.get(&field.name).cloned().unwrap_or_default()) {
-            Some(shown) => can.push(Shown {
-                label: label_of(visit, ty, field)?,
-                ..shown
+        let is_of_template = |name: &str| ty.name == template::TYPE && field.name == name;
+        match control(
+            field,
+            entry.fields.get(&field.name).cloned().unwrap_or_default(),
+            is_of_template(template::WHERE),
+        ) {
+            Some(shown) => can.push(match search_text(field) {
+                Some(name) => Shown {
+                    label: visit.text(name)?,
+                    help: visit.text(&format!("{name}-help"))?,
+                    is_for_search: true,
+                    ..shown
+                },
+                None => Shown {
+                    label: label_of(visit, ty, field)?,
+                    help: if is_of_template(template::STAYS) {
+                        visit.text("template-stays-help")?
+                    } else {
+                        shown.help.clone()
+                    },
+                    ..shown
+                },
             }),
             None => later.push(field.label.clone()),
         }
@@ -160,7 +195,7 @@ fn shown(
     Ok((can, later))
 }
 
-fn control(field: &Field, value: Json) -> Option<Shown> {
+fn control(field: &Field, value: Json, is_where: bool) -> Option<Shown> {
     let mut shown = Shown {
         name: field.name.clone(),
         label: field.label.clone(),
@@ -173,6 +208,7 @@ fn control(field: &Field, value: Json) -> Option<Shown> {
         step: "any",
         choices: Vec::new(),
         value,
+        is_for_search: false,
         show_when: field
             .show_when
             .as_ref()
@@ -200,6 +236,8 @@ fn control(field: &Field, value: Json) -> Option<Shown> {
         FieldType::Link => shown.kind = "link",
         FieldType::Color => shown.kind = "color",
         FieldType::Image => shown.kind = "image",
+        // Of what has rows, only where a template is used can be filled in here yet.
+        FieldType::Repeater { .. } if is_where => shown.kind = "where",
         _ => return None,
     }
     Some(shown)

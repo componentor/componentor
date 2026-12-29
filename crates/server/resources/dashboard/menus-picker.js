@@ -183,9 +183,22 @@ function show(page) {
   const { activeElement } = document;
   const typed = [...found.querySelectorAll('.input')].filter(({ value, defaultValue }) => value !== defaultValue);
   const here = found.contains(activeElement) && (activeElement.id ? `#${activeElement.id}` : `[value="${CSS.escape(activeElement.value)}"]`);
+  const seen = found.scrollTop > 0 && firstSeen(found);
   found.replaceChildren(...theirs.childNodes);
   for (const { id, value } of typed) if ($(`#${id}`, found)) $(`#${id}`, found).value = value;
   if (here) ($(here, found) ?? picker()).focus({ preventScroll: true });
+  // What others brought above it moves nothing of what somebody looks at.
+  const there = seen && $(seen.key, found);
+  if (there) found.scrollTop += topOf(there) - seen.top;
+}
+
+const topOf = (one) => one.getBoundingClientRect().top;
+
+/** The first choice in the list that can be seen, and where it is. */
+function firstSeen(found) {
+  const edge = topOf(found);
+  const one = [...found.querySelectorAll('[data-choice][value]')].find((choice) => choice.getBoundingClientRect().bottom > edge);
+  return one && { key: `[data-choice][value="${CSS.escape(one.value)}"]`, top: topOf(one) };
 }
 
 /** What the field asks for, and whether the help beside it is about that. */

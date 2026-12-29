@@ -68,8 +68,8 @@ function fill(was, now) {
 function hint(element) {
   const { hint: words, holds, text } = kindOf(element);
   if (words !== undefined) {
-    const host = hostOf(element);
-    if (host && !host.textContent) host.dataset.hint = words;
+    const host = wordsOf(element);
+    if (host && !host.textContent) host.dataset.hint = hostOf(element) ? words : say('from-none');
     else delete host?.dataset.hint;
   }
   // A point in a list can hold a list, and is no empty box without one.
@@ -85,13 +85,17 @@ function withHeld(content) {
   return content;
 }
 
-function show({ order, changed = [], html, css, types, is_built: isBuilt, has_title: hasTitle, title, heard, held = [], isMine, number }) {
+/** Whether whoever works on a header or a footer has seen where it is. */
+let isSeen = false;
+
+function show({ order, changed = [], html, css, types, filled = [], is_built: isBuilt, has_title: hasTitle, title, heard, held = [], isMine, number }) {
   wrote.heard = heard;
   // Where the cursor is, for when the element is gone after this.
   const part = writing && chosenPart();
   if (writing) Object.assign(writing, { at: part?.[1], isHere: document.activeElement === writing.host });
   for (const map of [made, unmade]) for (const [id, { number }] of map) if (number <= heard) map.delete(id);
   state.types = { ...types, ...Object.fromEntries([...made].map(([id, { type }]) => [id, type])) };
+  state.filled = new Set(filled);
   state.held = new Map(held);
   if (css !== undefined) look.replaceSync(css);
   const readAll = (one) => withHeld(read(one));
@@ -121,9 +125,15 @@ function show({ order, changed = [], html, css, types, is_built: isBuilt, has_ti
     if (holder && holder !== page) hint(holder);
   }
   page.toggleAttribute('data-empty', !page.childElementCount);
-  // An empty page is about to be one of sections.
-  document.body.classList.toggle('is-built', isBuilt || !page.childElementCount);
-  showTitle(hasTitle ? null : title);
+  if (!sitePart && !isTemplate) {
+    // An empty page is about to be one of sections.
+    if (templateAround) page.classList.toggle('is-written', !isBuilt && page.childElementCount > 0);
+    else document.body.classList.toggle('is-built', isBuilt || !page.childElementCount);
+    showTitle(hasTitle ? null : title);
+  } else if (sitePart && !isSeen && page.childElementCount) {
+    isSeen = true;
+    sitePart.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }
   if (writing && !writing.element.isConnected) {
     // It's in something else now, or it's nowhere.
     const again = find(idOf(writing.element));
@@ -178,6 +188,7 @@ function arrange(order, here, made) {
 
 /** The title above the page, which visitors only see when there's no heading of level 1 on it. */
 function showTitle(title) {
+  if (templateAround) return showTitleAround(title);
   const article = page.parentElement;
   let heading = article.querySelector(':scope > h1');
   if (title === null) {
@@ -189,4 +200,17 @@ function showTitle(title) {
     article.querySelector(':scope > .main-picture')?.after(heading) ?? article.prepend(heading);
   }
   if (heading.textContent !== title) heading.textContent = title;
+}
+
+/** What stands for the title in the template now. */
+let titleThere = page.closest('main')?.dataset.title;
+
+/** The same in the template around the page. */
+function showTitleAround(title) {
+  const headings = [...page.closest('main').querySelectorAll('h1')].filter((one) => !page.contains(one) && one.textContent.includes(titleThere));
+  for (const heading of headings) {
+    heading.hidden = title === null;
+    if (title) heading.textContent = heading.textContent.replace(titleThere, () => title);
+  }
+  if (title && headings.length) titleThere = title;
 }

@@ -18,32 +18,33 @@
 {% macro adding(finds=false) %}<label class="input-icon">{% set says = t("build-find") if finds else t("build-search") %}<span class="hide">{{ says }}</span><input class="input" type="search" placeholder="{{ says }}" autocomplete="off">{{ icon("search") }}</label>
     <div class="build-all" data-all></div>{% if finds %}<div class="build-all" data-found></div>{% endif %}<p class="help" role="status" data-none hidden>{{ t("build-search-none") }}</p>{% endmacro %}
 
-{% block body %}<main class="build-plain without-script">
+{% block body %}{% set details = t("build-about-part") if page.part else t("page-details") %}<main class="build-plain without-script">
   <p><a class="link" href="{{ page.list }}">{{ page.list_name }}</a></p>
   <h1>{{ page.title or t("no-title") }}</h1><p>{{ status(page.state) }}</p>
   {{ notice_line(notice) }}<div class="notice">{{ icon("info") }}<div><p>{{ t("build-needs-script") }}</p></div></div>
-  <form class="buttons" method="post" action="{{ page.page }}/publish"><input type="hidden" name="version" value="{{ page.version }}">
-    {% if page.may_publish and page.state != "published" %}<button class="button button-solid">{{ t("publish-changes") if page.live else t("publish") }}</button>{% endif %}
+  {% if page.may_publish and page.state != "published" and page.examples %}<div class="notice">{{ icon("info") }}<div><b>{{ t("build-examples-many", count=page.examples|length) if page.examples|length > 1 else t("build-examples-one") }}</b><p>{{ t("build-examples-text") }}</p><ul>{% for text in page.examples %}<li>{{ text }}</li>{% endfor %}</ul></div></div>{% endif %}
+  <form class="buttons" method="post" action="{{ page.page }}/publish"><input type="hidden" name="version" value="{{ page.version }}">{% if page.examples %}<input type="hidden" name="anyway" value="yes">{% endif %}
+    {% if page.may_publish and page.state != "published" %}<button class="button button-solid">{% if page.examples %}{{ t("publish-without") }}{% else %}{{ t("publish-changes") if page.live else t("publish") }}{% endif %}</button>{% endif %}
     <a class="button button-line" href="{{ page.page }}/preview">{{ t("preview") }}</a><a class="button button-line" href="{{ page.page }}/history">{{ t("history") }}</a>{% if page.live %}<a class="button button-line" href="{{ page.live }}">{{ t("view-page") }}</a>{% endif %}
     {% if page.may_unpublish %}<button class="button button-line" formaction="{{ page.page }}/unpublish">{{ t("unpublish") }}</button>{% endif %}{% if page.may_trash %}<button class="button button-line" formaction="{{ page.page }}/trash">{{ t("move-to-trash") }}</button>{% endif %}
     {% if page.front and page.front.may %}{% if page.front.state == "can" %}<button class="button button-line" formaction="{{ page.page }}/front-page">{{ t("front-page-use") }}</button>{% elif page.front.state != "later" %}<button class="button button-line" formaction="{{ page.page }}/front-posts">{{ t("front-page-posts") }}</button>{% endif %}{% endif %}</form>
   {% if page.front and page.front.state == "is" %}<p class="front-mark">{{ icon("home") }}{{ t("front-page-is") }}</p>{% endif %}
   {% if page.html %}<div class="text" lang="{{ page.language }}">{{ page.html|safe }}</div>{% else %}<p class="help">{{ t("nothing-yet") }}</p>{% endif %}
-</main><c-builder class="build needs-script">
+</main><c-builder class="build needs-script"{% if page.part %} data-part="{{ page.part }}"{% endif %}>
 <script type="application/json">{{ page.for_script|tojson }}</script>
 <header class="build-top">
   <a class="button button-quiet button-icon" href="{{ page.list }}" data-after-save aria-label="{{ page.list_name }}" title="{{ page.list_name }}">{{ icon("back") }}</a>
   <h1 class="hide">{{ t("build-page") }}</h1>
-  <div class="build-name"><input class="build-title" data-title value="{{ page.title }}" maxlength="500" aria-label="{{ t("build-title") }}" placeholder="{{ t("build-title-hint") }}" lang="{{ page.language }}" autocomplete="off">
+  <div class="build-name"><input class="build-title" data-title value="{{ page.title }}" maxlength="500" aria-label="{{ t("build-title") }}" placeholder="{{ t("build-title-hint-part") if page.part else t("build-title-hint") }}" lang="{{ page.language }}" autocomplete="off">
   <p class="build-state"><span class="save-state" data-save="saved" role="status">{{ t("saved") }}</span><span class="only-on-phone" data-looks></span></p></div>
   <fieldset class="segments build-widths"><legend class="hide">{{ t("build-widths") }}</legend>{% for width in page.widths %}<label title="{{ width.label }}"><input type="radio" name="width" value="{{ width.name }}"{% if loop.first %} checked{% endif %}><span class="hide">{{ width.label }}</span>{{ icon("on-" ~ width.name) }}</label>{% endfor %}</fieldset>
   <button class="button button-quiet button-icon build-turn" type="button" data-do="turn-round" aria-pressed="false" title="{{ t("build-turn-round") }}" aria-label="{{ t("build-turn-round") }}">{{ icon("turn") }}</button>
   <div class="build-steps" role="group" aria-label="{{ t("build-tools") }}">{{ act("undo", "undo", t("undo")) }}{{ act("redo", "redo", t("build-redo")) }}</div>
   <button class="button button-quiet build-code-button" type="button" data-do="code" aria-pressed="false" aria-label="{{ t("build-code") }}" title="{{ t("build-code") }}">{{ icon("code") }}<span>{{ t("build-code") }}</span></button>
-  <button class="button button-quiet button-icon build-page-button" type="button" data-do="page" title="{{ t("page-details") }}" aria-label="{{ t("page-details") }}">{{ icon("settings") }}</button>
+  <button class="button button-quiet button-icon build-page-button" type="button" data-do="page" title="{{ details }}" aria-label="{{ details }}">{{ icon("settings") }}</button>
   <a class="button button-line not-on-phone" href="{{ page.page }}/preview" data-after-save data-preview>{{ t("preview") }}</a>
   {% if page.may_publish %}<button class="button button-solid" type="button" data-do="publish"{% if page.state == "published" %} disabled{% endif %}><span class="is-long">{{ t("publish-changes") if page.live else t("publish") }}</span><span class="is-short">{{ t("publish") }}</span></button>{% endif %}
-  {% call menu("build-menu", t("build-more")) %}<button class="only-on-phone" type="button" data-do="redo">{{ t("build-redo") }}</button><fieldset class="only-on-phone build-look-as"><legend>{{ t("build-widths") }}</legend>{% for width in page.widths %}<button type="button" data-look-as="{{ width.name }}" aria-pressed="{{ "true" if loop.first else "false" }}">{{ icon("on-" ~ width.name) }}{{ width.label }}</button>{% endfor %}<button type="button" data-do="turn-round" aria-pressed="false">{{ icon("turn") }}{{ t("build-turn-round") }}</button></fieldset><a href="{{ page.page }}/preview" data-after-save>{{ t("preview") }}</a><a href="{{ page.page }}/history" data-after-save data-history>{{ t("history") }}</a><button class="only-on-phone" type="button" data-do="page">{{ t("page-details") }}</button><span class="as-is" data-live="actions">{% if page.live %}<a href="{{ page.live }}" data-after-save>{{ t("view-page") }}</a>{% endif %}{{ more_acts(page) }}</span>{% endcall %}
+  {% call menu("build-menu", t("build-more")) %}<button class="only-on-phone" type="button" data-do="redo">{{ t("build-redo") }}</button><fieldset class="only-on-phone build-look-as"><legend>{{ t("build-widths") }}</legend>{% for width in page.widths %}<button type="button" data-look-as="{{ width.name }}" aria-pressed="{{ "true" if loop.first else "false" }}">{{ icon("on-" ~ width.name) }}{{ width.label }}</button>{% endfor %}<button type="button" data-do="turn-round" aria-pressed="false">{{ icon("turn") }}{{ t("build-turn-round") }}</button></fieldset><a href="{{ page.page }}/preview" data-after-save>{{ t("preview") }}</a><a href="{{ page.page }}/history" data-after-save data-history>{{ t("history") }}</a><button class="only-on-phone" type="button" data-do="page">{{ details }}</button><span class="as-is" data-live="actions">{% if page.live %}<a href="{{ page.live }}" data-after-save>{{ t("view-page") }}</a>{% endif %}{{ more_acts(page) }}</span>{% endcall %}
   <form id="entry" method="post" action="{{ page.page }}/publish" data-after-save hidden><input type="hidden" name="version" value="{{ page.version }}" data-version></form>
 </header>
 <div class="build-body">
@@ -70,9 +71,9 @@
     <div class="build-notices" data-notices tabindex="-1"><div class="notice notice-danger" role="alert" data-problem-saving hidden>{{ icon("alert") }}<div><b></b><p></p></div><div class="buttons"></div></div>{{ notice_line(notice) }}
       <div class="as-is" data-live="front-offer">{% if page.front and page.front.offers %}{{ front_offer(page.title, page.front.address, 'form="entry" formaction="' ~ page.page ~ '/front-page" data-front-page="' ~ page.id ~ '"', 'form="entry" formaction="' ~ page.page ~ '/front-posts" data-front-page=""') }}{% endif %}</div>
       <template data-waiting><div class="notice" role="group">{{ icon("alert") }}<div role="status"><b></b><p></p></div><textarea class="input" rows="3" lang="{{ page.language }}" hidden></textarea><div class="buttons"></div></div></template></div>
-    <div class="build-room"><iframe class="build-frame" sandbox="allow-scripts" title="{{ t("build-canvas") }}"></iframe></div>
+    <div class="build-room"><iframe class="build-frame" sandbox="allow-scripts" title="{{ t("build-canvas-" ~ page.part) if page.part else t("build-canvas") }}"></iframe></div>
     <section class="build-start" data-start hidden aria-labelledby="build-start-title"><div>
-      <h2 id="build-start-title">{{ t("build-start-title") }}</h2><p>{{ t("build-start-text") }}</p>
+      <h2 id="build-start-title">{{ t("build-start-title-" ~ page.part) if page.part else t("build-start-title") }}</h2><p>{{ t("build-start-text-part") if page.part else t("build-start-text") }}</p>
       <div class="build-start-tiles" data-tiles></div>
       <button class="button button-line" type="button" data-begin-empty>{{ t("build-start-empty") }}</button>
     </div></section>
@@ -80,7 +81,7 @@
     <button class="build-missing" type="button" data-do="missing" data-missing hidden><i class="build-mark" aria-hidden="true"></i><span></span></button></div>
   </main>
   <aside class="build-panel" aria-label="{{ t("build-settings") }}" data-none>{{ close() }}
-    <div class="build-scroll build-page" data-page-settings tabindex="-1"><h2>{{ t("page-details") }}</h2><p class="help build-nothing">{{ t("build-nothing-chosen") }}</p>
+    <div class="build-scroll build-page" data-page-settings tabindex="-1"><h2>{{ details }}</h2><p class="help build-nothing">{{ t("build-nothing-chosen") }}</p>
       {{ review() }}<section class="build-marks" data-marks aria-label="{{ t("marks") }}"></section>
       <div class="fields">{% include "server::dashboard.content.details" %}
       <details class="more keys"><summary>{{ t("keys") }}</summary>{% for part, all in [("build-keys-page", [("build-keys-choose", "↑ ↓ ← →"), ("build-write", "↵"), ("build-keys-move", "[alt] ↑ ↓"), ("build-keys-in-out", "[alt] ← →"), ("build-keys-out", "Esc"), ("build-copy", "[mod] D"), ("build-remove", "Del"), ("build-look-copy", "[mod] C"), ("build-look-paste", "[mod] ⇧ V"), ("build-paste", "[mod] V"), ("undo", "[mod] Z"), ("build-redo", "[mod] ⇧ Z"), ("build-keys-find", "[mod] K"), ("build-code", "[mod] E"), ("build-keys-save", "[mod] S")]), ("build-keys-text", [("format-bold", "[mod] B"), ("format-italic", "[mod] I"), ("format-link", "[mod] K"), ("key-new", "↵"), ("key-line", "⇧ ↵"), ("format-in", "[mod] ]"), ("format-out", "[mod] ["), ("build-keys-done", "Esc")])] %}<h3 class="field-label">{{ t(part) }}</h3><dl>{% for name, keys in all %}<div><dt>{{ t(name) }}</dt><dd>{% for key in keys|split %}<kbd{% if key == "[mod]" %} data-mod>Ctrl{% elif key == "[alt]" %} data-alt>Alt{% else %}>{{ key }}{% endif %}</kbd> {% endfor %}</dd></div>{% endfor %}</dl>{% endfor %}</details></div></div>

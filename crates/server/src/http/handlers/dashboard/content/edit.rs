@@ -5,7 +5,9 @@
 //! scripts it shows what the entry says, and the buttons still work.
 
 use componentor_core::access::Action;
+use componentor_core::content::menu::Viewer;
 use componentor_core::content::post_type::{self, Editor};
+use componentor_core::content::template::Part;
 use componentor_core::content::{PostStatus, PostType, language};
 use componentor_core::operations::{EntryView, Find, NewEntry, Preview};
 use componentor_core::visitors::top_picture;
@@ -237,7 +239,10 @@ pub async fn show(
     if opened.ty.editor == Editor::Builds && opened.can_be_changed() {
         return go(&visit.with_query(&build_of(opened.entry.id)));
     }
-    let details = Details::of(&visit, person, &desk, &opened).await?;
+    let details = match Details::of(&visit, person, &desk, &opened).await? {
+        Ok(details) => details,
+        Err(response) => return Ok(response),
+    };
     let mut texts = texts(&visit, TEXTS)?;
     texts.extend(review_texts(&visit)?);
     let uploading = json!({ "mayUpload": person.access.has("upload_files"), "files": files(&visit)? });
@@ -320,10 +325,31 @@ pub async fn in_the_sites_look(
     draft: &Preview,
     texts: (&str, &str),
 ) -> laravel::Result<Response> {
+    if let Some(part) = Part::of(&entry.fields) {
+        let previewed = visitors::PreviewedAround {
+            draft: visitors::Draft::Part(visitors::PreviewedPart {
+                part,
+                page: &entry.page,
+                pictures: &entry.pictures,
+                icons: &entry.icons,
+                fields: &entry.fields,
+            }),
+            tag: &entry.post.language,
+            note: &visit.text("template-preview-note")?,
+            back: (&visit.text(texts.1)?, &page_of(entry.id)),
+            language: visit.language.tag(),
+            viewer: &Viewer::Visitor,
+            viewers: &[],
+            seen_by: "",
+        };
+        let page = visitors::preview_around(previewed, entry.page.set().clone()).await?;
+        return Ok(page.for_preview());
+    }
     let now = Timestamp::from_unix_millis(laravel::now().timestamp().as_millisecond());
     let page = visitors::preview(visitors::Previewed {
         post: &entry.post,
         title: &draft.title,
+        fields: &entry.fields,
         page: &entry.page,
         picture: top_picture(&entry.fields),
         pictures: &entry.pictures,

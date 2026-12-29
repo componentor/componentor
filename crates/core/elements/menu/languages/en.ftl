@@ -1,0 +1,16 @@
+name = Menu
+description = One of the site’s menus. What is in it is changed under Menus, and follows here at once.
+setting-menu = Menu
+setting-menu-help = What is in it is changed under Menus.
+setting-look = Shown as
+choice-look-line = One line
+choice-look-column = A list
+setting-label = Read aloud as
+setting-label-help = For people who listen to the page, when there are several menus on it.
+nameless = Menu
+menu-open = Menu
+menu-close = Close
+menu-more = More under
+menu-home = Home
+menu-empty = There’s nothing in this menu
+menu-new-tab = (opens in a new tab)

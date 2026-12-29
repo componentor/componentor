@@ -1,0 +1,3 @@
+.c-languages ul { display: flex; flex-wrap: wrap; gap: 0 1.25rem; margin: 0; padding: 0; list-style: none; }
+.c-languages li { margin: 0; }
+.c-languages a { display: inline-flex; align-items: center; min-height: 2.75rem; color: inherit; }

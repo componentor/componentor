@@ -1,0 +1,13 @@
+You can now make everything around your pages yourself: the header, the footer, what is around each post, the list of your newest posts, and what visitors see when a page isn’t there. And your site is easier to find in search engines.
+
+- Make your own header and footer in the page builder, under Templates in the dashboard. Begin with a ready-made one, or from nothing. Your site looks as it does today until you publish one.
+- Decide what is around your posts and pages. The title, the picture, the date and the author fill in by themselves.
+- Show your newest posts, or anything else you publish, where you like on a page. If the list is empty, the whole section can hide until there’s something to show.
+- Choose where a template is used: everywhere, on posts, on one certain page or in one language. The page Templates says what visitors see where, and you can go back with one click.
+- New in the page builder: your logo, a menu, a list of content, and links to the same page in other languages. On a phone, the menu is behind a button.
+- When you change the address of a page, the old one leads to the new one.
+- Search engines get a list of everything you have published, and AI tools that read the web get an overview of it. Both are kept up to date by themselves.
+- Choose the title, the description and the picture that search engines and shared links show, and see how it can look before you publish. You can also keep one page, or the whole site, out of search engines.
+- AI tools that you have connected can work on templates, if you allow it. It’s off until you turn it on.
+- While you choose an icon, the list stays where it is when others add icons.
+- On a Mac, an update no longer gives up when the computer takes long to look through the new version.

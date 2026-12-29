@@ -63,7 +63,7 @@ test.describe('1. lost or wrong work', () => {
     await page.keyboard.press('Enter');
     await page.keyboard.type('<paragraph>A long text that took ten minutes');
     await expect(it.code).toHaveAttribute('aria-invalid', 'true');
-    await page.getByLabel('Title').click();
+    await page.getByLabel('Title', { exact: true }).click();
     await others(page, it.id, ([{ slots }]) => [{ do: 'replace_text', block: slots.default[0].id, text: 'Fresh bread' }]);
     await expect(it.canvas.locator('h2')).toHaveText('Fresh bread');
     await expect(it.code).toHaveValue(/ten minutes/);
@@ -127,8 +127,16 @@ test.describe('1. lost or wrong work', () => {
     const one = it.canvas.locator('p[data-block]').first();
     await one.dblclick();
     await page.keyboard.press(END);
+    // Neither has seen what the other wrote: what is written here is sent when theirs is there.
+    let go;
+    const theirs = new Promise((done) => { go = done; });
+    await page.route('**/edits', async (route) => {
+      if (route.request().postDataJSON().save) await theirs;
+      await route.continue();
+    });
     await page.keyboard.type(' Mine');
     await others(page, it.id, ([{ slots }]) => [{ do: 'replace_text', block: slots.default[1].id, text: 'Theirs: we bake at night.' }]);
+    go();
     await page.keyboard.type(' more');
     await it.saved();
     await page.waitForTimeout(1500);
@@ -713,8 +721,9 @@ test.describe('4. the same everywhere', () => {
       element('section', { width: 'full' }, [element('columns', null, [])].slice(1)),
     ];
     const it = await build(page, browserName, { root });
-    const measure = (where) => where.evaluate(() => {
-      const main = document.querySelector('.text');
+    // Measured with the site's own letters: those of the computer stand in until they are here.
+    const measure = (where) => where.evaluate(async () => {
+      const main = document.querySelector('.text'); main.getBoundingClientRect(); await document.fonts.ready;
       const all = main.querySelectorAll('section, h1, h2, h3, p, li, ul, a, blockquote, div');
       return [...all].filter((one) => one.getClientRects().length).map((one) => { const { left, top, width, height } = one.getBoundingClientRect(); const start = main.getBoundingClientRect().top; const { fontSize, color, backgroundColor } = getComputedStyle(one); return [one.tagName, ...[left, top - start, width, height].map(Math.round), fontSize, color, backgroundColor].join(' '); });
     });

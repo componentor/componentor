@@ -1,7 +1,8 @@
 //! Settings: the AI tools that are connected and what they may do (record 0006, Decisions 11 to 14), what the front page
-//! shows (record 0017), and the version of the site.
+//! shows (record 0017), what the site says to search engines (record 0016), and its version.
 
 mod front_page;
+mod search;
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
@@ -33,6 +34,8 @@ pub fn routes(route: &mut Router) {
     route.post("/dashboard/settings/ai-publishing", let_ai_publish);
     route.get(front_page::FRONT_PAGE, front_page::show);
     route.post(front_page::FRONT_PAGE, front_page::change);
+    route.get(search::SEARCH, search::show);
+    route.post(search::SEARCH, search::change);
     route.get(VERSION, version);
     route.post(VERSION, let_contact);
     route.get("/dashboard/settings/connections/{id}", show);
@@ -70,6 +73,7 @@ fn row(visit: &Visit, one: &Connection, person: Option<String>) -> laravel::Resu
         (may.write, "right-write-short"),
         (may.trash, "right-trash-short"),
         (may.upload, "right-upload-short"),
+        (may.templates, "right-templates-short"),
         (may.types, "right-types-short"),
         (may.publish, "right-publish-short"),
     ] {

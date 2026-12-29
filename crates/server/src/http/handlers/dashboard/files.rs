@@ -245,6 +245,9 @@ pub fn routes(route: &mut Router) {
     route.get("/dashboard/menus.css", || async {
         file(include_bytes!("../../../../resources/dashboard/menus.css"), CSS)
     });
+    route.get("/dashboard/templates.css", || async {
+        file(include_bytes!("../../../../resources/dashboard/templates.css"), CSS)
+    });
     route.get("/dashboard/content.css", || async {
         file(include_bytes!("../../../../resources/dashboard/content.css"), CSS)
     });

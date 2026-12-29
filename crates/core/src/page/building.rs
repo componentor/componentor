@@ -100,7 +100,7 @@ fn our_own_elements_are_right_and_their_examples_can_be_put_on_a_page() {
     let set = Elements::built_in();
     let catalog = set.catalog("en");
     let elements = catalog["elements"].as_array().unwrap();
-    assert_eq!(elements.len(), 15);
+    assert_eq!(elements.len(), 20);
     for element in elements {
         let mut example = element["example"].clone();
         example["type"] = element["type"].clone();

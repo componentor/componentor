@@ -10,7 +10,7 @@ use crate::changeset::{Actor, ActorKind, ChangeEvent, ChangeSet, Revision, Revis
 use crate::files::{FileKey, FilePath};
 use crate::query::{Page, Query, Row};
 use crate::record::{Kind, Record};
-use crate::{Id, Result, Timestamp};
+use crate::{Id, LanguageTag, Result, Timestamp};
 
 /// The clock.
 pub trait Clock {
@@ -203,6 +203,19 @@ pub struct ChangeQuery {
     pub limit: u32,
 }
 
+/// A place that an entry has left.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaceLeft {
+    /// The entry.
+    pub entry: Id,
+    /// The page that it was under.
+    pub parent: Option<Id>,
+    /// The last part of its address there.
+    pub slug: String,
+    /// Whether that address is or was another entry's since. Then it only says which pages were under this one.
+    pub taken: bool,
+}
+
 /// Which files that nobody uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unused<'a> {
@@ -277,6 +290,23 @@ pub trait Storage {
     ///
     /// Returns [`Error::Port`](crate::Error::Port) when the database fails.
     async fn last_save(&self, window: Id) -> Result<Option<Saved>>;
+
+    /// The places that entries of this type and language have left with one of these last parts, newest first, and at most
+    /// [`MAX_LIMIT`](crate::query::MAX_LIMIT) of them.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Port`](crate::Error::Port) when the database fails.
+    async fn places_left(&self, post_type: &str, language: &LanguageTag, slugs: &[String]) -> Result<Vec<PlaceLeft>>;
+
+    /// The [translation groups](crate::content::Post::translation_group) of every `size`-th published entry, starting with the
+    /// first, when they are in the order of their groups. So each part from one of them to the next has about `size` entries,
+    /// and every language version of what is in it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Port`](crate::Error::Port) when the database fails.
+    async fn published_parts(&self, size: u32) -> Result<Vec<Id>>;
 
     /// Up to `limit` change events after `after`, in log order.
     ///

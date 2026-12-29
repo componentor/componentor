@@ -87,13 +87,13 @@
 </section>
 
 <section class="topic wrap" id="after">
-  <div class="words words-wide"><h2>What comes after</h2><p>The first version makes pages. What goes around them, and what fills itself in, follows on the same builder.</p></div>
+  <div class="words words-wide"><h2>{% if facts and facts.has_templates %}The whole site, not only the pages{% else %}What comes after{% endif %}</h2><p>{% if facts and facts.has_templates %}What goes around the pages, and what fills itself in, is made in the same builder.{% else %}The first version makes pages. What goes around them, and what fills itself in, follows on the same builder.{% endif %}</p></div>
   <div class="split">
-    <div class="ui frame in in-rise" role="img" aria-label="Drawing of a page in three parts: a header at the top, the page itself in the middle, and a footer at the bottom. The page can be built first, and the header and the footer come after."><p class="frame-next">Header</p><p class="frame-page">The page</p><p class="frame-next">Footer</p></div>
+    <div class="ui frame in in-rise" role="img" aria-label="Drawing of a page in three parts: a header at the top, the page itself in the middle, and a footer at the bottom. {% if not (facts and facts.has_templates) %}The page can be built first, and the header and the footer come after.{% endif %}"><p class="frame-next">Header</p><p class="frame-page">The page</p><p class="frame-next">Footer</p></div>
     <dl class="after">
-      <div class="in in-rise"><dt>The header and the footer</dt><dd>Made in the same builder as the pages, and shown on all of them.</dd><dd>{{ state("now") }}</dd></div>
-      <div class="in in-rise"><dt>Templates</dt><dd>One design for every post, or for every recipe, with places that their own fields fill in.</dd><dd>{{ state("next") }}</dd></div>
-      <div class="in in-rise"><dt>Lists of content</dt><dd>The newest posts or the next events, shown in a design of yours.</dd><dd>{{ state("next") }}</dd></div>
+      <div class="in in-rise"><dt>The header and the footer</dt><dd>Made in the same builder as the pages, and shown on all of them{% if facts and facts.has_templates %}, or only where you choose{% endif %}.</dd><dd>{{ state("test" if facts and facts.has_templates else "now") }}</dd></div>
+      <div class="in in-rise"><dt>Templates</dt><dd>{% if facts and facts.has_templates %}One design for every post or page. The title, the picture, the date and the author fill in by themselves.{% else %}One design for every post, or for every recipe, with places that their own fields fill in.{% endif %}</dd><dd>{{ state("test" if facts and facts.has_templates else "next") }}</dd></div>
+      <div class="in in-rise"><dt>Lists of content</dt><dd>{% if facts and facts.has_templates %}The newest posts, or other content you publish, where you like on a page.{% else %}The newest posts or the next events, shown in a design of yours.{% endif %}</dd><dd>{{ state("test" if facts and facts.has_templates else "next") }}</dd></div>
     </dl>
   </div>
 </section>

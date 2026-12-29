@@ -6,9 +6,11 @@ use serde_json::{Map, Value as Json};
 
 use super::Lines;
 use super::read::{NARROWER, RESERVED, read_style};
+use crate::content::menu::LOCATIONS;
 use crate::page::element::{DEFAULT_SLOT, Definition, Kind};
 use crate::page::text::{MarkKind, Text};
-use crate::page::{Element, Page, style};
+use crate::page::value::FROM;
+use crate::page::{Element, NO_PICTURE, Page, style};
 
 /// The text, and the lines that each element takes in it.
 pub(super) fn page(page: &Page, with_ids: bool) -> (String, Vec<Lines>) {
@@ -171,12 +173,26 @@ impl Writing<'_> {
             return;
         }
         // What it's called comes first, because that's what somebody looks for.
-        let words = style::WORDS.map(|name| (name, style.get(name)));
+        let words = style::IN_CODE.map(|name| (name, style.get(name)));
         let mut style = style.clone();
+        // That it's an example isn't said here: whoever changes the text has nothing more to do.
+        style.remove(style::EXAMPLE);
         for (name, word) in words {
             if let Some(word) = word.and_then(Json::as_str) {
                 self.attribute(name, word);
                 style.remove(name);
+            }
+        }
+        if let Some(from) = style.get(FROM).and_then(Json::as_object) {
+            let all = || from.iter().map(|(setting, pattern)| Some((setting, pattern.as_str()?)));
+            // A newer version can have put something there that this one can't say.
+            if all()
+                .all(|one| one.is_some_and(|(setting, _)| definition.is_some_and(|own| own.setting(setting).is_some())))
+            {
+                for (setting, pattern) in all().flatten() {
+                    self.attribute(&format!("{FROM}.{setting}"), pattern);
+                }
+                style.remove(FROM);
             }
         }
         let style = &style;
@@ -264,8 +280,11 @@ fn is_as_it_starts(kind: &Kind, value: &Json) -> bool {
     match kind {
         Kind::RichText | Kind::Text { .. } | Kind::Link | Kind::Icon => value == "",
         Kind::TrueFalse => value == false,
+        Kind::Menu => value == LOCATIONS[0].name,
         Kind::Select(choices) => choices.first().is_some_and(|first| value == first.as_str()),
-        Kind::Number { .. } | Kind::Image | Kind::Video => false,
+        Kind::EntryType => value == "post",
+        Kind::Image => value == NO_PICTURE,
+        Kind::Number { .. } | Kind::Video => false,
     }
 }
 
