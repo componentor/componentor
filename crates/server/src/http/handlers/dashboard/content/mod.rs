@@ -16,7 +16,7 @@ use std::sync::Arc;
 use componentor_core::access::{Caller, Through, roles};
 use componentor_core::content::post_type::{self, Editor};
 use componentor_core::content::{PostStatus, PostType, template};
-use componentor_core::operations::{Content, Host as _, Icons, Library, Menus};
+use componentor_core::operations::{Content, Host as _, Icons, Library, Menus, Objection};
 use componentor_core::page::{Effort, Elements};
 use componentor_core::schema::{Field, MAIN_PICTURE, SEARCH_DESCRIPTION, SEARCH_HIDDEN, SEARCH_PICTURE, SEARCH_TITLE};
 use componentor_core::{Error, Id};
@@ -163,6 +163,23 @@ fn explain(visit: &Visit, error: &Error) -> laravel::Result<Option<String>> {
                 };
                 let args = FluentArgs::from_iter([("field", problem.label.as_str())]);
                 lines.push(visit.text_with(name, &args)?);
+            }
+            lines.join(" ")
+        }
+        Error::Stopped(objections) => {
+            let mut lines = Vec::new();
+            for Objection { from, why, about } in objections {
+                let args = [
+                    ("plugin", from.as_str()),
+                    ("why", why.as_deref().unwrap_or_default()),
+                    ("title", about.as_deref().unwrap_or_default()),
+                ];
+                let name = match (why, about) {
+                    (None, _) => "plugin-silent",
+                    (Some(_), None) => "plugin-says-no",
+                    (Some(_), Some(_)) => "plugin-says-no-other",
+                };
+                lines.push(visit.text_with(name, &FluentArgs::from_iter(args))?);
             }
             lines.join(" ")
         }

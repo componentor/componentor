@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { heading, press, signIn, somebody, unique } from '../accounts.js';
+import { heading, OVERVIEW, press, signIn, somebody, unique } from '../accounts.js';
 import { PORT } from './hosting.config.js';
 
 const docker = (...words) => execFileSync('docker', words, { encoding: 'utf8' }).trim();
@@ -25,6 +25,8 @@ test('a site is made, written on, stopped, started, deleted and brought back', a
     const email = somebody();
     await signIn(page, 'Google', email);
     await press(page, 'Create an account');
+    // Leaving before the answer could break it off.
+    await heading(page, OVERVIEW);
     await page.goto('/account/names/new');
     const name = unique();
     await page.getByLabel('Site name', { exact: true }).fill(name);

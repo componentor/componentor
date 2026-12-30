@@ -1,0 +1,61 @@
+{
+  "type": "forms/dropdown",
+  "version": 1,
+  "group": "basic",
+  "icon": "M4.500 7.500h15v9h-15ZM13.500 11l2 2l2-2M7 12h3.500",
+  "settings": [
+    {
+      "name": "label",
+      "type": "text",
+      "max": 200
+    },
+    {
+      "name": "help",
+      "type": "text",
+      "max": 300
+    },
+    {
+      "name": "required",
+      "type": "true_false"
+    }
+  ],
+  "named_by": [
+    "label"
+  ],
+  "holds": [
+    "forms/dropdown-option"
+  ],
+  "styles": [
+    "typography",
+    "margin",
+    "size",
+    "place"
+  ],
+  "example": {
+    "props": {
+      "label": { "en": "Which size?", "nb": "Hvilken størrelse?" }
+    },
+    "slots": {
+      "default": [
+        {
+          "type": "forms/dropdown-option",
+          "props": {
+            "text": { "en": "Small", "nb": "Liten" }
+          }
+        },
+        {
+          "type": "forms/dropdown-option",
+          "props": {
+            "text": { "en": "Medium", "nb": "Middels" }
+          }
+        },
+        {
+          "type": "forms/dropdown-option",
+          "props": {
+            "text": { "en": "Large", "nb": "Stor" }
+          }
+        }
+      ]
+    }
+  }
+}

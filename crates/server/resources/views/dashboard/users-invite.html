@@ -7,5 +7,6 @@
 <form class="form" method="post" action="/dashboard/users/invite">
   <div class="field"><label for="email">{{ t("their-email") }}</label><input class="input" id="email" name="email" type="email" value="{{ page.email or "" }}" maxlength="191" required autocomplete="off"{% if page.error %} aria-invalid="true" aria-describedby="email-error"{% endif %}>{% if page.error %}{{ error("email", page.error) }}{% endif %}</div>
   {{ roles(page.roles, page.role, t("role")) }}
+  {% if page.can_send %}<div class="field"><label class="choice"><input class="check" type="checkbox" name="by_email" value="yes"{% if page.sends %} checked{% endif %} aria-describedby="by-email-help"><span>{{ t("invite-email") }}</span></label>{{ help("by-email", t("invite-email-help")) }}</div>{% endif %}
   <div class="form-end"><button class="button button-solid">{{ t("invite-make") }}</button></div>
 </form></div>{% endblock %}

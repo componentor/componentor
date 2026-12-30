@@ -1,0 +1,17 @@
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.parts" import icon %}
+{% from "server::dashboard.plugin-parts" import may, brings, made_by %}
+{% set here = "/dashboard/plugins" %}{% set it = page.about %}{% set trail = [(t("menu-plugins"), "/dashboard/plugins"), (it.name, "")] %}
+{% block title %}{{ it.name }}{% endblock %}
+{% block content %}<div class="page"><h1>{{ t("review-update", name=it.name, version=it.version) if page.used else t("review-install", name=it.name) }}</h1>{% if it.description %}<p>{{ it.description }}</p>{% endif %}
+<dl class="facts"><div><dt>{{ t("review-version") }}</dt><dd>{{ it.version }}{% if page.used %}<small>{{ t("review-used", version=page.used) }}</small>{% endif %}</dd></div><div><dt>{{ t("review-made-by") }}</dt><dd>{{ it.author }}<small>{{ made_by(it.signed) }}</small></dd></div></dl>
+{% if page.is_older %}<div class="notice">{{ icon("alert") }}<div><b>{{ t("review-older") }}</b><p>{{ t("review-older-text", version=page.used) }}</p></div></div>{% endif %}
+{% if page.like %}<div class="notice">{{ icon("alert") }}<div><b>{{ t("review-like", name=page.like.name) }}</b><p>{{ t("review-like-text", slug=it.slug, name=page.like.name, other=page.like.slug) }}</p></div></div>{% endif %}
+{% if page.like_ours %}<div class="notice">{{ icon("alert") }}<div><b>{{ t("review-like-ours", name=page.like_ours) }}</b><p>{{ t("review-like-ours-text") }}</p></div></div>{% endif %}
+<section class="group" aria-labelledby="may"><h2 id="may">{{ t("review-may") }}</h2>{{ may(page.may) }}<p class="help">{{ t("review-may-help") }}</p></section>
+{% if page.brings %}<section class="group" aria-labelledby="brings"><h2 id="brings">{{ t("plugin-brings") }}</h2>{{ brings(page.brings) }}</section>{% endif %}
+<form class="form" method="post" action="/dashboard/plugins/review/{{ page.id }}">
+{% if page.needs_trust %}<div class="notice notice-danger">{{ icon("alert") }}<div><b>{{ t("review-others") if page.is_others else t("review-stranger") }}</b><p>{{ t("review-others-text", name=it.name) if page.is_others else t("review-stranger-text") }}</p>{% if it.signed.fingerprint %}<p>{{ t("review-fingerprint", name=it.signed.name) }}</p><pre class="said">{{ it.signed.fingerprint }}</pre>{% endif %}</div></div>
+<label class="choice"><input class="check" type="checkbox" name="trusts_key" value="on" required><span>{{ t("review-trust") }}</span></label>{% endif %}
+<p class="help">{{ t("review-if-it-fails") }}</p>
+<div class="form-end"><a class="button button-quiet" href="/dashboard/plugins">{{ t("cancel") }}</a>{% if not page.is_off %}<button class="button button-solid">{{ t("review-approve-update") if page.used else t("review-approve") }}</button>{% endif %}</div></form></div>{% endblock %}

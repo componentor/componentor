@@ -6,6 +6,8 @@ use std::sync::Arc;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
+#[cfg(unix)]
+use componentor_core::access::roles::INSTALL_PLUGINS;
 use componentor_core::access::roles::MANAGE_OPTIONS;
 use componentor_core::access::users::Standing;
 use componentor_core::content::post;
@@ -33,6 +35,8 @@ use crate::connections::addresses::Site;
 use crate::languages::Language;
 use crate::limits::Counted;
 use crate::people;
+#[cfg(unix)]
+use crate::plugins::store;
 use crate::updates::Updates;
 
 /// A tool that an AI can call.
@@ -550,7 +554,7 @@ impl Tool {
 }
 
 /// Every tool, as an AI gets to see it.
-pub fn described(elements: &Elements) -> Json {
+pub fn described(elements: &Elements) -> Vec<Json> {
     TOOLS.iter().map(|tool| tool.describe(elements)).collect()
 }
 
@@ -806,6 +810,32 @@ async fn version(using: &Using<'_>) -> laravel::Result<Option<Json>> {
     })))
 }
 
+/// The plugins, for a person who may change them. No tool can install, approve or change one (record 0018, Decision 25).
+#[cfg(unix)]
+async fn plugins(using: &Using<'_>) -> laravel::Result<Option<Json>> {
+    let standing = Standing::of(&LaravelStore::new(), using.caller.user).await?;
+    if !standing.has(INSTALL_PLUGINS) {
+        return Ok(None);
+    }
+    let mut all = Vec::new();
+    for one in store::installed().await? {
+        let Some(version) = store::version(one.version_id).await? else {
+            continue;
+        };
+        let may: Vec<_> = version.granted().iter().map(ToString::to_string).collect();
+        let status = if one.paused_at.is_some() { "paused" } else { &one.status };
+        all.push(json!({ "name": one.slug, "version": version.version, "status": status, "may": may }));
+    }
+    if all.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(json!({
+        "installed": all,
+        "note": "You can suggest a change. Only a person can install, approve, update, turn on or remove a plugin, on the \
+                 page Plugins in the dashboard.",
+    })))
+}
+
 /// The same for a tool in the browser, which nobody has given anything.
 const IN_THE_BROWSER_NOTE: &str = "You work in the dashboard of the person who is signed in, as they see it, and may do what they \
                                    may. They are asked before anything is published or moved to the trash.";
@@ -890,6 +920,10 @@ async fn perform(
             if let Some(version) = version(using).await? {
                 json["version"] = version;
             }
+            #[cfg(unix)]
+            if let Some(plugins) = plugins(using).await? {
+                json["plugins"] = plugins;
+            }
             if let Some(places) = menus.places().await? {
                 json["menu_places"] = places;
             }
@@ -946,7 +980,7 @@ async fn perform(
             edited_json(edited, only_try)
         }
         Does::Check => building::check(&storage, &content.get(caller, arguments.entry()?).await?).await?,
-        Does::Elements => building::elements(&server.host, &server.host.elements(), arguments.text("element")?)?,
+        Does::Elements => building::elements(&storage, &server.host, arguments.text("element")?).await?,
         Does::Design => building::design_of(&storage, &server.host, caller, arguments.text("section")?).await?,
         Does::Trash => match menus.trash(arguments.entry()?).await? {
             Some(menu) => menu,
@@ -1083,7 +1117,7 @@ mod tests {
     #[test]
     fn every_schema_is_strict_and_whole() {
         let tools = described(&Elements::built_in());
-        for tool in tools.as_array().unwrap() {
+        for tool in &tools {
             let name = tool["name"].as_str().unwrap();
             let schema = &tool["inputSchema"];
             assert_eq!(schema["type"], "object", "{name}");
@@ -1096,14 +1130,14 @@ mod tests {
             }
         }
         // An AI has all of this in front of it in every conversation.
-        let long = tools.to_string().len();
-        assert!(long < 44_000, "{long}");
+        let long = Json::from(tools).to_string().len();
+        assert!(long < 45_000, "{long}");
     }
 
     /// What browsers advise for the tools of a page, which are these too (record 0005, decision 39a).
     #[test]
     fn a_tool_is_told_about_in_few_words() {
-        for tool in described(&Elements::built_in()).as_array().unwrap() {
+        for tool in described(&Elements::built_in()) {
             let name = tool["name"].as_str().unwrap();
             let long = |text: &Json| text.as_str().unwrap_or_default().chars().count();
             assert!(name.len() <= 30, "{name}");
@@ -1123,8 +1157,6 @@ mod tests {
     #[test]
     fn only_what_reads_says_that_it_reads() {
         let reads: Vec<Json> = described(&Elements::built_in())
-            .as_array()
-            .unwrap()
             .iter()
             .filter(|tool| tool["annotations"]["readOnlyHint"] == true)
             .map(|tool| tool["name"].clone())

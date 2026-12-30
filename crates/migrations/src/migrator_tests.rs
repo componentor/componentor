@@ -116,6 +116,7 @@ async fn die_at(db: &Connection, index: usize, direction: Direction, after: bool
         operations: count(operations.len()),
         finished: count(if underway || forward { index } else { index + 1 }),
         underway,
+        is_written: !forward,
     };
     let records = Records {
         db,
@@ -266,6 +267,7 @@ async fn a_table_without_all_its_indexes_is_made_again() {
                 operations: count(listed.operations(&SEQUENCE).len()),
                 finished: 0,
                 underway: true,
+                is_written: false,
             };
             records.save(listed.name, &underway).await.unwrap();
 

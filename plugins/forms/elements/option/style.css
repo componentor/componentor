@@ -1,0 +1,3 @@
+.forms--option { display: flex; align-items: baseline; gap: .625rem; }
+.forms--option input { flex: none; width: 1.125rem; height: 1.125rem; margin: 0; translate: 0 .1875rem; accent-color: var(--color-accent); }
+.forms--option span { min-width: 0; }

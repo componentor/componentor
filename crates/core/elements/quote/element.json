@@ -6,5 +6,5 @@
   "holds": ["core/paragraph", "core/list"],
   "holds_unknown": true,
   "styles": ["typography", "margin", "padding", "background", "border", "place"],
-  "example": { "slots": { "default": [{ "type": "core/paragraph", "props": { "text": "The best rye bread in town." } }] } }
+  "example": { "slots": { "default": [{ "type": "core/paragraph", "props": { "text": { "en": "The best rye bread in town.", "nb": "Byens beste rugbrød." } } }] } }
 }

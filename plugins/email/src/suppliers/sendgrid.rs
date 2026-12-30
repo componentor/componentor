@@ -13,16 +13,14 @@
 use std::time::{Duration, SystemTime};
 
 use async_trait::async_trait;
-use aws_lc_rs::signature::{ECDSA_P256_SHA256_ASN1, UnparsedPublicKey};
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::report::is_recent;
+mod reports;
+
 use crate::{
     Abilities, Address, Call, Checked, Context, Failure, Host, Kind, Later, Method, Outcome, Problem, Reason,
-    ReportError, Request, Response, Secret, Setting, Settings, SettingsError, Supplier, Why, Wrong,
+    ReportError, Request, Response, Secret, Setting, Settings, SettingsError, Supplier, Words, Wrong, now,
 };
 
 /// The second one keeps the data in the EU.
@@ -87,8 +85,8 @@ impl Supplier for SendGrid {
                 return Err(SettingsError::new(key, Wrong::NotValid));
             }
         }
-        match settings.get("webhook_key").map(public_key) {
-            Some(None) => Err(SettingsError::new("webhook_key", Wrong::NotValid)),
+        match settings.get("webhook_key").map(reports::is_key) {
+            Some(false) => Err(SettingsError::new("webhook_key", Wrong::NotValid)),
             _ => Ok(()),
         }
     }
@@ -125,31 +123,7 @@ impl Supplier for SendGrid {
     }
 
     fn read_report(&self, settings: &Settings, call: &Call<'_>, now: SystemTime) -> Result<Vec<Failure>, ReportError> {
-        let key = settings
-            .get("webhook_key")
-            .and_then(public_key)
-            .ok_or(ReportError::NotSet)?;
-        let time = call
-            .header("X-Twilio-Email-Event-Webhook-Timestamp")
-            .ok_or(ReportError::NotSigned)?;
-        let signature = call
-            .header("X-Twilio-Email-Event-Webhook-Signature")
-            .and_then(|signature| STANDARD.decode(signature).ok())
-            .ok_or(ReportError::NotSigned)?;
-        let signed = [time.as_bytes(), call.body].concat();
-        key.verify(&signed, &signature).map_err(|_| ReportError::NotSigned)?;
-        // Plain digits only: they run into the body, which must not lend them any.
-        let time = time
-            .bytes()
-            .all(|byte| byte.is_ascii_digit())
-            .then(|| time.parse().ok())
-            .flatten()
-            .ok_or(ReportError::WrongTime)?;
-        if !is_recent(time, now) {
-            return Err(ReportError::WrongTime);
-        }
-        let events: Vec<Value> = serde_json::from_slice(call.body).map_err(|_| ReportError::NotUnderstood)?;
-        Ok(events.into_iter().filter_map(failure).collect())
+        reports::read(settings, call, now)
     }
 
     async fn forget(&self, context: &Context<'_>, address: &str) -> Result<(), Later> {
@@ -166,7 +140,7 @@ impl Supplier for SendGrid {
             // Their pages don't say what comes when the address isn't on the list. Gone is gone.
             if !matches!(response.status(), 200..=299 | 404) {
                 return Err(Later {
-                    after: wait(&response, SystemTime::now()),
+                    after: wait(&response, now()),
                     reason: reason(response.status()),
                 });
             }
@@ -179,9 +153,9 @@ fn host(settings: &Settings) -> &str {
     settings.get("host").unwrap_or(HOSTS[0])
 }
 
-fn bearer(key: Option<&Secret>) -> Vec<(&'static str, Secret)> {
-    let key = key.map_or("", Secret::expose);
-    vec![("authorization", Secret::new(format!("Bearer {key}")))]
+fn bearer(key: Option<&Secret>) -> Vec<(&'static str, Words)> {
+    let key = key.map(Words::from).unwrap_or_default();
+    vec![("authorization", Words::from("Bearer ").and(key))]
 }
 
 fn body(message: &Checked) -> Value {
@@ -235,7 +209,7 @@ async fn outcome(response: Response) -> Outcome {
         413 => Outcome::Refused { reason },
         // The email is fine, but something else isn't, and that can be put right while it waits.
         _ => Outcome::TryAgain {
-            after: wait(&response, SystemTime::now()),
+            after: wait(&response, now()),
             maybe_sent: matches!(status, 200..=299 | 500..=599),
             reason,
         },
@@ -292,37 +266,4 @@ fn wait(response: &Response, now: SystemTime) -> Option<Duration> {
         None => return None,
     };
     (wait <= LONGEST_WAIT).then_some(wait)
-}
-
-fn public_key(text: &str) -> Option<UnparsedPublicKey<Vec<u8>>> {
-    let key = UnparsedPublicKey::new(&ECDSA_P256_SHA256_ASN1, STANDARD.decode(text).ok()?);
-    key.parse().is_ok().then_some(key)
-}
-
-/// Read one event. `None` for those that aren't about a failure, such as `delivered` and `deferred`.
-fn failure(event: Value) -> Option<Failure> {
-    let text = |key: &str| event.get(key).and_then(Value::as_str);
-    let why = match text("event")? {
-        "bounce" if text("type") == Some("blocked") => Why::Blocked,
-        "bounce" => Why::Address,
-        "dropped" => match text("reason") {
-            Some("Bounced Address" | "Invalid") => Why::Address,
-            Some("Spam Reporting Address") => Why::Complaint,
-            _ => Why::NotSent,
-        },
-        // Their page writes it in both ways.
-        "spamreport" | "spam report" => Why::Complaint,
-        _ => return None,
-    };
-    let (Some(event_id), Some(address)) = (text("sg_event_id"), text("email")) else {
-        tracing::warn!("SendGrid reported an email that wasn't delivered, without saying which one");
-        return None;
-    };
-    Some(Failure {
-        event_id: event_id.to_owned(),
-        message_id: text(OUR_ID).map(str::to_owned),
-        address: address.to_owned(),
-        why,
-        at: event.get("timestamp").and_then(Value::as_u64).unwrap_or_default(),
-    })
 }

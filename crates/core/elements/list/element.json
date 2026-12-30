@@ -8,8 +8,8 @@
   "styles": ["typography", "margin", "place"],
   "example": {
     "slots": { "default": [
-      { "type": "core/list-item", "props": { "text": "Rye" } },
-      { "type": "core/list-item", "props": { "text": "Wheat" } }
+      { "type": "core/list-item", "props": { "text": { "en": "Rye", "nb": "Rug" } } },
+      { "type": "core/list-item", "props": { "text": { "en": "Wheat", "nb": "Hvete" } } }
     ] }
   }
 }

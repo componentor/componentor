@@ -24,6 +24,8 @@ pub enum Says {
     Silence(Vec<u8>),
     /// Less than it promised.
     CutOff(Vec<u8>),
+    /// All of the request itself, with a header that has a part of it.
+    Echo,
     /// Half of a file, and the other half as soon as the test lets it go on.
     Pauses(Vec<u8>, Arc<Pause>),
 }
@@ -146,12 +148,25 @@ async fn answer(mut stream: TcpStream, known: Arc<Mutex<Known>>) -> std::io::Res
         }
         request.push(byte[0]);
     }
+    let length = String::from_utf8_lossy(&request).to_lowercase();
+    let length = length
+        .split("content-length: ")
+        .nth(1)
+        .and_then(|rest| rest.lines().next()?.parse().ok());
+    let mut body = vec![0; length.unwrap_or(0)];
+    stream.read_exact(&mut body).await?;
+    request.extend(body);
     let request = String::from_utf8_lossy(&request).into_owned();
     let path = request.split(' ').nth(1).unwrap_or_default().to_owned();
     let says = {
         let mut known = known.lock().unwrap();
-        known.asked.push(request);
-        known.pages.get(&path).cloned().unwrap_or(Says::Status(404))
+        known.asked.push(request.clone());
+        // A page of its own for these questions, or the one for all.
+        let page = known
+            .pages
+            .get(&path)
+            .or_else(|| known.pages.get(path.split('?').next()?));
+        page.cloned().unwrap_or(Says::Status(404))
     };
     let head = |status: u16, rest: &str| format!("HTTP/1.1 {status} X\r\nconnection: close\r\n{rest}\r\n");
     let file = |length: usize| head(200, &format!("content-type: image/png\r\ncontent-length: {length}\r\n"));
@@ -159,6 +174,19 @@ async fn answer(mut stream: TcpStream, known: Arc<Mutex<Known>>) -> std::io::Res
         Says::File(bytes) => {
             stream.write_all(file(bytes.len()).as_bytes()).await?;
             stream.write_all(&bytes).await
+        }
+        Says::Echo => {
+            let first = request.lines().find(|line| line.starts_with("authorization: "));
+            let head = head(
+                200,
+                &format!(
+                    "x-got: {}\r\ncontent-length: {}\r\n",
+                    first.unwrap_or_default(),
+                    request.len()
+                ),
+            );
+            stream.write_all(head.as_bytes()).await?;
+            stream.write_all(request.as_bytes()).await
         }
         Says::Go(there) => {
             let head = head(302, &format!("location: {there}\r\ncontent-length: 0\r\n"));

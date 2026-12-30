@@ -14,6 +14,9 @@ import subprocess
 import sys
 
 PROGRAM = "componentor-server"
+# What crates/server/build.rs builds for WebAssembly and puts inside the program.
+INSIDE = ("componentor-platform-browser", "componentor-email-plugin", "componentor-forms-plugin")
+WASM = "wasm32-unknown-unknown"
 NAMES = re.compile(r"^(licen[cs]e|copying|notice|copyright|unlicense)", re.IGNORECASE)
 WITHOUT_TEXT = """These come without the text of their license. Its name, above, is what their authors have declared. The texts:
 
@@ -27,12 +30,14 @@ The source code of each is at https://crates.io/crates/<name>/<version>, and we 
 Rust is the exception: its source code comes with ours."""
 
 
-def packages(target):
+def packages(target, programs=(PROGRAM,)):
     command = ["cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", target]
     about = json.loads(subprocess.check_output(command).decode("utf-8"))
     known = {package["id"]: package for package in about["packages"]}
     needs = {node["id"]: node["deps"] for node in about["resolve"]["nodes"]}
-    start = [key for key, package in known.items() if package["name"] == PROGRAM and package["source"] is None]
+    start = [key for key, package in known.items() if package["name"] in programs and package["source"] is None]
+    if len(start) != len(programs):
+        sys.exit("Not all of these are here: " + ", ".join(programs))
     seen, waiting = set(), list(start)
     while waiting:
         one = waiting.pop()
@@ -74,7 +79,8 @@ def main():
     # The same text once, with all that have it. Two that differ only in their spaces are the same.
     by_text = {}
     undeclared = []
-    for package in {one["id"]: one for target in targets for one in packages(target)}.values():
+    built = [one for target in targets for one in packages(target)] + packages(WASM, INSIDE)
+    for package in {one["id"]: one for one in built}.values():
         name = "{name} {version}".format(**package)
         if not package["license"] and not package.get("license_file"):
             undeclared.append(name)

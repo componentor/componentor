@@ -121,6 +121,13 @@ impl<'a> Browser<'a> {
         (response.status().as_u16(), response.json())
     }
 
+    pub async fn get_api(&mut self, path: &str) -> Value {
+        let request = self.app.get(format!("/api/v1{path}"));
+        let response = self.send(request.header("sec-fetch-site", "same-origin")).await;
+        response.assert_ok();
+        response.json()
+    }
+
     /// A new entry of a type, with one paragraph.
     pub async fn write(&mut self, ty: &str, title: &str, text: &str) -> Value {
         let content = json!({ "root": [{ "type": "core/paragraph", "props": { "text": text } }] });

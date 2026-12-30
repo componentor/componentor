@@ -3,7 +3,7 @@
 use std::fmt;
 
 use crate::access::Refusal;
-use crate::operations::Overtaken;
+use crate::operations::{Objection, Overtaken};
 use crate::schema::Problem;
 
 /// A failure reported by the core or by one of its ports.
@@ -51,6 +51,8 @@ pub enum Error {
     Refused(Box<Refusal>),
     /// Someone else has changed the same parts since. Holds both, and nothing was changed.
     Overtaken(Box<Overtaken>),
+    /// A plugin that has a say in it says no, or didn't answer. Nothing was changed.
+    Stopped(Vec<Objection>),
     /// Values don't fit the fields they're for. Holds everything that is wrong.
     Fields(Vec<Problem>),
     /// The version that it was made from is too far behind. Nothing was done; read the entry again. Says how far.
@@ -90,6 +92,12 @@ impl fmt::Display for Error {
             }
             Self::SlugTaken { slug, free } => {
                 write!(f, "something else already has the address `{slug}`. `{free}` is free")
+            }
+            Self::Stopped(objections) => {
+                for (index, objection) in objections.iter().enumerate() {
+                    write!(f, "{}{objection}", if index > 0 { ". " } else { "" })?;
+                }
+                Ok(())
             }
             Self::Fields(problems) => {
                 for (index, problem) in problems.iter().enumerate() {

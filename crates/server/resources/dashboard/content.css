@@ -159,6 +159,15 @@ kbd { display: inline-grid; place-items: center; min-width: 1.375rem; height: 1.
   .save-state { margin-left: .5rem; }
 }
 
+/* A page of a plugin: what it says, one part under the other. */
+.plugin-page { max-width: 60rem; } .plugin-page > * + *, .plugin-page > p { margin-top: var(--space-6); } .plugin-page > h1 + p, .plugin-page > h2 + * { margin-top: var(--space-2); } .plugin-page > p { max-width: 38rem; } .plugin-page > p > .link { display: inline-flex; align-items: center; min-height: var(--control); } .plugin-page > .form { max-width: 34rem; } .plugin-page > .facts { white-space: pre-line; }
+.numbers-row { display: flex; flex-wrap: wrap; gap: var(--space-3); } .numbers-row > div { flex: 1 1 10rem; max-width: 16rem; padding: .75rem 1rem; } .numbers-row dt { color: var(--soft); font-size: var(--size-small); } .numbers-row dd { font-size: var(--size-title); font-weight: 500; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.table .cell-any { max-width: 14rem; overflow: hidden; color: var(--soft); text-overflow: ellipsis; white-space: nowrap; } .table thead .cell-any { color: inherit; }
+.table .cell-do { width: 1%; } .cell-do > .buttons { flex-wrap: nowrap; justify-content: flex-end; }
+@container list (max-width: 40rem) { .table .cell-any { display: none; } .cell-title > .row-more > span { overflow: hidden; text-overflow: ellipsis; } }
+
+/* What plugins have about a person. */
+.page > .person-found { margin-top: var(--space-6); } .person-found { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 1rem; } .person-row { display: grid; gap: var(--space-3); padding: 1rem; } .person-row + .person-row { margin-top: var(--space-3); } .person-row .person-pairs { display: grid; gap: var(--space-3); margin-top: var(--space-2); padding-inline-start: var(--space-3); border-inline-start: 1px solid var(--rule); } .person-pairs small { display: block; color: var(--faint); } .person-row > h3 { color: var(--soft); font-size: var(--size-small); font-weight: 500; } .person-row .facts { white-space: pre-line; } .person-row dd { min-width: 0; overflow-wrap: anywhere; } .plugin-used { padding-inline-start: 1.25rem; list-style: disc; }
 /* The front page. */
 .front-mark { display: flex; align-items: center; gap: .5rem; font-weight: 550; }
 .front-tag { gap: .25rem; } .front-tag > .icon { width: .875rem; height: .875rem; }

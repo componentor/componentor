@@ -1,0 +1,25 @@
+[package]
+name = "%slug%"
+# The version that people see is in plugin.json.
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+componentor-plugin-sdk = { %sdk% }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Small, because every site that has the plugin loads it.
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# It stands on its own, also inside another repository.
+[workspace]

@@ -115,6 +115,7 @@ On 2026-12-23:
 
 In `plugins/email`.
 
+- **In a site it runs in the sandbox** (since 2026-12-28, 0018 step 5). The site opens the connections and puts in the keys, and the same code does the rest.
 - **The tests call no real supplier.** They use stand-ins on the same computer.
 - **It doesn't use Laravel.** It has its own small message, and its own way to send. *Why:* a sandboxed plugin has no framework, and what isn't there can't be reached. The framework's email type also gets a new ID each time it's made and can't be kept in a database, and its answer can't say "try again in 10 minutes".
 - **Three answers, the same from all suppliers:** accepted, try again later, or refused for good. A wrong key or a sender that isn't verified means "try again", because the email itself is fine and shouldn't be lost while someone puts it right.

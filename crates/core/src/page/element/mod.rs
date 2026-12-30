@@ -25,6 +25,8 @@
 mod catalog;
 mod check;
 mod css;
+mod example;
+pub(super) mod given;
 mod set;
 pub(super) mod template;
 mod video;
@@ -35,7 +37,8 @@ use std::sync::Arc;
 use serde_json::{Map, Value as Json};
 
 pub use catalog::style_schemas;
-pub use set::{Elements, Folder};
+pub use given::{About, FromPlugins, Wanted};
+pub use set::{Elements, Folder, Pack};
 use template::{Around, Put, Template};
 pub(crate) use video::Video;
 pub use words::LANGUAGES;
@@ -154,7 +157,14 @@ pub(super) struct Definition {
     /// The settings that say what it is to those who listen to the page. One of them is needed. Empty for an element that
     /// needs no name.
     pub named_by: Vec<String>,
-    example: Json,
+    /// What it's given when somebody opens the page.
+    pub given: given::Gifts,
+    /// What it's given in its example, in each language.
+    given_example: [Json; LANGUAGES.len()],
+    /// What a new one begins as, in each language.
+    example: [Json; LANGUAGES.len()],
+    /// The plugin that it's from, when it isn't ours.
+    from: Option<Pack>,
     pub template: Template,
     pub css: String,
     /// The class on its outermost tag that its own `style.css` is about. `None` when it has none.
@@ -221,7 +231,7 @@ impl Definition {
     }
 
     fn read_named(name: String, json: &Json, files: &Folder) -> std::result::Result<Self, String> {
-        const KNOWN: [&str; 14] = [
+        const KNOWN: [&str; 15] = [
             "type",
             "version",
             "group",
@@ -235,6 +245,7 @@ impl Definition {
             "outside",
             "named_by",
             "example",
+            "given",
             "only_read",
         ];
         let members = json.as_object().ok_or("it isn't an object")?;
@@ -279,26 +290,47 @@ impl Definition {
         {
             return Err("its `icon` isn't the path of a drawing".into());
         }
+        let given = given::read(&json["given"])?;
+        let class = class_of(&name, version).filter(|_| !files.style.trim().is_empty());
         let mut definition = Self {
             version,
             group: json["group"].as_str().ok_or("it has no `group`")?.to_owned(),
             icon: icon.to_owned(),
-            template: Template::read(&files.template, &settings).map_err(|error| format!("its template: {error}"))?,
+            template: Template::read(&files.template, &settings, &given)
+                .map_err(|error| format!("its template: {error}"))?,
             settings,
             holds,
             only_in: texts("only_in")?,
             styles: texts("styles")?,
             properties: Vec::new(),
             only_read: json["only_read"] == true,
-            class: class_of(&name, version).filter(|_| !files.style.trim().is_empty()),
             starts: Map::new(),
             outside: texts("outside")?,
             named_by: texts("named_by")?,
-            example: json["example"].clone(),
-            css: css::read(&files.style).map_err(|error| format!("its style.css: {error}"))?,
+            example: example::read(&json["example"])?,
+            given,
+            given_example: [Json::Null, Json::Null],
+            css: css::read(&files.style, class.as_deref().filter(|_| !name.starts_with("core/")))
+                .map_err(|error| format!("its style.css: {error}"))?,
+            from: files.from.clone(),
+            class,
             words: words.try_into().map_err(|_| "it needs its texts in every language")?,
             name,
         };
+        // What is around the content of a page, and the lists of the site, are in one place that everything else counts on.
+        let puts = definition.template.puts();
+        if !definition.name.starts_with("core/") && puts.iter().any(|put| matches!(put, Put::Around(_))) {
+            return Err(
+                "its template can only show its own settings and what it's given, not `entries`, `content` or \
+                        `languages`"
+                    .into(),
+            );
+        }
+        let own = definition.settings.iter();
+        let own = own.filter(|setting| matches!(setting.kind, Kind::Menu | Kind::EntryType));
+        if !definition.name.starts_with("core/") && own.count() > 0 {
+            return Err("only the site's own elements have a setting for a menu or a type of entries".into());
+        }
         if let Some(name) = definition
             .named_by
             .iter()
@@ -316,12 +348,22 @@ impl Definition {
         if let Some(starts) = json["starts"].as_object() {
             definition.starts = style::check(&definition, starts.clone()).map_err(|error| error.to_string())?;
         }
+        definition.given_example = definition.check_example()?;
         for text in definition.needed_texts() {
             if definition.words.iter().any(|words| words.get(&text).is_none()) {
                 return Err(format!("the text `{text}` is missing in a language"));
             }
         }
         Ok(definition)
+    }
+
+    pub fn is_off(&self) -> bool {
+        self.from.as_ref().is_some_and(|pack| pack.is_off)
+    }
+
+    /// Whether visitors could fill it in, and nobody would get it.
+    pub fn is_dead(&self) -> bool {
+        self.is_off() && self.template.has_fields()
     }
 
     /// The names of the texts that it can't be without.

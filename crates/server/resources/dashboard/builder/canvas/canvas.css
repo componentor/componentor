@@ -8,7 +8,7 @@
   [data-page]:not([data-page='part']) { min-height: 40vh; padding-block-end: 8rem; }
   [data-block] { cursor: default; -webkit-touch-callout: none; }
   [data-block]:not([data-writing], [data-writing] *) { -webkit-user-select: none; user-select: none; }
-  [data-block] iframe { pointer-events: none; }
+  [data-block] :is(iframe, input, textarea, select, button) { pointer-events: none; }
   [data-writing], [data-writing] * { cursor: text; }
   [contenteditable] { outline: none; white-space: pre-wrap; min-width: 1ch; }
   span[contenteditable] { display: inline-block; }

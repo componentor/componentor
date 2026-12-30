@@ -44,13 +44,13 @@ export function complete(text, at, catalog) {
     if (tag.startsWith('</')) return open.length ? offer(name[1], [{ word: open.at(-1), put: `${open.at(-1)}>` }]) : null;
     const holder = open.length ? long(open.at(-1)) : null;
     const isInText = holder && catalog.textOf(holder)?.type === 'rich_text';
-    const inline = isInText ? [['b', 'b>|</b>'], ['i', 'i>|</i>'], ['a', 'a href="|"></a>'], ['br', 'br>|']].map(([word, put]) => ({ word, put })) : [];
+    const inline = isInText ? [['b', 'b>|</b>'], ['i', 'i>|</i>'], ['a', 'a href="|"></a>'], ['br', 'br>|']].map(([word, put]) => ({ word, put: put.replace('|', ''), cursor: put.indexOf('|') })) : [];
     // A tag that has its end already only gets another name.
     const isWhole = /^[^<>]*>/.test(text.slice(at));
-    const elements = catalog.elements.filter(({ type }) => catalog.takes(holder, type))
-      .map(({ type, label }) => ({ word: short(type), says: label, put: isWhole ? short(type) : fresh(type, catalog) }));
-    const all = [...inline, ...elements].map((one) => ({ ...one, cursor: one.put.indexOf('|'), put: one.put.replace('|', '') }));
-    return offer(name[1], all);
+    const line = before.slice(before.lastIndexOf('\n') + 1, start);
+    const elements = catalog.elements.filter(({ type, is_off: isOff }) => !isOff && catalog.takes(holder, type))
+      .map(({ type, label }) => ({ word: short(type), says: label, ...(isWhole ? { put: short(type) } : fresh(type, catalog, line)) }));
+    return offer(name[1], [...inline, ...elements]);
   }
 
   const kind = catalog.kind(long(/^<([^\s>/"=]*)/.exec(tag)[1]));
@@ -89,8 +89,17 @@ export function complete(text, at, catalog) {
   return offer(part.slice(colon + 1).trimStart(), [...tokens, ...choices, ...yes]);
 }
 
-/** A new element as somebody would write it, with `|` where the cursor goes. */
-function fresh(type, catalog) {
+/** A new element as somebody would write it: what to `put` after the `<`, and where the `cursor` goes. `line` is what stands
+ * before it on its line. One from a plugin begins as it does when somebody drags it. */
+function fresh(type, catalog, line) {
+  const { as_text: text } = catalog.kind(type);
+  if (text) return { put: text.slice(1).replaceAll('\n', `\n${/^\s*/.exec(line)[0]}`) };
+  const put = empty(type, catalog);
+  return { put: put.replace('|', ''), cursor: put.indexOf('|') };
+}
+
+/** One without anything in it, with `|` where the cursor goes. */
+function empty(type, catalog) {
   const name = short(type);
   const { settings, holds } = catalog.kind(type);
   const first = type === 'core/heading' ? ' level="2"' : settings.filter(({ required }) => required).map((setting) => ` ${setting.name}="|"`)[0] ?? '';

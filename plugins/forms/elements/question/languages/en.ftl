@@ -1,0 +1,14 @@
+name = Question
+description = Something that people write themselves, in a form.
+setting-label = Question
+setting-label-help = Such as “Your name”.
+setting-kind = Kind of answer
+choice-kind-text = One line
+choice-kind-long = Several lines
+choice-kind-email = Email address
+choice-kind-phone = Phone number
+choice-kind-number = Number
+choice-kind-date = Date
+setting-help = Help below the question
+setting-required = Must be answered
+optional = (optional)

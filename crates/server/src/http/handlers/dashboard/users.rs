@@ -1,7 +1,9 @@
 //! The site's users, their roles, and inviting more of them.
 
 use componentor_core::Error;
-use componentor_core::access::roles::{self, CREATE_USERS, DELETE_USERS, LIST_USERS, PROMOTE_USERS, Role};
+use componentor_core::access::roles::{
+    self, CREATE_USERS, DELETE_USERS, LIST_USERS, MANAGE_OPTIONS, PROMOTE_USERS, Role,
+};
 use componentor_core::access::users::{Standing, address};
 use componentor_store_laravel::LaravelStore;
 use fluent_bundle::FluentArgs;
@@ -18,11 +20,16 @@ use crate::refusals::Place;
 const LIST: &str = "/dashboard/users";
 const INVITE: &str = "/dashboard/users/invite";
 
+/// The name of a user who was just deleted, and the plugins that have something about them.
+const LEFT: &str = "dashboard.left_in_plugins";
+
 /// How many users one page of the list has.
 const A_PAGE: usize = 50;
 
 /// The link that was just made, for the next page only. Nobody can see it again.
 const NEW_LINK: &str = "dashboard.new_invitation";
+/// Where it was sent, if it was.
+const SENT_TO: &str = "dashboard.new_invitation_sent_to";
 
 #[derive(Debug)]
 #[laravel::query]
@@ -88,8 +95,11 @@ pub async fn list(session: Session, request: Request) -> laravel::Result<Respons
         }
     }
     let new_link: Option<String> = visit.session.pull(NEW_LINK);
+    let sent_to: Option<String> = visit.session.pull(SENT_TO);
+    let left: Option<(String, String)> = visit.session.pull(LEFT);
+    let left = left.map(|(name, plugins)| data! { name, plugins, may_open => person.access.has(MANAGE_OPTIONS) });
     let data = data! {
-        rows, waiting, new_link, may_invite, number => page, last, numbers => numbers(page, last),
+        left, rows, waiting, new_link, sent_to, may_invite, number => page, last, numbers => numbers(page, last),
     };
     visit.page("users", data).await
 }
@@ -128,7 +138,10 @@ async fn invite_page(visit: &Visit, typed: &Invite, error: Option<&str>) -> lara
     let error = error.map(|name| visit.text(name)).transpose()?;
     let failed = error.is_some();
     let roles = choices(visit, &person.access).await?;
-    let data = data! { roles, email => typed.email, role => typed.role, error };
+    let data = data! {
+        roles, email => typed.email, role => typed.role, error, can_send => can_send().await?,
+        sends => !failed || typed.by_email.is_some(),
+    };
     let page = visit.page("users-invite", data).await?;
     Ok(if failed {
         page.with_status(StatusCode::UNPROCESSABLE_ENTITY)
@@ -156,6 +169,38 @@ pub async fn new(session: Session, request: Request) -> laravel::Result<Response
 pub struct Invite {
     email: Option<String>,
     role: Option<String>,
+    by_email: Option<String>,
+}
+
+/// Whether a plugin can send the invitation.
+async fn can_send() -> laravel::Result<bool> {
+    #[cfg(unix)]
+    return crate::emails::are_sent().await;
+    #[cfg(not(unix))]
+    Ok(false)
+}
+
+#[cfg(unix)]
+async fn send(visit: &Visit, by: &str, email: &str, link: &str) -> laravel::Result<()> {
+    let text = |name, args: [(&str, String); 3]| visit.text_with(name, &FluentArgs::from_iter(args));
+    let site = crate::site::title().await?;
+    let args = || {
+        [
+            ("name", by.to_owned()),
+            ("site", site.clone()),
+            ("link", link.to_owned()),
+        ]
+    };
+    let id = crate::emails::queue(crate::emails::New {
+        kind: "invitation",
+        to: email.to_owned(),
+        name: None,
+        subject: text("invitation-email-subject", args())?,
+        text: text("invitation-email-text", args())?,
+    })
+    .await?;
+    crate::emails::send_soon(id);
+    Ok(())
 }
 
 pub async fn invite(session: Session, request: Request) -> laravel::Result<Response> {
@@ -173,6 +218,11 @@ pub async fn invite(session: Session, request: Request) -> laravel::Result<Respo
     let role = form.role.as_deref().unwrap_or_default();
     match invitations::invite(visit.by(person.id), &email, role).await {
         Ok(Invited::Done(link)) => {
+            #[cfg(unix)]
+            if form.by_email.is_some() && can_send().await? {
+                send(&visit, &person.name, &email, &link).await?;
+                visit.session.put(SENT_TO, email);
+            }
             visit.session.put(NEW_LINK, link);
             go(LIST)
         }
@@ -269,9 +319,14 @@ pub async fn remove(Params(user): Params<Uuid>, session: Session, request: Reque
     if !visit.is_fresh().await? {
         return confirm_first(&page);
     }
-    let name = people::find(user).await?.map(|them| them.name).unwrap_or_default();
+    let them = people::find(user).await?;
+    let (name, email) = them.map(|them| (them.name, them.email)).unwrap_or_default();
     match people::remove(visit.by(person.id), user).await {
         Ok(()) => {
+            #[cfg(unix)]
+            if let Some(plugins) = super::personal_data::left_behind(&visit, &email, user).await? {
+                visit.session.put(LEFT, (&name, plugins));
+            }
             visit.say_with("user-removed", &FluentArgs::from_iter([("name", name)]))?;
             go(LIST)
         }

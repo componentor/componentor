@@ -133,6 +133,7 @@ export class Panel {
     if (this.aboutKey === key || this.isNaming) return;
     this.aboutKey = key;
     const { called } = element.style ?? {};
+    const { from: plugin, is_off: isOff } = catalog.kind(element.type) ?? {};
     const button = make('button', { type: 'button', className: 'build-back', title: this.say('rename'), 'aria-label': this.say('rename') }, drawing(PENCIL));
     button.addEventListener('click', () => this.rename());
     const seen = make('button', { type: 'button', className: 'link' }, this.say('show'));
@@ -142,6 +143,7 @@ export class Panel {
       ...this.path(element),
       make('div', { className: 'build-label' }, make('h2', {}, drawing(catalog.iconOf(element.type)), make('span', {}, catalog.nameOf(element))), ...(catalog.kind(element.type) ? [button] : [])),
       ...(called ? [make('p', { className: 'help' }, catalog.label(element.type))] : []),
+      ...(isOff ? [make('p', { className: 'build-reminder' }, this.say('plugin-off', { plugin }))] : []),
       ...(hidden.length ? [make('p', { className: 'build-reminder' }, hidden.length === catalog.widths.length ? this.say('hidden-help') : this.say('hidden-on', { where }), ' ', seen)] : []),
     );
   }

@@ -36,6 +36,8 @@ impl Limit {
 pub enum Who {
     Address(IpAddr),
     Person(Uuid),
+    /// Something of the app's own that nobody signs in as.
+    Thing(Uuid),
 }
 
 impl From<IpAddr> for Who {
@@ -210,7 +212,7 @@ pub async fn clean_up() -> laravel::Result<()> {
 pub fn counted_for(limit: Limit, who: impl Into<Who>) -> laravel::Result<String> {
     let who = match who.into() {
         Who::Address(ip) => network(ip),
-        Who::Person(id) => id.to_string(),
+        Who::Person(id) | Who::Thing(id) => id.to_string(),
     };
     keyed::hash("rate-limit", &format!("{}\n{who}", limit.name))
 }

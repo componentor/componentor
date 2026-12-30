@@ -1,7 +1,7 @@
 //! Another package adds a supplier, with nothing but what everyone can use.
 
 use componentor_email::{
-    Abilities, Checked, Context, Host, Kind, Method, NetworkError, Outcome, Problem, Request, Secret, Sender, Setting,
+    Abilities, Checked, Context, Host, Kind, Method, NetworkError, Outcome, Problem, Request, Sender, Setting,
     Settings, Supplier, Suppliers, Surroundings, Wrong,
 };
 use serde_json::json;
@@ -54,8 +54,8 @@ impl Supplier for Pigeon {
             host: self.to,
             path: &["send"],
             headers: vec![
-                ("x-token", context.settings.secret("token").unwrap().clone()),
-                ("idempotency-key", Secret::new(message.id.as_str())),
+                ("x-token", context.settings.secret("token").unwrap().into()),
+                ("idempotency-key", message.id.as_str().into()),
             ],
             json: Some(json!({ "to": message.to.email })),
         };

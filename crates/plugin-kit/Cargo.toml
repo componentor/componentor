@@ -1,0 +1,26 @@
+[package]
+name = "componentor-plugin-kit"
+description = "The `componentor-plugin` command, for people who make plugins."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "componentor-plugin"
+path = "src/main.rs"
+
+[dependencies]
+componentor-migrations.workspace = true
+componentor-plugin-package = { workspace = true, features = ["sign"] }
+componentor-releases = { workspace = true, features = ["sign"] }
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

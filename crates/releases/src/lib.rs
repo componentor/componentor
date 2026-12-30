@@ -16,7 +16,7 @@ mod list;
 pub mod making;
 
 pub use archive::{PROGRAM, unpack};
-pub use keys::{PublicKey, Trust};
+pub use keys::{PluginSignature, PublicKey, Trust};
 pub use list::{Download, List, MOST_BYTES, Platform, Published, Refused, Withdrawn};
 
 /// What a file has, as 64 hexadecimal digits.

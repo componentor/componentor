@@ -22,6 +22,7 @@
 //! | `menus` | [`Menus`]: the same for menus (record 0013) |
 //! | `design` | [`Designs`]: the design of the site (record 0005) |
 //! | `front_page` | [`FrontPages`]: what the front page shows (record 0017) |
+//! | `objections` | who else has a say before something is written |
 //! | `search` | [`SearchEngines`]: what the site says to search engines (record 0016) |
 //! | `saving` | a save that is done once, however often it's sent |
 //! | `edit`, `lifecycle`, `undo`, `marks`, `news`, `find`, `history`, `site` | the operations |
@@ -41,6 +42,7 @@ mod marks;
 mod matches;
 pub mod menus;
 mod news;
+mod objections;
 mod past;
 mod saving;
 mod search;
@@ -63,6 +65,7 @@ pub use marks::{KEEP, Mark, Marks, Place, Unmarked};
 pub use matches::{Found as FoundIn, FoundPlace};
 pub use menus::Menus;
 pub use news::{Called, News};
+pub use objections::{Objection, Planned, Proposal};
 pub use past::{MOST_BEHIND, MOST_BEHIND_FOR_AI};
 pub use saving::Save;
 pub use search::{SearchEngines, SearchView};
@@ -97,6 +100,17 @@ pub trait Host: Clock + Rng {
     /// nothing is done with two sets (record 0001, decision 86).
     fn elements(&self) -> Elements {
         Elements::built_in()
+    }
+
+    /// Who objects to what somebody wants to do. It isn't done then. Nothing is held while this is worked out, and it's asked
+    /// again when somebody else was faster.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when it can't be found out. It isn't done then either.
+    #[allow(async_fn_in_trait)] // As the ports.
+    async fn objections(&self, _proposal: &Proposal<'_>) -> Result<Vec<Objection>> {
+        Ok(Vec::new())
     }
 }
 

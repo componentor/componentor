@@ -2,7 +2,11 @@
 
 use std::sync::{Mutex, PoisonError, RwLock};
 
+#[cfg(unix)]
+use componentor_core::Error;
 use componentor_core::operations::Host;
+#[cfg(unix)]
+use componentor_core::operations::{Objection, Proposal};
 use componentor_core::page::Elements;
 use componentor_core::ports::{Clock, Rng};
 use componentor_core::{Hlc, HlcClock, NodeId, Result, Timestamp};
@@ -65,11 +69,27 @@ impl Host for ServerHost {
     }
 
     fn elements(&self) -> Elements {
+        // A request keeps those that it began with, also when a plugin changes meanwhile.
+        #[cfg(unix)]
+        if let Some(elements) = crate::plugins::elements_here() {
+            return elements;
+        }
         // A set is whole before it gets here, so nobody can have left half of one behind.
         self.elements.read().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     fn origin(&self) -> &'static str {
         "server"
+    }
+
+    /// The plugins that have a say in it.
+    #[cfg(unix)]
+    async fn objections(&self, proposal: &Proposal<'_>) -> Result<Vec<Objection>> {
+        crate::plugins::hooks::objections(proposal)
+            .await
+            .map_err(|error| Error::Port {
+                port: "plugins",
+                message: error.to_string(),
+            })
     }
 }

@@ -59,8 +59,9 @@ export class Catalog {
 
   /** What the frame has to know of each kind. */
   forFrame() {
-    return Object.fromEntries(this.elements.map(({ type, label, holds, only_in: onlyIn }) => {
-      const text = this.textOf(type);
+    return Object.fromEntries(this.elements.map(({ type, label, holds, only_in: onlyIn, from }) => {
+      // Where the text of one from a plugin stands on the page is known to nobody but the plugin. It's written in the panel.
+      const text = from ? undefined : this.textOf(type);
       return [type, { label, holds, only_in: onlyIn, ...(text && { text: text.type === 'rich_text' ? 'rich' : 'plain', hint: this.hints[type.slice(5)] ?? '' }) }];
     }));
   }
@@ -94,13 +95,17 @@ export class Catalog {
       case 'core/grid': return { type, ...inside(this.fresh('core/container'), this.fresh('core/container')) };
       case 'core/list': return { type, ...inside(this.fresh('core/list-item')) };
       case 'core/quote': return { type, ...inside(this.fresh('core/paragraph')) };
-      default: return { type, props };
+      default: {
+        // Whoever makes a plugin says how its elements begin.
+        const { from, example: { given, ...example } = {} } = this.kind(type) ?? {};
+        return from ? { type, ...example, props: { ...example.props, ...props } } : { type, props };
+      }
     }
   }
 
   /** One with something in it, to show what it is. */
   example(type) {
-    const { example } = this.kind(type);
+    const { example: { given, ...example } = {} } = this.kind(type);
     return { type, ...example };
   }
 

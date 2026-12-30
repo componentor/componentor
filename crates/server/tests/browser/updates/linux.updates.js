@@ -16,11 +16,11 @@ const docker = (...words) => execFileSync('docker', words, { encoding: 'utf8', s
 const CERTIFICATES = ['/etc/ssl/cert.pem', '/etc/ssl/certs/ca-certificates.crt'].find(existsSync);
 const FOLDER = '/root/Componentor';
 
-/** A site with 0.5.0, and a release server that only it can reach. `more` is for `docker run`. */
+/** A site with 0.6.0, and a release server that only it can reach. `more` is for `docker run`. */
 function linux(name, port, more = [], { certificates = true } = {}) {
   const id = `${NAME}-${name}`;
   const folder = empty(join(work, `linux-${name}`));
-  const program = `/download/componentor-0.5.0/componentor-server`;
+  const program = `/download/componentor-0.6.0/componentor-server`;
   // Copied and not shared: a shared folder can show the old length of a file that has changed.
   const send = () => docker('cp', `${folder}/.`, `${id}-github:/files`);
   const clean = () => { for (const one of [`${id}-github`, id]) spawnSync('docker', ['rm', '-f', '-v', one]); };
@@ -79,7 +79,7 @@ function linux(name, port, more = [], { certificates = true } = {}) {
     'run', '-d', '--name', id, '--platform', 'linux/arm64', '--publish', `127.0.0.1:${port}:8000`, '--init', '--volume', `${work}:/work:ro`,
     '--env', 'COMPONENTOR_CONTACT=off', '--env', 'UPDATES_FROM=http://127.0.0.1:9000', '--env', 'SERVER_HOST=0.0.0.0', '--env', `APP_URL=http://localhost:${port}`,
     ...(certificates ? ['--volume', `${CERTIFICATES}:/etc/ssl/certs/ca-certificates.crt:ro`] : []), ...more, 'debian:trixie-slim', 'sh', '-c',
-    `[ -d /download ] || { mkdir /download && tar -xzf /work/files/v0.5.0/componentor-0.5.0-linux-arm64.tar.gz -C /download; }; exec ${program} serve`,
+    `[ -d /download ] || { mkdir /download && tar -xzf /work/files/v0.6.0/componentor-0.6.0-linux-arm64.tar.gz -C /download; }; exec ${program} serve`,
   );
   site.restart();
   return site;
@@ -95,16 +95,16 @@ test('on Linux: by itself, by a command, and back', async ({ port }) => {
     await answers(port);
     const said = site.command('setup', '--title', 'Harbour', '--name', 'Ann', '--email', 'ann@example.com');
     expect(said.ok, said.text).toBe(true);
-    site.release('0.5.1');
-    expect(site.command('update', '--check').text).toContain('0.5.1 is out');
+    site.release('0.6.1');
+    expect(site.command('update', '--check').text).toContain('0.6.1 is out');
     site.stop();
     expect(site.exitCode()).toBe(0);
     site.quiet();
     site.restart();
-    await finished(site, '0.5.1');
+    await finished(site, '0.6.1');
     await answers(port);
-    expect(site.version()).toBe('0.5.1');
-    site.release('0.6.0', { database: '0.6.0' });
+    expect(site.version()).toBe('0.6.1');
+    site.release('0.7.0', { database: '0.7.0' });
     const visitors = new Visitors({ port });
     visitors.look();
     const change = async (word, version) => {
@@ -115,8 +115,8 @@ test('on Linux: by itself, by a command, and back', async ({ port }) => {
       expect(site.version()).toBe(version);
     };
     try {
-      await change('update', '0.6.0');
-      await change('rollback', '0.5.1');
+      await change('update', '0.7.0');
+      await change('rollback', '0.6.1');
     } finally {
       await visitors.end();
     }
@@ -142,13 +142,13 @@ test('a change of the database ends with its starter, also when that is killed',
   try {
     await answers(port + 4);
     // Another site beside the first one, because the container ends with that.
-    const program = 'programs/0.6.0/componentor-server';
-    sh(`umask 077 && mkdir -p /other/Componentor/storage/programs/0.6.0 && cd /other/Componentor/storage && printf '#!/bin/sh\\necho $$ $PPID > /other/new && mv /other/new /other/pids && exec sleep 600\\n' > ${program} && chmod 755 ${program}`);
+    const program = 'programs/0.7.0/componentor-server';
+    sh(`umask 077 && mkdir -p /other/Componentor/storage/programs/0.7.0 && cd /other/Componentor/storage && printf '#!/bin/sh\\necho $$ $PPID > /other/new && mv /other/new /other/pids && exec sleep 600\\n' > ${program} && chmod 755 ${program}`);
     const sha256 = sh(`sha256sum /other/Componentor/storage/${program}`).split(' ')[0];
-    const change = { id: crypto.randomUUID(), from: '0.5.0', to: '0.6.0', step: 'planned', by_hand: true, migrates: true, undo: true };
-    const state = JSON.stringify({ launched: '0.5.0', current: '0.5.0', versions: [{ version: '0.6.0', sha256 }], switch: change });
+    const change = { id: crypto.randomUUID(), from: '0.6.0', to: '0.7.0', step: 'planned', by_hand: true, migrates: true, undo: true };
+    const state = JSON.stringify({ launched: '0.6.0', current: '0.6.0', versions: [{ version: '0.7.0', sha256 }], switch: change });
     sh(`echo '${state}' > /other/Componentor/storage/programs/state.json`);
-    docker('exec', '-d', '--env', 'HOME=/other', `${NAME}-killed`, 'sh', '-c', 'exec /download/componentor-0.5.0/componentor-server serve --port 8100 > /other/said 2>&1');
+    docker('exec', '-d', '--env', 'HOME=/other', `${NAME}-killed`, 'sh', '-c', 'exec /download/componentor-0.6.0/componentor-server serve --port 8100 > /other/said 2>&1');
     await expect.poll(() => sh('cat /other/pids 2>/dev/null || cat /other/said /other/Componentor/storage/programs/state.json')).toMatch(/^\d+ \d+$/);
     const [changing, starter] = sh('cat /other/pids').split(' ');
     const isThere = () => sh(`[ -d /proc/${changing} ] && echo yes || echo no`);
@@ -174,10 +174,11 @@ test('without certificates, it says what is missing', async ({ port }) => {
 
 // The way beside takes the first step within a few milliseconds, so looking for `planned` in the file mostly comes too late.
 for (const [index, [when, until, where]] of [
-  ['when the new version is there', '[ -e 0.5.1/componentor-server ]', '/storage/programs'],
+  ['when the new version is there', '[ -e 0.6.1/componentor-server ]', '/storage/programs'],
   ['when the change begins', 'grep -Eq "planned|migrating|trying" state.json 2>/dev/null', '/storage/programs'],
   ['when the change begins, with its database', 'grep -Eq "planned|migrating|trying" state.json 2>/dev/null', '/storage'],
-  ['when the site has changed', 'grep -q "0.5.1.*" state.json 2>/dev/null && ! grep -q "\"switch\": {" state.json', '/storage'],
+  // Not as soon as the new version is kept: then the change hasn't begun.
+  ['when the site has changed', 'grep -Eq "\\"current\\": *\\"0.6.1\\"" state.json 2>/dev/null', '/storage'],
 ].entries()) {
   test(`on a disk that is full ${when}, the site goes on, and says what came of it later`, async ({ port }) => {
     const name = `late${index}`;
@@ -187,7 +188,7 @@ for (const [index, [when, until, where]] of [
     try {
       await answers(at);
       expect(site.command('setup', '--title', 'Harbour', '--name', 'Ann', '--email', 'ann@example.com').ok).toBe(true);
-      site.release('0.5.1');
+      site.release('0.6.1');
       const visitors = new Visitors({ port: at });
       visitors.look();
       docker('exec', '-d', `${NAME}-${name}`, 'sh', '-c', `cd ${FOLDER}/storage/programs && until ${until}; do :; done; dd if=/dev/zero of=filler bs=4k; date > /filled`);
@@ -207,8 +208,8 @@ for (const [index, [when, until, where]] of [
       const said = await waiting;
       await visitors.end();
       console.log(when, JSON.stringify([during?.switch, during?.last?.why, last, current]), said.text.slice(-300), JSON.stringify([visitors.counts, visitors.failed]), docker('logs', `${NAME}-${name}`).slice(-600));
-      expect([last.to, last.worked || last.why.what]).toEqual(['0.5.1', last.worked ? true : 'no_room']);
-      expect(current).toBe(last.worked ? '0.5.1' : '0.5.0');
+      expect([last.to, last.worked || last.why.what]).toEqual(['0.6.1', last.worked ? true : 'no_room']);
+      expect(current).toBe(last.worked ? '0.6.1' : '0.6.0');
       expect(visitors.failed).toEqual([]);
       // And the next one works.
       if (!last.worked) {
@@ -216,7 +217,7 @@ for (const [index, [when, until, where]] of [
         expect(again.ok, again.text).toBe(true);
       }
       await answers(at);
-      expect(site.state().current).toBe('0.5.1');
+      expect(site.state().current).toBe('0.6.1');
     } finally {
       site.clean();
     }
@@ -230,7 +231,7 @@ for (const [when, room] of [['before it begins', '40m'], ['while it unpacks', ''
     try {
       await answers(port + 1);
       expect(site.command('setup', '--title', 'Harbour', '--name', 'Ann', '--email', 'ann@example.com').ok).toBe(true);
-      site.release('0.5.1');
+      site.release('0.6.1');
       if (!room) {
         // Whatever is free now goes away as soon as the download begins.
         docker('exec', '-d', `${NAME}-full`, 'sh', '-c', `cd ${FOLDER}/storage/programs && until ls -d .new-*/ 2>/dev/null; do :; done; dd if=/dev/zero of=filler bs=1M`);
@@ -239,13 +240,13 @@ for (const [when, room] of [['before it begins', '40m'], ['while it unpacks', ''
       expect(said.ok, said.text).toBe(false);
       expect(said.text).toContain('no-room');
       await answers(port + 1);
-      expect(site.version()).toBe('0.5.0');
+      expect(site.version()).toBe('0.6.0');
       if (!room) docker('exec', `${NAME}-full`, 'rm', `${FOLDER}/storage/programs/filler`);
       else return;
       const again = site.command('update');
       expect(again.ok, again.text).toBe(true);
       await answers(port + 1);
-      expect(site.version()).toBe('0.5.1');
+      expect(site.version()).toBe('0.6.1');
     } finally {
       site.clean();
     }

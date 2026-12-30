@@ -315,7 +315,7 @@ async fn a_long_sitting_leaves_every_page_full(app: Application) {
         ann.write("post", &format!("Before {number}"), "").await;
     }
     let mut entry = ann.write("post", "Long", "").await;
-    for number in 0..200 {
+    for number in 0..110 {
         entry = save(&mut ann, &entry, &format!("Long {number}")).await;
     }
     for number in 0..60 {

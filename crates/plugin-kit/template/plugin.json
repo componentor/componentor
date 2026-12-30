@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "slug": "%slug%",
+  "name": "%name%",
+  "description": "Says hello to somebody on a page.",
+  "version": "1.0.0",
+  "author": "%author%",
+  "componentor": "%version%",
+  "functions": {
+    "hello": {
+      "example": { "element": { "type": "%slug%/hello", "props": { "name": "Ann" } }, "language": "en" }
+    }
+  },
+  "elements": {
+    "hello": { "function": "hello" }
+  }
+}

@@ -106,6 +106,9 @@ impl Lines {
                     said += "  ";
                     said += &if super::is_about_a_user(line) {
                         self.person(target)
+                    } else if super::is_about_a_plugin(line) {
+                        // Which one can say whose site it is.
+                        self.thing("change of a plugin", target)
                     } else {
                         self.thing("connection", target)
                     };

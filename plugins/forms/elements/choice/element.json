@@ -1,0 +1,54 @@
+{
+  "type": "forms/choice",
+  "version": 1,
+  "group": "basic",
+  "icon": "M6.500 5a2 2 0 1 0 0 4a2 2 0 1 0 0-4ZM6.500 15a2 2 0 1 0 0 4a2 2 0 1 0 0-4ZM12 7h8M12 17h8",
+  "settings": [
+    {
+      "name": "label",
+      "type": "text",
+      "max": 200
+    },
+    {
+      "name": "help",
+      "type": "text",
+      "max": 300
+    },
+    {
+      "name": "required",
+      "type": "true_false"
+    }
+  ],
+  "named_by": [
+    "label"
+  ],
+  "holds": [
+    "forms/option"
+  ],
+  "styles": [
+    "typography",
+    "margin",
+    "place"
+  ],
+  "example": {
+    "props": {
+      "label": { "en": "Where did you find us?", "nb": "Hvor fant du oss?" }
+    },
+    "slots": {
+      "default": [
+        {
+          "type": "forms/option",
+          "props": {
+            "text": { "en": "In the shop", "nb": "I butikken" }
+          }
+        },
+        {
+          "type": "forms/option",
+          "props": {
+            "text": { "en": "Online", "nb": "På nettet" }
+          }
+        }
+      ]
+    }
+  }
+}

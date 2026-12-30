@@ -16,13 +16,10 @@ What works today:
 - **Your fingerprint, and you're in.** A passkey takes the place of a password, and a password is there for devices that can't. Recovery codes let you back in. Changing how you sign in asks for it again, and guessing is stopped early.
 - **A website builder, built in.** Drag, write code or ask an AI tool: all three change the same page.
 - **It feels familiar.** Posts, pages, media, menus, users and settings are where you'd look for them.
-- **Light and fast.** One program, a download of under 30 MB for Linux, and under 20 MB of memory for an idle site there. Visitors get finished pages without scripts, with no caching add-on.
+- **Light and fast.** One program, a download of under 40 MB for Linux, and under 20 MB of memory for an idle site there. Visitors get finished pages without scripts, with no caching add-on.
 - **Hard to break into.** Safe Rust rules out whole kinds of memory mistakes. Each uploaded picture is opened in a program of its own, access for AI tools runs out, and updates need two signatures.
 - **Easy to find.** Each post and page has a title, a description, a clean address, and tags for sharing and for its other languages.
-
-Being built now, and **not in the released version:**
-
-- **Plugins with hooks.** Actions, filters and checks, each plugin in its own sandbox, with only what you approve.
+- **Plugins that do what you approve.** Each one runs in a sandbox of its own, and changes what the site does through actions, filters and checks. Email and Forms come with it. [Make one yourself](docs/plugins/README.md). There is no marketplace yet.
 
 **Quantum computers:** updates carry a post-quantum signature (ML-DSA-65) beside a classic one, and componentor.com adds a post-quantum key exchange (ML-KEM-768). Passkeys can't have that yet, and your own site's HTTPS depends on the program in front of it.
 
@@ -33,6 +30,7 @@ Being built now, and **not in the released version:**
 | Menus, and pictures with a library for them | Translation |
 | A sitemap and structured data for search engines, and old addresses that lead to the new ones | Apps for the desktop, iOS and Android, and a version that runs in the browser |
 | Users with different rights, and a log of who did what | Hosting on [componentor.com](https://componentor.com) |
+| Plugins, with emails and forms among them | A marketplace for plugins |
 | AI tools through MCP, and an API | A second step, and Google, GitHub and Apple, for signing in to a site |
 | SQLite, PostgreSQL, MySQL and MariaDB | |
 

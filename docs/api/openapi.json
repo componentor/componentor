@@ -6346,7 +6346,7 @@
             "name": "language",
             "in": "query",
             "required": false,
-            "description": "The language of the names, such as `nb`. Otherwise `en`.",
+            "description": "The language of the names, and of the texts that a new element begins with, such as `nb`. Otherwise `en`.",
             "schema": {
               "type": "string"
             }
@@ -10379,6 +10379,7 @@
                   "taken",
                   "fields",
                   "invalid",
+                  "stopped",
                   "needs_title",
                   "above_unpublished",
                   "in_trash",
@@ -10446,6 +10447,38 @@
                   ]
                 },
                 "description": "What the caller may do here."
+              },
+              "plugins": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "why": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "In its own words. `null` when it didn't answer."
+                    },
+                    "about": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The title of an entry in another language that this would change as well, when it's about that one."
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "why",
+                    "about"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "The plugins that said no, with `stopped`. Nothing was changed."
               },
               "free": {
                 "type": "string",

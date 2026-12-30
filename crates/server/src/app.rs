@@ -21,6 +21,8 @@ use crate::live::LiveServiceProvider;
 use crate::media::MediaServiceProvider;
 use crate::migrations::SITE;
 use crate::people::passwords;
+#[cfg(unix)]
+use crate::plugins::{PluginsServiceProvider, with_plugins};
 use crate::providers::{
     ConnectionsServiceProvider, DashboardServiceProvider, DesignServiceProvider, ViewServiceProvider,
 };
@@ -45,6 +47,11 @@ pub fn configure() -> ApplicationBuilder {
         });
         providers.add(StartServiceProvider);
         providers.add(UpdatesServiceProvider);
+        #[cfg(unix)]
+        {
+            providers.add(PluginsServiceProvider);
+            providers.add(crate::emails::EmailsServiceProvider);
+        }
         providers.add(Design);
         providers.add(ViewServiceProvider);
         providers.add(DashboardServiceProvider);
@@ -69,6 +76,8 @@ pub fn configure() -> ApplicationBuilder {
         if promises_https(&config.app) && config.section::<Https>().always {
             middleware.append(strict_transport_security);
         }
+        #[cfg(unix)]
+        middleware.append(with_plugins);
     })
     .with_errors(other_address::explain)
     .with_migrations(laravel_migrations())

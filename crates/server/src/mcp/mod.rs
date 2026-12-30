@@ -11,6 +11,7 @@
 //! | `tools` | the list of tools, and what each does |
 //! | `building` | the tools for building a page (record 0005, build step 5) |
 //! | `page` | the same tools for an AI in the browser, in an open page of the dashboard (record 0005, decision 39a) |
+//! | `plugins` | the tools of plugins, for a connected AI |
 //! | `pictures` | the tools for pictures, and the addresses that take a file (record 0009, build step 4) |
 //! | `schemas` | what goes into the tools |
 //! | `using` | who uses a tool: a connected one, or one in the browser of who is signed in |
@@ -22,6 +23,8 @@ mod icons;
 mod menus;
 pub mod page;
 mod pictures;
+#[cfg(unix)]
+mod plugins;
 mod protocol;
 mod schemas;
 mod tools;
@@ -148,12 +151,23 @@ async fn dispatch(
         "initialize" if !asked.is_modern() => Answer::Result(protocol::initialize(&crate::site::title().await?)),
         "ping" if !asked.is_modern() => Answer::Result(json!({})),
         "tools/list" => match asked.params.get("cursor") {
-            None | Some(Json::Null) => Answer::Result(protocol::tools(asked, &server.host.elements())),
+            None | Some(Json::Null) => {
+                let mut all = tools::described(&server.host.elements());
+                #[cfg(unix)]
+                all.extend(plugins::described(&Using::over(connection)).await?);
+                Answer::Result(protocol::tools(asked, &all))
+            }
             Some(_) => Answer::Error(code::INVALID_PARAMS, "there is only one page of tools".into()),
         },
         "tools/call" => {
             let name = asked.params.get("name").and_then(Json::as_str).unwrap_or_default();
             let Some(tool) = TOOLS.iter().find(|tool| tool.name == name) else {
+                #[cfg(unix)]
+                if let Some(answer) =
+                    plugins::call(&Using::over(connection), name, asked.params.get("arguments")).await?
+                {
+                    return Ok(Some(Answer::Result(answer)));
+                }
                 return Ok(Some(Answer::Error(code::INVALID_PARAMS, unknown(name))));
             };
             Answer::Result(

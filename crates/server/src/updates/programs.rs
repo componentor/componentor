@@ -998,6 +998,28 @@ mod tests {
         assert_eq!(state.versions.len(), 1);
     }
 
+    /// A Mac ends a program when somebody writes over its file, also one that starts a plugin just then (record 0018).
+    #[test]
+    fn a_version_that_comes_again_is_another_file_and_not_written_over() {
+        use std::io::Read as _;
+        let site = tempfile::tempdir().unwrap();
+        let programs = Programs::of(site.path());
+        let _alone = programs.preparing().unwrap().unwrap();
+        let put = |text: &str| {
+            let folder = programs.new_folder().unwrap();
+            fs::write(folder.join(PROGRAM), text).unwrap();
+            programs.keep(version("0.1.1"), &folder).unwrap();
+        };
+        put("the first");
+        let program = programs.program(version("0.1.1"));
+        let mut first = File::open(&program).unwrap();
+        put("the second");
+        let mut runs = String::new();
+        first.read_to_string(&mut runs).unwrap();
+        assert_eq!(runs, "the first");
+        assert_eq!(fs::read_to_string(&program).unwrap(), "the second");
+    }
+
     #[test]
     fn three_versions_stay_and_never_without_the_one_that_runs() {
         let site = tempfile::tempdir().unwrap();

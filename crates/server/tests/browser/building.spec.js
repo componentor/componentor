@@ -1,5 +1,6 @@
 // Building a page of elements: by dragging, with the keyboard, in the panel and as text. All of it is done as people do it, and
 // what the site has afterwards is what counts.
+import { randomInt } from 'node:crypto';
 import { complete } from '../../resources/dashboard/builder/complete.js';
 import { linesOf } from '../../resources/dashboard/builder/highlight.js';
 import { moveMarks } from '../../resources/dashboard/builder/marks.js';
@@ -622,6 +623,65 @@ test('on a phone, a finger drags from the sheet, and the settings come from belo
   await expect.poll(it.stored).toEqual([['section', null, ['heading', 'Our bread'], ['paragraph', '']]]);
   await context.close();
 });
+
+// The tools come at what the first press chose. A person's second press is always after that, so this waits for them.
+for (const [name, viewport] of [['a wide screen', { width: 1280, height: 720 }], ['a phone', PHONE]]) {
+  test(`on ${name}, the second press of a double one is for the same text, wherever the tools are by then`, async ({ browser, browserName, baseURL }) => {
+    test.setTimeout(120_000);
+    const isFinger = viewport === PHONE && browserName !== 'firefox';
+    const context = await browser.newContext({ viewport, hasTouch: isFinger, baseURL, reducedMotion: 'reduce', extraHTTPHeaders: { 'x-forwarded-for': `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}` } });
+    const page = await context.newPage();
+    const point = (words, ...inside) => element('list-item', { text: words }, inside.length ? inside : undefined);
+    const points = (...inside) => element('list', { ordered: false }, inside);
+    // Enough around them that each can be anywhere in the window.
+    const lines = (where) => Array.from({ length: 20 }, (_, index) => text(`${where} ${index}`));
+    const words = ['We bake every morning', 'What we need', 'Rye flour', 'Cold in summer', 'It tastes of iron', 'Warm in winter', 'Mix', 'Wait', 'And then'];
+    const it = await build(page, browserName, { root: [
+      ...lines('Before'), text(words[0]), heading1(words[1]),
+      points(point(words[2]), point('Water', points(point(words[3], points(point(words[4]))), point(words[5])))),
+      points(point(words[6]), point(words[7])), heading1(words[8], 3),
+      ...lines('After'),
+    ] });
+    const tools = it.canvas.getByRole('toolbar');
+    const before = JSON.stringify(await it.stored());
+    for (const said of words) {
+      const one = it.canvas.locator('[data-block]:is(p, h2, h3, li)', { hasText: said }).last();
+      const deep = await one.evaluate((element) => { let count = 0; for (let at = element; at; at = at.parentElement.closest('[data-block]')) count += 1; return count; });
+      for (const isLow of [false, true]) {
+        // In the middle of the window, and as low as it can be: there the tools have the least room.
+        await one.evaluate((element, isLow) => {
+          const { top, bottom } = element.getBoundingClientRect();
+          scrollBy({ top: isLow ? bottom - innerHeight + 4 : (top + bottom - innerHeight) / 2, behavior: 'instant' });
+        }, isLow);
+        // Where it's empty after the words, and on the words.
+        for (const part of [.5, .9, .02]) {
+          const { x, y, width } = await one.boundingBox();
+          const left = width * part;
+          const at = [x + left, y + 9];
+          const press = async (clickCount) => {
+            if (isFinger) return page.touchscreen.tap(...at);
+            await page.mouse.move(...at);
+            await page.mouse.down({ clickCount });
+            return page.mouse.up({ clickCount });
+          };
+          const where = `${said}, ${isLow ? 'low' : 'in the middle'}, ${Math.round(left)}`;
+          await press(1);
+          await expect(tools, where).toBeVisible();
+          expect((await one.boundingBox()).y, `${where}: the page stays`).toBeCloseTo(y, 0);
+          await press(2);
+          await expect(it.canvas.locator('[data-writing]'), `${where}: somebody writes in it`).toHaveText(new RegExp(`^${said}`));
+          // Out of the text, and then out of everything that it's in.
+          for (let left = 0; left <= deep; left += 1) await page.keyboard.press('Escape');
+          await expect(tools, where).toBeHidden();
+        }
+      }
+    }
+    // Nothing was moved or taken away with it.
+    await it.saved();
+    expect(JSON.stringify(await it.stored())).toBe(before);
+    await context.close();
+  });
+}
 
 test('on a phone, the builder stays in place when a field far down in a sheet is reached', async ({ page, browserName }) => {
   await page.setViewportSize(PHONE);

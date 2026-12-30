@@ -50,7 +50,7 @@ impl File {
 }
 
 /// In the order that people read them.
-const FILES: [File; 9] = [
+const FILES: [File; 11] = [
     File {
         name: "install.md",
         address: "/guide/install",
@@ -113,6 +113,24 @@ const FILES: [File; 9] = [
         about: "How to connect Claude Code or another AI tool to a Componentor site, see what it did, and take it back.",
         source: include_str!("../../../docs/guide/ai-tools.md"),
         from: None,
+    },
+    File {
+        name: "plugins.md",
+        address: "/guide/plugins",
+        lang: ENGLISH,
+        who: "You",
+        about: "How to add a plugin to a Componentor site, see what it may do before you say yes, and turn it off or remove it.",
+        source: include_str!("../../../docs/guide/plugins.md"),
+        from: Some("0.6.0"),
+    },
+    File {
+        name: "email.md",
+        address: "/guide/email",
+        lang: ENGLISH,
+        who: "You",
+        about: "How a Componentor site sends email through your own mail server or a supplier, also inside your own network.",
+        source: include_str!("../../../docs/guide/email.md"),
+        from: Some("0.6.0"),
     },
     File {
         name: "backup-and-upgrade.md",
@@ -197,6 +215,7 @@ pub struct Facts {
     has_builder: bool,
     /// Whether that version has templates, such as a header and a footer, and what search engines read.
     has_templates: bool,
+    has_plugins: bool,
     /// The folder with the files, without a slash at the end.
     downloads: String,
     image: String,
@@ -291,6 +310,7 @@ pub fn opened(config: &Config) -> Option<Opened> {
         has_menus: is_reached("0.3.0", newest),
         has_builder: is_reached("0.4.0", newest),
         has_templates: is_reached("0.5.0", newest),
+        has_plugins: is_reached("0.6.0", newest),
         downloads: settings.downloads.trim_end_matches('/').to_owned(),
         image: settings.image.clone(),
         source: source(&settings.downloads),
@@ -516,6 +536,7 @@ mod tests {
             has_menus: true,
             has_builder: false,
             has_templates: false,
+            has_plugins: false,
             downloads: "https://downloads.example/files".into(),
             image: "images.example/componentor".into(),
             source: None,
@@ -588,6 +609,22 @@ mod tests {
     }
 
     #[test]
+    fn plugins_and_email_are_in_the_guide_from_the_version_that_has_them() {
+        let (before, after) = (at("0.5.0"), at("0.6.0"));
+        assert_eq!((before.len(), after.len()), (9, 11));
+        assert!(before.iter().all(|page| !page.html.contains("/guide/plugins")));
+        assert_eq!(after[7].address, "/guide/plugins");
+        let page = after.iter().find(|page| page.address == "/guide/email").unwrap();
+        // The dashboard leads here when a mail server is refused.
+        assert!(page.html.contains("id=\"a-mail-server-in-your-own-network\""));
+        // Where a setting goes in what people have downloaded, and in Docker.
+        assert!(page.html.contains("<code>storage/settings.env</code>"));
+        assert!(page.html.contains("<code>-e COMPONENTOR_MAIL_SERVERS="));
+        // Only those who build it themselves have the other file.
+        assert!(after.iter().all(|page| !page.html.contains("<code>.env</code>")));
+    }
+
+    #[test]
     fn templates_and_search_engines_are_in_the_guide_from_the_version_that_has_them() {
         let (before, after) = (at("0.4.1"), at("0.5.0"));
         assert_eq!((before.len(), after.len()), (7, 9));
@@ -611,7 +648,14 @@ mod tests {
 
     #[test]
     fn every_link_leads_somewhere() {
-        for pages in [at("0.1.0"), at("0.2.0"), at("0.3.0"), at("0.4.0"), at("0.5.0")] {
+        for pages in [
+            at("0.1.0"),
+            at("0.2.0"),
+            at("0.3.0"),
+            at("0.4.0"),
+            at("0.5.0"),
+            at("0.6.0"),
+        ] {
             lead_somewhere(&pages);
         }
     }
@@ -683,6 +727,7 @@ mod tests {
             has_menus: true,
             has_builder: false,
             has_templates: false,
+            has_plugins: false,
             downloads: String::new(),
             image: "<script>".into(),
             source: None,

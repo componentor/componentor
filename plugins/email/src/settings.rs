@@ -8,7 +8,8 @@ use zeroize::Zeroizing;
 /// No setting of any supplier is near this long.
 const LONGEST: usize = 2000;
 
-/// A key or password. It never prints itself, and is wiped from memory when it's no longer used.
+/// A key or password. It never prints itself, and is wiped from memory when it's no longer used. In the plugin sandbox it's
+/// only the name of the setting.
 #[derive(Clone)]
 pub struct Secret(Zeroizing<String>);
 

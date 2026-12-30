@@ -6,13 +6,14 @@
 
 use std::sync::LazyLock;
 
+use componentor_accounts::http::is_from_our_pages;
 use componentor_core::access::Action;
 use componentor_core::content::fields;
 use componentor_core::content::menu::LOCATIONS;
 use componentor_core::content::post_type::{self, Editor};
 use componentor_core::content::template::{self, Part, Rule};
 use componentor_core::operations::Designs;
-use componentor_core::page::{Elements, EntryList};
+use componentor_core::page::{Elements, EntryList, Folder};
 use componentor_core::schema::{Field, FieldType, Location, MAIN_PICTURE};
 use componentor_core::visitors::shown_as;
 use componentor_core::{Error, Timestamp};
@@ -100,6 +101,7 @@ const FILES: [(&str, &[u8]); 30] = files!(
 pub fn routes(route: &mut Router) {
     route.get("/dashboard/entries/{id}/build", show);
     route.get("/dashboard/entries/{id}/build/page", canvas);
+    route.post("/dashboard/entries/{id}/build/from-plugins", from_plugins);
     route.get("/dashboard/entries/{id}/build/lists", lists);
     route.get("/dashboard/builder/core.wasm", core);
     route.get("/dashboard/builder/{name}", |Params(name): Params<String>| async move {
@@ -291,7 +293,10 @@ async fn show(
     };
     data.insert("builds", true);
     data.insert("part", part);
-    data.insert("widths", &Elements::built_in().catalog(visit.language.tag())["widths"]);
+    data.insert(
+        "widths",
+        &Elements::built_in().catalog(visit.language.tag(), "en")["widths"],
+    );
     data.insert("may_design", design.allowed.contains(&Action::ChangeDesign));
     data.insert(
         "brings_icons",
@@ -306,6 +311,8 @@ async fn show(
             "files": content::files(&visit)?, "address": format!("{}/page", content::build_of(entry.id)),
             "lists": format!("{}/lists", content::build_of(entry.id)),
             "core": "/dashboard/builder/core.wasm",
+            "askPlugins": format!("{}/from-plugins", content::build_of(entry.id)),
+            "packs": crate::plugins::here().await?.folders().iter().map(Folder::to_json).collect::<Json>(),
             "design": design.to_json(), "site": site.to_json(), "menus": names, "part": part,
             "given": given, "types": types, "places": places,
         }),
@@ -412,6 +419,50 @@ async fn lists(
     let lists = asked.as_ref().and_then(Json::as_array).into_iter().flatten();
     let lists: Vec<_> = lists.filter_map(EntryList::from_json).take(MOST_LISTS).collect();
     Ok(Json(visitors::given_for_building(&opened.entry, Some(lists), now()).await?).into_response())
+}
+
+/// The most elements that somebody can ask plugins about at once.
+const MOST_ASKED: usize = 200;
+
+/// What plugins give elements that somebody has on the page now, in the order that they're asked about. The page needn't be
+/// saved.
+async fn from_plugins(
+    Params(entry): Params<String>,
+    host: Inject<ServerHost>,
+    session: Session,
+    request: Request,
+) -> laravel::Result<Response> {
+    if !is_from_our_pages(&request) {
+        return Ok(StatusCode::FORBIDDEN.into_response());
+    }
+    let visit = Visit::begin(session, request).await?;
+    let Some(person) = visit
+        .person
+        .as_ref()
+        .filter(|person| visit.request.header("x-person") == Some(id(person.id).to_string().as_str()))
+    else {
+        return Ok(StatusCode::CONFLICT.into_response());
+    };
+    let desk = match Desk::open(&visit, person, host).await? {
+        Ok(desk) => desk,
+        Err(response) => return Ok(response),
+    };
+    let opened = match content::open(&visit, person, &desk, &entry).await? {
+        Ok(opened) => opened,
+        Err(response) => return Ok(response),
+    };
+    let body = visit.request.content().map(|body| &body[..]).unwrap_or_default();
+    let asks = serde_json::from_slice::<Json>(body).unwrap_or_default();
+    let Some(asks) = asks.as_array().filter(|asks| asks.len() <= MOST_ASKED) else {
+        return Ok(StatusCode::UNPROCESSABLE_ENTITY.into_response());
+    };
+    if opened.ty.editor != Editor::Builds || !opened.can_be_changed() {
+        return Ok(StatusCode::FORBIDDEN.into_response());
+    }
+    let Some(given) = visitors::given_on_canvas(&opened.entry, asks).await? else {
+        return Ok(StatusCode::UNPROCESSABLE_ENTITY.into_response());
+    };
+    Ok(([("cache-control", "no-store")], Json(json!({ "given": given }))).into_response())
 }
 
 #[cfg(test)]

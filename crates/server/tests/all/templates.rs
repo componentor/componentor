@@ -250,7 +250,7 @@ async fn a_header_that_stays_covers_nothing(app: Application) {
 async fn an_example_gets_to_nobody_without_a_question(app: Application) {
     let mut ann = ann(&app).await;
     // As the builder puts a section that is made already on a page.
-    let text = componentor_core::page::ready_sections("en")[0]["text"]
+    let text = componentor_core::page::ready_sections("en", "en")[0]["text"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -285,7 +285,7 @@ async fn an_example_gets_to_nobody_without_a_question(app: Application) {
 
 /// A template as somebody makes one from what is ready, with rules.
 async fn from_ready(ann: &mut Browser<'_>, part: Part, which: usize, rules: Json) -> Json {
-    let ready = componentor_core::page::ready_parts(part, "en", &componentor_core::page::Site::default());
+    let ready = componentor_core::page::ready_parts(part, "en", "en", &componentor_core::page::Site::default());
     let text = ready[which]["text"].as_str().unwrap().to_owned();
     written(ann, part, &text, rules).await
 }

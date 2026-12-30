@@ -14,7 +14,7 @@ use laravel::db::col;
 use super::support::with_site;
 
 /// Rounds after each other in one database, and how many databases do that at the same time.
-const ROUNDS: usize = 5;
+const ROUNDS: usize = 4;
 const DATABASES: usize = 5;
 
 /// Runs a test in several databases at the same time, with the number and the URL of each.

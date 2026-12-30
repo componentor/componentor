@@ -13,7 +13,9 @@ use serde_json::Value as Json;
 use super::{Spot, Visitors, main_picture, published, start_of};
 use crate::content::fields::CONTENT;
 use crate::content::{Post, fields, media};
-use crate::page::{EntryList, Given, Listed, Order, Page, Pictures, Placed, Value, Values, Which};
+use crate::page::{
+    ENTRY_ID, ENTRY_TYPE, EntryList, Given, Listed, Order, Page, Pictures, Placed, Value, Values, Which,
+};
 use crate::ports::Storage;
 use crate::query::{Comparison, Cursor, Filter, MAX_LIMIT, Query, Target};
 use crate::record::{Kind, Scalar};
@@ -244,6 +246,8 @@ impl<S: Storage> Visitors<'_, S> {
                 values.insert(name.to_owned(), value);
             }
         };
+        put(ENTRY_ID, Some(Value::Text(post.id.to_string())));
+        put(ENTRY_TYPE, Some(Value::Text(post.post_type.clone())));
         put("entry.title", Some(Value::Text(post.title.clone())));
         put(
             "entry.link",

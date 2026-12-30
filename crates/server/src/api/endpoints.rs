@@ -784,7 +784,7 @@ pub static ENDPOINTS: &[Endpoint] = &[
         about: "Everything that a page can be made of, with names and explanations: elements, styles and icons.",
         query: &[optional(
             "language",
-            "The language of the names, such as `nb`. Otherwise `en`.",
+            "The language of the names, and of the texts that a new element begins with, such as `nb`. Otherwise `en`.",
         )],
         gives: Some("Elements"),
         ..READ

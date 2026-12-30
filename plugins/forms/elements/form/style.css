@@ -1,0 +1,4 @@
+.forms--form { position: relative; display: grid; gap: 1.25rem; justify-items: stretch; }
+.forms--form .trap { position: absolute; inset-inline-start: 0; top: 0; width: 1px; height: 1px; margin: 0; overflow: hidden; opacity: 0; pointer-events: none; }
+.forms--form > button { justify-self: start; min-height: 3rem; padding: .625rem 1.375rem; border: 1px solid transparent; border-radius: var(--radius-m); background-color: var(--color-accent); color: var(--color-on-accent); font: inherit; font-weight: 550; cursor: pointer; }
+.forms--form > button:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .25em; }

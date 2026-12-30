@@ -12,7 +12,7 @@ use crate::contact::VERSION;
 const SETTINGS: &str = "restore:settings";
 
 /// The commands that people need, in the order in which they need them.
-pub const COMMANDS: [(&str, &str); 11] = [
+pub const COMMANDS: [(&str, &str); 19] = [
     ("serve", "Start the site. This is what happens without a command, too"),
     ("setup", "Get a link that sets up the site"),
     ("login", "Get a link to sign in with, if you can't sign in otherwise"),
@@ -25,6 +25,20 @@ pub const COMMANDS: [(&str, &str); 11] = [
         "Go to the newest version. With `--check`, only say whether there is one",
     ),
     ("rollback", "Go back to the version before"),
+    ("plugins", "List the plugins, and what each may do"),
+    (
+        "plugins:install",
+        "Install a plugin from a file, or from the folder `storage/plugins`",
+    ),
+    ("plugins:update", "Update a plugin to the version in that folder"),
+    ("plugins:on", "Turn a plugin on, or bring back one that was removed"),
+    ("plugins:off", "Turn a plugin off. It keeps everything that it has"),
+    ("plugins:back", "Go back to the version of a plugin from before"),
+    ("plugins:remove", "Remove a plugin. It can be brought back for 30 days"),
+    (
+        "plugins:distrust",
+        "Stop trusting a key, and turn off the plugins that are signed with it",
+    ),
     ("logout", "Sign everyone out, and disconnect all AI tools"),
     ("migrate", "Bring the database up to date, if you run it yourself"),
 ];
@@ -56,9 +70,10 @@ pub fn help() -> String {
          Without a command, it starts your site.\n\n\
          Commands:\n{commands}\n\
          Options:\n\
-         \x20 --port <PORT>     Another port than 8000, when starting the site. It's remembered\n\
-         \x20 --host <ADDRESS>  With 0.0.0.0, other computers can reach the site\n\
-         \x20 --version         The version\n\n\
+         \x20 --port <PORT>      Another port than 8000, when starting the site. It's remembered\n\
+         \x20 --host <ADDRESS>   With 0.0.0.0, other computers can reach the site\n\
+         \x20 --without-plugins  Start with all plugins off\n\
+         \x20 --version          The version\n\n\
          More about one of them: componentor-server backup --help\n\
          All commands, also for developers: componentor-server list\n"
     )

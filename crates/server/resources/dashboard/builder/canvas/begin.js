@@ -31,7 +31,11 @@ const blockOf = (target) => {
 const holderOf = (element) => blockOf(element.parentElement) ?? page;
 /** Where the elements in one stand: those of a list are in the first of what it shows. */
 const boxOf = (holder) => holder.querySelector(':scope > ul > .inside') ?? holder;
-const inside = (holder) => [...boxOf(holder).children].filter(idOf);
+const inside = (holder) => {
+  const all = [...boxOf(holder).children].filter(idOf);
+  // An element from a plugin can have them deeper in it.
+  return all.length || holder === page ? all : [...holder.querySelectorAll('[data-block]')].filter((one) => holderOf(one) === holder);
+};
 
 /** Whether an element of a type can be in this one. The core has the last word, by the same rules. */
 function takes(holder, type) {

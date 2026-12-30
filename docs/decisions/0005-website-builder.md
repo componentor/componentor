@@ -120,12 +120,13 @@
     *Why:* labels and descriptions can't reliably point across a shadow boundary. The fix, "reference target", works only in Chrome and Edge (verified). A shadow root also repeats its styles for each copy: 100 test cards grew from 34 to 66 KB, though only from 3.8 to 4.5 KB compressed.
     *Alternative:* a shadow root for everything. More uniform, but worse for accessibility and shared styles.
 15. **One renderer, two places.** `componentor-core` renders on the server, and as WebAssembly in the editor. A test compares the two outputs byte for byte.
-    - **An exception:** if a plugin that runs only on the server changes an element's output (0001/D58), the editor asks the server for that element.
+    - **An exception:** if a plugin that runs only on the server changes an element's output (0001/D58), the editor asks the server for that element. The same goes for what a plugin gives its own elements (0018/D38).
 16. **A missing element never destroys anything.** If a pack is removed or a version is too new:
     - its data stays on the page, untouched
     - visitors still see the elements inside it, and nothing else in its place
     - the editor shows a box with its name and a button to install it
     - removing a pack first shows which pages use it.
+    - a plugin that is only turned off leaves what its elements showed last (0018/D35).
 
     *Alternative:* deleting unknown elements on save. It loses work.
 17. **The first elements:**
@@ -422,7 +423,7 @@ In `crates/core/src/page/markup`: `Page::to_text`, `from_text`, `from_new_text` 
 
 ### Step 3: elements, styles and the renderer
 
-- **A guide for those who make elements** is drafted in [docs/elements.md](../elements.md) (0001, Decision 81). A test builds the element in it.
+- **A guide for those who make elements** is in [docs/plugins/elements.md](../plugins/elements.md) (0001, Decision 81). A test builds the element in it.
 - **An element is a folder** in `crates/core/elements`, as Decision 13 says. Fifteen are built: section, container, grid, divider and spacer; heading, text, list, list item, quote, link, button and icon; picture and video. The names and descriptions are in English and Norwegian, and are the same for people and AI tools. *Differs from Decision 17:* a link of its own is new, and a video came early. The rest are in step 7.
 - **Templates have only `if`, and no loop,** and escape every value. What they may write is checked when an element is loaded: no scripts, no event handlers, no `style="…"`, and every address goes through one check.
 - **Our own icons:** 35, drawn for this, with names in both languages. *Since 0.4.0* they are one library with those of the menus, 102 in all, and each has more words to be found by. Icons that people bring can be used in the same places (0014).
@@ -478,6 +479,7 @@ A page is built by dragging, in the panel, in the tree, and as text beside the p
 - **Backspace at the start of a text joins it with the one before,** and several paragraphs that are pasted are several elements. Each is one step to undo.
 - **A text that is too long is never split by itself.** *Why:* nobody asked for two elements. It stays as it is and says how long it may be.
 - **The tools and the pluses lie on nothing.** The tools take the first free place around the element, and stay there while it's free. When there's none, and always on a phone, they are a strip at the bottom. A plus that has no free place isn't shown, and then "Add after" is in the tools.
+- **The second press of a double one is for the same element as the first.** The tools come at the first press, so they and the pluses are never drawn where somebody has just pressed, and the page doesn't scroll then. When the strip would be there, it's at the top of the window instead. No time decides this: the place counts until the next press, a key, or a choice in the tree or the panel. It's the same with a finger, with more room around it. *Why:* the second press could land on "Move up" or "Remove". **Chosen while building, and not seen by the founder yet.**
 - **Everything works without a pointer.** Enter on "Move" lifts the element, the arrows carry it and say where it would land, Enter lets it go, and Escape leaves it. The focus is at the same button after that, and at "Move" of the next element after deleting.
 - **Signed out:** a button opens the sign-in in a new tab, and the page goes on by itself. If somebody else signs in, nothing is saved as theirs.
 - **The browser of whoever writes gets the names of those who have changed this page,** and no longer of everybody on the site.

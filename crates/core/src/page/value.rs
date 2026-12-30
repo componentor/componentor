@@ -37,6 +37,21 @@ pub fn names() -> [(&'static str, &'static [&'static str]); 3] {
     [("text", &TEXTS), ("image", &PICTURES), ("link", &LINKS)]
 }
 
+/// Which entry it is, and its type. No element can show them, so they aren't in the lists above.
+pub(crate) const ENTRY_ID: &str = "entry.id";
+pub(crate) const ENTRY_TYPE: &str = "entry.type";
+
+/// One of the entries in a list on a page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListedEntry {
+    /// Its id.
+    pub id: Id,
+    /// The name of its type.
+    pub ty: String,
+    /// Its address, as it's written in a link.
+    pub link: String,
+}
+
 /// One value of an entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Value {
@@ -66,6 +81,15 @@ impl Values {
             Value::Link(link) if !link.is_empty() => Some(link),
             _ => None,
         }
+    }
+
+    /// Which entry it is, for a plugin whose element is shown for it. One that is only an example is none.
+    pub(super) fn listed(&self) -> Option<ListedEntry> {
+        Some(ListedEntry {
+            id: self.text(ENTRY_ID)?.parse().ok()?,
+            ty: self.text(ENTRY_TYPE)?.to_owned(),
+            link: self.link().unwrap_or_default().to_owned(),
+        })
     }
 
     /// The pictures among them.
@@ -309,6 +333,15 @@ pub(super) struct Filled<'a> {
 }
 
 impl Element {
+    /// Its settings as visitors see them, with the values of the entry in their places.
+    #[must_use]
+    pub fn settings_with(&self, entry: Option<&Values>, site: &Site) -> Map<String, Json> {
+        match self.definition() {
+            Some(definition) => self.filled(definition, entry, site).props.into_owned(),
+            None => self.props.clone(),
+        }
+    }
+
     /// The pattern for one of its settings.
     pub(super) fn from(&self, setting: &str) -> Option<&str> {
         self.style.get(FROM)?.get(setting)?.as_str()

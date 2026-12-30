@@ -176,6 +176,29 @@ filters.find((select) => select.selectedOptions[0] !== sent(select))?.form.reque
 
 showTimes(document);
 
+// The first press of a double one can open a window right where the second lands. That one is still about what was there before, so
+// it does nothing there. The browser says which press is a second one: `detail`.
+let began = null;
+let isLate = false;
+const cameSince = ({ detail, target }) => {
+  const opened = target.closest?.('dialog, [popover]');
+  return detail > 1 && Boolean(began && opened) && !opened.contains(began);
+};
+addEventListener('mousedown', (event) => {
+  isLate = cameSince(event);
+  if (isLate) event.preventDefault();
+  else if (event.detail <= 1) began = event.target;
+}, { capture: true });
+addEventListener('click', (event) => {
+  isLate = false;
+  if (!cameSince(event)) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+}, { capture: true });
+// Nor does a press beside a window that has just opened close it.
+addEventListener('cancel', (event) => isLate && event.preventDefault(), { capture: true });
+addEventListener('keydown', () => { isLate = false; }, { capture: true });
+
 // A button with `data-copy` copies the field with that ID, and says so. Without scripts it isn't there.
 for (const button of document.querySelectorAll('[data-copy]')) {
   if (!navigator.clipboard) continue;

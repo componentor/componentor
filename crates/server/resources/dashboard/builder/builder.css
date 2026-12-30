@@ -120,7 +120,7 @@ button.build-color, button.build-color:hover { background: var(--panel); border-
 .build-icon-now:empty { display: none; }
 .build-picture-field { display: grid; justify-items: start; gap: var(--space-2); }
 .build-picture { display: grid; place-items: center; overflow: hidden; border-radius: var(--round); background: var(--raised); } .build-picture:empty { display: none; }
-.build-picture img { display: block; width: 100%; max-height: 10rem; object-fit: contain; }
+.build-picture img { display: block; max-width: 100%; max-height: 10rem; object-fit: contain; }
 
 /* What the page is made of. */
 .build-tree { margin-inline: calc(-1 * var(--space-2)); }

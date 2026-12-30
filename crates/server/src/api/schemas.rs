@@ -358,7 +358,7 @@ pub fn schemas(elements: &Elements) -> Json {
         (
             "code",
             json!({ "type": "string", "enum": [
-                "signed_out", "not_json", "not_a_file", "not_found", "refused", "overtaken", "read_again", "busy", "taken", "fields", "invalid",
+                "signed_out", "not_json", "not_a_file", "not_found", "refused", "overtaken", "read_again", "busy", "taken", "fields", "invalid", "stopped",
                 "needs_title", "above_unpublished", "in_trash",
                 "too_much", "no_place", "no_room", "disk_full", "paused", "broken", "picture", "failed",
             ] }),
@@ -381,6 +381,29 @@ pub fn schemas(elements: &Elements) -> Json {
                 &Action::SEARCH_ENGINES,
             ]
             .concat()),
+        ),
+        (
+            "plugins?",
+            about(
+                list(&object(&[
+                    ("name", text()),
+                    (
+                        "why",
+                        about(
+                            json!({ "type": ["string", "null"] }),
+                            "In its own words. `null` when it didn't answer.",
+                        ),
+                    ),
+                    (
+                        "about",
+                        about(
+                            json!({ "type": ["string", "null"] }),
+                            "The title of an entry in another language that this would change as well, when it's about that one.",
+                        ),
+                    ),
+                ])),
+                "The plugins that said no, with `stopped`. Nothing was changed.",
+            ),
         ),
         ("free?", about(text(), "An address like it that is free, with `taken`.")),
         (

@@ -8,7 +8,7 @@ use serde_json::{Value as Json, json};
 
 use super::element::{ENTRIES, SECTION};
 use super::value::Values;
-use super::{Element, Page};
+use super::{BlockId, Element, Page};
 
 /// How many there are when nobody says.
 const USUAL: u64 = 6;
@@ -171,6 +171,21 @@ impl Listed {
 }
 
 impl Page {
+    /// The list that an element is in, which shows it once for each entry.
+    #[must_use]
+    pub fn list_around(&self, id: BlockId) -> Option<EntryList> {
+        fn has(element: &Element, id: BlockId) -> bool {
+            element.children().any(|child| child.id == id || has(child, id))
+        }
+        fn find(element: &Element, id: BlockId) -> Option<EntryList> {
+            match EntryList::of(element) {
+                Some(list) => has(element, id).then_some(list),
+                None => element.children().find_map(|child| find(child, id)),
+            }
+        }
+        self.root.iter().find_map(|element| find(element, id))
+    }
+
     /// What the lists on it ask for, each question once. A list in a list shows nothing, so it asks nothing.
     #[must_use]
     pub fn lists(&self) -> Vec<EntryList> {

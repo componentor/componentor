@@ -2,7 +2,7 @@
 //!
 //! | Question | Answer |
 //! |---|---|
-//! | `open`: `page`, `language`, `pictures`, `design`, `speaks`, `site` | What the page is, as below. `speaks` is the language of whoever works, `site` what a page can show of the site it's on, and `given` what it can show of its entry and of others |
+//! | `open`: `page`, `language`, `pictures`, `design`, `speaks`, `packs`, `site`, `given` | What the page is, as below. `speaks` is the language of whoever works, `packs` has the elements of plugins, `site` what a page can show of the site it's on, and `given` what it can show of its entry and of others |
 //! | `know`: `icons` | Icons of the site's own, as they are now. Each `drawn`, by its id, and whether the page `is_different` with them |
 //! | `design`: `now`, `changes` | The `css`, `tokens` and `styles` of the site's design with these changes, which is what `show` uses then |
 //! | `wear`: `blocks`, `text`, `key`, `about` | The same as `edit`: these elements get the look of the first element in the text |
@@ -10,7 +10,8 @@
 //! | `undo`, `redo` | The same, and `about`, or `clashed` when somebody else has changed it since |
 //! | `take`: `page`, `pictures` | The same. This is what the site has now, and nobody's step |
 //! | `give`: `given`, `pictures` | The same. This is what is in the lists that it said it `wants` |
-//! | `show` | What to show again since the last time, with the id of each element in `data-block` |
+//! | `show` | What to show again since the last time, with the id of each element in `data-block`. `wanted` has the elements that only the site knows all of, by a key, as `asks`, and which show an example until then |
+//! | `give_from_plugins`: `given` | Nothing. What the site gives those elements, by the same keys, or `null` when it has nothing. `show` then shows it |
 //! | `text`: `is_held` | The page as `text`, and the `lines` of each element. It's what `write` compares with when it's held |
 //! | `hold`: `page`, `text` | The page that a field shows from an earlier time, or that a `text` was begun from |
 //! | `write`: `text`, `key` | The page as somebody has written it, or `error` with its `line`. `held` is the text as the page has it, and `over` what they changed that others have changed since |
@@ -30,9 +31,11 @@
 
 use componentor_core::content::template::Part;
 use componentor_core::design::Design;
+use std::collections::{BTreeMap, BTreeSet};
+
 use componentor_core::page::{
-    BlockId, Edit, Element, Elements, EntryList, Given, Icons, Lines, Look, Page, Pictures, Reminder, Site, mistake_in,
-    ready_parts, ready_sections,
+    BlockId, Edit, Element, Elements, EntryList, Folder, FromPlugins, Given, Icons, Lines, Look, Page, Pictures,
+    Reminder, Site, Wanted, mistake_in, ready_parts, ready_sections,
 };
 use componentor_core::ports::Rng;
 use componentor_core::{Error, Result};
@@ -48,6 +51,8 @@ const MOST_EDITS: usize = 500;
 /// The page, what is known about it, and what was done to it.
 #[derive(Debug, Default)]
 pub struct Builder {
+    /// What a page can be made of here: our own, and those of the site's plugins.
+    elements: Elements,
     page: Page,
     language: String,
     pictures: Pictures,
@@ -68,6 +73,12 @@ pub struct Builder {
     given: Given,
     /// Whether more of that came since the page was shown.
     is_given: bool,
+    /// What plugins have given its elements.
+    from_plugins: FromPlugins,
+    /// What the site was asked for, by its key, and hasn't answered.
+    waiting: BTreeMap<String, Wanted>,
+    /// What it has answered.
+    answered: BTreeSet<String>,
 }
 
 impl Builder {
@@ -82,8 +93,10 @@ impl Builder {
         let words = |name: &str| question[name].as_str();
         match words("do") {
             Some("open") => {
-                let page = page_in(question, "page")?;
+                let elements = with_packs(&question["packs"]);
+                let page = page_in(question, "page", &elements)?;
                 *self = Self {
+                    elements,
                     text: page.clone(),
                     page,
                     language: words("language").unwrap_or("en").to_owned(),
@@ -92,6 +105,7 @@ impl Builder {
                     speaks: words("speaks").unwrap_or("en").to_owned(),
                     site: Site::from_json(&question["site"]),
                     given: Given::from_json(&question["given"]),
+                    from_plugins: FromPlugins::or_examples(),
                     ..Self::default()
                 };
                 Ok(self.now())
@@ -142,7 +156,7 @@ impl Builder {
             }
             Some("take") => {
                 self.pictures.extend(Pictures::from_json(&question["pictures"]));
-                self.page = page_in(question, "page")?;
+                self.page = page_in(question, "page", &self.elements)?;
                 Ok(self.now())
             }
             Some("give") => {
@@ -152,6 +166,10 @@ impl Builder {
                 Ok(self.now())
             }
             Some("show") => Ok(self.show(question["all"] == true)),
+            Some("give_from_plugins") => {
+                self.give_from_plugins(&question["given"]);
+                Ok(json!({}))
+            }
             Some("text") => {
                 if question["is_held"] == true {
                     self.text = self.page.clone();
@@ -160,27 +178,28 @@ impl Builder {
                 Ok(json!({ "text": text, "lines": lines_to_json(&lines) }))
             }
             Some("hold") => {
-                self.text = page_in(question, "page")?;
+                self.text = page_in(question, "page", &self.elements)?;
                 let (text, lines) = self.text.to_text_and_lines();
                 Ok(json!({ "text": text, "lines": lines_to_json(&lines) }))
             }
             Some("write") => self.write(question, rng),
             Some("read") => {
-                let page = Page::from_new_text(words("text").unwrap_or_default(), &Elements::built_in(), rng)?;
+                let page = Page::from_new_text(words("text").unwrap_or_default(), &self.elements, rng)?;
                 // It can be from another site, with other colors.
                 let page = page.for_design(&self.design);
                 Ok(json!({ "blocks": page.to_json()["root"] }))
             }
-            Some("steps") => steps(question, rng),
+            Some("steps") => steps(question, &self.elements, rng),
             Some("merge") => {
-                let [base, mine, theirs] = ["base", "mine", "theirs"].map(|name| page_in(question, name));
+                let [base, mine, theirs] =
+                    ["base", "mine", "theirs"].map(|name| page_in(question, name, &self.elements));
                 let merged = merged(&base?, &mine?, &theirs?, rng)?;
                 let mut answer = json!({ "page": merged.page.to_json() });
                 say_merged(&mut answer, &merged);
                 Ok(answer)
             }
             Some("put_back") => {
-                let from = page_in(question, "from")?;
+                let from = page_in(question, "from", &self.elements)?;
                 let ids = question["blocks"].as_array().into_iter().flatten();
                 let ids = ids
                     .filter_map(Json::as_str)
@@ -195,10 +214,18 @@ impl Builder {
             Some("sample") => self.sample(question, rng),
             Some("elements") => {
                 let language = words("language").unwrap_or("en");
-                let mut all = Elements::built_in().catalog(language);
+                // What is put on the page is in the language of the page, whoever does it.
+                let mut all = self.elements.catalog(language, &self.language);
+                for one in all["elements"].as_array_mut().into_iter().flatten() {
+                    let from_plugin = one["type"].as_str().filter(|_| one["from"].is_string());
+                    let text = from_plugin.map(|ty| self.elements.example_as_text(ty, &self.language, rng));
+                    if let Some(Ok(text)) = text {
+                        one["as_text"] = text.into();
+                    }
+                }
                 all["sections"] = match words("part").and_then(Part::find) {
-                    Some(part) => ready_parts(part, language, &self.site),
-                    None => ready_sections(language),
+                    Some(part) => ready_parts(part, language, &self.language, &self.site),
+                    None => ready_sections(language, &self.language),
                 };
                 Ok(all)
             }
@@ -221,18 +248,17 @@ impl Builder {
     }
 
     fn sample(&self, question: &Json, rng: &impl Rng) -> Result<Json> {
-        let elements = Elements::built_in();
         let page = match question["text"].as_str() {
             // Only what is made already is put on a page this way, and its texts say what to write there.
             Some(text) => {
-                let page = Page::from_new_text(text, &elements, rng)?;
+                let page = Page::from_new_text(text, &self.elements, rng)?;
                 if question["is_ready"] == true {
                     page
                 } else {
                     page.as_examples()
                 }
             }
-            None => Page::from_new_json(&json!({ "root": question["blocks"] }), &elements, rng)?,
+            None => Page::from_new_json(&json!({ "root": question["blocks"] }), &self.elements, rng)?,
         };
         // A list shows what is in it, or something made up while nobody knows.
         let mut given = self.given.clone();
@@ -242,12 +268,14 @@ impl Builder {
                 listed.entries = vec![example.clone(); list.number.min(6) as usize];
             }
         }
+        let examples = FromPlugins::or_examples();
         let shown = page.render(&Look {
             language: &self.language,
             stop: None,
             icons: &self.icons,
             styles: self.design.styles(),
             site: &self.site,
+            from_plugins: &examples,
             given: &given,
             ..Look::plain(&self.pictures)
         });
@@ -258,7 +286,7 @@ impl Builder {
     /// their own look goes, and what people call them stays.
     fn wear(&mut self, question: &Json, rng: &impl Rng) -> Result<Json> {
         let text = question["text"].as_str().unwrap_or_default();
-        let from = Page::from_new_text(text, &Elements::built_in(), rng)?.for_design(&self.design);
+        let from = Page::from_new_text(text, &self.elements, rng)?.for_design(&self.design);
         let ids = question["blocks"]
             .as_array()
             .into_iter()
@@ -373,6 +401,22 @@ impl Builder {
         all.into_iter().map(alone).filter(is_old).collect()
     }
 
+    /// What plugins give elements that are on the page.
+    fn give_from_plugins(&mut self, given: &Json) {
+        for (key, given) in given.as_object().into_iter().flatten() {
+            let Some(wanted) = self.waiting.remove(key) else {
+                continue;
+            };
+            let checked = self.elements.check_given(&wanted.ty, wanted.version, given);
+            if let Some(given) = checked.ok().filter(|_| !given.is_null()) {
+                self.from_plugins.put_as_last(&wanted, given);
+                // What is on the page is the same, and it looks otherwise.
+                self.shown = None;
+            }
+            self.answered.insert(wanted.key);
+        }
+    }
+
     fn show(&mut self, all: bool) -> Json {
         let look = Look {
             ids: true,
@@ -382,6 +426,7 @@ impl Builder {
             styles: self.design.styles(),
             site: &self.site,
             given: &self.given,
+            from_plugins: &self.from_plugins,
             ..Look::plain(&self.pictures)
         };
         let shown = self.page.render(&look);
@@ -412,6 +457,12 @@ impl Builder {
         }
         answer["is_built"] = self.page.is_built().into();
         answer["has_title"] = self.page.has_title().into();
+        let new = shown.wanted.into_iter().filter(|one| !self.answered.contains(&one.key));
+        self.waiting = new.map(|one| (one.key.clone(), one)).collect();
+        let asks = self.waiting.iter();
+        answer["wanted"] = asks
+            .map(|(key, one)| json!({ "key": key, "asks": one.to_json() }))
+            .collect();
         self.shown = Some((self.page.clone(), shown.css));
         answer
     }
@@ -443,8 +494,15 @@ fn explained(error: &Error, speaks: &str) -> Json {
     answer
 }
 
-fn page_in(question: &Json, name: &str) -> Result<Page> {
-    Page::from_json(&question[name], &Elements::built_in())
+fn page_in(question: &Json, name: &str, elements: &Elements) -> Result<Page> {
+    Page::from_json(&question[name], elements)
+}
+
+/// Our own elements and those of plugins. The site has read each of them before.
+fn with_packs(packs: &Json) -> Elements {
+    let packs = packs.as_array().into_iter().flatten().filter_map(Folder::from_json);
+    let ours = Elements::built_in();
+    ours.with(&packs.collect::<Vec<_>>()).unwrap_or(ours)
 }
 
 fn read(edit: &Json) -> Result<Edit> {
@@ -454,8 +512,8 @@ fn read(edit: &Json) -> Result<Edit> {
 }
 
 /// What to send to a site that has one page, to make it another.
-fn steps(question: &Json, rng: &impl Rng) -> Result<Json> {
-    let (from, to) = (page_in(question, "from")?, page_in(question, "to")?);
+fn steps(question: &Json, elements: &Elements, rng: &impl Rng) -> Result<Json> {
+    let (from, to) = (page_in(question, "from", elements)?, page_in(question, "to", elements)?);
     let mut edits = from.edits_to(&to)?;
     let most = question["most"].as_u64().and_then(|most| usize::try_from(most).ok());
     edits.truncate(most.unwrap_or(MOST_EDITS));

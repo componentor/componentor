@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use componentor_accounts::audit::Line;
+use componentor_accounts::audit::{self, Line};
 use componentor_core::access::Action;
 use componentor_core::content::design::CHANGE as CHANGE_DESIGN;
 use componentor_core::content::front_page::CHANGE as CHANGE_FRONT_PAGE;
@@ -32,7 +32,7 @@ use super::templates;
 use super::visit::Visit;
 use crate::api::ServerHost;
 use crate::changes::{id, uuid};
-use crate::event_log::{self, Event, Place, Through, What};
+use crate::event_log::{self, Event, Place, PluginChange, Through, What};
 use crate::people::{self, Person};
 use crate::refusals::Refused;
 use crate::{connections, event_log::Cursor};
@@ -257,6 +257,8 @@ struct Known {
     /// The content types that the site has.
     types: HashMap<Id, String>,
     connections: HashMap<Uuid, String>,
+    /// What the plugins were changed to.
+    plugins: HashMap<Uuid, PluginChange>,
 }
 
 impl Known {
@@ -317,6 +319,11 @@ impl Known {
         } else {
             HashMap::new()
         };
+        let audited = events.iter().filter_map(|event| match event {
+            Event::Audited(line) => Some(line),
+            _ => None,
+        });
+        let plugins = event_log::plugin_changes(audited).await?;
         Ok(Self {
             people: Names::of(people).await?,
             users: people::list()
@@ -346,6 +353,7 @@ impl Known {
             },
             types: types.collect::<componentor_core::Result<_>>()?,
             connections,
+            plugins: plugins.into_iter().map(|one| (one.id, one)).collect(),
         })
     }
 
@@ -426,11 +434,14 @@ impl Known {
                 did: visit
                     .text(&name_of("log", &line.action))
                     .or_else(|_| visit.text("log-other"))?,
-                more: line.provider.as_deref().and_then(|with| {
-                    // A version is said as it is.
-                    let version = with.parse::<Release>().ok().map(|version| version.to_string());
-                    version.or_else(|| visit.text(&name_of("log-with", with)).ok())
-                }),
+                more: match self.plugin(line) {
+                    Some(plugin) => approved(visit, line, plugin)?,
+                    None => line.provider.as_deref().and_then(|with| {
+                        // A version is said as it is.
+                        let version = with.parse::<Release>().ok().map(|version| version.to_string());
+                        version.or_else(|| visit.text(&name_of("log-with", with)).ok())
+                    }),
+                },
                 thing: self.target(visit, line)?,
                 is_refused: false,
                 when,
@@ -556,6 +567,12 @@ impl Known {
         })
     }
 
+    fn plugin(&self, line: &Line) -> Option<&PluginChange> {
+        line.target_id
+            .filter(|_| event_log::is_about_a_plugin(line))
+            .and_then(|target| self.plugins.get(&target))
+    }
+
     fn icon(&self, visit: &Visit, icon: Id) -> laravel::Result<Thing> {
         Ok(match self.icons.get(&icon) {
             Some(called) => Thing {
@@ -589,9 +606,53 @@ impl Known {
                 link: Some(format!("{CONNECTIONS}/{target}")),
             })
         } else {
-            None
+            self.plugin(line)
+                .filter(|plugin| !plugin.slug.is_empty())
+                .map(|plugin| Thing {
+                    name: format!("{} {}", plugin.slug, plugin.version).trim().to_owned(),
+                    link: Some(PLUGINS.into()),
+                })
         })
     }
+}
+
+/// The page is there on systems that can run plugins. The lines about them only come from there.
+const PLUGINS: &str = "/dashboard/plugins";
+
+/// What somebody let a plugin do when they installed it, or whose key they approved.
+fn approved(visit: &Visit, line: &Line, plugin: &PluginChange) -> laravel::Result<Option<String>> {
+    let is = |action: audit::Action| line.action == action.as_str();
+    if is(audit::Action::PluginKeyApproved) {
+        let name = plugin.key_name.clone().unwrap_or_default();
+        return visit
+            .text_with("log-plugin-key", &FluentArgs::from_iter([("name", name)]))
+            .map(Some);
+    }
+    if is(audit::Action::PluginKeyWithdrawn) {
+        let name = plugin.key_name.clone().unwrap_or_default();
+        let off = plugin.turned_off.as_deref().unwrap_or_default();
+        let off = off.split_whitespace().collect::<Vec<_>>().join(", ");
+        let text = if off.is_empty() {
+            "log-plugin-key"
+        } else {
+            "log-plugin-key-off"
+        };
+        return visit
+            .text_with(text, &FluentArgs::from_iter([("name", name), ("plugins", off)]))
+            .map(Some);
+    }
+    if !is(audit::Action::PluginInstalled) && !is(audit::Action::PluginUpdated) {
+        return Ok(None);
+    }
+    let granted = plugin.granted.as_deref().unwrap_or_default();
+    if granted.is_empty() {
+        return visit.text("log-plugin-nothing").map(Some);
+    }
+    // As they are written in `plugin.json`: a content type can be gone since.
+    let granted = granted.split_whitespace().collect::<Vec<_>>().join(", ");
+    visit
+        .text_with("log-plugin-may", &FluentArgs::from_iter([("what", granted)]))
+        .map(Some)
 }
 
 const CREATE_TYPE: &str = componentor_core::access::Action::CreateType.as_str();

@@ -1,0 +1,70 @@
+{
+  "type": "forms/form",
+  "version": 1,
+  "group": "basic",
+  "icon": "M5.5 3.5h13v17h-13ZM8.500 8h7M8.500 11.500h7M8.500 16h3",
+  "settings": [
+    {
+      "name": "name",
+      "type": "text",
+      "max": 200
+    },
+    {
+      "name": "button",
+      "type": "text",
+      "max": 100
+    },
+    {
+      "name": "thanks",
+      "type": "text",
+      "max": 500
+    }
+  ],
+  "named_by": [
+    "name"
+  ],
+  "holds": "anything",
+  "styles": [
+    "padding",
+    "margin",
+    "background",
+    "border",
+    "typography",
+    "size",
+    "place"
+  ],
+  "example": {
+    "props": {
+      "name": { "en": "Contact", "nb": "Kontakt" },
+      "button": { "en": "Send", "nb": "Send" }
+    },
+    "slots": {
+      "default": [
+        {
+          "type": "forms/question",
+          "props": {
+            "label": { "en": "Your name", "nb": "Navnet ditt" },
+            "kind": "text",
+            "required": true
+          }
+        },
+        {
+          "type": "forms/question",
+          "props": {
+            "label": { "en": "Email", "nb": "E-post" },
+            "kind": "email",
+            "required": true
+          }
+        },
+        {
+          "type": "forms/question",
+          "props": {
+            "label": { "en": "What is it about?", "nb": "Hva gjelder det?" },
+            "kind": "long",
+            "required": true
+          }
+        }
+      ]
+    }
+  }
+}

@@ -150,6 +150,9 @@ async fn a_change_in_any_column_is_noticed() {
     ] {
         assert_eq!(changed(used.into()).await, (nothing, nothing), "{used}");
     }
+    // Nobody but the plugin knows what is in its tables, so each row counts.
+    let made = "CREATE TABLE plugin_shop_things AS SELECT id FROM users LIMIT 1";
+    assert_eq!(changed(made.into()).await, ((1, 0, 0), nothing));
     // What the program doesn't know could be anything.
     let db = connect(&format!("sqlite://{}", other.display()));
     execute(&db, "CREATE TABLE of_a_plugin (id)".into()).await;

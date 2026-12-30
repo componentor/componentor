@@ -10,7 +10,7 @@
     "style": { "base": { "direction": "row", "align": "center" } },
     "slots": { "default": [
       { "type": "core/icon", "props": { "icon": "clock" } },
-      { "type": "core/paragraph", "props": { "text": "Open from 7 to 16" } }
+      { "type": "core/paragraph", "props": { "text": { "en": "Open from 7 to 16", "nb": "Åpent fra 7 til 16" } } }
     ] }
   }
 }

@@ -4,11 +4,11 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::pin::Pin;
 
-use laravel::db::Connection;
 use laravel::db::schema::{Blueprint, IntoColumns};
+use laravel::db::{Connection, Driver};
 
-use crate::aside::{Aside, exists, has_rows};
-use crate::deep_json;
+use crate::aside::{Aside, execute, exists, has_rows, quote};
+use crate::deep_json::{self, is_mariadb};
 
 type Define = Box<dyn Fn(&mut Blueprint) + Send + Sync>;
 type Work =
@@ -571,6 +571,9 @@ impl Operation {
                 if !db.schema().has_column(table, name).await? {
                     return Ok(());
                 }
+                if is_mariadb(db).await? {
+                    return drop_for_good(db, table, name).await;
+                }
                 db.schema()
                     .alter(table, |table| {
                         table.drop_column(name.as_str());
@@ -604,4 +607,15 @@ async fn has_index(db: &Connection, table: &str, columns: &[String], unique: boo
     Ok(indexes
         .iter()
         .any(|index| !index.primary && index.unique == unique && index.columns == columns))
+}
+
+/// MariaDB only hides a column that is dropped, and goes on counting it. After a number of visits to an older version, it
+/// says that a row can't have so many. So it makes the table again without the column, while others go on using it.
+async fn drop_for_good(db: &Connection, table: &str, name: &str) -> laravel::Result<()> {
+    let quote = |name: &str| quote(Driver::MariaDb, name);
+    execute(
+        db,
+        format!("ALTER TABLE {} DROP COLUMN {}, FORCE", quote(table), quote(name)),
+    )
+    .await
 }

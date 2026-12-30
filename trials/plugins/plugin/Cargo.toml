@@ -1,0 +1,19 @@
+[package]
+name = "trial-plugin"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+# About 1 MB of real code: what a plugin that reads Markdown and makes pages would have in it.
+large = ["dep:regex", "dep:pulldown-cmark", "dep:minijinja"]
+
+[dependencies]
+serde_json = "1"
+regex = { version = "1", optional = true, default-features = false, features = ["std", "unicode"] }
+pulldown-cmark = { version = "0.13", optional = true }
+minijinja = { version = "2", optional = true }

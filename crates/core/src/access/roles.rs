@@ -24,6 +24,10 @@ pub const PROMOTE_USERS: &str = "promote_users";
 pub const DELETE_USERS: &str = "delete_users";
 /// Change the site's settings.
 pub const MANAGE_OPTIONS: &str = "manage_options";
+/// Turning plugins on and off.
+pub const ACTIVATE_PLUGINS: &str = "activate_plugins";
+/// Installing, updating and removing plugins, and saying what they may do.
+pub const INSTALL_PLUGINS: &str = "install_plugins";
 
 /// The built-in roles, with the name people see.
 pub const BUILT_IN: [(&str, &str); 5] = [
@@ -106,8 +110,8 @@ pub fn general(role: &str) -> &'static [&'static str] {
             "edit_users",
             DELETE_USERS,
             PROMOTE_USERS,
-            "activate_plugins",
-            "install_plugins",
+            ACTIVATE_PLUGINS,
+            INSTALL_PLUGINS,
         ],
         "editor" => &["read", "upload_files", "manage_categories"],
         "author" => &["read", "upload_files"],

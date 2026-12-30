@@ -9,6 +9,8 @@ pub mod changes;
 pub mod config;
 pub mod connections;
 pub mod contact;
+#[cfg(unix)]
+pub mod emails;
 pub mod event_log;
 pub mod files;
 mod hidden;
@@ -23,6 +25,8 @@ pub mod media;
 pub mod migrations;
 pub mod outside;
 pub mod people;
+#[cfg(unix)]
+pub mod plugins;
 mod providers;
 pub mod refusals;
 pub mod routes;

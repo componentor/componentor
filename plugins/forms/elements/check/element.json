@@ -1,0 +1,28 @@
+{
+  "type": "forms/check",
+  "version": 1,
+  "group": "basic",
+  "icon": "M5 10h4v4h-4ZM12.500 12h7",
+  "settings": [
+    {
+      "name": "text",
+      "type": "text",
+      "max": 200
+    }
+  ],
+  "named_by": [
+    "text"
+  ],
+  "only_in": [
+    "forms/several"
+  ],
+  "styles": [
+    "typography",
+    "margin"
+  ],
+  "example": {
+    "props": {
+      "text": { "en": "In the shop", "nb": "I butikken" }
+    }
+  }
+}

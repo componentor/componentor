@@ -1,0 +1,10 @@
+{
+  "type": "%slug%/hello",
+  "version": 1,
+  "group": "text",
+  "icon": "M5 5.500h14v10h-8l-4 3.500v-3.500h-2Z",
+  "settings": [{ "name": "name", "type": "text", "max": 100 }],
+  "styles": ["typography", "margin", "padding", "background", "border"],
+  "given": { "line": "text" },
+  "example": { "props": { "name": "Ann" }, "given": { "line": "Hello, Ann!" } }
+}

@@ -51,10 +51,11 @@ pub enum Place {
     Users,
     Settings,
     Connections,
+    Plugins,
 }
 
 impl Place {
-    pub const ALL: [Self; 3] = [Self::Users, Self::Settings, Self::Connections];
+    pub const ALL: [Self; 4] = [Self::Users, Self::Settings, Self::Connections, Self::Plugins];
 
     #[must_use]
     pub const fn as_str(self) -> &'static str {
@@ -62,6 +63,7 @@ impl Place {
             Self::Users => "users",
             Self::Settings => "settings",
             Self::Connections => "connections",
+            Self::Plugins => "plugins",
         }
     }
 }

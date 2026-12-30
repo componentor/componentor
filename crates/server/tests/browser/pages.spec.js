@@ -68,6 +68,8 @@ test('a page from before the builder is the same in it, and opening it changes n
   await it.canvas.getByText('It tastes of iron').dblclick();
   await page.keyboard.press(END);
   await page.keyboard.type(' there');
+  // It can say that it's saved between two letters.
+  await expect.poll(async () => JSON.stringify((await entryOf(page, made.id)).content), { timeout: 15_000 }).toContain('It tastes of iron there');
   await it.saved();
   const now = await entryOf(page, made.id);
   expect(JSON.stringify(now.content).replace('It tastes of iron there', 'It tastes of iron')).toBe(JSON.stringify(before.content));

@@ -12,5 +12,5 @@
   ],
   "named_by": ["text", "label"],
   "styles": ["typography", "padding", "background", "border", "size", "margin", "place"],
-  "example": { "props": { "text": "Order a cake", "link": "/order", "look": "main" } }
+  "example": { "props": { "text": { "en": "Order a cake", "nb": "Bestill en kake" }, "link": "/order", "look": "main" } }
 }

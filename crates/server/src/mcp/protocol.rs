@@ -8,11 +8,8 @@
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use componentor_core::page::Elements;
 use laravel::http::{Request, StatusCode};
 use serde_json::{Map, Value as Json, json};
-
-use super::tools;
 
 const NEW: &str = "2026-07-28";
 const OLD: &str = "2025-11-25";
@@ -275,8 +272,8 @@ fn instructions(title: &str) -> String {
     }
 }
 
-pub fn tools(asked: &Asked, elements: &Elements) -> Json {
-    let mut list = json!({ "tools": tools::described(elements) });
+pub fn tools(asked: &Asked, all: &[Json]) -> Json {
+    let mut list = json!({ "tools": all });
     if asked.modern {
         list["ttlMs"] = KEEP_FOR.into();
         list["cacheScope"] = "private".into();

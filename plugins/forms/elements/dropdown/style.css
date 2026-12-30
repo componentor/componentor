@@ -1,0 +1,4 @@
+.forms--dropdown { display: grid; gap: .375rem; }
+.forms--dropdown small { color: var(--color-soft); font-size: .875em; font-weight: 400; }
+.forms--dropdown > span { font-weight: 550; }
+.forms--dropdown select { width: 100%; min-height: 2.75rem; padding: .5rem .75rem; border: 1px solid var(--color-line); border-radius: var(--radius-m); background-color: var(--color-page); color: var(--color-text); font: inherit; }

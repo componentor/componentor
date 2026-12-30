@@ -7,5 +7,5 @@
   "holds": ["core/list"],
   "only_in": ["core/list"],
   "styles": ["typography", "margin"],
-  "example": { "props": { "text": "Rye" } }
+  "example": { "props": { "text": { "en": "Rye", "nb": "Rug" } } }
 }

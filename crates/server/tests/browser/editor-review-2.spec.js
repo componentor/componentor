@@ -270,6 +270,26 @@ test('G2. somebody else who accepts an invitation in this browser gets nothing o
   quiet(problems);
 });
 
+test('the button below a picture in the panel stays where it is when the picture arrives', async ({ page, browserName }) => {
+  await build(page, browserName, { root: [] });
+  const { id: picture } = await put(page, photo('slow.png'));
+  const { id } = await api(page, 'POST', '/content/page', { title: 'Slow', slug: `slow-${crypto.randomUUID()}`, content: { root: [section(element('picture', { picture, description: 'One' }), text('Words'))] } });
+  await go(page, id);
+  const it = on(page, id);
+  let arrive;
+  const wait = new Promise((resolve) => { arrive = resolve; });
+  await page.route((url) => url.pathname.includes('/media/'), async (route) => { await wait; await route.continue(); });
+  await openTree(page);
+  await it.tree.getByRole('treeitem', { name: /Picture/ }).click();
+  const button = it.panel.getByRole('button', { name: 'Choose another picture' });
+  const shown = it.panel.locator('.build-picture img');
+  await expect(shown).toBeAttached();
+  const before = await button.boundingBox();
+  arrive();
+  await expect.poll(() => shown.evaluate((image) => image.complete && image.naturalWidth)).toBeGreaterThan(0);
+  expect(await button.boundingBox()).toEqual(before);
+});
+
 for (const who of ['somebody else takes away the element', 'I leave the page']) {
   test(`I. a picture is on its way while ${who}: it is told`, async ({ page, browserName, problems }) => {
     const start = await build(page, browserName, { root: [] });

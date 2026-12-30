@@ -3,6 +3,7 @@
 
 function choose(id, { scroll = false, isTold = false } = {}) {
   if (state.chosen === id && isTold) return;
+  if (isTold) pressed = null;
   if (writing && idOf(writing.element) !== id) stopWriting();
   state.chosen = id;
   if (!isTold) tell('chose', { id });

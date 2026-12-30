@@ -8,7 +8,7 @@ use componentor_core::access::{Access, Action, Caller, Subject};
 use componentor_core::content::template::{self, Part};
 use componentor_core::content::{design, language};
 use componentor_core::operations::{Changes, Content, Designs, EditedEntry, EntryView, Host as _};
-use componentor_core::page::{Elements, Page, ready_parts, ready_sections, value_names};
+use componentor_core::page::{Page, ready_parts, ready_sections, value_names};
 use serde_json::{Map, Value as Json, json};
 
 use super::tools::Arguments;
@@ -45,9 +45,10 @@ fn tag(ty: &str) -> String {
         .map_or_else(|| ty.replace('/', ":"), str::to_owned)
 }
 
-/// The elements in short, or everything about one.
-pub(super) fn elements(host: &ServerHost, elements: &Elements, wanted: Option<&str>) -> componentor_core::Result<Json> {
-    let catalog = elements.catalog("en");
+/// The elements in short, or everything about one. Its example is in the main language of the site.
+pub(super) async fn elements(storage: &Counted, host: &ServerHost, wanted: Option<&str>) -> laravel::Result<Json> {
+    let (elements, main) = (&host.elements(), language::main(storage).await?);
+    let catalog = elements.catalog("en", main.as_str());
     let all = catalog["elements"].as_array().map(Vec::as_slice).unwrap_or_default();
     let name = |one: &Json| tag(one["type"].as_str().unwrap_or_default());
     let inside = |one: &Json| match &one["holds"] {
@@ -150,14 +151,14 @@ pub(super) async fn design_of(
 ) -> laravel::Result<Json> {
     let view = Designs::new(storage, host).get(caller).await?;
     let main = language::main(storage).await?;
-    let sections = ready_sections(main.as_str());
+    let sections = ready_sections(main.as_str(), main.as_str());
     let sections = sections.as_array().map(Vec::as_slice).unwrap_or_default();
     let mut templates = Vec::new();
     let access = Access::load(storage, caller).await?;
     if access.check(Action::Edit, &Subject::of_type(template::TYPE)).is_ok() {
         let (site, _) = site_for_building(&main, BTreeSet::new(), host.elements()).await?;
         for part in Part::ALL {
-            templates.push((part, ready_parts(part, main.as_str(), &site)));
+            templates.push((part, ready_parts(part, main.as_str(), main.as_str(), &site)));
         }
     }
     let of_parts = || {

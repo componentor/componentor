@@ -8,8 +8,52 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 publish.workspace = true
+# `tests/program` is no test, and `tests/plugin` is a package of its own.
+autotests = false
+
+[features]
+# Lets the tests start programs that lie. Only for dev-dependencies.
+testing = []
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }
+
+# Where plugins run in programs of their own. In a browser they run in a worker, which comes in step 8 (record 0018).
+[target.'cfg(unix)'.dependencies]
+async-trait = "0.1"
+# What a program may take, and what it has used.
+libc = "0.2"
+serde_json.workspace = true
+# Names finished code after what it was made from.
+sha2 = "0.11"
+tempfile = "3"
+tokio = { version = "1", features = ["io-util", "macros", "process", "rt", "sync", "time"] }
+tracing = "0.1"
+# The long-term version, exactly: finished code belongs to one version (record 0018, Decision 1). Everything that a plugin
+# doesn't need is left out: garbage collection, threads, the Component Model, and access to files and the network.
+wasmtime = { version = "=48.0.12", default-features = false, features = ["cranelift", "runtime", "std"] }
+
+# The walls around those programs (Decision 2).
+[target.'cfg(target_os = "linux")'.dependencies]
+landlock = "0.4.8"
+seccompiler = "0.5"
+
+[target.'cfg(unix)'.dev-dependencies]
+componentor-plugin-host = { path = ".", features = ["testing"] }
+tokio = { version = "1", features = ["rt-multi-thread"] }
+wasm-encoder = "0.254"
+
+# The programs that the tests start: the real ones, and some that lie.
+[[bin]]
+name = "componentor-plugin-test-program"
+path = "tests/program/main.rs"
+test = false
+doc = false
+required-features = ["testing"]
+
+[[test]]
+name = "all"
+path = "tests/all/main.rs"
 
 [lints]
 workspace = true

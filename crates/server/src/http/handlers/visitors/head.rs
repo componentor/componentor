@@ -3,14 +3,16 @@
 
 use componentor_core::visitors::{OtherVersion, Shared, Shown, Visitors};
 use componentor_core::{LanguageTag, Timestamp};
+use componentor_plugin_sdk::hooks::Tag;
 use componentor_store_laravel::LaravelStore;
 use serde::Serialize;
 use serde_json::{Value as Json, json};
 
-use super::{encoded, older_at, whole};
+use super::changed::Changed;
+use super::{encoded, older_at, tags, whole};
 
-/// The `<head>` of a page. The template is `site/layout.html`.
-#[derive(Debug, Serialize, Default)]
+/// The `<head>` of a page.
+#[derive(Debug, Default)]
 pub(super) struct Head {
     /// The whole title of the page, as browsers and search engines show it.
     title: String,
@@ -26,12 +28,12 @@ pub(super) struct Head {
     languages: Vec<(String, String)>,
     /// The one of them for everyone else.
     default: Option<String>,
-    /// The same as [structured data](https://schema.org), as JSON that is safe in HTML.
-    data: Option<String>,
+    /// The same as [structured data](https://schema.org).
+    data: Option<Json>,
     is_hidden: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 struct Picture {
     address: String,
     width: u32,
@@ -63,7 +65,7 @@ impl Told {
     /// An entry. What the site is about, `of_site`, is said with its front page, also when that is a page.
     pub(super) fn entry(visitors: &Visitors<'_, LaravelStore>, shown: &Shown, site: &str, of_site: &str) -> Self {
         let title = shown.title_for_search();
-        let is_of_site = visitors.is_front(&shown.post) && !of_site.is_empty();
+        let is_of_site = Self::is_of_site(visitors, shown, of_site);
         Self {
             title: title.map_or_else(|| format!("{} · {site}", shown.post.title), ToOwned::to_owned),
             description: shown.said_for_search().unwrap_or_else(|| {
@@ -74,6 +76,11 @@ impl Told {
                 }
             }),
         }
+    }
+
+    /// Whether it's said about the site, when nobody has said anything about the page.
+    fn is_of_site(visitors: &Visitors<'_, LaravelStore>, shown: &Shown, of_site: &str) -> bool {
+        visitors.is_front(&shown.post) && !of_site.is_empty()
     }
 
     /// The newest posts, when they are the front page.
@@ -88,6 +95,7 @@ impl Told {
 impl Head {
     pub async fn of_entry(
         visitors: &Visitors<'_, LaravelStore>,
+        changed: &Changed,
         shown: &Shown,
         versions: &[OtherVersion],
         site: &str,
@@ -96,7 +104,11 @@ impl Head {
         let own = shown.title_for_search();
         let is_front = visitors.is_front(post);
         let of_site = visitors.search().description(&post.language);
-        let told = Told::entry(visitors, shown, site, of_site);
+        let mut told = Told::entry(visitors, shown, site, of_site);
+        if shown.said_for_search().is_none() && !Told::is_of_site(visitors, shown, of_site) {
+            // The start of the text, which plugins can change wherever it's shown.
+            told.description = changed.excerpts(std::slice::from_ref(shown)).await.concat();
+        }
         let mut head = Self {
             title: told.title,
             link: own.unwrap_or(&post.title).to_owned(),
@@ -160,7 +172,7 @@ impl Head {
                 "itemListElement": steps.into_iter().enumerate().map(step).collect::<Json>(),
             }));
         }
-        head.data = Some(safe(&json!({ "@context": "https://schema.org", "@graph": all })));
+        head.data = Some(json!({ "@context": "https://schema.org", "@graph": all }));
         Ok(head)
     }
 
@@ -219,8 +231,66 @@ impl Head {
             })
         };
         about["@context"] = "https://schema.org".into();
-        head.data = Some(safe(&about));
+        head.data = Some(about);
         Ok(head)
+    }
+
+    /// The title and the tags of the page as plugins let it be, and whether search engines are asked to leave it out. That is the
+    /// site's own decision, and no plugin gets to change it.
+    pub async fn for_page(
+        self,
+        changed: &Changed,
+        language: &str,
+        shown: Option<&Shown>,
+    ) -> (Option<String>, Option<String>, bool) {
+        let is_hidden = self.is_hidden;
+        let (site, canonical) = (self.site.clone(), self.canonical.clone());
+        let (title, tags) = self.into_tags();
+        let (title, tags) = changed.head(&site, language, &canonical, shown, (title, tags)).await;
+        (Some(title), Some(tags), is_hidden)
+    }
+
+    /// For a page that nobody shows links to, such as a preview.
+    pub const fn for_nobody() -> (Option<String>, Option<String>, bool) {
+        (None, None, true)
+    }
+
+    fn into_tags(self) -> (String, Vec<Tag>) {
+        let mut tags = Vec::new();
+        if !self.description.is_empty() {
+            tags.push(tags::meta("description", &self.description));
+        }
+        tags.push(tags::link("canonical", &self.canonical, None));
+        if !self.link.is_empty() {
+            tags.extend([
+                tags::property("og:type", self.kind),
+                tags::property("og:site_name", self.site),
+                tags::property("og:title", self.link),
+                tags::property("og:url", self.canonical),
+            ]);
+            if !self.description.is_empty() {
+                tags.push(tags::property("og:description", self.description));
+            }
+            if let Some(picture) = self.picture {
+                tags.extend([
+                    tags::property("og:image", picture.address),
+                    tags::property("og:image:type", "image/webp"),
+                    tags::property("og:image:width", picture.width.to_string()),
+                    tags::property("og:image:height", picture.height.to_string()),
+                ]);
+                if !picture.description.is_empty() {
+                    tags.push(tags::property("og:image:alt", picture.description));
+                }
+                tags.push(tags::meta("twitter:card", "summary_large_image"));
+            }
+        }
+        let languages = self.languages.into_iter();
+        tags.extend(languages.map(|(tag, address)| tags::link("alternate", address, Some(&tag))));
+        if let Some(default) = self.default {
+            tags.push(tags::link("alternate", default, Some("x-default")));
+        }
+        tags.extend(self.data.map(|data| Tag::Data { data }));
+        (self.title, tags)
     }
 
     fn speak(&mut self, visitors: &Visitors<'_, LaravelStore>, versions: impl Iterator<Item = (LanguageTag, String)>) {
@@ -247,34 +317,4 @@ fn of_the_site(name: &str, front: &str, tag: &LanguageTag, description: &str) ->
 /// A moment, as programs write it.
 pub(super) fn time(at: Timestamp) -> Json {
     laravel::time::Timestamp::from_millisecond(at.unix_millis()).map_or(Json::Null, |at| at.to_string().into())
-}
-
-/// JSON that can stand inside a `<script>`. Nothing in it can end that, or begin a comment.
-fn safe(json: &Json) -> String {
-    let mut text = String::new();
-    for character in json.to_string().chars() {
-        match character {
-            // These are only ever inside texts.
-            '<' | '>' | '&' | '\u{2028}' | '\u{2029}' => {
-                text.push_str(&format!("\\u{:04x}", u32::from(character)));
-            }
-            _ => text.push(character),
-        }
-    }
-    text
-}
-
-#[cfg(test)]
-mod tests {
-    use serde_json::{Value as Json, json};
-
-    use super::safe;
-
-    #[test]
-    fn what_somebody_writes_stays_inside_its_text() {
-        let json = json!({ "name": "</script><!-- <script>&amp; \"\\ \u{2028}\u{2029} æ" });
-        let text = safe(&json);
-        assert!(!text.contains(['<', '>', '&', '\u{2028}', '\u{2029}']), "{text}");
-        assert_eq!(serde_json::from_str::<Json>(&text).unwrap(), json);
-    }
 }

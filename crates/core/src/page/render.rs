@@ -3,13 +3,13 @@
 //! The HTML is made here from the tree, so everything that came from a person or an AI tool is escaped, and
 //! there is no way to put HTML of one's own on a page.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use serde_json::{Map, Value as Json, json};
 
-use super::element::template::{Around, Node, Piece, Put, Tag, Test, When};
-use super::element::{Definition, HEADING, Kind, LIST_ITEM, LOGO, SECTION, Setting, Video, closest};
+use super::element::template::{Around, EMPTY, Node, Piece, Put, Tag, Test, When};
+use super::element::{About, Definition, HEADING, Kind, LIST_ITEM, LOGO, SECTION, Setting, Video, Wanted, closest};
 use super::site::{self, MenuWords};
 use super::style::{self, Sheet};
 use super::text::{Mark, MarkKind, Text};
@@ -30,6 +30,10 @@ pub struct Rendered {
     /// The websites that a visitor's browser may ask for something, when the visitor wants it, such as the one of a
     /// video.
     pub outside: Vec<String>,
+    /// Whether there's a form that somebody can send.
+    pub has_forms: bool,
+    /// What plugins are asked for, each thing once. Whoever can ask them does, and renders it again with the answers.
+    pub wanted: Vec<Wanted>,
 }
 
 /// One element in the outline of a page.
@@ -78,7 +82,7 @@ impl Element {
     /// This element by itself, as it is on a page. Its CSS is that of the page.
     pub(super) fn to_html(&self, look: &Look<'_>) -> String {
         let mut writing = Writing::new(*look);
-        writing.render(self);
+        writing.render(self, None);
         writing.html
     }
 }
@@ -89,6 +93,8 @@ impl Element {
 pub struct Together<'a> {
     sheet: Sheet<'a>,
     outside: BTreeSet<&'a str>,
+    has_forms: bool,
+    wanted: BTreeMap<String, Wanted>,
 }
 
 impl<'a> Together<'a> {
@@ -98,8 +104,10 @@ impl<'a> Together<'a> {
         let mut writing = Writing::new(look);
         writing.sheet = std::mem::take(&mut self.sheet);
         for element in &page.root {
-            writing.render(element);
+            writing.render(element, None);
         }
+        self.has_forms |= writing.has_forms;
+        self.wanted.extend(writing.wanted);
         self.outside.extend(writing.outside);
         self.sheet = writing.sheet;
         writing.html
@@ -112,6 +120,8 @@ impl<'a> Together<'a> {
             html: String::new(),
             css: self.sheet.finish(),
             outside: self.outside.into_iter().map(str::to_owned).collect(),
+            has_forms: self.has_forms,
+            wanted: self.wanted.into_values().collect(),
         }
     }
 }
@@ -245,6 +255,11 @@ struct Writing<'a> {
     language: usize,
     /// Whether the next picture is fetched at once.
     at_once: bool,
+    has_forms: bool,
+    /// By their keys.
+    wanted: BTreeMap<String, Wanted>,
+    /// Whether what is written now is in a form. There's no form in a form.
+    is_in_form: bool,
 }
 
 /// An element with what its template needs to know about it.
@@ -252,8 +267,14 @@ struct Writing<'a> {
 struct Subject<'a, 'p> {
     element: &'a Element,
     definition: &'a Definition,
+    /// The id of the one it's in.
+    parent: Option<BlockId>,
     /// Its settings, with the values of the entry in their places.
     props: &'p Map<String, Json>,
+    /// What its plugin gives it.
+    given: &'a Json,
+    /// The one of a list in that whose turn it is.
+    item: &'a Json,
 }
 
 impl<'p> Subject<'_, 'p> {
@@ -287,20 +308,43 @@ impl<'a> Writing<'a> {
             look,
             language: closest(look.language),
             at_once: look.first_at_once,
+            has_forms: false,
+            wanted: BTreeMap::new(),
+            is_in_form: false,
         }
     }
 
-    fn render(&mut self, element: &'a Element) {
+    fn render(&mut self, element: &'a Element, parent: Option<BlockId>) {
         if element.ty != SECTION {
-            return self.write(element);
+            return self.write(element, parent);
         }
         let is_hidden = self.is_hidden_section(element);
         if is_hidden && !self.look.ids {
             return;
         }
         let around = std::mem::replace(&mut self.is_section_hidden, is_hidden);
-        self.write(element);
+        self.write(element, parent);
         self.is_section_hidden = around;
+    }
+
+    /// What the plugin of an element gives it, if that is known. It's asked for in any case.
+    fn given_by_plugin(
+        &mut self,
+        element: &Element,
+        definition: &'a Definition,
+        props: &Map<String, Json>,
+    ) -> Option<&'a Json> {
+        let listed = self.turn.and(self.entry).and_then(Values::listed);
+        let about = match listed {
+            Some(entry) => About::Listed(entry),
+            None if self.look.of_site => About::Site,
+            None => About::Page,
+        };
+        let is_example = self.look.from_plugins.or_examples;
+        let wanted = Wanted::new(element, props, about, is_example);
+        let given = self.look.from_plugins.of(&wanted, definition, self.language);
+        self.wanted.entry(wanted.key.clone()).or_insert(wanted);
+        given
     }
 
     /// Whether visitors don't get a section, because each list in it that can hide it is empty.
@@ -318,18 +362,30 @@ impl<'a> Writing<'a> {
         listed.map(|listed| listed.entries.as_slice()).unwrap_or_default()
     }
 
-    fn write(&mut self, element: &'a Element) {
+    fn write(&mut self, element: &'a Element, parent: Option<BlockId>) {
         match element.definition() {
+            Some(definition) if definition.is_dead() => self.inside(element),
             Some(definition) => {
                 let filled = element.filled(definition, self.entry, self.look.site);
                 if !self.look.ids && (filled.is_empty || self.says_title_again(element)) {
                     return;
                 }
+                let given = match definition.given.is_empty() {
+                    true => Some(&Json::Null),
+                    false => self.given_by_plugin(element, definition, &filled.props),
+                };
+                // Without what it's given it would say something that isn't so.
+                let Some(given) = given else {
+                    return self.inside(element);
+                };
                 self.outside.extend(definition.outside.iter().map(String::as_str));
                 let subject = Subject {
                     element,
                     definition,
                     props: &filled.props,
+                    parent,
+                    given,
+                    item: &Json::Null,
                 };
                 self.nodes(&definition.template.0, subject);
             }
@@ -479,7 +535,7 @@ impl<'a> Writing<'a> {
 
     fn inside(&mut self, element: &'a Element) {
         for child in element.children() {
-            self.render(child);
+            self.render(child, Some(element.id));
         }
     }
 
@@ -492,15 +548,40 @@ impl<'a> Writing<'a> {
                     let which = if self.holds(when, subject) { one } else { other };
                     self.nodes(which, subject);
                 }
+                Node::Each(name, each) => {
+                    for item in subject.given[name].as_array().into_iter().flatten() {
+                        self.nodes(each, Subject { item, ..subject });
+                    }
+                }
                 Node::Tag(tag) => self.tag(tag, subject),
             }
         }
     }
 
     fn tag(&mut self, tag: &'a Tag, subject: Subject<'a, '_>) {
+        let (name, is_form) = self.open(tag, subject);
+        if !EMPTY.contains(&tag.name.as_str()) {
+            let was_in_form = self.is_in_form;
+            self.is_in_form |= is_form;
+            self.nodes(&tag.inside, subject);
+            self.is_in_form = was_in_form;
+            self.html.push_str("</");
+            self.html.push_str(&name);
+            self.html.push('>');
+        }
+    }
+
+    /// The tag itself. Gives its name, and whether it's a form that can be sent. It's apart from what is inside, so that a deep page
+    /// takes less of the stack.
+    #[inline(never)]
+    fn open(&mut self, tag: &'a Tag, subject: Subject<'a, '_>) -> (String, bool) {
         let start = self.html.len() + 1;
         self.html.push('<');
-        self.html.push_str(&tag.name);
+        let is_form = tag.to.is_some() && !self.is_in_form;
+        self.html.push_str(match tag.to {
+            Some(_) if !is_form => "div",
+            _ => &tag.name,
+        });
         if let Some(number) = &tag.number {
             let _ = write!(self.html, "{}", subject.value(number).as_u64().unwrap_or(1));
         }
@@ -537,11 +618,23 @@ impl<'a> Writing<'a> {
                 let _ = write!(self.html, " {name}=\"{text}\"");
             }
         }
-        self.html.push('>');
-        if tag.name != "hr" {
-            self.nodes(&tag.inside, subject);
-            let _ = write!(self.html, "</{name}>");
+        let sends = tag.to.as_deref().filter(|_| is_form).zip(self.look.sends_from);
+        if let Some((to, from)) = sends {
+            // The names of the pack and the address are only letters, digits and hyphens.
+            let pack = subject.element.ty.split('/').next().unwrap_or_default();
+            let _ = write!(
+                self.html,
+                " method=\"post\" action=\"/p/{pack}/{to}\"><input type=\"hidden\" name=\"_from\" value=\""
+            );
+            escape_all(from, &mut self.html);
+            if let Some(listed) = self.turn.and(self.entry).and_then(Values::listed) {
+                let _ = write!(self.html, "/{}", listed.id);
+            }
+            let _ = write!(self.html, "/{}\"", subject.element.id);
+            self.has_forms = true;
         }
+        self.html.push('>');
+        (name, is_form)
     }
 
     /// The value of an attribute, escaped.
@@ -556,6 +649,10 @@ impl<'a> Writing<'a> {
                     let cover = subject.video(name).map(Video::cover);
                     escape_all(&cover.unwrap_or_default(), &mut text);
                 }
+                Piece::Put(Put::Given(name)) => escape_all(subject.given[name].as_str().unwrap_or_default(), &mut text),
+                Piece::Put(Put::Item(name)) => escape_all(subject.item[name].as_str().unwrap_or_default(), &mut text),
+                Piece::Put(Put::Id) => text.push_str(subject.element.id.as_str()),
+                Piece::Put(Put::ParentId) => text.push_str(subject.parent.as_ref().map_or("", BlockId::as_str)),
                 Piece::Put(Put::Site(name)) => text.push_str(subject.video(name).map_or("", Video::site)),
                 Piece::Put(Put::SiteName) => escape_all(&self.look.site.name, &mut text),
                 Piece::Put(Put::SiteHome) => escape_all(self.look.site.home(), &mut text),
@@ -581,8 +678,10 @@ impl<'a> Writing<'a> {
             Put::Words(name) => escape_all(self.own_words(name, subject), &mut self.html),
             Put::Symbol(name) => self.symbol(name),
             Put::Site(name) => self.html.push_str(subject.video(name).map_or("", Video::site)),
+            Put::Given(name) => escape_all(subject.given[name].as_str().unwrap_or_default(), &mut self.html),
+            Put::Item(name) => escape_all(subject.item[name].as_str().unwrap_or_default(), &mut self.html),
+            Put::Cover(_) | Put::SiteHome | Put::Id | Put::ParentId => {}
             Put::SiteName => escape_all(&self.look.site.name, &mut self.html),
-            Put::Cover(_) | Put::SiteHome => {}
             Put::Setting(name) => match subject.definition.setting(name).map(|setting| &setting.kind) {
                 Some(Kind::RichText) => {
                     if let Ok(text) = Text::from_props(subject.props) {
@@ -664,6 +763,8 @@ impl<'a> Writing<'a> {
     fn holds(&self, when: &When, subject: Subject<'_, '_>) -> bool {
         let is_so = match &when.what {
             Test::Is(name, choice) => subject.words(name) == choice,
+            Test::Given(name) => says(&subject.given[name]),
+            Test::Item(name) => says(&subject.item[name]),
             Test::Drawn(name) => self.icon(name, subject).is_some(),
             Test::File => {
                 let placed = subject.picture();
@@ -692,6 +793,16 @@ impl<'a> Writing<'a> {
             },
         };
         is_so != when.not
+    }
+}
+
+/// Whether something that an element is given says anything.
+fn says(value: &Json) -> bool {
+    match value {
+        Json::Bool(is_so) => *is_so,
+        Json::String(text) => !text.trim().is_empty(),
+        Json::Array(list) => !list.is_empty(),
+        _ => false,
     }
 }
 

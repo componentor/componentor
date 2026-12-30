@@ -1,0 +1,14 @@
+name = Spørsmål
+description = Noe folk skriver selv, i et skjema.
+setting-label = Spørsmål
+setting-label-help = For eksempel «Navnet ditt».
+setting-kind = Slags svar
+choice-kind-text = Én linje
+choice-kind-long = Flere linjer
+choice-kind-email = E-postadresse
+choice-kind-phone = Telefonnummer
+choice-kind-number = Tall
+choice-kind-date = Dato
+setting-help = Hjelp under spørsmålet
+setting-required = Må besvares
+optional = (valgfritt)

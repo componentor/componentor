@@ -45,18 +45,24 @@ fn describe(property: &style::Property, words: &Words) -> Json {
 
 impl Elements {
     /// Everything that a page can be made of, with names and explanations in the closest language to `language` that
-    /// they are written in: the elements with their settings, the styles, and the icons.
+    /// they are written in: the elements with their settings, the styles, and the icons. `of_page` is the language of the
+    /// page that is built, for what a new element begins with.
     #[must_use]
-    pub fn catalog(&self, language: &str) -> Json {
-        let language = closest(language);
+    pub fn catalog(&self, language: &str, of_page: &str) -> Json {
+        let (language, of_page) = (closest(language), closest(of_page));
         let words = &WORDS[language];
-        let mut groups: Vec<&str> = Vec::new();
+        // Those from a plugin are in a group with its name.
+        let mut groups: Vec<(&str, Option<&str>)> = Vec::new();
         for definition in self.all() {
-            if !groups.contains(&definition.group.as_str()) {
-                groups.push(&definition.group);
+            let label = match &definition.from {
+                Some(from) => Some(from.name[language].as_str()),
+                None => words.get(&format!("elements-{}", definition.group())),
+            };
+            if !groups.iter().any(|(name, _)| *name == definition.group()) {
+                groups.push((definition.group(), label));
             }
         }
-        let group = |name: &str| json!({ "name": name, "label": words.get(&format!("elements-{name}")) });
+        let group = |(name, label): (&str, Option<&str>)| json!({ "name": name, "label": label });
         let styles = style::groups().map(|(name, properties)| {
             json!({
                 "name": name,
@@ -70,7 +76,7 @@ impl Elements {
         json!({
             "language": LANGUAGES[language],
             "groups": groups.into_iter().map(group).collect::<Json>(),
-            "elements": self.all().map(|definition| definition.describe(language)).collect::<Json>(),
+            "elements": self.all_and_off().map(|definition| definition.describe(language, of_page)).collect::<Json>(),
             "styles": styles.collect::<Json>(),
             "widths": widths.collect::<Json>(),
             "icons": icons::ours().iter().map(|icon| of_icon(icon, LANGUAGES[language])).collect::<Json>(),
@@ -146,7 +152,7 @@ pub fn style_schemas() -> [Json; 2] {
 }
 
 impl Definition {
-    fn describe(&self, language: usize) -> Json {
+    fn describe(&self, language: usize, of_page: usize) -> Json {
         let text = |name: &str| self.text_in(language, name);
         let setting = |setting: &Setting| {
             let mut json = setting.describe();
@@ -174,14 +180,14 @@ impl Definition {
         let mut json = json!({
             "type": self.name,
             "version": self.version,
-            "group": self.group,
+            "group": self.group(),
             "icon": self.icon,
             "label": text("name"),
             "description": text("description"),
             "settings": self.settings.iter().map(setting).collect::<Json>(),
             "styles": self.styles,
             "starts": self.starts,
-            "example": self.example,
+            "example": self.example[of_page],
         });
         match &self.holds {
             Holds::Nothing => {}
@@ -194,7 +200,22 @@ impl Definition {
         if !self.outside.is_empty() {
             json["outside"] = json!(self.outside);
         }
+        if let Some(from) = &self.from {
+            json["from"] = from.name[language].as_str().into();
+            if from.is_off {
+                // Only for what is on a page already.
+                json["is_off"] = true.into();
+            }
+        }
         json
+    }
+
+    /// The group it's in, for people. Those of a plugin are together.
+    fn group(&self) -> &str {
+        match (&self.from, self.name.split_once('/')) {
+            (Some(_), Some((pack, _))) => pack,
+            _ => &self.group,
+        }
     }
 
     fn schema(&self) -> Json {
@@ -329,7 +350,7 @@ mod tests {
     fn everything_has_a_name_in_every_language() {
         let elements = Elements::built_in();
         for (language, words) in LANGUAGES.iter().zip(&*WORDS) {
-            let catalog = elements.catalog(language);
+            let catalog = elements.catalog(language, language);
             assert_eq!(catalog["language"], *language);
             check_labels(&catalog, language);
             let mut wanted: Vec<String> = Vec::new();

@@ -12,6 +12,9 @@ const imageOf = (copies = []) => {
   const image = new Image();
   image.alt = '';
   image.loading = 'lazy';
+  // It takes its place before it's there, so nothing below it moves away from somebody who is about to press.
+  image.width = copy.width;
+  image.style.aspectRatio = `${copy.width} / ${copy.height}`;
   image.src = copy.address;
   return image;
 };

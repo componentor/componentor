@@ -12,6 +12,9 @@ fn main() -> ExitCode {
     // Before everything that follows: the server starts itself again for each picture. That program has nothing else to do. It must
     // not read settings, make a folder, upgrade a database or take a lock.
     componentor_pictures::worker::run_if_asked(app::contact::VERSION);
+    // The same for each plugin, and for compiling one (record 0018).
+    #[cfg(unix)]
+    componentor_plugin_host::run_if_asked(app::contact::VERSION);
     // Its settings have the key of the site, and that program is one of the same user.
     componentor_pictures::worker::hide();
     let called = Called::now();

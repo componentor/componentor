@@ -371,6 +371,7 @@ Where the storage layer differs from the text above, and why.
   - **Going back renames, it doesn't drop.** A table is renamed, and a column's values are copied to a table next to it. The next upgrade puts them back. After 30 days they are deleted, and an upgrade then starts over with them. What an upgrade removes is set aside in the same way, for 90 days.
   - **One program at a time.** The lock belongs to a database connection (a file for SQLite), so it's gone when its process is.
   - **Each change is recorded in `migration_steps`.** PostgreSQL and SQLite undo a failed migration as a whole. MySQL and MariaDB commit every change to a table at once, so there the next run goes on from the change that failed.
+  - **MariaDB makes a table again when a column is dropped.** By itself it only hides the column and goes on counting it, and after some visits to an older version it refused the next one.
   - **The database knows which versions can use it.** Each record says which release ran it and the oldest release that still works. An older program refuses to start.
   - **What Laravel had already run counts as done.** Its records stay in its own table, `migrations`.
 - **The claims to prove (Decision 19) hold.** A stored generated column over a JSON path, with an index, works on PostgreSQL, MySQL, MariaDB and SQLite; numbers need a cast on PostgreSQL. A core call is `Send` in the server, and the core builds for `wasm32`.

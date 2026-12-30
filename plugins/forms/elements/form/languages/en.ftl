@@ -1,0 +1,9 @@
+name = Form
+description = Questions for those who visit the page. You find their answers in the dashboard.
+setting-name = Name of the form
+setting-name-help = Only you see it, among the answers.
+setting-button = Text on the button
+setting-thanks = What people see when they have sent it
+setting-thanks-help = Such as when they will hear from you.
+send = Send
+trap = Leave this empty

@@ -90,8 +90,9 @@ main > p { margin-top: 1rem; color: var(--color-soft); }
 .versions a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 
 /* What a page draws stays in its own place, whatever its elements say: nothing of it is over the header, the title or the
-   line about drafts. The room above and below is for shadows. It isn't cut at the sides, where wide pictures are. */
-.text { isolation: isolate; overflow-y: clip; padding-block: 2.25rem 3rem; margin-bottom: -3rem; }
+   line about drafts. Only what is placed in it can be cut by it, so it says what `absolute` is measured from. The room above
+   and below is for shadows. It isn't cut at the sides, where wide pictures are. */
+.text { position: relative; isolation: isolate; overflow-y: clip; padding-block: 2.25rem 3rem; margin-bottom: -3rem; }
 .text > * + * { margin-top: 1.35rem; }
 .text p, .text li { text-wrap: pretty; }
 .text h1 { font-size: 2rem; letter-spacing: -.03em; line-height: 1.2; }

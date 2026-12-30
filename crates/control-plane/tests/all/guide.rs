@@ -426,3 +426,36 @@ async fn what_goes_around_the_pages_is_in_the_test_version_from_0_5_0_on(app: Ap
         assert_eq!(app.get("/download").await.text().contains(sitemap), is_out, "{version}");
     }
 }
+
+/// From 0.6.0 on, the same goes for plugins.
+#[laravel::test]
+async fn plugins_are_in_the_test_version_from_0_6_0_on(app: Application) {
+    drop(app);
+    for (version, is_out) in [("0.5.0", false), ("0.6.0", true)] {
+        let mut settings = SETTINGS;
+        settings[1].1 = version;
+        let app = with(&settings);
+        let page = app.get("/plugins").await.text();
+        assert_eq!(
+            page.contains("Email and Forms come with the test version"),
+            is_out,
+            "{version}"
+        );
+        assert_eq!(page.contains("state-now"), !is_out, "{version}");
+        let home = app.get("/").await.text();
+        assert_eq!(
+            home.contains("Each plugin runs in its own sandbox"),
+            is_out,
+            "{version}"
+        );
+        let planned = home.split("Being built now</h3>").nth(1).unwrap_or_default();
+        assert_eq!(
+            planned.contains("Plugins, each in its own sandbox"),
+            !is_out,
+            "{version}"
+        );
+        let download = app.get("/download").await.text();
+        assert_eq!(download.contains("Emails from your site"), !is_out, "{version}");
+        assert_eq!(app.get("/guide/plugins").await.status() == 200, is_out, "{version}");
+    }
+}

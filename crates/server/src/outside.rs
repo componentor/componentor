@@ -11,16 +11,27 @@
 //!   checks.
 //! - Nothing goes along that says who asks for whom: no cookies, no sign-in, and no address of a page.
 //!
+//! Plugins ask others here too (record 0018, Decision 22): with [`Outside::send`], and with a [`Mail`] connection to the mail
+//! server that the owner has typed. That one can be in the owner's own network, when whoever runs the server allows it.
+//!
 //! How much and for how long is up to the one who asks. Whoever chose the address must not learn why it failed, because
 //! that would tell them what is inside.
 
+mod inside;
+mod mail;
+
+use std::error::Error as _;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use laravel::http::Method;
 use laravel::http::client::reqwest::{Url, redirect};
-use laravel::http::client::{self, StreamedResponse};
+use laravel::http::client::{self, PendingRequest, StreamedResponse};
+
+pub use inside::{Allowed, MailServers};
+pub use mail::Mail;
 
 /// The port of HTTPS.
 const PORT: u16 = 443;
@@ -52,6 +63,26 @@ pub struct Outside {
     names: Arc<dyn Names>,
     /// The one address that counts as public although it isn't, and is asked without HTTPS. Only for tests.
     stand_in: Option<IpAddr>,
+    /// The only authority for certificates of mail servers, instead of the usual ones. Only for tests.
+    trust: Option<Vec<u8>>,
+    /// The mail servers in the owner's own network that whoever runs the server allows.
+    mail_servers: MailServers,
+}
+
+/// Why there was no answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Failed {
+    /// Nobody public is there. Nothing was sent.
+    Unreachable,
+    /// A mail server in the owner's own network, and whoever runs the server hasn't allowed it. Nothing was sent.
+    Inside,
+    /// It can't prove who it is.
+    NotSecure,
+    TimedOut,
+    Interrupted,
+    TooLong,
+    /// The request itself can't be sent like this.
+    Invalid,
 }
 
 impl std::fmt::Debug for Outside {
@@ -67,7 +98,15 @@ impl Outside {
         Self {
             names: Arc::new(Dns),
             stand_in: None,
+            trust: None,
+            mail_servers: MailServers::default(),
         }
+    }
+
+    /// With these mail servers in the owner's own network.
+    #[must_use]
+    pub fn allowing(self, mail_servers: MailServers) -> Self {
+        Self { mail_servers, ..self }
     }
 
     /// For tests, which ask nobody outside: a server at `stand_in` plays the internet, and `names` says who is where.
@@ -78,31 +117,61 @@ impl Outside {
         Self {
             names,
             stand_in: Some(stand_in),
+            trust: None,
+            mail_servers: MailServers::default(),
         }
+    }
+
+    /// For tests: mail servers need a certificate from this authority, in DER.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn trusting(self, authority: Vec<u8>) -> Self {
+        Self {
+            trust: Some(authority),
+            ..self
+        }
+    }
+
+    /// The public addresses of a name.
+    async fn find(&self, name: &str, port: u16) -> Vec<SocketAddr> {
+        let found = self.names.find(name, port).await.into_iter();
+        found.filter(|found| self.is_outside(found.ip())).collect()
+    }
+
+    fn is_outside(&self, ip: IpAddr) -> bool {
+        is_public(ip) || Some(ip) == self.stand_in
     }
 
     /// Ask for what is at an address that [`address`] has read. `None` when nobody public is there or answers in time.
     /// All of it must arrive `within` this time, or the rest is an error.
     pub async fn get(&self, address: &Url, accept: &str, within: Duration) -> Option<StreamedResponse> {
-        let host = address.domain()?.to_owned();
+        let ask = |request: PendingRequest| request.accept(accept);
+        self.send(Method::GET, address, within, ask).await.ok()
+    }
+
+    /// Send something to an address that [`address`] has read. `with` adds what goes along.
+    pub(crate) async fn send(
+        &self,
+        method: Method,
+        address: &Url,
+        within: Duration,
+        with: impl FnOnce(PendingRequest) -> PendingRequest,
+    ) -> Result<StreamedResponse, Failed> {
+        let host = address.domain().ok_or(Failed::Invalid)?.to_owned();
         let asked = tokio::time::timeout(within, async {
-            let found = self.names.find(&host, PORT).await;
-            let public: Vec<SocketAddr> = found
-                .into_iter()
-                .filter(|found| is_public(found.ip()) || Some(found.ip()) == self.stand_in)
-                .collect();
+            let public = self.find(&host, PORT).await;
             if public.is_empty() {
-                return None;
+                return Err(Failed::Unreachable);
             }
             let secure = self.stand_in.is_none();
             let mut address = address.clone();
             if !secure {
-                address.set_scheme("http").ok()?;
+                address.set_scheme("http").map_err(|()| Failed::Invalid)?;
             }
-            client::get(address.as_str())
-                .accept(accept)
+            let request = client::request(method, address.as_str())
                 .user_agent("Componentor")
                 .total_timeout(within)
+                .redact_url()
                 .configure_transport(move |transport| {
                     transport
                         .https_only(secure)
@@ -110,13 +179,50 @@ impl Outside {
                         .referer(false)
                         .redirect(redirect::Policy::none())
                         .resolve_to_addrs(&host, &public)
-                })
-                .stream()
-                .await
-                .ok()
+                });
+            with(request).stream().await.map_err(|error| why(&error))
         });
-        asked.await.ok().flatten()
+        asked.await.unwrap_or(Err(Failed::TimedOut))
     }
+}
+
+fn why(error: &client::Error) -> Failed {
+    if matches!(error, client::Error::Invalid(_)) {
+        return Failed::Invalid;
+    }
+    if error.is_timeout() {
+        return Failed::TimedOut;
+    }
+    let mut cause = error.source();
+    while let Some(one) = cause {
+        if one.is::<rustls::Error>() {
+            return Failed::NotSecure;
+        }
+        if one
+            .downcast_ref::<client::reqwest::Error>()
+            .is_some_and(client::reqwest::Error::is_connect)
+        {
+            // One that failed at TLS says so further down.
+            return if is_about_tls(one) {
+                Failed::NotSecure
+            } else {
+                Failed::Unreachable
+            };
+        }
+        cause = one.source();
+    }
+    Failed::Interrupted
+}
+
+fn is_about_tls(error: &(dyn std::error::Error + 'static)) -> bool {
+    if error.is::<rustls::Error>() {
+        return true;
+    }
+    // An I/O error skips the error it holds when it's asked for its source.
+    let held = error.downcast_ref::<std::io::Error>().and_then(std::io::Error::get_ref);
+    held.map(|held| held as &(dyn std::error::Error + 'static))
+        .or_else(|| error.source())
+        .is_some_and(is_about_tls)
 }
 
 /// Read an address that can be asked for: HTTPS on the usual port, at a name that can be on the internet, and nothing
@@ -137,6 +243,12 @@ pub fn address(text: &str, longest: usize) -> Option<Url> {
             .iter()
             .any(|end| host.ends_with(end));
     (plain && public).then_some(url)
+}
+
+/// Whether this can be the name of a server on the internet. Where it leads is checked each time.
+#[must_use]
+pub fn is_name(host: &str) -> bool {
+    address(&format!("https://{host}/"), 300).is_some_and(|url| url.domain() == Some(host) && url.path() == "/")
 }
 
 /// Whether an address is on the open internet. Everything that has another use is left out (the special-purpose

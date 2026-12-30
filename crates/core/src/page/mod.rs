@@ -77,7 +77,7 @@ pub use effort::Effort;
 pub(crate) use effort::turn;
 pub(crate) use element::one_line;
 pub(crate) use element::words;
-pub use element::{Elements, Folder, LANGUAGES, MAX_WORDS, style_schemas};
+pub use element::{About, Elements, Folder, FromPlugins, LANGUAGES, MAX_WORDS, Pack, Wanted, style_schemas};
 pub(crate) use gathered::Gathered;
 pub use list::{EntryList, Listed, Order, Which};
 pub use markup::Lines;
@@ -99,7 +99,8 @@ pub(crate) use together::together;
 pub use trace::LinkChange;
 pub(crate) use trace::Trace;
 pub use value::names as value_names;
-pub use value::{Content, Given, Value, Values};
+pub use value::{Content, Given, ListedEntry, Value, Values};
+pub(crate) use value::{ENTRY_ID, ENTRY_TYPE};
 
 use element::{Definition, Known};
 

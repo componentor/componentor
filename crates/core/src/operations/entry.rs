@@ -8,6 +8,7 @@ use std::sync::Arc;
 use serde_json::{Map, Value as Json, json};
 
 use super::body::Body;
+use super::objections::{Planned, Proposal};
 use super::{Content, Host, past};
 use crate::access::{Access, Action, Caller, PictureSubject, Subject};
 use crate::content::{Draft, MayEdit, Post, PostStatus, Relation, design, draft, fields, icon_set, media, post};
@@ -398,6 +399,30 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         Ok(written)
     }
 
+    /// Whether nobody else objects to what becomes of these. They're `other` ones than what somebody is changing when a
+    /// shared field changes them too.
+    async fn ask_others(&self, access: &Access, planned: Planned, posts: &[&Post], other: bool) -> Result<()> {
+        let bodies = posts.iter().map(|post| Body::of_post(post, &self.elements));
+        let bodies = bodies.collect::<Result<Vec<_>>>()?;
+        let entries: Vec<_> = posts
+            .iter()
+            .copied()
+            .zip(bodies.iter().map(|body| &body.page))
+            .collect();
+        let proposal = Proposal {
+            planned,
+            entries: &entries,
+            other,
+            person: access.user(),
+        };
+        let objections = self.host.objections(&proposal).await?;
+        if objections.is_empty() {
+            Ok(())
+        } else {
+            Err(Error::Stopped(objections))
+        }
+    }
+
     /// Add what differs to `builder`.
     pub(super) async fn stage(
         &self,
@@ -416,6 +441,9 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         if after == before.state {
             return Ok(before.clone());
         }
+        if let Some(planned) = Planned::of(&before.state.post, &after.post) {
+            self.ask_others(access, planned, &[&after.post], false).await?;
+        }
         builder.does(id, action);
         let live_before = Body::of_post(&before.state.post, &self.elements)?;
         let mut saved = Arc::clone(&after.post);
@@ -426,7 +454,11 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
             saved = post::save(self.storage, builder, &may, &before.post_record, &after.post, None)
                 .await?
                 .into();
-            check_others(access, id, &builder.writes()[already..])?;
+            let others = check_others(access, id, &builder.writes()[already..])?;
+            let live: Vec<_> = others.iter().filter(|post| post.status.is_live()).collect();
+            if !live.is_empty() {
+                self.ask_others(access, Planned::Publish, &live, true).await?;
+            }
         }
         let find = |kind: Kind, builder: &ChangeSetBuilder<'_, H, H>| {
             let mut writes = builder.writes().iter();
@@ -565,13 +597,15 @@ fn may_use(access: &Access, kind: Kind, id: Option<Id>) -> Result<()> {
 }
 
 /// A value that is the same in every language changes in the other versions too. So whoever changes it must be
-/// allowed to change those.
-fn check_others(access: &Access, id: Id, writes: &[Write]) -> Result<()> {
+/// allowed to change those. Returns them, as they will be.
+fn check_others(access: &Access, id: Id, writes: &[Write]) -> Result<Vec<Post>> {
+    let mut others = Vec::new();
     for write in writes {
         if write.record.kind != Kind::Post || write.record.id == id {
             continue;
         }
-        let other = subject(&Post::from_record(&write.record)?);
+        let post = Post::from_record(&write.record)?;
+        let other = subject(&post);
         let action = if is_public(other.status) {
             Action::Publish
         } else {
@@ -581,8 +615,9 @@ fn check_others(access: &Access, id: Id, writes: &[Write]) -> Result<()> {
             let why = "it changes values that are the same in every language, and you can't change them in all of them";
             return Err(access.refuse(action, &other, why.into()));
         }
+        others.push(post);
     }
-    Ok(())
+    Ok(others)
 }
 
 /// Whether visitors can see an entry with this status.

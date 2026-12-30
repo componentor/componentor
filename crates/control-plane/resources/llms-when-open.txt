@@ -32,18 +32,22 @@
 <!-- from 0.2.0 -->
 - Backup and restore. Small updates install themselves, larger ones wait for a click, and one can go back
 - Updates signed with both Ed25519 and ML-DSA-65 (FIPS 204). The program checks both
+<!-- from 0.6.0 -->
+- Plugins that run in a sandbox and declare the permissions they need, with actions, filters and checks. Email and Forms come inside the program. Those from others are signed with both Ed25519 and ML-DSA-65
 <!-- always -->
 
 ## In use on componentor.com
 - Accounts with Google or GitHub sign-in, an optional second step, passkeys, and organizations
 - Reserving a site name
 - Connections use the hybrid post-quantum key exchange X25519MLKEM768 (X25519 with ML-KEM-768, FIPS 203) when the browser supports it, so that traffic recorded today is harder to open with a future quantum computer
+<!-- before 0.6.0 -->
 
 ## Being built now
 <!-- before 0.4.0 -->
 - A website builder for version 0.4.0: drag and drop, code and AI tools change the same page
-<!-- always -->
+<!-- before 0.6.0 -->
 - Plugins that run in a sandbox and declare the permissions they need, with actions, filters and checks. They are signed with both Ed25519 and ML-DSA-65
+<!-- always -->
 
 ## Planned
 - An importer for bringing an existing site along

@@ -1,5 +1,4 @@
 {% extends "server::site.layout" %}
-{% block title %}{% if page.head %}{{ page.head.title }}{% else %}{% if page.is_list %}{{ t("site-posts") }} · {% endif %}{{ page.frame.site }}{% endif %}{% endblock %}
 {% block content %}{% if page.is_first and page.frame.built.header is not none %}<h1 class="unseen">{{ page.frame.site }}</h1>{% endif %}{% if not page.is_first %}<h1>{{ t("site-older" if page.is_older else "site-posts") }}</h1>{% endif %}
 {% if page.posts %}<ul class="posts">{% for post in page.posts %}<li>
   {% if post.picture %}<a class="main-picture" href="{{ post.href }}" tabindex="-1" aria-hidden="true">{{ post.picture|safe }}</a>{% endif %}

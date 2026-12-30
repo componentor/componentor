@@ -1,0 +1,50 @@
+{
+  "type": "forms/question",
+  "version": 1,
+  "group": "basic",
+  "icon": "M4.500 9h15v7h-15ZM7.500 11v3M4.500 5.500h7",
+  "settings": [
+    {
+      "name": "label",
+      "type": "text",
+      "max": 200
+    },
+    {
+      "name": "kind",
+      "type": "select",
+      "choices": [
+        "text",
+        "long",
+        "email",
+        "phone",
+        "number",
+        "date"
+      ]
+    },
+    {
+      "name": "help",
+      "type": "text",
+      "max": 300
+    },
+    {
+      "name": "required",
+      "type": "true_false"
+    }
+  ],
+  "named_by": [
+    "label"
+  ],
+  "styles": [
+    "typography",
+    "margin",
+    "size",
+    "place"
+  ],
+  "example": {
+    "props": {
+      "label": { "en": "Your name", "nb": "Navnet ditt" },
+      "kind": "text",
+      "required": true
+    }
+  }
+}

@@ -32,6 +32,10 @@ It opens on <http://localhost:8000>. The first time takes a few minutes. The [RE
 | `crates/core` | What a site is made of, and its rules. It knows nothing of the web or of a database |
 | `crates/server` | The CMS that people install: the dashboard, the website, the API, and access for AI tools |
 | `crates/pictures` | Reads pictures from strangers, and makes safe copies |
+| `crates/plugin-host` | Runs plugins in programs of their own, and holds them to their limits |
+| `crates/plugin-kit` | The program `componentor-plugin`, for people who make plugins. [Its documentation](docs/plugins/README.md) begins with a first plugin. |
+| `crates/plugin-package` | The package of a plugin: its folder, `plugin.json`, permissions and signature |
+| `crates/plugin-sdk` | What a plugin written in Rust is made with |
 | `crates/accounts` | Sign-in, shared by the server and componentor.com |
 | `crates/design` | Colors, parts, icons and the frame with the menu, shared by the server and componentor.com |
 | `crates/migrations` | Changes to the database, both ways |

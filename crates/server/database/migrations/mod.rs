@@ -58,5 +58,6 @@ componentor_migrations::sequence! {
             "2026_12_28_120000_add_may_change_templates_to_connections.rs",
             "2026_12_28_130000_create_old_addresses_table.rs",
         ],
+        "0.6.0" => ["2026_12_29_130000_create_plugin_tables.rs"],
     }
 }

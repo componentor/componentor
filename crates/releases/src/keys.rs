@@ -3,6 +3,7 @@ use std::sync::LazyLock;
 use aws_lc_rs::signature::{ED25519, ML_DSA_65, UnparsedPublicKey};
 use base64::Engine as _;
 use base64::prelude::BASE64_STANDARD;
+use serde::{Deserialize, Serialize};
 
 use crate::list::{Envelope, List, MOST_BYTES, Refused};
 
@@ -17,6 +18,22 @@ pub(crate) const ML_DSA_65_LENGTH: usize = 1952;
 
 pub(crate) fn signed(list: &str) -> Vec<u8> {
     [BEFORE, list].concat().into_bytes()
+}
+
+/// Before the list of a plugin's files in what is signed. So a signature on a plugin is never one on a list of releases.
+const BEFORE_A_PLUGIN: &str = "componentor plugin v1\n";
+
+pub(crate) fn signed_plugin(files: &str) -> Vec<u8> {
+    [BEFORE_A_PLUGIN, files].concat().into_bytes()
+}
+
+/// What a key has signed a plugin with (record 0018, Decision 44).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginSignature {
+    pub ed25519: String,
+    #[serde(rename = "ml-dsa-65")]
+    pub ml_dsa_65: String,
 }
 
 /// The public half of a key, which is two keys that are used together.
@@ -58,6 +75,27 @@ impl PublicKey {
             BASE64_STANDARD.encode(&self.ed25519),
             BASE64_STANDARD.encode(&self.ml_dsa_65)
         )
+    }
+
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// What tells one key from another. The name isn't in it, because anybody can choose any.
+    #[must_use]
+    pub fn fingerprint(&self) -> String {
+        crate::sha256([&self.ed25519[..], &self.ml_dsa_65].concat().as_slice()).unwrap_or_default()
+    }
+
+    /// Whether this key has signed a plugin with these files.
+    #[must_use]
+    pub fn has_signed_plugin(&self, files: &str, signature: &PluginSignature) -> bool {
+        let decoded = (
+            BASE64_STANDARD.decode(&signature.ed25519),
+            BASE64_STANDARD.decode(&signature.ml_dsa_65),
+        );
+        matches!(decoded, (Ok(first), Ok(second)) if self.has_signed(&signed_plugin(files), &first, &second))
     }
 
     /// Both must be right. Whoever breaks one kind of signature has nothing.
@@ -128,6 +166,14 @@ impl Trust {
             }
         }
         found
+    }
+
+    /// Whether this is one of them, whatever it's called.
+    #[must_use]
+    pub fn has(&self, key: &PublicKey) -> bool {
+        self.0
+            .iter()
+            .any(|one| (&one.ed25519, &one.ml_dsa_65) == (&key.ed25519, &key.ml_dsa_65))
     }
 
     /// Whether these are exactly the keys here.

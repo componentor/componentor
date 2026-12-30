@@ -20,22 +20,32 @@
 //! | `{% if content %}` | Only when there is any. The same with `entries` and `languages`. |
 //! | `{% if picture.file %}` | Only when the picture is there, and not in the trash. |
 //! | `{% if icon.drawn %}` | Only when the icon is there. One of the site's own can be deleted. |
+//! | `{{ given.title }}`, `{% if given.title %}` | What the element is [given](super::given) when somebody opens the page. |
+//! | `{% each given.items %}{{ item.title }}{% end %}` | Once for each in a list that it's given. |
+//! | `{{ element.id }}`, `{{ parent.id }}` | In the `name` of a field: the id of this element, or of the one it's in. |
+//!
+//! `<form to="send">` sends what somebody fills in to `/p/<plugin>/send`, an address of the plugin that the element is from.
+//! A field can never be hidden, and never ask for a password or a card.
 //!
 //! A template is read once, into tags and places, and is refused when it has something that isn't in the lists below. So
 //! what comes out is safe whoever wrote it: a script, a handler such as `onclick`, a style of its own or an address that
 //! nobody checked can't even be written.
 
+use super::given::{Gift, Gifts};
 use super::{Kind, Setting};
 
 /// The tags that a template can have.
 const TAGS: &[&str] = &[
     "a",
     "blockquote",
+    "button",
     "details",
     "div",
     "em",
+    "fieldset",
     "figcaption",
     "figure",
+    "form",
     "h1",
     "h2",
     "h3",
@@ -44,16 +54,40 @@ const TAGS: &[&str] = &[
     "h6",
     "hr",
     "iframe",
+    "input",
+    "label",
+    "legend",
     "li",
     "nav",
     "ol",
+    "option",
     "p",
     "section",
+    "select",
     "small",
     "span",
     "strong",
     "summary",
+    "textarea",
     "ul",
+];
+/// Those that have no end.
+pub(crate) const EMPTY: &[&str] = &["hr", "input"];
+/// The kinds of fields. Never one that nobody sees, a password or a file.
+const FIELDS: &[&str] = &[
+    "checkbox", "date", "email", "number", "radio", "search", "tel", "text", "time", "url",
+];
+/// What a field can say about itself, besides its name and its value. The template says it, and nobody else.
+const OF_FIELDS: &[&str] = &[
+    "autocomplete",
+    "checked",
+    "inputmode",
+    "max",
+    "maxlength",
+    "min",
+    "required",
+    "rows",
+    "step",
 ];
 /// The attributes that say only what the template says.
 const FIXED: &[&str] = &[
@@ -83,6 +117,8 @@ pub(crate) enum Node {
     /// Something in its place.
     Put(Put),
     If(When, Vec<Self>, Vec<Self>),
+    /// Once for each in this list that the element is given.
+    Each(String, Vec<Self>),
     Tag(Tag),
 }
 
@@ -93,6 +129,8 @@ pub(crate) struct Tag {
     pub number: Option<String>,
     pub attributes: Vec<(String, Vec<Piece>)>,
     pub inside: Vec<Node>,
+    /// The address of the plugin's own that a form goes to.
+    pub to: Option<String>,
     /// Whether it's the outermost one, which gets the element's own class.
     pub is_root: bool,
 }
@@ -115,6 +153,12 @@ pub(crate) enum Put {
     Symbol(String),
     Cover(String),
     Site(String),
+    Given(String),
+    /// Of the one in the list whose turn it is.
+    Item(String),
+    /// The id of the element, or of the one it's in.
+    Id,
+    ParentId,
     /// What the site is called.
     SiteName,
     /// The address of its front page.
@@ -152,6 +196,8 @@ pub(crate) struct When {
 #[derive(Debug)]
 pub(crate) enum Test {
     Says(String),
+    Given(String),
+    Item(String),
     Is(String, String),
     /// Whether the picture has a file that can be shown.
     File,
@@ -162,11 +208,13 @@ pub(crate) enum Test {
 }
 
 impl Template {
-    /// Read a template for an element with these settings.
-    pub fn read(source: &str, settings: &[Setting]) -> Result<Self, String> {
+    /// Read a template for an element with these settings, which is given this.
+    pub fn read(source: &str, settings: &[Setting], given: &Gifts) -> Result<Self, String> {
         let mut reading = Reading {
             rest: source.trim(),
             settings,
+            given,
+            item: None,
         };
         let nodes = reading.nodes(true)?;
         if reading.rest.is_empty() {
@@ -174,6 +222,41 @@ impl Template {
         } else {
             Err(format!("it goes on after its end: {:?}", start(reading.rest)))
         }
+    }
+
+    /// Whether visitors can fill something in, or send it.
+    pub fn has_fields(&self) -> bool {
+        fn has(nodes: &[Node]) -> bool {
+            nodes.iter().any(|node| match node {
+                Node::Text(_) | Node::Put(_) => false,
+                Node::If(_, one, other) => has(one) || has(other),
+                Node::Each(_, each) => has(each),
+                Node::Tag(tag) => {
+                    ["form", "input", "select", "textarea"].contains(&tag.name.as_str()) || has(&tag.inside)
+                }
+            })
+        }
+        has(&self.0)
+    }
+
+    /// The addresses that its forms go to.
+    pub fn forms(&self) -> Vec<&str> {
+        fn find<'a>(nodes: &'a [Node], found: &mut Vec<&'a str>) {
+            for node in nodes {
+                match node {
+                    Node::Text(_) | Node::Put(_) => {}
+                    Node::If(_, one, other) => [one, other].into_iter().for_each(|list| find(list, found)),
+                    Node::Each(_, each) => find(each, found),
+                    Node::Tag(tag) => {
+                        found.extend(tag.to.as_deref());
+                        find(&tag.inside, found);
+                    }
+                }
+            }
+        }
+        let mut found = Vec::new();
+        find(&self.0, &mut found);
+        found
     }
 
     /// The names of the texts and icons that it uses, for the check of an element.
@@ -184,6 +267,7 @@ impl Template {
                     Node::Text(_) => {}
                     Node::Put(put) => found.push(put),
                     Node::If(_, one, other) => [one, other].into_iter().for_each(|list| nodes(list, found)),
+                    Node::Each(_, each) => nodes(each, found),
                     Node::Tag(tag) => {
                         tag.attributes.iter().for_each(|(_, value)| pieces(value, found));
                         nodes(&tag.inside, found);
@@ -214,6 +298,9 @@ fn start(text: &str) -> String {
 struct Reading<'a> {
     rest: &'a str,
     settings: &'a [Setting],
+    given: &'a Gifts,
+    /// What each one has, inside a list.
+    item: Option<&'a Gifts>,
 }
 
 impl<'a> Reading<'a> {
@@ -261,6 +348,19 @@ impl<'a> Reading<'a> {
                 };
                 self.needs("{% end %}")?;
                 found.push(Node::If(when, one, other));
+            } else if self.takes("{% each given.") {
+                let name = self.until("%}")?.trim();
+                let Some(Gift::List(item)) = self.given.get(name).filter(|_| self.item.is_none()) else {
+                    return Err(format!("`{name}` isn't a list that can be here"));
+                };
+                self.item = Some(item);
+                let each = self.nodes(false)?;
+                self.item = None;
+                self.needs("{% end %}")?;
+                if is_root {
+                    return Err("everything is in one tag".into());
+                }
+                found.push(Node::Each(name.to_owned(), each));
             } else if self.rest.starts_with('<') {
                 found.push(Node::Tag(self.tag(is_root)?));
             } else {
@@ -309,6 +409,7 @@ impl<'a> Reading<'a> {
             return Err(format!("the tag <{name}> can't be in a template"));
         };
         let mut attributes: Vec<(String, Vec<Piece>)> = Vec::new();
+        let mut to = None;
         while self.takes(" ") {
             let attribute = self.until("=\"")?.to_owned();
             if attributes.iter().any(|(other, _)| *other == attribute) {
@@ -316,6 +417,13 @@ impl<'a> Reading<'a> {
             }
             let value = self.pieces()?;
             self.needs("\"")?;
+            if name == "form" && attribute == "to" {
+                let [Piece::Text(address)] = value.as_slice() else {
+                    return Err("`to` of a <form> is the name of an address of the plugin".into());
+                };
+                to = Some(address.clone()).filter(|address| is_address(address));
+                continue;
+            }
             self.check_attribute(&name, &attribute, &value)?;
             attributes.push((attribute, value));
         }
@@ -324,8 +432,14 @@ impl<'a> Reading<'a> {
         if name == "iframe" && !(has("sandbox") && has("title") && has("srcdoc")) {
             return Err("an <iframe> needs `srcdoc`, `title` and `sandbox`".into());
         }
+        if (name == "form") != to.is_some() {
+            return Err("a <form> needs `to`, with the name of an address of the plugin".into());
+        }
+        if name == "input" && !(has("type") && has("name")) {
+            return Err("an <input> needs `type` and `name`".into());
+        }
         let mut inside = Vec::new();
-        if name != "hr" {
+        if !EMPTY.contains(&name.as_str()) {
             inside = self.nodes(false)?;
             self.needs("</")?;
             self.needs(&name)?;
@@ -342,6 +456,7 @@ impl<'a> Reading<'a> {
             number,
             attributes,
             inside,
+            to,
             is_root,
         })
     }
@@ -373,19 +488,30 @@ impl<'a> Reading<'a> {
         Ok(found)
     }
 
+    /// What isn't on the page itself, unless the element has a setting that is called the same.
+    fn around(&self, name: &str) -> Option<Around> {
+        let is_setting = self.settings.iter().any(|setting| setting.name == name);
+        Around::find(name).filter(|_| !is_setting)
+    }
+
     /// What is between `{{` and `}}`.
     fn put(&mut self) -> Result<Put, String> {
         let name = self.until("}}")?.trim();
         Ok(match name.split_once('.') {
             None if name == "inside" => Put::Inside,
             None => {
-                if let Some(around) = Around::find(name) {
+                if let Some(around) = self.around(name) {
                     return Ok(Put::Around(around));
                 }
                 self.kind(name)?;
                 Put::Setting(name.to_owned())
             }
             Some(("t", name)) => Put::Words(name.to_owned()),
+            Some(("given", name)) if self.given.contains_key(name) => Put::Given(name.to_owned()),
+            Some(("item", name)) if self.item.is_some_and(|item| item.contains_key(name)) => Put::Item(name.to_owned()),
+            Some(("given" | "item", name)) => return Err(format!("the element isn't given `{name}` here")),
+            Some(("element", "id")) => Put::Id,
+            Some(("parent", "id")) => Put::ParentId,
             Some(("symbol", name)) => {
                 if crate::icons::find(name).is_none() {
                     return Err(format!("there's no icon {name:?}"));
@@ -420,7 +546,16 @@ impl<'a> Reading<'a> {
                 return Err(format!("`{name}` is no picture"));
             }
             Test::File
-        } else if let Some(around) = Around::find(test) {
+        } else if let Some(name) = test.strip_prefix("given.") {
+            self.given
+                .get(name)
+                .ok_or_else(|| format!("the element isn't given `{name}`"))?;
+            Test::Given(name.to_owned())
+        } else if let Some(name) = test.strip_prefix("item.") {
+            let has = self.item.is_some_and(|item| item.contains_key(name));
+            has.then(|| Test::Item(name.to_owned()))
+                .ok_or_else(|| format!("nothing here has `{name}`"))?
+        } else if let Some(around) = self.around(test) {
             Test::Any(around)
         } else if let Some(name) = test.strip_suffix(".drawn") {
             if !matches!(self.kind(name)?, Kind::Icon) {
@@ -441,13 +576,24 @@ impl<'a> Reading<'a> {
             .ok_or_else(|| format!("the element has no setting `{name}`"))
     }
 
+    fn gift(&self, put: &Put) -> Option<&Gift> {
+        match put {
+            Put::Given(name) => self.given.get(name),
+            Put::Item(name) => self.item?.get(name),
+            _ => None,
+        }
+    }
+
     fn check_in_text(&self, put: &Put) -> Result<(), String> {
         match put {
             Put::Setting(name) => match self.kind(name)? {
                 Kind::RichText | Kind::Text { .. } | Kind::Image | Kind::Icon | Kind::Menu => Ok(()),
                 _ => Err(format!("`{name}` is nothing to show")),
             },
-            Put::Cover(_) | Put::SiteHome => Err("an address isn't shown".into()),
+            Put::Given(_) | Put::Item(_) if matches!(self.gift(put), Some(Gift::Text)) => Ok(()),
+            Put::Cover(_) | Put::SiteHome | Put::Given(_) | Put::Item(_) | Put::Id | Put::ParentId => {
+                Err("only words can be shown here".into())
+            }
             Put::Inside | Put::Around(_) | Put::Words(_) | Put::Symbol(_) | Put::Site(_) | Put::SiteName => Ok(()),
         }
     }
@@ -465,11 +611,41 @@ impl<'a> Reading<'a> {
             Put::Setting(name) => self.kind(name).ok(),
             _ => None,
         };
+        let is_text = |put: &Put| {
+            matches!(put, Put::Words(_) | Put::Site(_) | Put::SiteName)
+                || matches!(kind_of(put), Some(Kind::Text { .. }))
+                || matches!(self.gift(put), Some(Gift::Text))
+        };
         let is_right = match (tag, name) {
             // An address is always one whole setting that was checked as one.
             ("a", "href") => {
-                matches!(value, [Piece::Put(put)] if *put == Put::SiteHome || matches!(kind_of(put), Some(Kind::Link)))
+                let is_link = |put: &Put| {
+                    *put == Put::SiteHome
+                        || matches!(kind_of(put), Some(Kind::Link))
+                        || matches!(self.gift(put), Some(Gift::Link))
+                };
+                matches!(value, [Piece::Put(put)] if is_link(put))
             }
+            ("input", "type") => {
+                let fits = |text: &str| FIELDS.contains(&text);
+                all_texts(value, &fits)
+            }
+            ("button", "type") => matches!(value, [Piece::Text(text)] if text == "submit"),
+            // A name that begins with _ is the site's own.
+            ("input" | "textarea" | "select", "name") => match value {
+                [Piece::Put(Put::Id | Put::ParentId)] => true,
+                [Piece::Text(name)] => is_address(name),
+                _ => false,
+            },
+            ("input" | "option", "value") => only(value, &is_text),
+            ("input" | "textarea", "placeholder") => only(value, &is_text),
+            // What a browser fills in by itself must be something that whoever fills in the form can see is asked for.
+            ("input" | "textarea" | "select", "autocomplete") => all_texts(value, &|text| {
+                ["cc-", "password", "one-time"].iter().all(|no| !text.contains(no))
+            }),
+            ("input" | "textarea" | "select", name) if OF_FIELDS.contains(&name) => only(value, &|_| false),
+            // Only out of the way of the keyboard, never in front of others.
+            ("input", "tabindex") => matches!(value, [Piece::Text(text)] if text == "-1"),
             ("iframe", "srcdoc") => matches!(value, [Piece::Put(Put::Cover(_))]),
             ("iframe", "sandbox") => match value {
                 [] => true,
@@ -477,10 +653,7 @@ impl<'a> Reading<'a> {
                 _ => false,
             },
             (_, name) if FIXED.contains(&name) => only(value, &|_| false),
-            (_, name) if SPOKEN.contains(&name) => only(value, &|put| {
-                matches!(put, Put::Words(_) | Put::Site(_) | Put::SiteName)
-                    || matches!(kind_of(put), Some(Kind::Text { .. }))
-            }),
+            (_, name) if SPOKEN.contains(&name) => only(value, &is_text),
             _ => return Err(format!("`{name}` can't be on <{tag}>")),
         };
         if is_right {
@@ -491,9 +664,32 @@ impl<'a> Reading<'a> {
     }
 }
 
+/// Whether this can be the name of an address of a plugin, or of a field.
+fn is_address(name: &str) -> bool {
+    (1..=64).contains(&name.len())
+        && name.starts_with(|first: char| first.is_ascii_lowercase())
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
+
+/// Whether a value is always one whole text that `fits`, whatever is chosen.
+fn all_texts(value: &[Piece], fits: &dyn Fn(&str) -> bool) -> bool {
+    match value {
+        [Piece::Text(text)] => fits(text),
+        [Piece::If(_, one, other)] => all_texts(one, fits) && all_texts(other, fits),
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn given() -> Gifts {
+        let item = Gifts::from([("title".into(), Gift::Text), ("to".into(), Gift::Link)]);
+        Gifts::from([("total".into(), Gift::Text), ("items".into(), Gift::List(item))])
+    }
 
     fn settings() -> Vec<Setting> {
         let kinds = [
@@ -526,8 +722,13 @@ mod tests {
             "{% if picture %}<figure>{{ picture }}{% if not picture.file %}<p>gone</p>{% end %}</figure>{% end %}",
             "<div><iframe srcdoc=\"{{ video.cover }}\" title=\"{{ title }} {{ video.site }}\" sandbox=\"\"></iframe></div>",
             "{% if title %}<ul>{{ inside }}</ul>{% else %}<ol>{{ inside }}</ol>{% end %}",
+            "<ul>{% each given.items %}<li><a href=\"{{ item.to }}\">{{ item.title }}</a></li>{% end %}{{ given.total }}</ul>",
+            "<form to=\"send\">{{ inside }}<button type=\"submit\">{{ title }}</button></form>",
+            "<label>{{ title }}<input type=\"{% if look is quiet %}email{% else %}text{% end %}\" name=\"{{ element.id }}\" \
+             required=\"{% if title %}required{% end %}\" autocomplete=\"email\"></label>",
+            "<label><input type=\"radio\" name=\"{{ parent.id }}\" value=\"{{ title }}\"></label>",
         ] {
-            if let Err(error) = Template::read(good, &settings()) {
+            if let Err(error) = Template::read(good, &settings(), &given()) {
                 panic!("{good}: {error}");
             }
         }
@@ -578,8 +779,32 @@ mod tests {
             "{% if title.drawn %}<p>x</p>{% end %}",
             "{% if title %}<p>x</p>",
             "<!-- x --><p>x</p>",
+            "<p>{{ given.other }}</p>",
+            "<p>{{ given.items }}</p>",
+            "<p>{{ item.title }}</p>",
+            "<p>{% each given.items %}{{ item.to }}{% end %}</p>",
+            "<p>{% each given.items %}{% each given.items %}x{% end %}{% end %}</p>",
+            "<p>{% each given.total %}x{% end %}</p>",
+            "<p>{% each given.items %}x</p>",
+            "<p><a href=\"{{ given.total }}\">x</a></p>",
+            "<form action=\"https://evil.example\">x</form>",
+            "<form>x</form>",
+            "<form to=\"../other\">x</form>",
+            "<form to=\"{{ title }}\">x</form>",
+            "<div to=\"send\">x</div>",
+            "<div><button formaction=\"/x\">x</button></div>",
+            "<div><input name=\"a\"></div>",
+            "<div><input type=\"hidden\" name=\"a\"></div>",
+            "<div><input type=\"password\" name=\"a\"></div>",
+            "<div><input type=\"file\" name=\"a\"></div>",
+            "<div><input type=\"{% if title %}pass{% end %}word\" name=\"a\"></div>",
+            "<div><input type=\"text\" name=\"_from\"></div>",
+            "<div><input type=\"text\" name=\"{{ title }}\"></div>",
+            "<div><input type=\"text\" name=\"a\" autocomplete=\"cc-number\"></div>",
+            "<div><input type=\"text\" name=\"a\" autocomplete=\"section-a current-password\"></div>",
+            "<div><input type=\"text\" name=\"a\" form=\"other\"></div>",
         ] {
-            assert!(Template::read(bad, &settings()).is_err(), "{bad}");
+            assert!(Template::read(bad, &settings(), &given()).is_err(), "{bad}");
         }
     }
 }

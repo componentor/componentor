@@ -99,6 +99,7 @@ The founder asked for wide panels, an icon for each item, links in a new tab, an
 Since 0.4.0, in the window for choosing:
 
 - **A press counts for what was pressed.** An answer that comes while something is held down waits until it's let go. The list was replaced under the finger, and then the press was lost or counted for something else.
+- **The second press of a double one does nothing in a window that the first one opened,** and doesn't close it. It's the same for every window in the dashboard. The browser says which press is a second one. *Known limit:* one that doesn't say it for a finger lets the press through. That is seen in WebKit in our tests, and not tried on an iPhone. **Chosen while building, and not seen by the founder yet.**
 - **It has its title from the moment it opens,** also for screen readers, and not only once the answer is there.
 
 ## AI tools

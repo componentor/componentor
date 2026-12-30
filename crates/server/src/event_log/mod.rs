@@ -36,6 +36,60 @@ pub fn is_about_a_user(line: &audit::Line) -> bool {
     matches!(line.action.as_str(), "role_changed" | "user_removed")
 }
 
+/// Whether what a line is about is a set of plugins.
+#[must_use]
+pub fn is_about_a_plugin(line: &audit::Line) -> bool {
+    line.action.starts_with("plugin_")
+}
+
+/// What a change of the plugins was about.
+#[derive(Debug, Clone, laravel::db::FromRow)]
+pub struct PluginChange {
+    pub id: Uuid,
+    pub slug: String,
+    pub version: String,
+    /// What was approved with it, with a space between each.
+    pub granted: Option<String>,
+    /// The name of the key that was approved with it, or withdrawn.
+    pub key_name: Option<String>,
+    /// The plugins that were turned off with their key.
+    pub turned_off: Option<String>,
+}
+
+/// The changes of plugins that these lines are about.
+pub async fn plugin_changes(lines: impl Iterator<Item = &audit::Line>) -> laravel::Result<Vec<PluginChange>> {
+    let (mut sets, mut plugins) = (Vec::new(), Vec::new());
+    for line in lines.filter(|line| is_about_a_plugin(line)) {
+        let is_of_one = [Action::PluginSettings, Action::PluginCopied].map(Action::as_str);
+        let of_one = is_of_one.contains(&line.action.as_str());
+        if of_one { &mut plugins } else { &mut sets }.extend(line.target_id);
+    }
+    let mut all: Vec<PluginChange> = Vec::new();
+    if !sets.is_empty() {
+        all = laravel::db::table("package_sets")
+            .filter(col("id").is_in(sets))
+            .select(["id", "slug", "version", "granted", "key_name", "turned_off"])
+            .get()
+            .await?;
+    }
+    if !plugins.is_empty() {
+        let found: Vec<(Uuid, String)> = laravel::db::table("installed_packages")
+            .filter(col("id").is_in(plugins))
+            .select(["id", "slug"])
+            .get()
+            .await?;
+        all.extend(found.into_iter().map(|(id, slug)| PluginChange {
+            id,
+            slug,
+            version: String::new(),
+            granted: None,
+            key_name: None,
+            turned_off: None,
+        }));
+    }
+    Ok(all)
+}
+
 /// How many events are on one page.
 pub const A_PAGE: usize = 50;
 
@@ -53,16 +107,18 @@ pub enum What {
     Users,
     Settings,
     Connections,
+    Plugins,
     Refused,
 }
 
 impl What {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Content,
         Self::SignIn,
         Self::Users,
         Self::Settings,
         Self::Connections,
+        Self::Plugins,
         Self::Refused,
     ];
 
@@ -74,6 +130,7 @@ impl What {
             Self::Users => "users",
             Self::Settings => "settings",
             Self::Connections => "connections",
+            Self::Plugins => "plugins",
             Self::Refused => "refused",
         }
     }
@@ -112,6 +169,8 @@ impl What {
                 Action::RoleChanged,
                 Action::UserRemoved,
                 Action::NameChanged,
+                Action::PersonalDataCopied,
+                Action::PersonalDataDeleted,
             ],
             Self::Settings => &[
                 Action::SiteSetUp,
@@ -140,6 +199,22 @@ impl What {
                 Action::ConnectionRenewed,
                 Action::ConnectionEnded,
                 Action::ConnectionStolen,
+            ],
+            Self::Plugins => &[
+                Action::PluginInstalled,
+                Action::PluginUpdated,
+                Action::PluginOn,
+                Action::PluginOff,
+                Action::PluginWentBack,
+                Action::PluginRemoved,
+                Action::PluginBroughtBack,
+                Action::PluginPaused,
+                Action::PluginResumed,
+                Action::PluginFailed,
+                Action::PluginKeyApproved,
+                Action::PluginKeyWithdrawn,
+                Action::PluginSettings,
+                Action::PluginCopied,
             ],
         }
     }

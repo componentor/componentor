@@ -8,6 +8,8 @@ document.adoptedStyleSheets = [...document.adoptedStyleSheets, design, look];
 const read = (html) => {
   const template = document.createElement('template');
   template.innerHTML = html;
+  // Nobody fills in a form while they build it.
+  for (const field of template.content.querySelectorAll('input, textarea, select, button')) field.tabIndex = -1;
   return template.content;
 };
 

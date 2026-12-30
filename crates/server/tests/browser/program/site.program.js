@@ -158,6 +158,20 @@ test('from an empty folder to a post with a picture, then backup, restore and up
       await expect(page.locator('c-editor[data-ready]')).toBeAttached();
     });
 
+    await test.step('a plugin that is in the file is installed, and runs', async () => {
+      const put = site.command('plugins:install', 'forms', '--yes');
+      expect(put.ok, put.text).toBe(true);
+      expect(site.command('plugins')).toEqual({ ok: true, text: expect.stringMatching(/^forms \S+: on$/m) });
+      const writing = page.url();
+      // The command has started it. The server that runs does so too, when it next looks, which is every other second.
+      await expect(async () => {
+        await page.goto('/dashboard/plugins/forms/pages/answers');
+        await expect(page.getByRole('main')).toContainText('Nobody has answered yet.', { timeout: 1000 });
+      }).toPass({ timeout: 60_000 });
+      await page.goto(writing);
+      await expect(page.locator('c-editor[data-ready]')).toBeAttached();
+    });
+
     await test.step('it is backed up while it runs, and comes back after everything was changed', async () => {
       const made = site.command('backup', site.outside);
       expect(made.ok, made.text).toBe(true);
@@ -221,6 +235,8 @@ test('from an empty folder to a post with a picture, then backup, restore and up
       expect((await visit(address)).words).toContain('We are open every day.');
       await page.goto(site.command('login').text.match(LINK)[0]);
       await press(page, 'Sign in');
+      // Leaving before the answer could break it off.
+      await expect(page.getByText('Welcome, Ann Example')).toBeVisible();
       await page.goto('/dashboard/settings/version');
       await heading(page, 'Version');
       await site.stop();

@@ -1,24 +1,20 @@
 //! SMTP, which almost every supplier and mail server speaks (RFC 5321, and RFC 3207, 4616, 4954 and 8314).
 
 use std::net::IpAddr;
-use std::time::{Duration, SystemTime};
 
 use async_trait::async_trait;
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
-use mail_builder::MessageBuilder;
-use mail_builder::headers::date::Date;
-use mail_builder::headers::message_id::MessageId;
-use zeroize::Zeroizing;
 
 use crate::message::domain_in_ascii;
+use crate::mime;
 use crate::{
-    Abilities, Address, Checked, Connection, Context, Host, Kind, NetworkError, Outcome, Problem, Reason, Setting,
-    Settings, SettingsError, Supplier, Wrong,
+    Abilities, Checked, Connection, Context, Host, Kind, NetworkError, Outcome, Problem, Reason, Secret, Setting,
+    Settings, SettingsError, Supplier, Words, Wrong, now,
 };
 
 /// The ports that mail servers take email on. With any port, this setting would be a way to knock on other doors.
 const PORTS: [u16; 4] = [465, 587, 2525, 25];
+/// In the sandbox, the site knows which mail servers are in the owner's own network, and lets nothing else through.
+const SITE_CHECKS: bool = cfg!(target_family = "wasm");
 /// The lines of one answer. A server that lists all it can do needs a few dozen.
 const MOST_LINES: usize = 200;
 
@@ -77,7 +73,7 @@ impl Supplier for Smtp {
         let Some(host) = host(settings) else {
             return wrong("host", Wrong::NotValid);
         };
-        let local = development && is_local(&host.name);
+        let local = SITE_CHECKS || (development && is_local(&host.name));
         if host.port == 0 || !(local || PORTS.contains(&host.port)) {
             return wrong("port", Wrong::NotValid);
         }
@@ -158,7 +154,9 @@ async fn deliver(context: &Context<'_>, message: &Checked) -> Result<(), Stopped
     match security {
         "tls" => connection = connection.secure().await?,
         // Checked with the settings too, but `localhost` can mean another computer.
-        "none" if !(context.development && connection.is_local()) => return Err(NetworkError::NotSecure.into()),
+        "none" if !((context.development || SITE_CHECKS) && connection.is_local()) => {
+            return Err(NetworkError::NotSecure.into());
+        }
         _ => {}
     }
     let greeting = read(&mut connection).await?;
@@ -178,17 +176,21 @@ async fn deliver(context: &Context<'_>, message: &Checked) -> Result<(), Stopped
         offers.expect(250)?;
     }
     if let (Some(username), Some(password)) = (settings.get("username"), settings.secret("password")) {
-        sign_in(&mut connection, &offers, username, password.expose()).await?;
+        // The site wouldn't put it in either.
+        if security == "none" && !context.development {
+            return Err(NetworkError::NotSecure.into());
+        }
+        sign_in(&mut connection, &offers, username, password).await?;
     }
 
-    let answer = say(&mut connection, &format!("MAIL FROM:<{}>", message.from.email)).await?;
+    let answer = say(&mut connection, format!("MAIL FROM:<{}>", message.from.email)).await?;
     match answer.code {
         530 => return Err(answer.because(Problem::Key).into()),
         // It's about us or the sender, not about this email.
         500..=599 => return Err(answer.because(Problem::NotAllowed).into()),
         _ => answer.expect(250)?,
     }
-    let answer = say(&mut connection, &format!("RCPT TO:<{}>", message.to.email)).await?;
+    let answer = say(&mut connection, format!("RCPT TO:<{}>", message.to.email)).await?;
     match answer.code {
         // 251: it will forward it.
         250 | 251 => {}
@@ -202,7 +204,8 @@ async fn deliver(context: &Context<'_>, message: &Checked) -> Result<(), Stopped
         500..=599 => return Err(answer.refused(Problem::Rejected)),
         _ => answer.expect(354)?,
     }
-    connection.write(&content(message, ours)?).await?;
+    let email = mime::write(message, ours, now());
+    connection.write(&for_the_wire(email.as_bytes())).await?;
 
     // From here on, the server may have it even if we never hear so.
     let maybe_sent = |error: NetworkError| {
@@ -231,23 +234,26 @@ async fn deliver(context: &Context<'_>, message: &Checked) -> Result<(), Stopped
     Ok(())
 }
 
-async fn sign_in(connection: &mut Connection, offers: &Answer, username: &str, password: &str) -> Result<(), Stopped> {
+async fn sign_in(
+    connection: &mut Connection,
+    offers: &Answer,
+    username: &str,
+    password: &Secret,
+) -> Result<(), Stopped> {
     let ways = offers.offer("AUTH").unwrap_or_default().to_ascii_uppercase();
     let offered = |way: &str| ways.split_ascii_whitespace().any(|other| other == way);
-    let encoded = |text: &str| Zeroizing::new(STANDARD.encode(text));
     let answer = if offered("PLAIN") {
-        let both = Zeroizing::new(format!("\0{username}\0{password}"));
-        let line = Zeroizing::new(format!("AUTH PLAIN {}", *encoded(&both)));
-        say(connection, &line).await?
+        let both = Words::from(format!("\0{username}\0")).and(password);
+        say(connection, Words::from("AUTH PLAIN ").and_in_base64(both)).await?
     } else if offered("LOGIN") {
-        for line in ["AUTH LOGIN", &encoded(username)] {
+        for line in [Words::from("AUTH LOGIN"), Words::default().and_in_base64(username)] {
             let answer = say(connection, line).await?;
             match answer.code {
                 500..=599 => return Err(answer.because(Problem::Key).into()),
                 _ => answer.expect(334)?,
             }
         }
-        say(connection, &encoded(password)).await?
+        say(connection, Words::default().and_in_base64(password)).await?
     } else {
         return Err(Problem::Key.into());
     };
@@ -255,32 +261,6 @@ async fn sign_in(connection: &mut Connection, offers: &Answer, username: &str, p
         500..=599 => Err(answer.because(Problem::Key).into()),
         _ => answer.expect(235),
     }
-}
-
-/// The email as a mail server gets it, except for the line that ends it.
-fn content(message: &Checked, domain: &str) -> Result<Vec<u8>, Stopped> {
-    let address = |address: &Address| {
-        mail_builder::headers::address::Address::new_address(address.name.clone(), address.email.clone())
-    };
-    let now = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .unwrap_or(Duration::ZERO);
-    let mut builder = MessageBuilder::new()
-        // The same at each try, so that a program that reads email can see that it's the same one.
-        .message_id(MessageId::new(format!("{}@{domain}", message.id)))
-        .date(Date::new(now.as_secs().try_into().unwrap_or_default()))
-        .from(address(&message.from))
-        .to(address(&message.to))
-        .subject(message.subject.as_str())
-        .text_body(message.text.as_str());
-    if let Some(reply_to) = &message.reply_to {
-        builder = builder.reply_to(address(reply_to));
-    }
-    if let Some(html) = &message.html {
-        builder = builder.html_body(html.as_str());
-    }
-    let written = builder.write_to_vec().map_err(|_| Problem::Unexpected)?;
-    Ok(for_the_wire(&written))
 }
 
 /// Give every line the end that SMTP knows, and a second dot to each that begins with one. A lone line break or dot
@@ -334,7 +314,7 @@ impl From<Unread> for Stopped {
     }
 }
 
-async fn say(connection: &mut Connection, line: &str) -> Result<Answer, Stopped> {
+async fn say(connection: &mut Connection, line: impl Into<Words> + Send) -> Result<Answer, Stopped> {
     connection.write_line(line).await?;
     Ok(read(connection).await?)
 }

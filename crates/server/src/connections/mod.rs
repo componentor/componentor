@@ -21,7 +21,7 @@ pub mod addresses;
 pub mod clients;
 pub mod documents;
 pub mod limits;
-mod names;
+pub(crate) mod names;
 pub mod redirects;
 pub mod requests;
 pub mod tokens;

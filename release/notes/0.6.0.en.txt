@@ -1,0 +1,11 @@
+Your site can now have plugins. Two come with Componentor: one sends your site’s emails, and one makes forms. You decide what each one may do, and nothing is installed until you say so.
+
+- Send invitations by email, through your own mail server or SendGrid. Install Email under Plugins, and send a test to yourself. If an email can’t be sent, the page says why, and it’s tried again for three days.
+- Make a contact form, or any other form, in the page builder. Install Forms, drag a form into a page, and read the answers in the dashboard. An email can tell you about each new one.
+- Before you install a plugin, you see everything that it wants to do and what it adds to your site. It can’t do anything else, and it can’t reach the files on your server.
+- Installing, turning on and off, updating and going back happen while people visit your site. If a plugin doesn’t work, the site stays as it was.
+- A plugin that keeps failing is paused, and the page Plugins says why. Your site goes on without it.
+- When somebody asks what you have about them, you find it by their email address, and can download or delete it.
+- AI tools that you have connected can use what a plugin offers them, if you turn it on.
+- Anybody can make a plugin and give it to others. The guide for that is with the source code. There is no marketplace yet.
+- When you double-click a text in the page builder, you always start writing in it. Before, the second click could land on a button that had just appeared, such as “Move up” or “Remove”. The same is fixed for pictures in posts and for the windows in the menu builder.

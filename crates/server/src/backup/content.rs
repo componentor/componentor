@@ -38,7 +38,7 @@ use super::stored::has;
 use crate::migrations::SITE;
 
 /// The tables that aren't compared, and why nobody would miss what only an earlier one has in them.
-pub const LEFT_OUT: [(&str, &str); 24] = [
+pub const LEFT_OUT: [(&str, &str); 37] = [
     ("sessions", LOGIN),
     ("links", LOGIN),
     ("connections", LOGIN),
@@ -73,6 +73,25 @@ pub const LEFT_OUT: [(&str, &str); 24] = [
     ),
     ("contact", "about the place where a site runs, and not about the site"),
     ("updates", "about the place where a site runs, and not about the site"),
+    ("installed_packages", PLUGINS),
+    ("package_versions", PLUGINS),
+    ("package_parts", PLUGINS),
+    ("package_keys", PLUGINS),
+    ("package_sets", PLUGINS),
+    ("package_copies", PLUGINS),
+    ("package_places", PLUGINS),
+    ("package_late", PLUGINS),
+    ("package_tables", PLUGINS),
+    ("package_given", "what plugins gave their elements. It's made again"),
+    ("package_stamps", COUNTER),
+    (
+        "package_settings",
+        "what was typed for plugins. Their secrets only work with the key of the site, and both are typed again",
+    ),
+    (
+        "outgoing_emails",
+        "emails that wait to be sent. One from an earlier time would come twice, or too late",
+    ),
     ("setup", "that somebody set the site up. Then it has a person too"),
     (
         "change_log_head",
@@ -86,6 +105,7 @@ pub const LEFT_OUT: [(&str, &str); 24] = [
     ("revisions_for_later", LATER),
 ];
 const LOGIN: &str = "what lets somebody or something in. A restore ends all of it anyway";
+const PLUGINS: &str = "programs that can be installed again. What they have kept is compared";
 const COUNTER: &str = "a counter that is only needed for a while";
 const PROGRAM: &str = "written by the program, about its own tables";
 const HISTORY: &str = "compared as the history, with its texts";
@@ -98,6 +118,10 @@ pub const PROOFS: [(&str, &str); 3] = [
     ("second_steps", "app_secret"),
     ("passwords", "id"),
 ];
+
+/// The tables that plugins have of their own begin like this. Nobody here knows what is in them, and they have no history. So
+/// each row that isn't in both is missing, also one that the plugin has deleted since.
+const OF_PLUGINS: &str = "plugin_";
 
 /// What people would miss even when it was deleted on purpose. Everything else belongs to one of these.
 const OF_ITS_OWN: [Kind; 12] = [
@@ -178,6 +202,8 @@ pub struct Content {
     last_draft: HashMap<Uuid, i64>,
     /// Each of [`PROOFS`], with the person it's for.
     proofs: HashSet<u64>,
+    /// Each row of [`OF_PLUGINS`], by its table and ID.
+    of_plugins: HashSet<u64>,
 }
 
 #[derive(Debug, Default)]
@@ -248,6 +274,8 @@ pub struct Differences {
     pub history: usize,
     /// Of [`PROOFS`].
     pub proofs: usize,
+    /// Of [`OF_PLUGINS`].
+    pub of_plugins: usize,
 }
 
 type Named = (usize, (&'static str, &'static str));
@@ -255,7 +283,10 @@ type Named = (usize, (&'static str, &'static str));
 impl Differences {
     /// What isn't there at all.
     pub fn gone(&self) -> impl Iterator<Item = Named> {
-        named(self.gone).chain([(self.proofs, ("way to sign in", "ways to sign in"))])
+        named(self.gone).chain([
+            (self.proofs, ("way to sign in", "ways to sign in")),
+            (self.of_plugins, ("row of a plugin", "rows of plugins")),
+        ])
     }
 
     /// What is there, but not as the earlier one has it.
@@ -279,6 +310,14 @@ impl Content {
         for (table, column) in PROOFS {
             content.read_proofs(db, table, column).await?;
         }
+        for table in tables(db).await?.iter().filter(|table| table.starts_with(OF_PLUGINS)) {
+            each(db, table, "CAST(id AS BLOB) AS c0", |row| {
+                let [id] = blobs(row)?;
+                content.of_plugins.insert(number(&(table, id)));
+                Ok(())
+            })
+            .await?;
+        }
         for (table, kind) in content.tables.iter_mut().zip(Kind::ALL) {
             table.read(db, kind.table()).await?;
         }
@@ -295,10 +334,7 @@ impl Content {
                 "it's from version {release}, and this is version {program}"
             )));
         }
-        let tables: Vec<String> = db
-            .query("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'")
-            .select_as()
-            .await?;
+        let tables = tables(db).await?;
         // What an upgrade set aside is data that the version after it had no use for.
         for table in tables.iter().filter(|table| !is_known(table) && !is_aside(table)) {
             let any = format!("SELECT EXISTS (SELECT 1 FROM {})", quoted(table));
@@ -416,6 +452,7 @@ impl Content {
         let revisions = self.revisions.shared(&earlier.revisions);
         let mut missing = Differences {
             proofs: earlier.proofs.difference(&self.proofs).count(),
+            of_plugins: earlier.of_plugins.difference(&self.of_plugins).count(),
             history: (earlier.changes.0.len() - shared)
                 .max(earlier.revisions.0.len() - revisions)
                 .max(self.lacks_drafts(earlier)),
@@ -453,11 +490,18 @@ impl Content {
     }
 }
 
+async fn tables(db: &Connection) -> laravel::Result<Vec<String>> {
+    db.query("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'")
+        .select_as()
+        .await
+}
+
 /// Whether what is in a table is compared, or is known to be nothing that people would miss.
 fn is_known(table: &str) -> bool {
     Kind::ALL.iter().any(|kind| kind.table() == table)
         || PROOFS.iter().any(|(proof, _)| *proof == table)
         || LEFT_OUT.iter().any(|(left_out, _)| *left_out == table)
+        || table.starts_with(OF_PLUGINS)
 }
 
 impl Table {

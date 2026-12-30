@@ -706,6 +706,8 @@ test('an item that leads to something else has its new title, also when the page
   }, { capture: true, once: true }));
   await dialog.getByRole('button', { name: 'Save' }).click();
   await looksLike(page, title);
+  // The browser itself can be late too.
+  await page.waitForFunction(() => window.sayClosed);
   await page.evaluate(() => window.sayClosed());
   await openOf(page, title).click();
   await expect(dialog.locator('.follows strong')).toHaveText(title);
@@ -1069,4 +1071,43 @@ test('a long menu is a button on a wide screen too', async ({ page, browserName 
   await check(page, 'header-long', { widths: [1440] });
   await nav.getByRole('button', { name: 'Close' }).click();
   await expect(nav).toBeHidden();
+});
+
+for (const [name, size] of [['a wide screen', { width: 1280, height: 800 }], ['a phone', PHONE]]) test.describe(() => {
+  test.use({ viewport: size, hasTouch: size === PHONE });
+  test(`on ${name}, the second press of a double one on an item does nothing in the window that opened there, and doesn’t close it`, async ({ page, browserName }) => {
+    test.setTimeout(120_000);
+    await open(page, browserName, Array.from({ length: 10 }, (_, index) => own(`Item ${index}`, `/${index}`)));
+    // Playwright has no touch in Firefox, and in WebKit its second touch is always a first one.
+    const press = async (x, y, clickCount) => {
+      if (size === PHONE && browserName === 'chromium') return page.touchscreen.tap(x, y);
+      await page.mouse.move(x, y);
+      await page.mouse.down({ clickCount });
+      return page.mouse.up({ clickCount });
+    };
+    const window = page.locator('dialog[open]');
+    /** Everything that is chosen or written in it. */
+    const says = () => window.locator('form').evaluate((form) => JSON.stringify([...new FormData(form)]));
+    for (let index = 0; index < 10; index += 1) {
+      const item = openOf(page, `Item ${index}`);
+      await item.scrollIntoViewIfNeeded();
+      const { x, y, width, height } = await item.boundingBox();
+      for (const part of [.04, .3, .5, .7]) {
+        const at = [x + width * part, y + height / 2];
+        const where = `item ${index}, ${part}`;
+        await press(...at, 1);
+        await expect(window, where).toHaveCount(1);
+        const before = await says();
+        const focused = await page.evaluate(() => document.activeElement.name ?? document.activeElement.nodeName);
+        await press(...at, 2);
+        // What a press does is done when the next one is.
+        await page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); }));
+        await expect(window, where).toHaveCount(1);
+        expect(await says(), where).toBe(before);
+        expect(await page.evaluate(() => document.activeElement.name ?? document.activeElement.nodeName), where).toBe(focused);
+        await page.keyboard.press('Escape');
+        await expect(window, where).toHaveCount(0);
+      }
+    }
+  });
 });

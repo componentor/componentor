@@ -14,13 +14,13 @@ const inOrder = (_, value) => (value && typeof value === 'object' && !Array.isAr
 export const isSame = (one, other) => JSON.stringify(one, inOrder) === JSON.stringify(other, inOrder);
 
 export class Book extends EventTarget {
-  /** `ask` is the core, `speaks` is the language of whoever works here, `site` has what the page can show of the site it's on, `given` what it can show of its entry and of others, and `refused` hears what couldn't be done. `parted` hears what of somebody's work isn't where they put
+  /** `packs` has the elements of the site's plugins. `ask` is the core, `speaks` is the language of whoever works here, `site` has what the page can show of the site it's on, `given` what it can show of its entry and of others, and `refused` hears what couldn't be done. `parted` hears what of somebody's work isn't where they put
    * it, because others have changed the page meanwhile: see `merged`. `wroteOver` hears which elements somebody changed as they saw them, when
    * others have changed them since. */
-  constructor(ask, { page, pictures, language, speaks, site, given, refused, parted, wroteOver }) {
+  constructor(ask, { page, pictures, language, speaks, packs, site, given, refused, parted, wroteOver }) {
     super();
     Object.assign(this, { ask, refused, parted, wroteOver });
-    this.take(this.ask({ do: 'open', page, pictures, language, speaks, site, given }), 'open');
+    this.take(this.ask({ do: 'open', page, pictures, language, speaks, packs, site, given }), 'open');
   }
 
   /** What the core says that the page is now. `by` says where it was changed. */

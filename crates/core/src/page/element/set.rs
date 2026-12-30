@@ -7,6 +7,8 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, LazyLock};
 
+use serde_json::{Value as Json, json};
+
 use super::{Definition, LANGUAGES};
 use crate::{Error, Result};
 
@@ -21,6 +23,56 @@ pub struct Folder {
     pub style: String,
     /// The texts in each of [`LANGUAGES`].
     pub languages: [String; LANGUAGES.len()],
+    /// The plugin that it's from. `None` for our own.
+    pub from: Option<Pack>,
+}
+
+/// The plugin that an element is from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pack {
+    /// Its name in each of [`LANGUAGES`].
+    pub name: [String; LANGUAGES.len()],
+    /// Whether it's turned off. Then what is on a page stays as it is, and nobody is offered a new one.
+    pub is_off: bool,
+}
+
+impl Folder {
+    /// For the core in the browser, which has only our own elements built in.
+    #[must_use]
+    pub fn to_json(&self) -> Json {
+        let from = self.from.as_ref();
+        json!({
+            "element": self.element, "template": self.template, "style": self.style, "languages": self.languages,
+            "from": from.map(|pack| json!({ "name": pack.name, "is_off": pack.is_off })),
+        })
+    }
+
+    #[must_use]
+    pub fn from_json(json: &Json) -> Option<Self> {
+        let text = |name: &str| json[name].as_str().map(str::to_owned);
+        let texts = |json: &Json| -> Option<[String; LANGUAGES.len()]> {
+            let texts: Option<Vec<_>> = json
+                .as_array()?
+                .iter()
+                .map(|one| one.as_str().map(str::to_owned))
+                .collect();
+            texts?.try_into().ok()
+        };
+        let from = &json["from"];
+        Some(Self {
+            element: text("element")?,
+            template: text("template")?,
+            style: text("style")?,
+            languages: texts(&json["languages"])?,
+            from: match from {
+                Json::Null => None,
+                from => Some(Pack {
+                    name: texts(&from["name"])?,
+                    is_off: from["is_off"] == true,
+                }),
+            },
+        })
+    }
 }
 
 /// A set of elements. A copy of it is the same set, and costs nothing.
@@ -45,6 +97,7 @@ macro_rules! folders {
                 include_str!(concat!("../../../elements/", $name, "/languages/en.ftl")).into(),
                 include_str!(concat!("../../../elements/", $name, "/languages/nb.ftl")).into(),
             ],
+            from: None,
         }),+]
     };
     (@style $name:literal styled) => { include_str!(concat!("../../../elements/", $name, "/style.css")) };
@@ -128,13 +181,34 @@ impl Elements {
 
     /// The definition of an element type in the version that a new one gets.
     pub(in crate::page) fn newest(&self, name: &str) -> Option<&Arc<Definition>> {
-        self.0.by_name.get(name)?.iter().rfind(|one| !one.only_read)
+        self.0
+            .by_name
+            .get(name)?
+            .iter()
+            .rfind(|one| !one.only_read && !one.is_off())
     }
 
     /// Each type in the version that a new one gets, in the order that people see them.
     pub(in crate::page) fn all(&self) -> impl Iterator<Item = &Arc<Definition>> {
         let is_newest = |one: &&Arc<Definition>| self.newest(&one.name).is_some_and(|newest| Arc::ptr_eq(newest, one));
         self.0.all.iter().filter(is_newest)
+    }
+
+    /// The same, and those of plugins that are off, in the newest version there is.
+    pub(super) fn all_and_off(&self) -> impl Iterator<Item = &Arc<Definition>> {
+        let is_newest = |one: &&Arc<Definition>| match self.newest(&one.name) {
+            Some(newest) => Arc::ptr_eq(newest, one),
+            None => {
+                let last = self.0.by_name.get(&one.name).and_then(|all| all.last());
+                one.is_off() && last.is_some_and(|last| Arc::ptr_eq(last, one))
+            }
+        };
+        self.0.all.iter().filter(is_newest)
+    }
+
+    /// Each version of each type.
+    pub(in crate::page) fn definitions(&self) -> impl Iterator<Item = &Arc<Definition>> {
+        self.0.all.iter()
     }
 
     /// The names of the types, for messages.

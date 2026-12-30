@@ -87,6 +87,7 @@ test('without passkeys in the browser, a password is all that is asked for', asy
   await notice(page).toContainText('choose a new one now');
   await page.getByLabel('Choose a password').fill(PASSWORD);
   await press(page, 'Save the password');
+  await notice(page).toContainText('Your password is changed');
   await signOut(page, 'Ivar Example');
   await signIn(page, email);
   await expect(page.getByText('Welcome, Ivar Example')).toBeVisible();

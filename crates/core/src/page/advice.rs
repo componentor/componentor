@@ -279,7 +279,7 @@ mod tests {
     #[test]
     fn our_own_sections_have_nothing_to_say_about() {
         for language in ["en", "nb"] {
-            for one in ready_sections(language).as_array().unwrap() {
+            for one in ready_sections(language, language).as_array().unwrap() {
                 let advice = page(one["text"].as_str().unwrap()).advice(&Design::default());
                 // One that isn't the first has a heading of the second level, below the title of the entry.
                 assert_eq!(advice, [], "{language} {}", one["name"]);

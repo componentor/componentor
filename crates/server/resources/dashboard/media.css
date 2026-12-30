@@ -92,8 +92,7 @@
 
 /* The same without scripts: the browser's own field, and an answer on the next page. */
 .upload-plain { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-5); padding: var(--space-4); }
-.upload-plain .field { flex: 1 1 18rem; min-width: 0; } .upload-plain input { max-width: 100%; font: inherit; }
-.upload-plain input::file-selector-button { min-height: var(--control); margin-inline-end: .75rem; padding-inline: .875rem; border: 1px solid var(--edge); border-radius: var(--round); background: var(--panel); color: var(--text); font: inherit; font-weight: 500; cursor: pointer; }
+.upload-plain .field { flex: 1 1 18rem; min-width: 0; }
 
 /* One picture, and what is known about it. */
 .look-at .write-side { padding-top: var(--space-4); }

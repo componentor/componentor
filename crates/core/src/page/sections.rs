@@ -58,21 +58,19 @@ const PARTS: [(Part, &[[&str; 3]]); 5] = [
     (Part::NotFound, &[ready!("missing-middle"), ready!("missing-more")]),
 ];
 
-/// All of them, in the closest language to `language`: `name`, `label` and `text`.
+/// All of them: `name`, `label` in the closest language to `language`, and `text` in the closest to that of the page.
 #[must_use]
-pub fn ready_sections(language: &str) -> Json {
-    let place = closest(language) + 1;
-    ALL.iter().map(|one| to_json(one, place)).collect()
+pub fn ready_sections(language: &str, of_page: &str) -> Json {
+    ALL.iter().map(|one| to_json(one, [language, of_page])).collect()
 }
 
 /// Those for a part of every page, in the same way. A footer has the menu of the footer when the site has one, and otherwise the
 /// one that every site has.
 #[must_use]
-pub fn ready_parts(part: Part, language: &str, site: &Site) -> Json {
-    let place = closest(language) + 1;
+pub fn ready_parts(part: Part, language: &str, of_page: &str, site: &Site) -> Json {
     let has_menu = site.menus.get("footer").is_some_and(|links| !links.is_empty());
     let of_part = PARTS.iter().filter(|(of, _)| *of == part).flat_map(|(_, all)| *all);
-    let mut all: Vec<Json> = of_part.map(|one| to_json(one, place)).collect();
+    let mut all: Vec<Json> = of_part.map(|one| to_json(one, [language, of_page])).collect();
     if part.is_main() {
         // What they say is right as it is, on every site.
         for one in &mut all {
@@ -91,8 +89,8 @@ pub fn ready_parts(part: Part, language: &str, site: &Site) -> Json {
     all.into()
 }
 
-fn to_json(one: &[&str; 3], place: usize) -> Json {
-    let (label, text) = one[place].split_once('\n').unwrap_or_default();
+fn to_json(one: &[&str; 3], languages: [&str; 2]) -> Json {
+    let [(label, _), (_, text)] = languages.map(|tag| one[closest(tag) + 1].split_once('\n').unwrap_or_default());
     json!({ "name": one[0], "label": label, "text": text })
 }
 
@@ -110,10 +108,10 @@ mod tests {
                 menus: [("footer".to_owned(), vec![SiteLink::default()])].into(),
                 ..Site::default()
             };
-            let mut all = vec![ready_sections(language)];
+            let mut all = vec![ready_sections(language, language)];
             for part in Part::ALL {
-                all.push(ready_parts(part, language, &site));
-                all.push(ready_parts(part, language, &Site::default()));
+                all.push(ready_parts(part, language, language, &site));
+                all.push(ready_parts(part, language, language, &Site::default()));
             }
             for one in all.iter().flat_map(|all| all.as_array().unwrap()) {
                 let text = one["text"].as_str().unwrap();

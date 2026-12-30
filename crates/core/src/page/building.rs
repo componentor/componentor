@@ -7,7 +7,7 @@ use serde_json::{Value as Json, json};
 use super::tests::{
     Dice, assert_safe, html, new_page, paragraphs, pictures, random_changes, random_edit, random_page, stored,
 };
-use super::{BlockId, Edit, Elements, Folder, Icons, Look, Page, Rendered, What};
+use super::{BlockId, Edit, Elements, Folder, Icons, Look, Pack, Page, Rendered, What};
 use crate::Id;
 use crate::content::OwnIcon;
 use crate::design::Design;
@@ -98,21 +98,23 @@ pub(super) fn assert_safe_css(css: &str) {
 #[test]
 fn our_own_elements_are_right_and_their_examples_can_be_put_on_a_page() {
     let set = Elements::built_in();
-    let catalog = set.catalog("en");
-    let elements = catalog["elements"].as_array().unwrap();
-    assert_eq!(elements.len(), 20);
-    for element in elements {
-        let mut example = element["example"].clone();
-        example["type"] = element["type"].clone();
-        if let Some(holder) = element["only_in"][0].as_str() {
-            example = json!({ "type": holder, "slots": { "default": [example] } });
+    for language in ["en", "nb"] {
+        let catalog = set.catalog("en", language);
+        let elements = catalog["elements"].as_array().unwrap();
+        assert_eq!(elements.len(), 20);
+        for element in elements {
+            let mut example = element["example"].clone();
+            example["type"] = element["type"].clone();
+            if let Some(holder) = element["only_in"][0].as_str() {
+                example = json!({ "type": holder, "slots": { "default": [example] } });
+            }
+            let page = new_page(&json!({ "root": [example] }), &Dice::new(1));
+            let page = page.unwrap_or_else(|error| panic!("{}: {error}", element["type"]));
+            let rendered = rendered(&page);
+            assert_safe(&rendered.html);
+            assert_safe_css(&rendered.css);
+            assert_eq!(set.schemas().len(), elements.len());
         }
-        let page = new_page(&json!({ "root": [example] }), &Dice::new(1));
-        let page = page.unwrap_or_else(|error| panic!("{}: {error}", element["type"]));
-        let rendered = rendered(&page);
-        assert_safe(&rendered.html);
-        assert_safe_css(&rendered.css);
-        assert_eq!(set.schemas().len(), elements.len());
     }
 }
 
@@ -127,7 +129,7 @@ fn elements_are_small_clean_html() {
         { "type": "core/icon", "props": { "icon": "clock", "description": "Opening hours" } },
     ] } }] });
     let page = new_page(&section, &dice).unwrap();
-    let Rendered { html, css, outside } = rendered(&page);
+    let Rendered { html, css, outside, .. } = rendered(&page);
     let start = "<section class=\"c-section s-";
     assert!(html.starts_with(start), "{html}");
     for part in [
@@ -167,7 +169,7 @@ fn a_page_that_is_only_text_is_as_it_was() {
         &Dice::new(1),
     )
     .unwrap();
-    let Rendered { html, css, outside } = rendered(&page);
+    let Rendered { html, css, outside, .. } = rendered(&page);
     assert_eq!(
         html,
         "<h2>Bread</h2><ol><li>Rye</li></ol><blockquote><p>Good</p></blockquote>"
@@ -600,6 +602,7 @@ fn slider(version: u32, tag: &str, more: &Json) -> Folder {
         template: format!("<{tag}>{{{{ title }}}}{{{{ inside }}}}</{tag}>"),
         style: format!(".{class} {{ gap: {version}px; }}"),
         languages: [words.into(), words.into()],
+        from: None,
     }
 }
 
@@ -726,6 +729,270 @@ fn a_folder_that_is_not_right_makes_no_new_set() {
     }
 }
 
+/// A list that a plugin gives, and a form that goes to one of its addresses (record 0018, Decisions 38 and 41).
+fn shop() -> Elements {
+    shop_that(false)
+}
+
+fn shop_that(is_off: bool) -> Elements {
+    let words = "name = A\ndescription = B\nsend = Send\n";
+    let folder = |ty: &str, more: Json, template: &str| {
+        let mut element = json!({ "type": ty, "version": 1, "group": "text", "icon": "M4 4h16" });
+        element
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        Folder {
+            element: element.to_string(),
+            template: template.into(),
+            style: String::new(),
+            languages: [words.into(), words.into()],
+            from: Some(Pack {
+                name: ["Shop".into(), "Butikk".into()],
+                is_off,
+            }),
+        }
+    };
+    let list = folder(
+        "shop/list",
+        json!({
+            "given": { "total": "text", "items": { "name": "text", "to": "link", "is_new": "true_false" } },
+            "holds": "anything",
+            "example": { "given": { "total": 1, "items": [{ "name": { "en": "Rye", "nb": "Rug" }, "to": "/rye" }] } },
+        }),
+        "<ul>{% each given.items %}<li><a href=\"{{ item.to }}\">{{ item.name }}</a>{% if item.is_new %} *{% end %}</li>{% end %}\
+         {{ given.total }}{{ inside }}</ul>",
+    );
+    let form = folder(
+        "shop/form",
+        json!({ "holds": "anything" }),
+        "<form to=\"order\">{{ inside }}<button type=\"submit\">{{ t.send }}</button></form>",
+    );
+    let field = folder(
+        "shop/field",
+        json!({}),
+        "<label><input type=\"text\" name=\"{{ element.id }}\"><input type=\"radio\" name=\"{{ parent.id }}\"></label>",
+    );
+    let folders = [list, form, field];
+    // The core in the browser gets them like this.
+    let same = folders.iter().map(|one| Folder::from_json(&one.to_json()));
+    assert_eq!(same.collect::<Option<Vec<_>>>().unwrap(), folders);
+    Elements::built_in().with(&folders).unwrap()
+}
+
+/// What is on a page stays, and nobody is offered a new one. A form that nobody would answer isn't shown.
+#[test]
+fn a_plugin_that_is_off_leaves_what_there_is() {
+    let set = shop_that(true);
+    let paragraph =
+        |id: &str| json!([{ "id": id, "type": "core/paragraph", "version": 1, "props": { "text": "Bread" } }]);
+    let json = json!({ "format": 1, "root": [
+        { "id": "aaaaaaaaaa", "type": "shop/list", "version": 1, "props": {}, "slots": { "default": paragraph("bbbbbbbbbb") } },
+        { "id": "cccccccccc", "type": "shop/form", "version": 1, "props": {}, "slots": { "default": paragraph("dddddddddd") } },
+    ] });
+    let page = Page::from_json(&json, &set).unwrap();
+    assert_eq!(page.to_json(), json);
+    let mut given = super::FromPlugins::default();
+    let gives = json!({ "total": 2, "items": [] });
+    let nothing = super::Pictures::default();
+    let wanted = page.render(&Look::plain(&nothing)).wanted;
+    given.put(wanted[0].key.clone(), set.check_given("shop/list", 1, &gives).unwrap());
+    let look = Look {
+        from_plugins: &given,
+        sends_from: Some("entry"),
+        ..Look::plain(&nothing)
+    };
+    assert_eq!(page.to_html(&look), "<ul>2<p>Bread</p></ul><p>Bread</p>");
+    let catalog = set.catalog("en", "en");
+    let is_off = |ty: &str| {
+        let all = catalog["elements"].as_array().unwrap();
+        all.iter().find(|one| one["type"] == ty).unwrap()["is_off"] == true
+    };
+    assert!(is_off("shop/list") && !is_off("core/section"));
+    assert!(!set.schemas().iter().any(|one| one.to_string().contains("shop/list")));
+    let forms: Vec<_> = set.forms_in("shop").collect();
+    assert_eq!(forms, [("shop/form", vec!["order"])]);
+}
+
+#[test]
+fn what_a_plugin_gives_is_shown_as_text() {
+    let set = shop();
+    let json = json!({ "format": 1, "root": [{ "id": "aaaaaaaaaa", "type": "shop/list", "version": 1, "props": {}, "slots": {
+        "default": [{ "id": "bbbbbbbbbb", "type": "core/paragraph", "version": 1, "props": { "text": "Bread" } }],
+    } }] });
+    let page = Page::from_json(&json, &set).unwrap();
+    let nothing = super::Pictures::default();
+    let show = |from_plugins: &super::FromPlugins| {
+        page.to_html(&Look {
+            from_plugins,
+            ..Look::plain(&nothing)
+        })
+    };
+    let mut given = super::FromPlugins::default();
+    // Until it's given something, there's only what is inside it. Whoever builds sees the example.
+    assert_eq!(show(&given), "<p>Bread</p>");
+    given.or_examples = true;
+    assert_eq!(show(&given), "<ul><li><a href=\"/rye\">Rye</a></li>1<p>Bread</p></ul>");
+    let norwegian = Look {
+        from_plugins: &given,
+        language: "nb",
+        ..Look::plain(&nothing)
+    };
+    assert!(page.to_html(&norwegian).contains(">Rug</a>"));
+    let wanted = page.render(&Look::plain(&nothing)).wanted;
+    assert_eq!((wanted.len(), wanted[0].ty.as_str()), (1, "shop/list"));
+    let gives = json!({ "total": 2, "items": [{ "name": "<b>Rye", "to": "/rye?a&b", "is_new": true }, {}] });
+    given.put(wanted[0].key.clone(), set.check_given("shop/list", 1, &gives).unwrap());
+    assert_eq!(
+        show(&given),
+        "<ul><li><a href=\"/rye?a&amp;b\">&lt;b&gt;Rye</a> *</li><li><a></a></li>2<p>Bread</p></ul>"
+    );
+    for wrong in [
+        json!([]),
+        json!({ "other": 1 }),
+        json!({ "total": [] }),
+        json!({ "total": "a".repeat(2_001) }),
+        json!({ "items": [{ "to": "javascript:alert(1)" }] }),
+        json!({ "items": [{ "name": {} }] }),
+        json!({ "items": vec![json!({}); 201] }),
+    ] {
+        assert!(set.check_given("shop/list", 1, &wrong).is_err(), "{wrong}");
+    }
+    let catalog = set.catalog("nb", "en");
+    assert!(
+        catalog["groups"]
+            .as_array()
+            .unwrap()
+            .contains(&json!({ "name": "shop", "label": "Butikk" }))
+    );
+}
+
+#[test]
+fn a_form_goes_to_its_own_plugin_and_there_is_none_in_it() {
+    let form = |id: &str, inside: Json| json!({ "id": id, "type": "shop/form", "version": 1, "props": {}, "slots": { "default": inside } });
+    let field = json!({ "id": "cccccccccc", "type": "shop/field", "version": 1, "props": {} });
+    let json = json!({ "format": 1, "root": [form("aaaaaaaaaa", json!([field, form("bbbbbbbbbb", json!([]))]))] });
+    let page = Page::from_json(&json, &shop()).unwrap();
+    let nothing = super::Pictures::default();
+    let of = page.render(&Look {
+        sends_from: Some("page"),
+        ..Look::plain(&nothing)
+    });
+    assert_eq!(
+        of.html,
+        "<form method=\"post\" action=\"/p/shop/order\"><input type=\"hidden\" name=\"_from\" value=\"page/aaaaaaaaaa\">\
+         <label><input type=\"text\" name=\"cccccccccc\"><input type=\"radio\" name=\"aaaaaaaaaa\"></label>\
+         <div><button type=\"submit\">Send</button></div><button type=\"submit\">Send</button></form>"
+    );
+    assert!(of.has_forms);
+    // Where somebody only looks at it, it sends nothing.
+    let of = page.render(&Look::plain(&nothing));
+    assert!(of.html.starts_with("<form><label>") && !of.has_forms, "{}", of.html);
+}
+
+/// In a list, a plugin's element is shown once for each entry, with the values of that one in its settings.
+#[test]
+fn a_plugins_element_in_a_list_is_asked_for_with_each_entry() {
+    use super::{About, FromPlugins, Given, Listed, Value, Values};
+    let folder = |name: &str, about: Json, template: &str| {
+        let words = "name = One\ndescription = One\nsetting-title = Title".to_owned();
+        let mut json = json!({ "type": format!("shop/{name}"), "version": 1, "group": "text", "icon": "M0 0",
+            "settings": [{ "name": "title", "type": "text", "max": 100 }] });
+        json.as_object_mut().unwrap().extend(about.as_object().unwrap().clone());
+        Folder {
+            element: json.to_string(),
+            template: template.into(),
+            style: String::new(),
+            languages: [words.clone(), words],
+            from: None,
+        }
+    };
+    let price = json!({ "given": { "price": "text" }, "example": { "given": { "price": "1" } } });
+    let set = Elements::built_in();
+    let set = set.with(&[
+        folder("price", price, "<p>{{ title }}: {{ given.price }}</p>"),
+        folder(
+            "buy",
+            json!({ "example": {} }),
+            "<form to=\"buy\"><button type=\"submit\">{{ title }}</button></form>",
+        ),
+    ]);
+    let set = set.unwrap();
+    let title = json!({ "from": { "title": "{entry.title}" } });
+    let one = |id: &str, ty: &str| json!({ "id": id, "type": ty, "version": 1, "props": {}, "style": title });
+    let list = json!({ "id": "aaaaaaaaaa", "type": "core/entries", "version": 1, "props": { "type": "post", "hide-section": true },
+        "slots": { "default": [one("bbbbbbbbbb", "shop/price"), one("cccccccccc", "shop/buy")] } });
+    let section = json!({ "id": "dddddddddd", "type": "core/section", "version": 1, "slots": { "default": [list] } });
+    let page = Page::from_json(
+        &json!({ "format": 1, "root": [section, one("eeeeeeeeee", "shop/price")] }),
+        &set,
+    )
+    .unwrap();
+    let ids = [
+        "00000000-0000-7000-8000-00000000000a",
+        "00000000-0000-7000-8000-00000000000b",
+    ];
+    let entry = |id: &str, title: &str| {
+        let all = [
+            ("entry.id", Value::Text(id.into())),
+            ("entry.type", Value::Text("post".into())),
+            ("entry.title", Value::Text(title.into())),
+            ("entry.link", Value::Link(format!("/post/{title}"))),
+        ];
+        Values(all.map(|(name, value)| (name.to_owned(), value)).into())
+    };
+    let listed = Listed {
+        entries: vec![entry(ids[0], "Rye"), entry(ids[1], "Oats")],
+        ..Listed::default()
+    };
+    let mut given = Given {
+        lists: [(page.lists()[0].key(), listed)].into(),
+        ..Given::default()
+    };
+    let nothing = super::Pictures::default();
+    let look = Look {
+        given: &given,
+        sends_from: Some("page"),
+        ..Look::plain(&nothing)
+    };
+    let wanted = page.render(&look).wanted;
+    assert_eq!(wanted.len(), 3);
+    let mut from_plugins = FromPlugins::default();
+    for one in &wanted {
+        let price = match &one.about {
+            About::Listed(entry) => format!("{} {}", one.props["title"].as_str().unwrap(), entry.link),
+            about => format!("{about:?}"),
+        };
+        from_plugins.put(one.key.clone(), json!({ "price": price }));
+    }
+    let html = page
+        .render(&Look {
+            from_plugins: &from_plugins,
+            ..look
+        })
+        .html;
+    assert!(
+        html.contains("<p>Rye: Rye /post/Rye</p>") && html.contains("<p>Oats: Oats /post/Oats</p>"),
+        "{html}"
+    );
+    assert!(html.ends_with("<p>: Page</p>"), "{html}");
+    // The form says which of them it was.
+    for id in ids {
+        assert!(html.contains(&format!("value=\"page/{id}/cccccccccc\"")), "{html}");
+    }
+    // Above and below every page, it's about the site.
+    let wanted = page.render(&Look { of_site: true, ..look }).wanted;
+    assert!(wanted.iter().any(|one| one.about == About::Site));
+    // Nobody is asked for what isn't shown.
+    given.lists.clear();
+    let shown = page.render(&Look {
+        given: &given,
+        sends_from: Some("page"),
+        ..Look::plain(&nothing)
+    });
+    assert_eq!((shown.wanted.len(), shown.has_forms), (1, false), "{}", shown.html);
+}
+
 /// Pages with today's elements, and pages with new ones, are the same after any changes and back.
 #[test]
 fn any_changes_and_back_give_the_same_html_and_css() {
@@ -741,7 +1008,7 @@ fn any_changes_and_back_give_the_same_html_and_css() {
 /// The guide for those who make elements: what it says works, word for word (record 0001, decision 81).
 #[test]
 fn the_element_in_the_guide_works() {
-    let guide = include_str!("../../../../docs/elements.md");
+    let guide = include_str!("../../../../docs/plugins/elements.md");
     let part = |kind: &str| {
         let (_, rest) = guide.split_once(&format!("```{kind}\n")).unwrap();
         rest.split_once("```").unwrap().0.to_owned()
@@ -751,13 +1018,28 @@ fn the_element_in_the_guide_works() {
         template: part("html"),
         style: part("css"),
         languages: [part("ftl"), part("ftl")],
+        from: None,
     };
     let set = Elements::built_in().with(&[folder]).unwrap();
-    let catalog = set.catalog("en");
-    let all = catalog["elements"].as_array().unwrap();
-    let note = all.iter().find(|one| one["type"] == "acme/note").unwrap();
-    assert_eq!(note["label"], "Note");
-    let mut root = note["example"].clone();
+    let note = |of_page: &str| {
+        let catalog = set.catalog("en", of_page);
+        let all = catalog["elements"].as_array().unwrap();
+        all.iter().find(|one| one["type"] == "acme/note").unwrap().clone()
+    };
+    // A new one speaks the language of its page, whatever whoever builds speaks.
+    let norwegian = note("nb-NO");
+    assert_eq!(
+        (&norwegian["label"], &norwegian["example"]["props"]["title"]),
+        (&json!("Note"), &json!("Godt å vite"))
+    );
+    assert_eq!(
+        set.example_as_text("acme/note", "nb", &Dice::new(1)).unwrap(),
+        "<acme:note title=\"Godt å vite\">\n  <paragraph>Vi holder stengt på mandager.</paragraph>\n</acme:note>"
+    );
+    // One that can only be in another one is written alone.
+    let item = set.example_as_text("core/list-item", "nb", &Dice::new(1)).unwrap();
+    assert_eq!(item, "<list-item>Rug</list-item>");
+    let mut root = note("de")["example"].clone();
     root["type"] = json!("acme/note");
     root["props"]["look"] = json!("loud");
     let edits = json!({ "do": "insert", "at": { "end_of": null }, "block": root });

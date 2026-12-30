@@ -1,11 +1,11 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "plugins/*"]
+members = ["crates/*", "crates/plugin-host/tests/plugin", "plugins/*", "plugins/email/sandbox"]
 # Laravel for Rust is vendored with its own workspace (Decision 9). We depend on its crates by path.
 exclude = ["vendor/laravel-rust"]
 
 [workspace.package]
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -20,6 +20,10 @@ componentor-design = { path = "crates/design" }
 componentor-hosting-wire = { path = "crates/hosting-wire" }
 componentor-migrations = { path = "crates/migrations" }
 componentor-pictures = { path = "crates/pictures" }
+componentor-plugin-host = { path = "crates/plugin-host" }
+componentor-plugin-kit = { path = "crates/plugin-kit" }
+componentor-plugin-package = { path = "crates/plugin-package" }
+componentor-plugin-sdk = { path = "crates/plugin-sdk" }
 componentor-releases = { path = "crates/releases" }
 componentor-store-laravel = { path = "crates/store-laravel" }
 componentor-storage-conformance = { path = "crates/storage-conformance" }
@@ -41,6 +45,15 @@ debug = false
 opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
+# Compiling a plugin takes seconds without this, and the tests do it many times.
+[profile.dev.package.cranelift-codegen]
+opt-level = 2
+[profile.dev.package.cranelift-frontend]
+opt-level = 2
+[profile.dev.package.regalloc2]
+opt-level = 2
+[profile.dev.package.wasmparser]
+opt-level = 2
 # Work on pictures is about 30 times slower without this, and so would its tests be.
 [profile.dev.package.componentor-pictures]
 opt-level = 2

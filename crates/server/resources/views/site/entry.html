@@ -1,5 +1,5 @@
 {% extends "server::site.layout" %}
-{% block title %}{% if page.head %}{{ page.head.title }}{% else %}{{ page.title }} · {{ page.frame.site }}{% endif %}{% endblock %}
+{% block title %}{{ page.document_title or page.title ~ " · " ~ page.frame.site }}{% endblock %}
 {% block content %}<article>
   {% if page.picture %}<figure class="main-picture">{{ page.picture|safe }}</figure>{% endif %}
   {% if not page.has_title %}<h1>{{ page.title or t("no-title") }}</h1>{% endif %}

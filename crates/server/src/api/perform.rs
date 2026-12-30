@@ -282,7 +282,7 @@ pub(super) async fn perform<S: Storage>(
             // Whoever may use the design makes pages.
             Designs::new(storage, host).get(caller).await?;
             let language = asked.query.get("language").map_or("en", String::as_str);
-            host.elements().catalog(language)
+            host.elements().catalog(language, language)
         }
         Operation::Icons(wanted) => return icons::perform(storage, host, caller, wanted, asked).await,
         Operation::Menus(wanted) => return menus::perform(storage, host, caller, wanted, asked).await,

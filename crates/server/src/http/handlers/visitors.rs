@@ -6,10 +6,14 @@
 //! who is signed in is never stored for anyone else (record 0013, Decision 42). What isn't published answers exactly
 //! like an address that never was.
 
+#[cfg(unix)]
+mod addresses;
+mod changed;
 mod document;
 mod head;
 mod menu;
 mod programs;
+mod tags;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
@@ -19,8 +23,8 @@ use componentor_core::content::template::{self, Part, Spot};
 use componentor_core::content::{MenuItem, Post};
 use componentor_core::operations::{EntryView, Host as _};
 use componentor_core::page::{
-    Content, Elements, EntryList, Fetch, Given, Icons, Look, NamedStyles, Page, Pictures, Placed, Rendered, Site,
-    SiteLink, Together, Value, Values, picture_html,
+    About, Content, Elements, EntryList, Fetch, FromPlugins, Given, Icons, ListedEntry, Look, NamedStyles, Page,
+    Pictures, Placed, Rendered, Site, SiteLink, Together, Value, Values, picture_html,
 };
 use componentor_core::visitors::{
     At, Link, Newest, OtherVersion, Parts, Shown, Visitors, Wanted, Wording, is_place, top_picture,
@@ -36,6 +40,10 @@ use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_perc
 use serde::Serialize;
 use serde_json::{Map, Value as Json, json};
 
+pub(crate) use changed::Asks;
+pub(crate) use changed::Changed;
+#[cfg(unix)]
+pub(crate) use changed::entry as entry_for_plugins;
 pub use document::Document;
 use head::Head;
 pub use head::Told;
@@ -53,6 +61,8 @@ pub fn routes(route: &mut Router) {
     route.get("/", front);
     route.get("/site/{name}", document::from_before);
     route.get("/media/{key}/{name}", picture);
+    #[cfg(unix)]
+    addresses::routes(route);
     route.fallback(other);
 }
 
@@ -108,12 +118,12 @@ async fn answer(request: &Request, parts: &[String], elements: Elements) -> lara
         };
     };
     match visitors.at(parts).await {
-        Ok(At::Entry(shown)) => {
+        Ok(At::Entry(mut shown)) => {
             let canonical = encoded(&shown.address);
             if request.path() != canonical {
                 return Ok(moved(&canonical));
             }
-            entry(request, &visitors, &shown).await
+            entry(request, &visitors, &mut shown).await
         }
         Ok(At::Newest(tag)) => {
             let canonical = encoded(&visitors.posts(&tag).unwrap_or_default());
@@ -184,7 +194,7 @@ enum MadeFor {
     Everyone,
     /// Everyone who isn't signed in. The others get another one at the same address.
     Visitors,
-    /// Whoever asked, and nobody else.
+    /// Whoever asked, and nobody else. A plugin can also have made something for them, whether they are signed in or not.
     OneUser,
 }
 
@@ -192,7 +202,12 @@ enum MadeFor {
 /// gone at once. One that was made for somebody who is signed in is kept nowhere, and has no name that a cache could ask
 /// about it by.
 fn cached(request: &Request, page: Document, shows: Shows, made_for: MadeFor) -> Response {
-    let Document { html, policy } = page;
+    let Document {
+        html,
+        policy,
+        is_for_one,
+    } = page;
+    let made_for = if is_for_one { MadeFor::OneUser } else { made_for };
     let answer = kept(
         request,
         html,
@@ -412,11 +427,16 @@ struct Around {
     given: Given,
     /// The pictures that only the values of entries have.
     more: Pictures,
+    from_plugins: FromPlugins,
+    /// The page that forms are sent from: the id of its entry, or the language when it's about none. Where somebody only looks at
+    /// it, nothing can be sent.
+    sends_from: Option<String>,
 }
 
 async fn around(
     who: Who<'_>,
     visitors: &Visitors<'_, LaravelStore>,
+    changed: &Changed,
     scene: &Scene<'_>,
     instead: Instead<'_>,
 ) -> laravel::Result<Around> {
@@ -442,7 +462,7 @@ async fn around(
     let site = site_of(visitors, tag, here.as_deref(), &menus).await?;
     let on = scene.goes_on_at.map(encoded).or_else(|| here.clone());
     let on = on.as_deref().unwrap_or(&site.home);
-    let (mut given, mut more) = given(visitors, scene, pages, None, false, on).await?;
+    let (mut given, mut more) = given(visitors, changed, scene, pages, None, false, on).await?;
     given.languages = scene
         .versions
         .iter()
@@ -480,6 +500,8 @@ async fn around(
         site,
         given,
         more,
+        from_plugins: FromPlugins::default(),
+        sends_from: None,
     })
 }
 
@@ -527,6 +549,7 @@ async fn menus_for(
 /// The values and the lists that these pages show. With `lists`, only those. With `all`, every value there is.
 async fn given(
     visitors: &Visitors<'_, LaravelStore>,
+    changed: &Changed,
     scene: &Scene<'_>,
     pages: Vec<&Page>,
     lists: Option<Vec<EntryList>>,
@@ -550,7 +573,28 @@ async fn given(
             link: &encoded,
         },
     };
-    Ok(visitors.given(&wanted).await?)
+    let (mut given, pictures) = visitors.given(&wanted).await?;
+    // No plugin gets a draft, and only what visitors see has an address here.
+    let about = scene.about.zip(scene.here);
+    let about = about.map(|(post, address)| changed::entry(post, Some(address.to_owned())));
+    changed.values(&mut given, about, scene.tag).await;
+    Ok((given, pictures))
+}
+
+/// The values of an entry that visitors can see, as far as `page` shows them.
+#[cfg(unix)]
+async fn values_of(
+    visitors: &Visitors<'_, LaravelStore>,
+    shown: &Shown,
+    page: &Page,
+) -> laravel::Result<Option<Values>> {
+    let scene = Scene {
+        here: Some(&shown.address),
+        ..Scene::entry(visitors, &shown.post, page)
+    };
+    let changed = Changed::here().await?;
+    let (given, _) = given(visitors, &changed, &scene, vec![page], Some(Vec::new()), false, "/").await?;
+    Ok(given.entry)
 }
 
 /// What a page can show of its site, with these menus.
@@ -574,9 +618,30 @@ impl Around {
         self.parts.main.is_some() || matches!(instead.part, Some(part) if part.part.is_main())
     }
 
-    /// The content of the page as HTML, if it's made of elements, with the CSS of everything that is. The parts around it are in
-    /// the frame after this.
-    fn draw(
+    /// The content of the page as HTML, if it's made of elements, with the CSS of everything that is, and whether another
+    /// visitor can get something else. The parts around it are in the frame after this.
+    async fn draw(
+        &mut self,
+        content: Option<(&Page, Look<'_>)>,
+        styles: &NamedStyles,
+        instead: Instead<'_>,
+        building: Option<Building>,
+        (changed, elements, asks): (&Changed, &Elements, Asks<'_>),
+    ) -> laravel::Result<(Rendered, bool)> {
+        let mut rendered = self.draw_with(content, styles, instead, building);
+        let mut wanted = std::mem::take(&mut rendered.wanted);
+        // The scripts of the page ask for what the elements get that somebody builds with.
+        wanted.retain(|one| !one.is_example);
+        if wanted.is_empty() {
+            return Ok((rendered, false));
+        }
+        let (from_plugins, is_for_one) = changed.given(wanted, elements, &self.frame.language, asks).await?;
+        self.from_plugins = from_plugins;
+        Ok((self.draw_with(content, styles, instead, building), is_for_one))
+    }
+
+    /// The same with what plugins have given so far.
+    fn draw_with(
         &mut self,
         content: Option<(&Page, Look<'_>)>,
         styles: &NamedStyles,
@@ -592,18 +657,27 @@ impl Around {
             lists: given.lists.clone(),
             ..Given::default()
         };
+        let examples = FromPlugins::or_examples();
         let chosen = |part: Part| {
             let live = parts.get(part).filter(|live| Part::of(&live.post.fields) == Some(part));
             let draft = instead.part.filter(|draft| draft.part == part);
-            let (page, pictures, icons) = match (draft, live) {
-                (Some(draft), _) => (draft.page, draft.pictures, draft.icons),
-                (None, Some(live)) => (&live.page, &live.pictures, &live.icons),
+            let (page, pictures, icons, id) = match (draft, live) {
+                (Some(draft), _) => (draft.page, draft.pictures, draft.icons, None),
+                (None, Some(live)) => (&live.page, &live.pictures, &live.icons, Some(live.post.id)),
                 (None, None) => return None,
             };
+            let sends = id.zip(self.sends_from.as_ref());
             let mut pictures = pictures.clone();
             pictures.extend(self.more.clone());
             let ids = building == Some(Building::Part) && draft.is_some();
-            Some((page, pictures, icons, ids))
+            Some(Drawn {
+                page,
+                pictures,
+                icons,
+                ids,
+                of_site: !part.is_main(),
+                sends_from: sends.map(|(id, from)| format!("{id}@{from}")),
+            })
         };
         let main = [Part::Single, Part::List, Part::NotFound].into_iter();
         let main = main
@@ -614,17 +688,17 @@ impl Around {
                 Part::of(&live.post.fields)
             });
         let (header, main, footer) = (chosen(Part::Header), main.and_then(chosen), chosen(Part::Footer));
-        let look = |pictures, icons, ids: bool, given| Look {
-            icons,
+        let (examples, from_plugins) = (&examples, &self.from_plugins);
+        let nothing = Pictures::default();
+        let usual = Look {
             sizes: SIZES,
-            stop: (!ids).then_some(stop.as_str()),
+            stop: Some(&stop),
             first_at_once: false,
-            ids,
             language: language.tag(),
             styles,
             site,
-            given,
-            ..Look::plain(pictures)
+            from_plugins,
+            ..Look::plain(&nothing)
         };
         let mut built = Built::default();
         let own = content.as_ref().map(|(page, look)| {
@@ -640,12 +714,14 @@ impl Around {
         let mut together = Together::default();
         built.header = header
             .as_ref()
-            .map(|(page, pictures, icons, ids)| together.add(page, look(pictures, icons, *ids, &of_site)));
+            .map(|of| together.add(of.page, of.look(&usual, examples, &of_site)));
         html = own.as_ref().map(|(page, own, pictures)| {
             let look = Look {
                 site,
                 pictures,
                 given: &own_given,
+                from_plugins: if own.ids { examples } else { from_plugins },
+                sends_from: self.sends_from.as_deref(),
                 first_at_once: own.first_at_once && main.is_none(),
                 ..*own
             };
@@ -665,34 +741,65 @@ impl Around {
             },
             ..given.clone()
         };
-        built.main = main.as_ref().map(|(page, pictures, icons, ids)| {
+        built.main = main.as_ref().map(|of| {
             let look = Look {
                 first_at_once: true,
-                ..look(pictures, icons, *ids, &inside)
+                ..of.look(&usual, examples, &inside)
             };
-            together.add(page, look)
+            together.add(of.page, look)
         });
         // A template without the content has no place to build it in.
         built.main = built.main.filter(|main| !is_edited || main.contains(" data-page"));
         built.has_title = built.main.as_ref().is_some_and(|main| main.contains("<h1"));
         built.footer = footer
             .as_ref()
-            .map(|(page, pictures, icons, ids)| together.add(page, look(pictures, icons, *ids, &of_site)));
+            .map(|of| together.add(of.page, of.look(&usual, examples, &of_site)));
         let mut rendered = together.finish();
         rendered.html = html.unwrap_or_default();
         built.stays = match (instead.part, &parts.header) {
             (Some(draft), _) if draft.part == Part::Header => template::stays(draft.fields),
             (_, live) => live.as_ref().is_some_and(|live| template::stays(&live.post.fields)),
         };
-        if let Some((page, pictures, icons, ids)) = header.as_ref().filter(|_| built.stays) {
+        if let Some(of) = header.as_ref().filter(|_| built.stays) {
             rendered
                 .css
-                .push_str(&page.room_above(&look(pictures, icons, *ids, &of_site)));
+                .push_str(&of.page.room_above(&of.look(&usual, examples, &of_site)));
         }
         self.frame.has_parts = built.header.is_some() || built.footer.is_some();
         self.frame.has_main = built.main.is_some();
         self.frame.built = built;
         rendered
+    }
+}
+
+/// One of the templates around a page, as it's drawn.
+struct Drawn<'a> {
+    page: &'a Page,
+    pictures: Pictures,
+    icons: &'a Icons,
+    /// Whether somebody builds it.
+    ids: bool,
+    of_site: bool,
+    sends_from: Option<String>,
+}
+
+impl<'a> Drawn<'a> {
+    /// How it's drawn, from what all of them have. Where somebody builds, `examples` are in the elements of plugins.
+    fn look<'b>(&'b self, usual: &Look<'b>, examples: &'b FromPlugins, given: &'b Given) -> Look<'b>
+    where
+        'a: 'b,
+    {
+        Look {
+            icons: self.icons,
+            pictures: &self.pictures,
+            stop: if self.ids { None } else { usual.stop },
+            ids: self.ids,
+            given,
+            from_plugins: if self.ids { examples } else { usual.from_plugins },
+            of_site: self.of_site,
+            sends_from: self.sends_from.as_deref(),
+            ..*usual
+        }
     }
 }
 
@@ -744,7 +851,15 @@ fn stop(language: Language) -> String {
 }
 
 /// One entry in the site's look.
-async fn entry(request: &Request, visitors: &Visitors<'_, LaravelStore>, shown: &Shown) -> laravel::Result<Response> {
+async fn entry(
+    request: &Request,
+    visitors: &Visitors<'_, LaravelStore>,
+    shown: &mut Shown,
+) -> laravel::Result<Response> {
+    let changed = Changed::on(request);
+    changed.content(shown, visitors.elements()).await;
+    changed.titles(std::slice::from_mut(shown)).await;
+    let shown = &*shown;
     let older = older(request);
     let versions = visitors.versions(&shown.post).await?;
     let scene = Scene {
@@ -754,7 +869,8 @@ async fn entry(request: &Request, visitors: &Visitors<'_, LaravelStore>, shown: 
         ..Scene::entry(visitors, &shown.post, &shown.page)
     };
     let instead = Instead::default();
-    let around = around(Who::Asks(request), visitors, &scene, instead).await?;
+    let mut around = around(Who::Asks(request), visitors, &changed, &scene, instead).await?;
+    around.sends_from = Some(shown.post.id.to_string());
     // The older posts were here before somebody chose a page, unless there's a list on it that goes on here.
     if let (true, true, Some(older)) = (
         visitors.is_front(&shown.post),
@@ -765,15 +881,16 @@ async fn entry(request: &Request, visitors: &Visitors<'_, LaravelStore>, shown: 
         return Ok(moved(&older_at(&encoded(&posts), &older)));
     }
     let made_for = around.frame.made_for;
-    let head = Head::of_entry(visitors, shown, &versions, &around.frame.site).await?;
+    let head = Head::of_entry(visitors, &changed, shown, &versions, &around.frame.site).await?;
     let page = entry_in(
-        visitors,
+        (visitors, &changed),
         shown,
         around,
         &scene.versions,
         instead,
-        Seen::ByVisitors(head),
-    )?;
+        Seen::ByVisitors(Box::new(head), request.uri().query()),
+    )
+    .await?;
     let is_hidden = shown.is_hidden() || visitors.search().hidden;
     Ok(cached(request, page, Shows::on_a_page(is_hidden), made_for))
 }
@@ -787,25 +904,37 @@ fn by_address(versions: &[OtherVersion]) -> Vec<(LanguageTag, String)> {
 }
 
 /// Who looks at an entry.
-enum Seen {
-    /// Visitors, and those who show links to it.
-    ByVisitors(Head),
+enum Seen<'a> {
+    /// Visitors, and those who show links to it. With what stands after the `?`.
+    ByVisitors(Box<Head>, Option<&'a str>),
     /// Somebody who builds it or what is around it, or looks at how it will be. A preview says so above it.
     Before(Option<Building>, Option<ViewData>),
 }
 
 /// One entry with what is around it.
-fn entry_in(
-    visitors: &Visitors<'_, LaravelStore>,
+async fn entry_in(
+    (visitors, changed): (&Visitors<'_, LaravelStore>, &Changed),
     shown: &Shown,
     mut around: Around,
     versions: &[(LanguageTag, String)],
     instead: Instead<'_>,
-    seen: Seen,
+    seen: Seen<'_>,
 ) -> laravel::Result<Document> {
-    let (head, building, preview) = match seen {
-        Seen::ByVisitors(head) => (Some(head), None, None),
-        Seen::Before(building, preview) => (None, building, preview),
+    let asks = Asks {
+        entry: Some(changed::entry(&shown.post, Some(shown.address.clone()))),
+        query: None,
+        is_public: false,
+    };
+    let (head, building, preview, asks) = match seen {
+        Seen::ByVisitors(head, query) => {
+            let asks = Asks {
+                query,
+                is_public: true,
+                ..asks
+            };
+            (Some(head), None, None, asks)
+        }
+        Seen::Before(building, preview) => (None, building, preview, asks),
     };
     let language = words(&shown.post.language);
     // A page is about something that lasts. Everything else has a date.
@@ -818,7 +947,10 @@ fn entry_in(
         language,
         building.is_none().then_some(stop.as_str()),
     );
-    let rendered = around.draw(Some((&shown.page, look)), styles, instead, building);
+    let from = (changed, visitors.elements(), asks);
+    let (rendered, is_for_one) = around
+        .draw(Some((&shown.page, look)), styles, instead, building, from)
+        .await?;
     let is_built = around.frame.has_main || shown.page.is_built();
     let mut others = Vec::new();
     for (tag, address) in versions.iter().filter(|_| preview.is_none()) {
@@ -829,17 +961,22 @@ fn entry_in(
         .filter(|_| building.is_some())
         .map(|part| part.part.as_str());
     let frame = around.frame;
-    Document::new(
+    let (document_title, head, is_hidden) = match head {
+        Some(head) => head.for_page(changed, &frame.language, Some(shown)).await,
+        None => Head::for_nobody(),
+    };
+    let page = Document::new(
         "entry",
         language,
         visitors.design(),
         frame.has_more,
         &rendered,
         data! {
-            frame, head, title => shown.post.title, date, edits, html => rendered.html, picture, versions => others,
+            frame, document_title, head, is_hidden, title => shown.post.title, date, edits, html => rendered.html, picture, versions => others,
             preview, is_built, has_title => shown.page.has_title(),
         },
-    )
+    )?;
+    Ok(Document { is_for_one, ..page })
 }
 
 /// A working copy, for someone who may see it.
@@ -890,8 +1027,12 @@ pub async fn preview(previewed: Previewed<'_>) -> laravel::Result<Document> {
         versions: by_address(&visitors.versions(&post).await?),
         ..Scene::entry(&visitors, &post, previewed.page)
     };
-    let mut around = around(Who::Like(&Viewer::Visitor), &visitors, &scene, instead).await?;
-    let rendered = around.draw(Some((previewed.page, look)), styles, instead, None);
+    let changed = Changed::here().await?;
+    let mut around = around(Who::Like(&Viewer::Visitor), &visitors, &changed, &scene, instead).await?;
+    let from = (&changed, visitors.elements(), Asks::draft(&post));
+    let (rendered, _) = around
+        .draw(Some((previewed.page, look)), styles, instead, None, from)
+        .await?;
     let is_built = around.frame.has_main || previewed.page.is_built();
     let frame = around.frame;
     Document::new(
@@ -951,7 +1092,8 @@ pub async fn given_for_building(
         _ => Scene::posts(&visitors, tag, None),
     };
     let home = encoded(&visitors.front(tag).unwrap_or_else(|| "/".into()));
-    let (mut given, mut pictures) = given(&visitors, &scene, vec![&entry.page], lists, true, &home).await?;
+    let changed = Changed::here().await?;
+    let (mut given, mut pictures) = given(&visitors, &changed, &scene, vec![&entry.page], lists, true, &home).await?;
     match &example {
         Some(Example::Found(shown)) => {
             let language = words(tag);
@@ -965,8 +1107,21 @@ pub async fn given_for_building(
                 styles: visitors.design().styles(),
                 ..Look::plain(&pictures)
             };
+            let mut drawn = shown.page.render(&look);
+            if !drawn.wanted.is_empty() {
+                let asks = Asks {
+                    is_public: false,
+                    ..Asks::draft(&shown.post)
+                };
+                let wanted = std::mem::take(&mut drawn.wanted);
+                let (from_plugins, _) = changed.given(wanted, visitors.elements(), tag.as_str(), asks).await?;
+                drawn = shown.page.render(&Look {
+                    from_plugins: &from_plugins,
+                    ..look
+                });
+            }
             given.content = Some(Content {
-                html: shown.page.to_html(&look),
+                html: drawn.html,
                 is_built: shown.page.is_built(),
                 has_title: shown.page.has_title(),
                 ..Content::default()
@@ -978,10 +1133,16 @@ pub async fn given_for_building(
         }
         None => {}
     }
-    given.languages = around(Who::Like(&Viewer::Visitor), &visitors, &scene, Instead::default())
-        .await?
-        .given
-        .languages;
+    given.languages = around(
+        Who::Like(&Viewer::Visitor),
+        &visitors,
+        &changed,
+        &scene,
+        Instead::default(),
+    )
+    .await?
+    .given
+    .languages;
     given.example = Some(made_up(words(tag)));
     Ok(json!({ "given": given.to_json(), "pictures": pictures.to_json(false) }))
 }
@@ -1090,6 +1251,7 @@ async fn draw_part(
     says_more: bool,
 ) -> laravel::Result<Document> {
     let who = Who::Like(viewer);
+    let changed = Changed::here().await?;
     let styles = visitors.design().styles();
     let part = instead.part;
     let edits = part.filter(|_| building.is_some()).map(|part| part.part.as_str());
@@ -1108,19 +1270,20 @@ async fn draw_part(
             versions: by_address(&visitors.versions(&shown.post).await?),
             ..Scene::entry(visitors, &shown.post, &shown.page)
         };
-        let mut around = around(who, visitors, &scene, instead).await?;
+        let mut around = around(who, visitors, &changed, &scene, instead).await?;
         around.frame.has_more |= says_more;
         if building.is_some() {
             around.given.example = Some(made_up(language));
         }
         return entry_in(
-            visitors,
+            (visitors, &changed),
             shown,
             around,
             &scene.versions,
             instead,
             Seen::Before(building, preview),
-        );
+        )
+        .await;
     }
     let is_missing = part.is_some_and(|part| part.part == Part::NotFound);
     let address = visitors.posts(tag);
@@ -1134,7 +1297,7 @@ async fn draw_part(
     } else if example.is_some() {
         scene.spot = Spot::Entry("post".into(), None);
     }
-    let mut around = around(who, visitors, &scene, instead).await?;
+    let mut around = around(who, visitors, &changed, &scene, instead).await?;
     if let Some(Example::MadeUp(values)) = example {
         around.given.entry = values.entry;
         around.given.content = values.content;
@@ -1142,17 +1305,20 @@ async fn draw_part(
     if building.is_some() {
         around.given.example = Some(made_up(language));
     }
-    let posts = if around.has_main(instead) {
+    let mut posts = if around.has_main(instead) {
         Vec::new()
     } else {
         visitors.newest(tag, None, POSTS).await?.posts
     };
-    let rendered = around.draw(None, styles, instead, building);
+    changed.titles(&mut posts).await;
+    let starts = changed.excerpts(&posts).await;
+    let from = (&changed, visitors.elements(), Asks::default());
+    let (rendered, _) = around.draw(None, styles, instead, building, from).await?;
     let mut frame = around.frame;
     frame.has_more |= says_more;
     let is_built = frame.has_main;
     let has_more = frame.has_more;
-    let data = data! { is_first => true, posts => listed(&posts, tag), edits, is_built, frame, preview };
+    let data = data! { is_first => true, posts => listed(&posts, starts, tag), edits, is_built, frame, preview };
     Document::new("front", language, visitors.design(), has_more, &rendered, data)
 }
 
@@ -1201,9 +1367,13 @@ pub async fn canvas(entry: &EntryView, at: Timestamp, language: &str) -> laravel
         versions: by_address(&visitors.versions(&draft).await?),
         ..Scene::entry(&visitors, &draft, &entry.page)
     };
-    let mut around = around(Who::Like(&Viewer::Visitor), &visitors, &scene, instead).await?;
+    let changed = Changed::here().await?;
+    let mut around = around(Who::Like(&Viewer::Visitor), &visitors, &changed, &scene, instead).await?;
     around.given.example = Some(made_up(words));
-    let rendered = around.draw(Some((&entry.page, look)), styles, instead, Some(Building::Page));
+    let from = (&changed, visitors.elements(), Asks::draft(&entry.post));
+    let (rendered, _) = around
+        .draw(Some((&entry.page, look)), styles, instead, Some(Building::Page), from)
+        .await?;
     let is_built = around.frame.has_main || entry.page.is_built();
     let frame = around.frame;
     Document::new(
@@ -1219,6 +1389,54 @@ pub async fn canvas(entry: &EntryView, at: Timestamp, language: &str) -> laravel
             is_built, has_title => entry.page.has_title(), preview,
         },
     )
+}
+
+/// What plugins give elements that somebody has on the page now, as [`Wanted::to_json`](componentor_core::page::Wanted::to_json)
+/// has written them, in the same order. `None` when they aren't such elements.
+pub async fn given_on_canvas(entry: &EntryView, asks: &[Json]) -> laravel::Result<Option<Vec<Json>>> {
+    let storage = LaravelStore::new();
+    let elements = entry.page.set();
+    let visitors = Visitors::new(&storage, elements.clone())
+        .await?
+        .ok_or(Error::NotFound)?;
+    let part = Part::of(&entry.fields);
+    let mut wanted = Vec::new();
+    for one in asks {
+        let about = match one["entry"].as_str().map(str::parse::<Id>) {
+            // Only what visitors can see is in a list.
+            Some(Ok(id)) => match visitors.with_id(id).await {
+                Ok(shown) => About::Listed(ListedEntry {
+                    id,
+                    ty: shown.post.post_type,
+                    link: encoded(&shown.address),
+                }),
+                Err(Error::NotFound) => About::Page,
+                Err(error) => return Err(error.into()),
+            },
+            _ if part.is_some_and(|part| !part.is_main()) => About::Site,
+            _ => About::Page,
+        };
+        match elements.wanted_from_json(one, about) {
+            Ok(one) => wanted.push(one),
+            Err(_) => return Ok(None),
+        }
+    }
+    let example = example(&visitors, &entry.post.language, &entry.fields).await?;
+    let asks = match (&example, part) {
+        (Some(Example::Found(shown)), _) => Asks {
+            entry: Some(changed::entry(&shown.post, Some(shown.address.clone()))),
+            ..Asks::default()
+        },
+        (_, None) => Asks::draft(&entry.post),
+        _ => Asks::default(),
+    };
+    let keys: Vec<_> = wanted.iter().map(|one| one.key.clone()).collect();
+    let changed = Changed::here().await?;
+    let (given, _) = changed
+        .given(wanted, elements, entry.post.language.as_str(), asks)
+        .await?;
+    let given = keys.iter().map(|key| given.get(key).cloned().unwrap_or_default());
+    Ok(Some(given.collect()))
 }
 
 async fn newest(
@@ -1237,10 +1455,12 @@ async fn newest(
         ..Scene::posts(visitors, tag, older.is_none().then_some(posts.as_str()))
     };
     let instead = Instead::default();
-    let mut around = around(Who::Asks(request), visitors, &scene, instead).await?;
+    let changed = Changed::on(request);
+    let mut around = around(Who::Asks(request), visitors, &changed, &scene, instead).await?;
+    around.sends_from = Some(tag.to_string());
     // A template has lists of its own.
     let has_main = around.has_main(instead);
-    let found = if has_main {
+    let mut found = if has_main {
         Newest::default()
     } else {
         visitors.newest(tag, older.as_deref(), POSTS).await?
@@ -1248,7 +1468,16 @@ async fn newest(
     if found.posts.is_empty() && older.is_none() && !has_main && !visitors.has_pages(tag).await? {
         return start::show();
     }
-    let rendered = around.draw(None, visitors.design().styles(), instead, None);
+    changed.titles(&mut found.posts).await;
+    let starts = changed.excerpts(&found.posts).await;
+    let asks = Asks {
+        query: request.uri().query(),
+        is_public: true,
+        entry: None,
+    };
+    let from = (&changed, visitors.elements(), asks);
+    let styles = visitors.design().styles();
+    let (rendered, is_for_one) = around.draw(None, styles, instead, None, from).await?;
     let frame = around.frame;
     let made_for = frame.made_for;
     let words = words(tag);
@@ -1262,6 +1491,7 @@ async fn newest(
     };
     let shared = if has_main { &shared } else { &found.posts };
     let head = Head::of_newest(visitors, tag, shared, older.as_deref(), (&frame.site, &name)).await?;
+    let (document_title, head, is_hidden) = head.for_page(&changed, tag.as_str(), None).await;
     let posts = encoded(&posts);
     let is_list = posts != frame.home;
     // For whoever listens, when a template says nothing.
@@ -1277,13 +1507,13 @@ async fn newest(
         frame.has_more,
         &rendered,
         data! {
-            head, is_first => older.is_none() && !is_list, is_older => older.is_some(), is_list,
-            posts => listed(&found.posts, tag), older => found.older.map(|older| older_at(&posts, &older)),
+            document_title, head, is_hidden, is_first => older.is_none() && !is_list, is_older => older.is_some(), is_list,
+            posts => listed(&found.posts, starts, tag), older => found.older.map(|older| older_at(&posts, &older)),
             newest => posts, title, is_built => frame.has_main, frame,
         },
     )?;
     let shows = Shows::on_a_page(visitors.search().hidden);
-    Ok(cached(request, page, shows, made_for))
+    Ok(cached(request, Document { is_for_one, ..page }, shows, made_for))
 }
 
 /// A post on the front page.
@@ -1296,8 +1526,9 @@ struct Listed<'a> {
     start: String,
 }
 
-fn listed<'a>(posts: &'a [Shown], tag: &LanguageTag) -> Vec<Listed<'a>> {
-    let one = |(index, shown): (usize, &'a Shown)| {
+/// `starts` has the start of the text of each.
+fn listed<'a>(posts: &'a [Shown], starts: Vec<String>, tag: &LanguageTag) -> Vec<Listed<'a>> {
+    let one = |(index, (shown, start)): (usize, (&'a Shown, String))| {
         // Nothing moves in a list, and the title says where the picture goes.
         let look = Look {
             sizes: SIZES,
@@ -1314,10 +1545,10 @@ fn listed<'a>(posts: &'a [Shown], tag: &LanguageTag) -> Vec<Listed<'a>> {
             title: &shown.post.title,
             href: encoded(&shown.address),
             date: day(words(tag), shown.post.published_at),
-            start: shown.description(),
+            start,
         }
     };
-    posts.iter().enumerate().map(one).collect()
+    posts.iter().zip(starts).enumerate().map(one).collect()
 }
 
 /// The draft of what is around every page, for someone who may see it.
@@ -1397,8 +1628,17 @@ async fn not_found(request: &Request, elements: Elements) -> laravel::Result<Res
         versions: Vec::new(),
         ..Scene::posts(&visitors, &tag, None)
     };
-    let mut around = around(Who::Asks(request), &visitors, &scene, instead).await?;
-    let rendered = around.draw(None, visitors.design().styles(), instead, None);
+    let changed = Changed::on(request);
+    let mut around = around(Who::Asks(request), &visitors, &changed, &scene, instead).await?;
+    around.sends_from = Some(tag.to_string());
+    let asks = Asks {
+        query: request.uri().query(),
+        is_public: true,
+        entry: None,
+    };
+    let from = (&changed, visitors.elements(), asks);
+    let styles = visitors.design().styles();
+    let (rendered, is_for_one) = around.draw(None, styles, instead, None, from).await?;
     let frame = around.frame;
     let made_for = frame.made_for;
     let page = Document::new(
@@ -1409,7 +1649,12 @@ async fn not_found(request: &Request, elements: Elements) -> laravel::Result<Res
         &rendered,
         data! { is_built => frame.has_main, title => missing(words(&tag)), frame },
     )?;
-    Ok(cached(request, page, Shows::Nothing, made_for))
+    Ok(cached(
+        request,
+        Document { is_for_one, ..page },
+        Shows::Nothing,
+        made_for,
+    ))
 }
 
 #[cfg(test)]

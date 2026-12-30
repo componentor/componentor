@@ -1,0 +1,5 @@
+.forms--question { display: grid; gap: .375rem; }
+.forms--question small { color: var(--color-soft); font-size: .875em; font-weight: 400; }
+.forms--question > span { font-weight: 550; }
+.forms--question input, .forms--question textarea { width: 100%; min-height: 2.75rem; padding: .5rem .75rem; border: 1px solid var(--color-line); border-radius: var(--radius-m); background-color: var(--color-page); color: var(--color-text); font: inherit; }
+.forms--question textarea { resize: vertical; line-height: 1.5; }

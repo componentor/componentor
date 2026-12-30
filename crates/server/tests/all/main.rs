@@ -39,6 +39,21 @@ mod patch_2_review;
 mod photos;
 mod picture_tools;
 mod pictures;
+#[cfg(unix)]
+mod plugin_addresses;
+mod plugin_dashboard;
+mod plugin_docs;
+mod plugin_elements;
+mod plugin_email;
+mod plugin_forms;
+mod plugin_hooks;
+mod plugin_keeps;
+#[cfg(unix)]
+mod plugin_ours;
+mod plugin_page;
+mod plugin_tools;
+#[cfg(unix)]
+mod plugins;
 mod races;
 mod screens;
 mod search;

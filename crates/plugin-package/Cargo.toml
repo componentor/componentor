@@ -1,0 +1,31 @@
+[package]
+name = "componentor-plugin-package"
+description = "The package of a plugin: its folder, its manifest and its signature."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[features]
+# Makes packages and signatures. Only for `componentor-plugin` and tests, and never in the program that people run.
+sign = ["componentor-releases/sign"]
+
+[dependencies]
+componentor-core.workspace = true
+componentor-migrations.workspace = true
+componentor-plugin-sdk.workspace = true
+componentor-releases.workspace = true
+flate2 = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+tar = { version = "0.4", default-features = false }
+
+[dev-dependencies]
+componentor-plugin-package = { path = ".", features = ["sign"] }
+tempfile = "3"
+
+[lints]
+workspace = true

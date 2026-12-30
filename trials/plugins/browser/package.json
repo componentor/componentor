@@ -1,0 +1,7 @@
+{
+  "name": "componentor-plugin-trials",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node trial.js" },
+  "devDependencies": { "playwright": "1.66.1" }
+}

@@ -37,6 +37,41 @@ pub fn pretends(name: &str, host: &str) -> bool {
     })
 }
 
+/// Whether somebody can take one name for the other: they look the same, or differ by one letter.
+#[must_use]
+pub fn are_alike(one: &str, other: &str) -> bool {
+    let letters = |name: &str, plain| -> Vec<char> { Look::of(name, plain).letters.iter().map(stroke).collect() };
+    [lowercase_first, look_first]
+        .into_iter()
+        .any(|plain| differ_by_one(&letters(one, plain), &letters(other, plain)))
+}
+
+/// Whether they are the same, or one letter is another, too many, or in the place of the next.
+fn differ_by_one(one: &[char], other: &[char]) -> bool {
+    /// With fewer letters, almost every word is like another.
+    const FEWEST: usize = 5;
+    if one == other {
+        return !one.is_empty();
+    }
+    if one.len().min(other.len()) < FEWEST {
+        return false;
+    }
+    let start = one.iter().zip(other).take_while(|(one, other)| one == other).count();
+    let (one, other) = (&one[start..], &other[start..]);
+    let end = one.iter().rev().zip(other.iter().rev());
+    let end = end.take_while(|(one, other)| one == other).count();
+    match (&one[..one.len() - end], &other[..other.len() - end]) {
+        ([] | [_], [] | [_]) => true,
+        ([a, b], [c, d]) => (a, b) == (d, c),
+        _ => false,
+    }
+}
+
+/// An `i` can be taken for an `l`.
+const fn stroke(one: &char) -> char {
+    if *one == 'i' { 'l' } else { *one }
+}
+
 /// How a name looks: every letter as the plain one it can be taken for, and nothing between them.
 struct Look {
     letters: Vec<char>,
@@ -77,7 +112,6 @@ impl Look {
             .chars()
             .flat_map(|one| look_first(one).chars().collect::<Vec<_>>())
             .collect();
-        let stroke = |one: &char| if *one == 'i' { 'l' } else { *one };
         self.letters.windows(known.len()).enumerate().any(|(at, here)| {
             let is_whole = self.begins[at] && self.begins[at + known.len()];
             // `Open Airlines` isn't OpenAI and more.
@@ -117,7 +151,36 @@ const fn is_accent(one: char) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{clean, pretends};
+    use super::{are_alike, clean, pretends};
+
+    #[test]
+    fn names_that_can_be_mixed_up_are_alike() {
+        for (one, other) in [
+            ("Email", "email"),
+            ("Email", "Emai1"),
+            ("Email", "EmaiI"),
+            ("Email", "E-mail"),
+            // Cyrillic.
+            ("Email", "\u{415}m\u{430}il"),
+            ("Email", "Emial"),
+            ("Email", "Emails"),
+            ("Forms", "Form"),
+            ("modern", "modem"),
+            ("shop-2", "shop 2"),
+        ] {
+            assert!(are_alike(one, other) && are_alike(other, one), "{one} {other}");
+        }
+        for (one, other) in [
+            ("Email", "Emails sent"),
+            ("Shop", "Stop"),
+            ("Forms", "Fonts too"),
+            ("Butikk", "Bookings"),
+            ("", ""),
+            ("\u{674e}", "\u{738b}"),
+        ] {
+            assert!(!are_alike(one, other), "{one} {other}");
+        }
+    }
 
     #[test]
     fn a_name_shows_only_what_can_be_seen() {

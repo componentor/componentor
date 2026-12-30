@@ -9,5 +9,5 @@
   ],
   "styles": ["ratio", "size", "margin", "place"],
   "outside": ["https://www.youtube-nocookie.com", "https://player.vimeo.com"],
-  "example": { "props": { "video": "https://vimeo.com/76979871", "title": "How we shape a loaf" } }
+  "example": { "props": { "video": "https://vimeo.com/76979871", "title": { "en": "How we shape a loaf", "nb": "Slik former vi et brød" } } }
 }

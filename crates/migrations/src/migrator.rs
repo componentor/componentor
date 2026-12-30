@@ -589,6 +589,7 @@ impl<'a> Migrator<'a> {
                     operations: count(operations.len()),
                     finished: 0,
                     underway: false,
+                    is_written: false,
                 }),
                 operations,
                 lock,
@@ -832,7 +833,7 @@ impl Walk<'_> {
     async fn change(&mut self, db: &Connection, index: i64, forward: bool) -> laravel::Result<()> {
         let operation = &self.operations[usize::try_from(index)?];
         let interrupted = self.record.underway;
-        let after = Record {
+        let mut after = Record {
             finished: if forward { index + 1 } else { index },
             underway: false,
             ..self.record.clone()
@@ -852,6 +853,7 @@ impl Walk<'_> {
                 self.record.finished = index;
                 self.record.underway = true;
                 self.records.save(self.name, &self.record).await?;
+                after.is_written = true;
             }
             if let Some((aside, what)) = operation.sets_aside(forward) {
                 let by = if forward { Direction::Forward } else { Direction::Back };
@@ -870,6 +872,7 @@ impl Walk<'_> {
             }
             self.records.save(self.name, &after).await?;
         }
+        after.is_written = true;
         self.record = after;
         Ok(())
     }

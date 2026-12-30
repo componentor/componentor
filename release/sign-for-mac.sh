@@ -11,6 +11,10 @@
 #
 #   SIGN_AS="Developer ID Application: ..." NOTARY_PROFILE=... release/sign-for-mac.sh target/release-files/0.1.0
 #
+# Plugins need one exception from Apple's rules, which is in mac-exceptions.plist. The script stops when the signature has
+# another one, when Apple's approval can't be found, and when no plugin runs in the approved program (record 0018,
+# Decision 2). The archive is only replaced when all of that is right.
+#
 # The approval can't be fastened to a program that is one file. The Mac asks Apple about it the first time instead, so
 # somebody without a network then still gets the warning. An installer (.pkg) or a disk image (.dmg) could have it.
 set -eu
@@ -27,13 +31,15 @@ trap 'rm -rf "$work"' EXIT INT TERM
 (cd "$files" && shasum -a 256 -c SHA256SUMS)
 tar -xzf "$archive" -C "$work"
 time=$(stat -f %m "$work/$name/componentor-server")
-codesign --force --options runtime --timestamp --identifier com.componentor.server --sign "$SIGN_AS" \
-  "$work/$name/componentor-server"
+codesign --force --options runtime --entitlements "$here/mac-exceptions.plist" --timestamp \
+  --identifier com.componentor.server --sign "$SIGN_AS" "$work/$name/componentor-server"
 codesign --verify --strict --verbose=2 "$work/$name/componentor-server"
 
 ditto -c -k --keepParent "$work/$name" "$work/$name.zip"
 xcrun notarytool submit "$work/$name.zip" --keychain-profile "$NOTARY_PROFILE" --wait
-spctl --assess --type install --verbose=2 "$work/$name/componentor-server" || true
+"$here/find-apple-approval.sh" "$work/$name/componentor-server"
+# Nothing starts the program before this. A Mac that sees it earlier remembers that it wasn't approved.
+"$here/check-mac-program.sh" "$work/$name/componentor-server"
 
 python3 -I "$here/pack.py" "$work/$name" "$name" "$time" "$archive"
 (cd "$files" && shasum -a 256 componentor-* > SHA256SUMS && cat SHA256SUMS)

@@ -94,7 +94,7 @@
         ("Your connection to componentor.com", "X25519 and ML-KEM-768 together, when your browser supports it.", "live"),
         ("Updates of Componentor", "Signed with Ed25519 and ML-DSA-65. Both have to be right.", updates),
         ("What your site encrypts itself", "AES with a key of 256 bits, which is long enough as far as anyone knows.", built),
-        ("Plugins", "Ours get the same two signatures as updates.", "now")
+        ("Plugins", "Ours come inside the program, so its two signatures cover them. Those from others have two of their own." if facts and facts.has_plugins else "Ours get the same two signatures as updates.", "test" if facts and facts.has_plugins else "now")
       ] %}<li class="in in-tick"><b>{{ name }}</b><span>{{ text }}</span>{{ state(kind) }}</li>
       {% endfor %}</ul></div>
     <div class="is-open"><h3>{{ icon("clock") }}Not covered</h3><ul>

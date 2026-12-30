@@ -59,7 +59,7 @@ class Builder extends HTMLElement {
 
   async connectedCallback() {
     const data = JSON.parse($('[type="application/json"]', this).textContent);
-    Object.assign(this, { texts: data.texts, me: data.me, names: data.names, entryId: data.entry.id });
+    Object.assign(this, { texts: data.texts, me: data.me, names: data.names, entryId: data.entry.id, askPluginsAt: data.askPlugins });
     this.headline = $('[data-title]', this);
     // The live connection begins with what has happened since this page was made, and that can be before the core and the frame
     // are here. It's heard in turn as soon as there's a saver.
@@ -73,7 +73,7 @@ class Builder extends HTMLElement {
     const ask = await core(data.core);
     const hints = Object.fromEntries(['heading', 'paragraph', 'list-item', 'button', 'link'].map((name) => [name, this.say(`hint-${name}`)]));
     this.waiting = new Waiting($('[data-notices]', this), this.say);
-    this.book = new Book(ask, { parted: (what) => this.parted(what), wroteOver: (elements) => this.saver.wroteOver(elements), page: data.entry.content, pictures: [...data.given.pictures, ...data.entry.pictures], language: data.contentLanguage, speaks: data.language, site: data.site, given: { ...data.given.given, pictures: undefined }, refused: (says) => this.refused(says) });
+    this.book = new Book(ask, { parted: (what) => this.parted(what), wroteOver: (elements) => this.saver.wroteOver(elements), page: data.entry.content, pictures: [...data.given.pictures, ...data.entry.pictures], language: data.contentLanguage, speaks: data.language, packs: data.packs, site: data.site, given: { ...data.given.given, pictures: undefined }, refused: (says) => this.refused(says) });
     this.design = new Design(ask, data.design);
     this.icons = new OwnIcons(ask, { template: $('[data-bring-icons]', this) });
     this.icons.learn(data.entry.icons);
@@ -378,7 +378,20 @@ class Builder extends HTMLElement {
     const held = [...this.waiting.all.values()].filter(({ held, isBeside }) => held && !isBeside).map(({ id, held }) => [id, held]);
     const known = new Set(held.map(([id]) => id));
     for (const { id, props: { text, marks = [] } = {} } of this.book.found.values()) if (typeof text === 'string' && text !== text.trim() && !known.has(id)) held.push([id, { text, marks }]);
-    this.frame.show({ ...this.book.ask({ do: 'show', all: isAll }), title: this.headline.value, heard: this.heardLast, held, isMine: ['undo', 'redo', 'remove', 'code', 'paste', 'kind'].includes(by) });
+    const { wanted, ...page } = this.book.ask({ do: 'show', all: isAll });
+    this.frame.show({ ...page, title: this.headline.value, heard: this.heardLast, held, isMine: ['undo', 'redo', 'remove', 'code', 'paste', 'kind'].includes(by) });
+    clearTimeout(this.wants);
+    if (wanted.length) this.wants = setTimeout(() => this.askPlugins(wanted), 300);
+  }
+
+  /** Get what only the site knows of some elements, from the plugins that they're from. They show an example until it's here, and
+   * the next change asks again when it doesn't come. */
+  async askPlugins(wanted) {
+    const { status, body } = await this.saver.send('POST', this.askPluginsAt, wanted.map(({ asks }) => asks));
+    if (status !== 200) return;
+    const given = Object.fromEntries(wanted.map(({ key }, index) => [key, body.given[index] ?? null]));
+    this.book.ask({ do: 'give_from_plugins', given });
+    if (Object.values(given).some((one) => one !== null)) this.showPage(false);
   }
 
   show(isAll, by) {
@@ -1543,7 +1556,8 @@ class Builder extends HTMLElement {
   }
 
   /** Why the site didn't publish it, and what to do about it. */
-  whyNot(status, { code, free, fields } = {}) {
+  whyNot(status, { code, free, fields, plugins } = {}) {
+    if (plugins?.length) return plugins.map(({ name, why }) => this.say(why ? 'publish-says-no' : 'publish-silent', { plugin: name, why })).join(' ');
     if (code === 'taken') return this.say(free ? 'address-taken' : 'address-taken-now', { free });
     if (code === 'fields') return fields.map(({ label, message }) => this.say(message === 'is required' ? 'field-missing' : 'field-wrong', { field: label })).join(' ');
     const reasons = {

@@ -40,7 +40,7 @@ use crate::{Error, Id, LanguageTag, Result, Row, Timestamp};
 
 /// The first parts of addresses that the program itself uses. Its files have a dot in their names, which no slug
 /// has.
-const OWN: [&str; 9] = [
+const OWN: [&str; 10] = [
     "api",
     "dashboard",
     "dev",
@@ -48,6 +48,7 @@ const OWN: [&str; 9] = [
     "mcp",
     "media",
     "oauth",
+    "p",
     "site",
     "up",
 ];
@@ -786,6 +787,35 @@ impl<'a, S: Storage> Visitors<'a, S> {
         Ok(self.addresses(spots).await?.into_iter().flatten().next())
     }
 
+    /// A published entry by its ID, with its content and without its pictures.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::NotFound`] when visitors can't see it.
+    pub async fn with_id(&self, id: Id) -> Result<Shown> {
+        let found = self.storage.load(Kind::Post, id).await?.ok_or(Error::NotFound)?;
+        let post = Post::from_record(&found)?;
+        if post.status != PostStatus::Publish {
+            return Err(Error::NotFound);
+        }
+        let address = self.address(&post).await?.ok_or(Error::NotFound)?;
+        shown((post, found.updated_at), address, &self.elements)
+    }
+
+    /// The published template with this id. It has no address.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::NotFound`] when visitors can't see it, and an error when storage fails.
+    pub async fn template_with_id(&self, id: Id) -> Result<Shown> {
+        let found = self.storage.load(Kind::Post, id).await?.ok_or(Error::NotFound)?;
+        let post = Post::from_record(&found)?;
+        if post.status != PostStatus::Publish || post.post_type != template::TYPE {
+            return Err(Error::NotFound);
+        }
+        shown((post, found.updated_at), String::new(), &self.elements)
+    }
+
     /// Where a link leads that somebody wrote before the page there became the front page. `None` for every other link.
     #[must_use]
     pub fn sent_on(&self, link: &str) -> Option<String> {
@@ -840,7 +870,16 @@ impl<'a, S: Storage> Visitors<'a, S> {
     ///
     /// Returns [`Error::NotFound`] when `after` isn't a place in the list.
     pub async fn newest(&self, tag: &LanguageTag, after: Option<&str>, limit: u32) -> Result<Newest> {
-        let mut query = published("post", tag)
+        self.newest_of("post", tag, after, limit).await
+    }
+
+    /// The same for entries of another type. Nothing for one that visitors can't see.
+    ///
+    /// # Errors
+    ///
+    /// As [`Visitors::newest`].
+    pub async fn newest_of(&self, ty: &str, tag: &LanguageTag, after: Option<&str>, limit: u32) -> Result<Newest> {
+        let mut query = published(ty, tag)
             .filter(Filter::IsNotNull(Target::Column("published_at".into())))
             .order_by("published_at", true)
             .limit(limit);

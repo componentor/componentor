@@ -11,5 +11,5 @@
   ],
   "named_by": ["text", "label"],
   "styles": ["typography", "margin", "place"],
-  "example": { "props": { "text": "See all our bread", "link": "/bread", "icon": "arrow" } }
+  "example": { "props": { "text": { "en": "See all our bread", "nb": "Se alle brødene våre" }, "link": "/bread", "icon": "arrow" } }
 }

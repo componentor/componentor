@@ -1,23 +1,123 @@
 {
-  "name": "Email",
+  "format": 1,
   "slug": "email",
-  "version": "0.5.0",
-  "description": "Sends email through the supplier you choose.",
+  "name": { "en": "Email", "nb": "E-post" },
+  "description": {
+    "en": "Sends the emails of the site, such as invitations, through your own mail server or a supplier that you choose.",
+    "nb": "Sender e-postene fra nettstedet, som invitasjoner, gjennom din egen e-postserver eller en leverandør du velger."
+  },
+  "version": "0.6.0",
+  "author": "Componentor",
   "license": "MIT",
-  "permissions": {
-    "settings": "own",
-    "database": false,
-    "files": false,
-    "log": true,
-    "network": {
-      "only": "the chosen supplier",
-      "suppliers": {
-        "sendgrid": ["https://api.sendgrid.com", "https://api.eu.sendgrid.com"],
-        "smtp": ["smtp://{host}:{port}"],
-        "log": []
-      }
+  "componentor": "0.6.0",
+  "permissions": ["mail-server:smtp_host", "network:api.sendgrid.com", "network:api.eu.sendgrid.com"],
+  "hooks": { "send_email": { "function": "send" } },
+  "functions": {
+    "reports": { "example": { "method": "POST", "language": "en", "body": "[]" } },
+    "undelivered": { "example": { "language": "en" } },
+    "forget": { "example": { "language": "en", "row": null } }
+  },
+  "addresses": {
+    "reports": {
+      "function": "reports", "takes": "call",
+      "headers": ["x-twilio-email-event-webhook-signature", "x-twilio-email-event-webhook-timestamp"]
     }
   },
-  "hooks": [],
-  "admin": []
+  "pages": [
+    {
+      "key": "undelivered", "icon": "mail", "function": "undelivered", "actions": { "forget": "forget" },
+      "name": { "en": "Not delivered", "nb": "Ikke levert" }
+    }
+  ],
+  "tables": {
+    "undelivered": {
+      "name": { "en": "Not delivered", "nb": "Ikke levert" },
+      "columns": {
+        "event": { "name": { "en": "Number at the supplier", "nb": "Nummer hos leverandøren" }, "kind": "text", "required": true },
+        "address": { "name": { "en": "Email", "nb": "E-post" }, "kind": "text", "required": true, "person": true },
+        "why": { "name": { "en": "Why", "nb": "Hvorfor" }, "kind": "text", "required": true },
+        "at": { "name": { "en": "When", "nb": "Når" }, "kind": "time", "required": true }
+      },
+      "unique": [["event"]]
+    }
+  },
+  "settings": [
+    {
+      "key": "from", "kind": "text", "required": true,
+      "label": { "en": "Send from this address", "nb": "Send fra denne adressen" },
+      "help": { "en": "Whoever sends your email must know that it’s yours.", "nb": "Den som sender e-posten din, må vite at adressen er din." }
+    },
+    {
+      "key": "from_name", "kind": "text",
+      "label": { "en": "Sender’s name", "nb": "Navn på avsenderen" },
+      "help": { "en": "The name of the site, if you leave it empty.", "nb": "Navnet på nettstedet hvis du lar det stå tomt." }
+    },
+    {
+      "key": "supplier", "kind": "choice", "required": true, "default": "smtp",
+      "label": { "en": "Who sends it", "nb": "Hvem som sender" },
+      "choices": [
+        { "value": "smtp", "label": { "en": "A mail server (SMTP)", "nb": "En e-postserver (SMTP)" } },
+        { "value": "sendgrid", "label": "SendGrid" }
+      ]
+    },
+    {
+      "key": "smtp_host", "kind": "text", "required": true, "when": { "supplier": "smtp" },
+      "label": { "en": "Mail server", "nb": "E-postserver" },
+      "help": { "en": "Such as mail.example.com.", "nb": "For eksempel mail.example.com." }
+    },
+    {
+      "key": "smtp_port", "kind": "number", "required": true, "default": "587", "when": { "supplier": "smtp" },
+      "label": "Port",
+      "help": { "en": "Usually 587, or 465, 2525 or 25.", "nb": "Vanligvis 587, eller 465, 2525 eller 25." }
+    },
+    {
+      "key": "smtp_security", "kind": "choice", "required": true, "default": "starttls", "when": { "supplier": "smtp" },
+      "label": { "en": "Security", "nb": "Sikkerhet" },
+      "help": { "en": "Port 465 usually has TLS from the start, and the others STARTTLS.", "nb": "Port 465 har som regel TLS fra starten, og de andre STARTTLS." },
+      "choices": [
+        { "value": "starttls", "label": "STARTTLS" },
+        { "value": "tls", "label": { "en": "TLS from the start", "nb": "TLS fra starten" } },
+        { "value": "none", "label": { "en": "None. Only for a mail server in your own network, without a password", "nb": "Ingen. Bare for en e-postserver i ditt eget nettverk, uten passord" } }
+      ]
+    },
+    {
+      "key": "smtp_username", "kind": "text", "when": { "supplier": "smtp" },
+      "label": { "en": "Username", "nb": "Brukernavn" }
+    },
+    {
+      "key": "smtp_password", "kind": "secret", "for": ["mail-server:smtp_host"], "when": { "supplier": "smtp" },
+      "label": { "en": "Password", "nb": "Passord" }
+    },
+    {
+      "key": "sendgrid_host", "kind": "choice", "required": true, "default": "api.sendgrid.com", "when": { "supplier": "sendgrid" },
+      "label": { "en": "Where the emails are handled", "nb": "Hvor e-postene behandles" },
+      "choices": [
+        { "value": "api.sendgrid.com", "label": { "en": "Anywhere", "nb": "Hvor som helst" } },
+        { "value": "api.eu.sendgrid.com", "label": { "en": "In the EU", "nb": "I EU" } }
+      ]
+    },
+    {
+      "key": "sendgrid_key", "kind": "secret", "required": true,
+      "for": ["network:api.sendgrid.com", "network:api.eu.sendgrid.com"], "when": { "supplier": "sendgrid" },
+      "label": { "en": "API key", "nb": "API-nøkkel" },
+      "help": { "en": "Make one that may only send email.", "nb": "Lag en som bare kan sende e-post." }
+    },
+    {
+      "key": "sendgrid_webhook_key", "kind": "text", "when": { "supplier": "sendgrid" },
+      "label": { "en": "Verification key of the event webhook", "nb": "Verifiseringsnøkkel for event webhook" },
+      "help": {
+        "en": "SendGrid shows it when you turn on signed events there. Give them the address at the end of this page. Then you see which emails never arrived.",
+        "nb": "SendGrid viser den når du slår på signerte hendelser der. Gi dem adressen nederst på denne siden. Da ser du hvilke e-poster som aldri kom frem."
+      }
+    },
+    {
+      "key": "sendgrid_suppression_key", "kind": "secret",
+      "for": ["network:api.sendgrid.com", "network:api.eu.sendgrid.com"], "when": { "supplier": "sendgrid" },
+      "label": { "en": "API key for the lists of addresses", "nb": "API-nøkkel for listene med adresser" },
+      "help": {
+        "en": "Make one that may only delete suppressions. Without it, SendGrid sends nothing more to an address that has failed once.",
+        "nb": "Lag en som bare kan slette «suppressions». Uten den sender SendGrid ingenting mer til en adresse som har feilet én gang."
+      }
+    }
+  ]
 }

@@ -195,9 +195,10 @@ pub async fn fill(db: &Connection, first: u8) {
     }
 }
 
-/// Check that every migration goes back and forward again without losing anything, from every release
-/// to every earlier one. Going back leaves exactly the tables that the earlier release had. Then check
-/// that both ways also work after what was set aside is deleted.
+/// Check that every migration goes back and forward again without losing anything: from every release to the one before,
+/// and from the latest to every earlier one. A program always goes back from its own release, so no other way is ever
+/// taken. Going back leaves exactly the tables that the earlier release had. Then check that both ways also work after
+/// what was set aside is deleted.
 ///
 /// `db` must be empty.
 pub async fn assert_goes_both_ways(db: &Connection, sequence: &Sequence) {
@@ -206,6 +207,7 @@ pub async fn assert_goes_both_ways(db: &Connection, sequence: &Sequence) {
     let mut earlier = vec![(nothing, schema(db).await)];
     let mut releases: Vec<Release> = sequence.migrations().map(|migration| migration.release).collect();
     releases.dedup();
+    let latest = releases.last().copied();
     let silent = &mut |_: &str| {};
 
     for (number, release) in (0..).zip(releases) {
@@ -215,7 +217,8 @@ pub async fn assert_goes_both_ways(db: &Connection, sequence: &Sequence) {
             .expect("the way forward works");
         fill(db, 10 + 2 * number).await;
         let (tables, content) = (schema(db).await, rows(db).await);
-        for (target, expected) in earlier.iter().rev() {
+        let visits = if Some(release) == latest { earlier.len() } else { 1 };
+        for (target, expected) in earlier.iter().rev().take(visits) {
             migrator.back(*target, silent).await.expect("the way back works");
             assert_eq!(
                 schema(db).await,
@@ -397,6 +400,8 @@ fn sample(type_name: &str, number: u8) -> String {
         format!("{{\"number\": {number}}}")
     } else if is(&["int", "numeric", "decimal", "double", "real", "float"]) {
         number.to_string()
+    } else if is(&["blob", "bytea"]) {
+        format!("bytes {number}")
     } else if is(&["char", "text"]) {
         // Also valid JSON, because that is how SQLite stores JSON columns.
         format!("\"text {number}\"")

@@ -666,3 +666,42 @@ test('visitors get pictures that fit, and can stop what moves without scripts', 
   await visitor.locator('main img').last().scrollIntoViewIfNeeded();
   await check(visitor, 'visitor');
 });
+
+for (const [name, size] of [['a wide screen', { width: 1280, height: 800 }], ['a phone', PHONE]]) test.describe(() => {
+  test.use({ viewport: size, hasTouch: size === PHONE });
+  test(`on ${name}, the second press of a double one on a picture does nothing with the tools that came there`, async ({ page, browserName }) => {
+    await join(page, browserName, 'editor', 'Kari Baker');
+    await open(page, [paragraph('One'), picture(await put(page, photo('loaf.png')), { description: 'A loaf' }), paragraph('Two')]);
+    // Playwright has no touch in Firefox.
+    const press = async (x, y, clickCount) => {
+      if (size === PHONE && browserName !== 'firefox') return page.touchscreen.tap(x, y);
+      await page.mouse.move(x, y);
+      await page.mouse.down({ clickCount });
+      return page.mouse.up({ clickCount });
+    };
+    const one = figures(page);
+    const tools = one.getByRole('toolbar');
+    await one.locator('.picture-shot').click({ position: { x: 20, y: 150 } });
+    await expect(tools).toBeVisible();
+    const places = await tools.getByRole('button').evaluateAll((all) => all.map((button) => {
+      const { left, top, width, height } = button.getBoundingClientRect();
+      return [button.title, left + width / 2, top + height / 2];
+    }));
+    expect(places).toHaveLength(7);
+    for (const [does, x, y] of places) {
+      await text(page).locator('p').first().click();
+      await expect(tools).toBeHidden();
+      await press(x, y, 1);
+      await expect(tools).toBeVisible();
+      await press(x, y, 2);
+      await expect(one, does).toHaveCount(1);
+      await expect(page.locator('dialog[open]'), does).toHaveCount(0);
+      await expect(one.locator('figcaption'), does).toBeHidden();
+      await expect(one.locator('.picture-describe'), does).toBeHidden();
+      await expect(one, does).not.toHaveClass(/is-wide/);
+    }
+    // A press of its own is for the tools.
+    await tools.getByRole('button').last().click();
+    await expect(one).toHaveCount(0);
+  });
+});

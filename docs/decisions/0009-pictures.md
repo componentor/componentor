@@ -253,6 +253,7 @@ The founder approved the design of the library and the picture element on 2026-1
 - **A file that replaces a picture keeps the description,** because it's often the same thing, only better. Another picture from the library brings its own.
 - **Pictures stand between paragraphs, lists and quotes,** not inside them.
 - **With the keyboard,** the arrows go to a picture next to the cursor, Enter goes to its tools, and Escape goes back.
+- **The tools of a picture are never where somebody has just pressed it:** they're at its top, or else right under the place that was pressed. *Why:* the second press of a double one could take the picture away. **Chosen while building, and not seen by the founder yet.**
 - **Pasting from another site** leaves its pictures out and says how many. No address is asked for them.
 - **Visitors** choose among the sizes by themselves. Only the main picture, or the first one, is fetched at once. A moving picture has a button that stops it, made of a checkbox, so it needs no script. In lists, nothing moves.
 - **When a page is shared,** others get a photo of at most 1280 pixels. Most programs can't show drawings there, so a page with a drawing as its main picture is shared without one.

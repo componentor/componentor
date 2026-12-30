@@ -163,8 +163,8 @@ export function invitation(role, email = somebody(), port = PORT) {
 }
 
 /** As if this person had proved who they are an hour ago, in every browser they use. */
-export function anHourLater(email) {
-  const database = new DatabaseSync(databaseOf(PORT), { timeout: 10_000 });
+export function anHourLater(email, port = PORT) {
+  const database = new DatabaseSync(databaseOf(port), { timeout: 10_000 });
   const rows = database
     .prepare('select sessions.id, content from sessions join users on users.id = person_id where email = ?')
     .all(email);
@@ -184,6 +184,16 @@ export function anHourLater(email) {
       .prepare('update sessions set content = ? where id = ?')
       .run(format + Buffer.from(JSON.stringify(again)).toString('base64'), id);
   }
+  database.close();
+}
+
+/** The site has Norwegian pages too. Nobody can add a language in the dashboard yet. */
+export function alsoNorwegian(port) {
+  const database = new DatabaseSync(databaseOf(port), { timeout: 10_000 });
+  const { id, ...main } = database.prepare('select * from languages where position = 0').get();
+  const added = { ...main, id: crypto.randomUUID(), tag: 'nb', name: 'Norsk', path: 'nb', position: 1 };
+  const names = Object.keys(added);
+  database.prepare(`insert or ignore into languages (${names.join(', ')}) values (${names.map(() => '?').join(', ')})`).run(...Object.values(added));
   database.close();
 }
 

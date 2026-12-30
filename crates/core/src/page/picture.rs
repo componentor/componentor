@@ -8,7 +8,7 @@ use std::fmt::Write as _;
 
 use serde_json::{Value as Json, json};
 
-use super::element;
+use super::element::{self, FromPlugins};
 use super::own_icons;
 use super::render::escape_all;
 use super::style::{self, NamedStyles};
@@ -166,6 +166,12 @@ pub struct Look<'a> {
     pub site: &'a super::Site,
     /// What it can show of the entry that it's about, and of others.
     pub given: &'a super::Given,
+    /// What plugins give elements that isn't on the page.
+    pub from_plugins: &'a FromPlugins,
+    /// Whether it's above or below every page, and not about the one that somebody has opened.
+    pub of_site: bool,
+    /// What says which page a form was on. Without it, nothing can be sent.
+    pub sends_from: Option<&'a str>,
 }
 
 impl<'a> Look<'a> {
@@ -183,6 +189,9 @@ impl<'a> Look<'a> {
             styles: &style::NONE,
             site: &super::site::NONE,
             given: &super::value::NOTHING,
+            from_plugins: &element::given::NOTHING,
+            of_site: false,
+            sends_from: None,
         }
     }
 }

@@ -304,9 +304,11 @@ li.edit::before { content: ""; position: absolute; top: 1.6em; left: 1.125rem; w
 .side { display: flex; flex-direction: column; min-width: 0; padding: .75rem .5rem; background: var(--raised); color: var(--soft); }
 .side-site { display: flex; align-items: center; gap: .625rem; min-height: 2rem; margin-bottom: .75rem; padding-inline: .625rem; color: var(--text); }
 .side-site svg { width: 1.125rem; height: 1.25rem; flex: none; }
-.side-site b, .side li span, .side-person span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.side ul { display: grid; gap: 1px; }
-.side li a { display: flex; align-items: center; gap: .625rem; min-height: var(--control); padding-inline: .625rem; border-radius: var(--round); text-decoration: none; transition: background-color var(--touch), color var(--touch); }
+.side-site b, .side-person span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
+/* A plugin can give its page any name. A long one goes on below, so all of it can be read on every screen. */
+.side li span { min-width: 0; overflow-wrap: anywhere; line-height: 1.3; hyphens: auto; }
+.side li a { display: flex; align-items: center; gap: .625rem; min-height: var(--control); padding: .25rem .625rem; border-radius: var(--round); text-decoration: none; transition: background-color var(--touch), color var(--touch); }
 .side li a:hover { background: color-mix(in srgb, var(--panel) 60%, transparent); color: var(--text); }
 .side li a[aria-current] { background: var(--panel); box-shadow: 0 0 0 1px var(--rule), var(--shadow-low); color: var(--text); font-weight: 500; }
 /* Our own logo, in place of the C and the name of a site. */
@@ -340,7 +342,7 @@ a.side-site { border-radius: var(--round); } .side-site .side-wordmark { width: 
   /* Still the name of the button, for those who hear it. */
   .app-body > .side .side-person > button > span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
   .app-body > .side li a { position: relative; }
-  .app-body > .side li span { position: absolute; z-index: 6; left: calc(100% + .5rem); padding: .3125rem .625rem; border-radius: var(--round-mark); background: var(--solid); color: var(--solid-text); font-size: var(--size-small); font-weight: 500; opacity: 0; translate: -.25rem 0; pointer-events: none; transition: opacity var(--touch), translate var(--change) var(--glide); }
+  .app-body > .side li span { position: absolute; z-index: 6; left: calc(100% + .5rem); width: max-content; max-width: 16rem; padding: .3125rem .625rem; border-radius: var(--round-mark); background: var(--solid); color: var(--solid-text); font-size: var(--size-small); font-weight: 500; opacity: 0; translate: -.25rem 0; pointer-events: none; transition: opacity var(--touch), translate var(--change) var(--glide); }
   .app-body > .side li a:is(:hover, :focus-visible) span { opacity: 1; translate: 0; }
 }
 @container app (max-width: 40rem) {
@@ -403,7 +405,21 @@ a.side-site { border-radius: var(--round); } .side-site .side-wordmark { width: 
 .things small { color: var(--faint); }
 .things > li + li, .things > .choice + .choice { border-top: 1px solid var(--rule); }
 .things > .choice { padding: .625rem 1rem; }
+/* A choice with fields that only count when it's chosen. */
+.with-fields + .with-fields { border-top: 1px solid var(--rule); } .with-fields > .choice { padding: .625rem 1rem; }
+.with-fields > .fields { display: grid; gap: var(--space-4); padding: .25rem 1rem 1.125rem; } .with-fields label > small { display: inline; } .with-fields:not(:has(> .choice > :checked)) > .fields { display: none; }
 fieldset.things { position: relative; margin-top: 1.875rem; } fieldset.things > legend { position: absolute; top: -1.875rem; }
+.may { display: grid; gap: var(--space-3); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
+.may > li { display: grid; grid-template-columns: auto 1fr; gap: .625rem; } .may > li > .icon { height: 1.3125rem; color: var(--soft); } .may small { display: block; color: var(--soft); }
+.may-title { margin-top: var(--space-4); font-size: var(--size-base); font-weight: 550; }
+.plugin > .notice, .plugin > .more, .may + .help { margin-top: var(--space-4); }
+#file-help { overflow-wrap: anywhere; }
+/* The browser's own field for a file. */
+.field input[type=file] { min-width: 0; max-width: 100%; font: inherit; }
+.field input::file-selector-button { min-height: var(--control); margin-inline-end: .75rem; padding-inline: .875rem; border: 1px solid var(--edge); border-radius: var(--round); background: var(--panel); color: var(--text); font: inherit; font-weight: 500; cursor: pointer; }
+.plugin-new { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: .875rem 1rem; } .plugin-new > div { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; } .plugin-new p { color: var(--soft); }
+.plugin-key { padding: .875rem 1rem; } .plugin-key + .plugin-key { margin-top: var(--space-3); }
+dl.in-order { margin-top: var(--space-4); } .in-order ol { padding-inline-start: 1.25rem; list-style: decimal; }
 .facts { display: grid; gap: var(--space-4); }
 .facts dt { color: var(--faint); font-size: var(--size-small); font-weight: 400; }
 .facts dd { overflow-wrap: anywhere; } .facts dd > * { display: block; }

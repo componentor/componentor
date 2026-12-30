@@ -62,6 +62,8 @@ pub struct Document {
     pub html: String,
     /// Its `Content-Security-Policy`: only this look, and only the websites of the videos that are on it.
     pub policy: String,
+    /// Another visitor can get something else, so nobody keeps it.
+    pub is_for_one: bool,
 }
 
 impl Document {
@@ -81,7 +83,9 @@ impl Document {
         let html = page.with_value("t", language.for_templates()).render()?.into_string();
         let mut policy = format!(
             "default-src 'none'; style-src 'sha256-{hash}'; font-src 'self'; img-src 'self'; base-uri 'none'; \
-             form-action 'none'; frame-ancestors 'none'"
+             form-action {}; frame-ancestors 'none'",
+            // A form of a plugin comes to this site, and to nobody else.
+            if rendered.has_forms { "'self'" } else { "'none'" }
         );
         let outside: BTreeSet<&str> = rendered.outside.iter().map(String::as_str).collect();
         if !outside.is_empty() {
@@ -90,7 +94,11 @@ impl Document {
                 let _ = write!(policy, " {address}");
             }
         }
-        Ok(Self { html, policy })
+        Ok(Self {
+            html,
+            policy,
+            is_for_one: false,
+        })
     }
 
     /// For the person who builds the page, in a frame on a page of ours that lets nothing out: with `script`, and `more` of

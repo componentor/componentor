@@ -1,0 +1,25 @@
+{
+  "type": "forms/dropdown-option",
+  "version": 1,
+  "group": "basic",
+  "icon": "M5 12h14",
+  "settings": [
+    {
+      "name": "text",
+      "type": "text",
+      "max": 200
+    }
+  ],
+  "named_by": [
+    "text"
+  ],
+  "only_in": [
+    "forms/dropdown"
+  ],
+  "styles": [],
+  "example": {
+    "props": {
+      "text": { "en": "Medium", "nb": "Middels" }
+    }
+  }
+}

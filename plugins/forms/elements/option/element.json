@@ -1,0 +1,28 @@
+{
+  "type": "forms/option",
+  "version": 1,
+  "group": "basic",
+  "icon": "M7 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4ZM12.500 12h7",
+  "settings": [
+    {
+      "name": "text",
+      "type": "text",
+      "max": 200
+    }
+  ],
+  "named_by": [
+    "text"
+  ],
+  "only_in": [
+    "forms/choice"
+  ],
+  "styles": [
+    "typography",
+    "margin"
+  ],
+  "example": {
+    "props": {
+      "text": { "en": "In the shop", "nb": "I butikken" }
+    }
+  }
+}

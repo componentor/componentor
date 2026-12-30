@@ -379,11 +379,23 @@ impl Visit {
         if templates::may_open(person) {
             menu.push(Item::new(self.text("menu-templates")?, templates::PAGE, "templates"));
         }
+        #[cfg(unix)]
+        for page in super::plugins::pages::for_person(person, self.language).await? {
+            menu.push(Item::new(page.name, page.link, page.icon));
+        }
         if person.access.has(LIST_USERS) {
             menu.push(Item::new(self.text("menu-users")?, "/dashboard/users", "users"));
         }
         if event_log::may_read(&person.access) {
             menu.push(Item::new(self.text("menu-log")?, super::log::LOG, "log"));
+        }
+        #[cfg(unix)]
+        if super::plugins::may_open(person) {
+            menu.push(Item::new(
+                self.text("menu-plugins")?,
+                super::plugins::PLUGINS,
+                "plugins",
+            ));
         }
         if person.access.has(MANAGE_OPTIONS) {
             let updates = laravel::resolve::<Updates>().await?;

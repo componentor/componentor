@@ -1,6 +1,7 @@
 //! The tools that an open page of the dashboard offers to an AI in the browser (record 0005, decision 39a), and those for building a
 //! page, which connected tools have too.
 
+use laravel::db;
 use laravel::testing::prelude::*;
 use laravel::testing::{TestRequest, TestResponse};
 use serde_json::{Value, json};
@@ -385,6 +386,15 @@ async fn a_tool_writes_a_page_as_text_and_checks_it(app: Application) {
         .filter_map(|one| one["about"].as_str())
         .collect();
     assert!(about.contains(&"headings"), "{checked}");
+
+    // On a Norwegian site, what a tool puts in is Norwegian too.
+    let main = db::table("options").filter(db::col("name").eq("main_language"));
+    main.update(db::values! { value: "\"nb\"" }).await.unwrap();
+    let button = claude.call("list_elements", json!({ "element": "button" })).await;
+    assert!(
+        button["example"].as_str().unwrap().contains("Bestill en kake"),
+        "{button}"
+    );
 }
 
 /// Whoever may change the design may let a tool in their browser work on the template that they have open, and nobody else.

@@ -136,6 +136,31 @@ pub enum Action {
     UpdateChecksOff,
     PatchesOn,
     PatchesOff,
+    /// Someone installed a plugin, and allowed what it asks for. The target of these is the set of plugins that came of it.
+    PluginInstalled,
+    PluginUpdated,
+    PluginOn,
+    PluginOff,
+    /// It uses the version before again.
+    PluginWentBack,
+    PluginRemoved,
+    PluginBroughtBack,
+    /// It failed too often. The site did this, and what follows if nobody asked.
+    PluginPaused,
+    PluginResumed,
+    /// One of these didn't work, and nothing was changed.
+    PluginFailed,
+    /// Someone said that they trust whoever made a plugin.
+    PluginKeyApproved,
+    /// Turned off every plugin that is signed with it, too.
+    PluginKeyWithdrawn,
+    /// Somebody changed what a plugin's page of settings has. The target of this and the next one is the plugin.
+    PluginSettings,
+    /// Someone took a copy of everything that a plugin has kept.
+    PluginCopied,
+    /// Someone took a copy of what the plugins have about a person, or deleted it. Whose it was isn't said.
+    PersonalDataCopied,
+    PersonalDataDeleted,
     /// Someone with access to the server made a person staff of Componentor, or stopped it. The person is the
     /// one it was done to.
     StaffAdded,
@@ -316,6 +341,22 @@ impl Action {
             Self::UpdateChecksOff => "update_checks_off",
             Self::PatchesOn => "patches_on",
             Self::PatchesOff => "patches_off",
+            Self::PluginInstalled => "plugin_installed",
+            Self::PluginUpdated => "plugin_updated",
+            Self::PluginOn => "plugin_on",
+            Self::PluginOff => "plugin_off",
+            Self::PluginWentBack => "plugin_went_back",
+            Self::PluginRemoved => "plugin_removed",
+            Self::PluginBroughtBack => "plugin_brought_back",
+            Self::PluginPaused => "plugin_paused",
+            Self::PluginResumed => "plugin_resumed",
+            Self::PluginFailed => "plugin_failed",
+            Self::PluginKeyApproved => "plugin_key_approved",
+            Self::PluginKeyWithdrawn => "plugin_key_withdrawn",
+            Self::PluginSettings => "plugin_settings",
+            Self::PluginCopied => "plugin_copied",
+            Self::PersonalDataCopied => "personal_data_copied",
+            Self::PersonalDataDeleted => "personal_data_deleted",
             Self::StaffAdded => "staff_added",
             Self::StaffRemoved => "staff_removed",
             Self::PersonSearched => "person_searched",

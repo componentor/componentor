@@ -1,0 +1,7 @@
+{% extends "server::site.layout" %}
+{% block title %}{{ page.title }} · {{ page.frame.site }}{% endblock %}
+{% block content %}<article>
+  <h1>{{ page.title }}</h1>
+  <div class="text">{% for text in page.text %}<p>{{ text }}</p>{% endfor %}{% if page.list %}<ul>{% for text in page.list %}<li>{{ text }}</li>{% endfor %}</ul>{% endif %}</div>
+  <p><a class="go" href="{{ page.back or page.frame.home }}">{% if page.back %}{{ t("site-back-to", title=page.back_to) }}{% else %}{{ t("site-to-front") }}{% endif %}</a></p>
+</article>{% endblock %}

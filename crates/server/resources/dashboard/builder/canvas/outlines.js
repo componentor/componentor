@@ -57,6 +57,7 @@ drawnLook.replaceSync(`
   .tools > i:has(+ [hidden]) { display: none; }
   /* Where nothing near the element is free, it's at the edge of the window, as wide as that, and what is chosen is above it. */
   .tools.is-strip { position: fixed; top: auto; bottom: 0; left: 0; height: 40px; border-radius: 0; justify-content: center; transform-origin: 0 100%; box-shadow: 0 -1px 0 #ffffff2e; overflow-x: auto; }
+  .tools.is-strip.is-above { top: 0; bottom: auto; transform-origin: 0 0; box-shadow: 0 1px 0 #ffffff2e; }
   .add { position: absolute; width: 26px; height: 26px; border-radius: 50%; background: #2d6fdc; color: #fff; box-shadow: 0 0 0 2px #fff, 0 2px 8px #15181c40; pointer-events: auto; transform: translate(-50%, -50%) scale(var(--one, 1)); }
   .add:hover { background: #1f56b3; } .add svg { width: 16px; height: 16px; stroke-width: 2.2; }
   @media (pointer: coarse) { .tools, .tools.is-strip { height: 48px; } .tools button { width: 44px; height: 44px; } .tools .name { width: auto; } .add { width: 36px; height: 36px; } .add::after { content: ""; position: absolute; inset: -5px; } }
@@ -121,6 +122,19 @@ for (const [name, isKey] of [['keydown', true], ['pointerdown', false]]) documen
 /** Where the tools are now, as long as nothing is in the way there. */
 let toolsAt = { id: null, name: null };
 
+/** Where somebody last pressed on the page, in the page and not in the window, and how much around it is the same place. The next
+ * press may be there too, as in a double one, and it's for what they saw there. So nothing is drawn on it, and the page doesn't move
+ * away under it. After a press on the tools, a key, or a choice outside of the frame, there's no such place. */
+let pressed = null;
+document.addEventListener('pointerdown', (event) => {
+  if (!event.isPrimary) return;
+  // A finger or a pen comes down less exactly than a mouse.
+  const room = (event.pointerType === 'mouse' ? 6 : 24) / state.scale;
+  const [x, y] = [event.clientX + scrollX, event.clientY + scrollY];
+  pressed = event.composedPath().includes(over) ? null : { left: x - room, top: y - room, right: x + room, bottom: y + room };
+}, { capture: true });
+document.addEventListener('keydown', () => { pressed = null; }, { capture: true });
+
 function button(name, act, words = say(name)) {
   const one = make('button', '', drawing(name));
   one.type = 'button';
@@ -176,6 +190,7 @@ function fillTools(element) {
 
 const PICTURES = ['IMG', 'svg', 'VIDEO', 'IFRAME', 'CANVAS', 'HR', 'INPUT', 'TEXTAREA'];
 const meets = (one, other) => one.left < other.right && one.right > other.left && one.top < other.bottom && one.bottom > other.top;
+const isOnPress = ({ left, top, width, height }) => Boolean(pressed) && meets({ left, top, right: left + width, bottom: top + height }, pressed);
 
 /** Whether an element has words or a picture of its own in a part of the window. */
 function hasInk(element, box) {
@@ -188,9 +203,10 @@ function hasInk(element, box) {
   });
 }
 
-/** Whether a part of the page is in the window, and empty. With `beside`, it's also outside every element that isn't around that
- * one, so that there's nothing at all to press there. */
+/** Whether a part of the page is in the window, empty, and not where somebody has just pressed. With `beside`, it's also outside
+ * every element that isn't around that one, so that there's nothing at all to press there. */
 function isFree({ left, top, width, height }, beside = null) {
+  if (isOnPress({ left, top, width, height })) return false;
   const box = { left: left - scrollX, top: top - scrollY, right: left - scrollX + width, bottom: top - scrollY + height };
   const { clientWidth, clientHeight } = document.documentElement;
   if (box.left < 0 || box.top < 0 || box.right > clientWidth || box.bottom > clientHeight) return false;
@@ -218,7 +234,7 @@ const isSmall = () => document.documentElement.clientWidth * state.scale < 640 |
 
 /** Put the tools at the nearest place where they hide nothing. */
 function placeTools(element, area, one) {
-  tools.classList.remove('is-strip');
+  tools.classList.remove('is-strip', 'is-above');
   tools.style.cssText = 'left:0;top:0';
   const [width, height] = [tools.offsetWidth * one, tools.offsetHeight * one];
   const { clientWidth, clientHeight } = document.documentElement;
@@ -246,16 +262,24 @@ function placeTools(element, area, one) {
     tools.style.cssText = `left:${box.left}px;top:${box.top}px;transform:scale(${one})`;
     return box;
   }
-  const isNew = toolsAt.id !== id || toolsAt.name !== 'strip';
-  toolsAt = { id, name: 'strip' };
+  const isNew = toolsAt.id !== id || !toolsAt.edge;
   tools.classList.add('is-strip');
   tools.style.cssText = `width:${clientWidth / one}px;transform:scale(${one})`;
   const high = tools.offsetHeight * one;
-  document.documentElement.style.scrollPaddingBottom = `${high}px`;
-  // What is chosen is never under it.
-  const hidden = area.top + area.height + gap - (scrollY + clientHeight - high);
-  if (isNew && hidden > 0 && area.height < clientHeight - high - 2 * gap && !down) scrollBy({ top: hidden, behavior: 'instant' });
-  return { left: scrollX, top: scrollY + clientHeight - high, width: clientWidth, height: high };
+  const at = (edge) => ({ left: scrollX, top: edge === 'top' ? scrollY : scrollY + clientHeight - high, width: clientWidth, height: high });
+  const isOver = (edge) => at(edge).top < area.top + area.height + gap && at(edge).top + high > area.top - gap;
+  // Below, unless somebody has just pressed there, or it would lie on what they have chosen with that.
+  const edges = ['bottom', 'top'].filter((edge) => !isOnPress(at(edge)));
+  const first = (pressed && edges.find((one) => !isOver(one))) || edges[0] || 'bottom';
+  const edge = isNew ? first : toolsAt.edge;
+  toolsAt = { id, name: 'strip', edge };
+  tools.classList.toggle('is-above', edge === 'top');
+  const { style } = document.documentElement;
+  [style.scrollPaddingTop, style.scrollPaddingBottom] = edge === 'top' ? [`${high}px`, ''] : ['', `${high}px`];
+  // What is chosen is never under it. Where somebody has pressed, the page stays as they see it.
+  const hidden = area.top + area.height + gap - at('bottom').top;
+  if (isNew && !pressed && hidden > 0 && area.height < clientHeight - high - 2 * gap && !down) scrollBy({ top: hidden, behavior: 'instant' });
+  return at(edge);
 }
 
 /** Where one of the two that add something goes: on the edge between two elements, where nothing is written. */
@@ -290,7 +314,7 @@ function draw() {
   cover();
   drawChosen();
   // What the builder shows at that edge itself is above them.
-  const height = !tools.hidden && toolsAt.name === 'strip' ? tools.offsetHeight : 0;
+  const height = !tools.hidden && toolsAt.edge === 'bottom' ? tools.offsetHeight : 0;
   if (height !== stripHeight) tell('strip', { height });
   stripHeight = height;
 }
@@ -303,6 +327,8 @@ function drawChosen() {
   const isHere = Boolean(element) && !drag;
   isToolFocused ||= isWithKeys && Boolean(drawn.activeElement) && !writing;
   chosen.hidden = tools.hidden = !isHere;
+  // What is chosen next begins anew, also when it's the same.
+  if (!element) toolsAt = { id: null, name: null };
   if (!isHere) {
     before.hidden = after.hidden = true;
     toolsFor = null;

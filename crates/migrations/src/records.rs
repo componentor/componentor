@@ -29,6 +29,8 @@ pub(crate) struct Record {
     /// The change number `finished` was begun, and may be half done. Only on MySQL and MariaDB, which
     /// commit each change to a table by itself.
     pub underway: bool,
+    /// Whether the table has it already. Only whoever holds the lock writes there, so nobody has to ask again.
+    pub is_written: bool,
 }
 
 impl Record {
@@ -66,6 +68,7 @@ impl Records<'_> {
                         operations: row.try_get("operations")?,
                         finished: row.try_get("finished")?,
                         underway: row.try_get("underway")?,
+                        is_written: true,
                     },
                 );
             }
@@ -94,6 +97,8 @@ impl Records<'_> {
                         operations,
                         finished: operations,
                         underway: false,
+                        // `prepare` does it, before anything runs.
+                        is_written: true,
                     },
                 )
             })
@@ -132,7 +137,7 @@ impl Records<'_> {
     }
 
     pub async fn save(&self, name: &str, record: &Record) -> laravel::Result<()> {
-        if self.has(name).await? {
+        if record.is_written {
             self.row(name)
                 .update(
                     Values::new()

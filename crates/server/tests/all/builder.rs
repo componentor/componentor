@@ -77,6 +77,7 @@ fn card(number: usize) -> Folder {
         template: format!("<div class=\"made-{number}\">{{{{ title }}}}{{{{ inside }}}}</div>"),
         style: format!(".acme--card {{ order: {number}; }}"),
         languages: [words.into(), words.into()],
+        from: None,
     }
 }
 
@@ -416,7 +417,7 @@ fn the_texts_of_elements_are_what_fluent_says() {
     let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../core/elements");
     let mut compared = 0;
     for language in ["en", "nb"] {
-        let catalog = Elements::built_in().catalog(language);
+        let catalog = Elements::built_in().catalog(language, language);
         for element in catalog["elements"].as_array().unwrap() {
             let name = element["type"].as_str().unwrap().strip_prefix("core/").unwrap();
             let file = std::fs::read_to_string(format!("{folder}/{name}/languages/{language}.ftl")).unwrap();

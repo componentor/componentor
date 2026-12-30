@@ -1,0 +1,23 @@
+[package]
+name = "componentor-email-plugin"
+description = "The email plugin as a site runs it: `componentor-email` in the plugin sandbox."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+componentor-email = { path = ".." }
+componentor-plugin-sdk.workspace = true
+serde = { version = "1", features = ["derive"] }
+
+[lints]
+workspace = true

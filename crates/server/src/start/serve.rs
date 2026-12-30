@@ -33,6 +33,9 @@ pub struct Serve {
     /// The port to listen on, such as 8001 if another program uses 8000.
     #[arg(long, value_name = "PORT")]
     port: Option<u16>,
+    /// Start with all plugins off, such as when one of them is in the way. It changes nothing about them.
+    #[arg(long)]
+    without_plugins: bool,
 }
 
 #[laravel::console::command(long_running)]
@@ -45,6 +48,12 @@ impl Serve {
         console: &mut Console,
     ) -> laravel::Result<u8> {
         let settings = app.config();
+        #[cfg(unix)]
+        if self.without_plugins {
+            laravel::resolve::<crate::plugins::Plugins>().await?.turn_off();
+            console
+                .info("The site runs without its plugins. They're back the next time, if you start it without that.");
+        }
         #[cfg(unix)]
         link::begin();
         if settings.section::<Upgrading>().on_start {

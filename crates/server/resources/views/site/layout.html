@@ -15,25 +15,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}{{ page.frame.site }}{% endblock %}</title>
-{% set head = page.head %}{% if not head or head.is_hidden %}<meta name="robots" content="noindex">
-{% endif %}{% if head %}{% if head.description %}<meta name="description" content="{{ head.description }}">
-{% endif %}<link rel="canonical" href="{{ head.canonical }}">
-{% if head.link %}<meta property="og:type" content="{{ head.kind }}">
-<meta property="og:site_name" content="{{ head.site }}">
-<meta property="og:title" content="{{ head.link }}">
-<meta property="og:url" content="{{ head.canonical }}">
-{% if head.description %}<meta property="og:description" content="{{ head.description }}">
-{% endif %}{% if head.picture %}<meta property="og:image" content="{{ head.picture.address }}">
-<meta property="og:image:type" content="image/webp">
-<meta property="og:image:width" content="{{ head.picture.width }}">
-<meta property="og:image:height" content="{{ head.picture.height }}">
-{% if head.picture.description %}<meta property="og:image:alt" content="{{ head.picture.description }}">
-{% endif %}<meta name="twitter:card" content="summary_large_image">
-{% endif %}{% endif %}{% for tag, address in head.languages %}<link rel="alternate" hreflang="{{ tag }}" href="{{ address }}">
-{% endfor %}{% if head.default %}<link rel="alternate" hreflang="x-default" href="{{ head.default }}">
-{% endif %}{% if head.data %}<script type="application/ld+json">{{ head.data|safe }}</script>
-{% endif %}{% endif %}<meta name="theme-color" content="{{ page.frame.colors[0] }}" media="(prefers-color-scheme: light)">
+<title>{% block title %}{{ page.document_title or page.frame.site }}{% endblock %}</title>
+{% if page.head is undefined or page.head is none or page.is_hidden %}<meta name="robots" content="noindex">
+{% endif %}{% if page.head %}{{ page.head|safe }}{% endif %}<meta name="theme-color" content="{{ page.frame.colors[0] }}" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="{{ page.frame.colors[1] }}" media="(prefers-color-scheme: dark)">
 <link rel="preload" href="/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
 <style>{{ look|safe }}</style>

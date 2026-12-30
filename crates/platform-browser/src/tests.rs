@@ -557,3 +557,103 @@ fn mistakes_are_said_in_the_language_of_whoever_writes() {
 
 #[path = "review_2.rs"]
 mod review_2;
+
+/// Whoever builds can speak another language than their page. The names are for them, and the texts for the page.
+#[test]
+fn what_is_new_begins_in_the_language_of_the_page() {
+    let element = json!({
+        "type": "shop/hello", "version": 1, "group": "text", "icon": "M4 4h16", "holds": "anything",
+        "settings": [{ "name": "title", "type": "text" }],
+        "example": {
+            "props": { "title": { "en": "Welcome", "nb": "Velkommen" } },
+            "slots": { "default": [{ "type": "core/paragraph", "props": { "text": { "en": "Come in", "nb": "Kom inn" } } }] },
+        },
+    });
+    let texts = |name: &str| format!("name = {name}\ndescription = x\nsetting-title = {name}\n");
+    let pack = json!({
+        "element": element.to_string(), "template": "<div>{{ title }}{{ inside }}</div>", "style": "",
+        "languages": [texts("Hello"), texts("Hei")], "from": { "name": ["Shop", "Butikk"], "is_off": false },
+    });
+    for (speaks, page, [label, title, inside, bread]) in [
+        ("en", "nb", ["Hello", "Velkommen", "Kom inn", "Brødene våre"]),
+        ("nb", "en", ["Hei", "Welcome", "Come in", "Our bread"]),
+        ("en", "de", ["Hello", "Welcome", "Come in", "Our bread"]),
+    ] {
+        let mut desk = Desk(Builder::default(), Counting::default());
+        desk.ask(json!({ "do": "open", "page": { "format": 1, "root": [] }, "packs": [pack], "language": page }));
+        let all = desk.ask(json!({ "do": "elements", "language": speaks }));
+        let of = |ty: &str| {
+            all["elements"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|one| one["type"] == ty)
+                .unwrap()
+        };
+        let hello = of("shop/hello");
+        assert_eq!(
+            (&hello["label"], &hello["example"]["props"]["title"]),
+            (&json!(label), &json!(title))
+        );
+        let text = format!("<shop:hello title=\"{title}\">\n  <paragraph>{inside}</paragraph>\n</shop:hello>");
+        assert_eq!(hello["as_text"], json!(text));
+        assert_eq!(of("core/heading")["example"]["props"]["text"], bread);
+        assert_eq!(of("core/heading")["as_text"], Json::Null);
+        // The sections that are made already do the same.
+        let ours = componentor_core::page::ready_sections(speaks, speaks);
+        let theirs = componentor_core::page::ready_sections(page, page);
+        assert_eq!(all["sections"][0]["label"], ours[0]["label"]);
+        assert_eq!(all["sections"][0]["text"], theirs[0]["text"]);
+    }
+}
+
+#[test]
+fn elements_of_plugins_show_an_example_until_the_site_gives_them_something() {
+    let texts = |name: &str| format!("name = {name}\ndescription = x\nsetting-most = Most\n");
+    let element = json!({
+        "type": "shop/newest", "version": 1, "group": "text", "icon": "M4 4h16", "given": { "title": "text" },
+        "settings": [{ "name": "most", "type": "number", "min": 1, "max": 9 }],
+        "example": { "given": { "title": "An example" } },
+    });
+    let pack = json!({
+        "element": element.to_string(), "template": "<p>{{ given.title }}</p>", "style": "",
+        "languages": [texts("Newest"), texts("Nyeste")], "from": { "name": ["Shop", "Butikk"], "is_off": false },
+    });
+    let root = json!([{ "id": "aaaaaaaaaa", "type": "shop/newest", "version": 1, "props": { "most": 3 } }]);
+    let mut desk = Desk(Builder::default(), Counting::default());
+    desk.ask(json!({ "do": "open", "page": { "format": 1, "root": root }, "packs": [pack] }));
+    let all = desk.ask(json!({ "do": "elements", "language": "nb" }));
+    let ours = all["elements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|one| one["type"] == "shop/newest");
+    assert_eq!(
+        (&ours.unwrap()["label"], &ours.unwrap()["from"]),
+        (&json!("Nyeste"), &json!("Butikk"))
+    );
+
+    let shown = desk.ask(json!({ "do": "show" }));
+    assert!(shown["html"].as_str().unwrap().contains("An example"), "{shown}");
+    let wanted = &shown["wanted"][0];
+    assert_eq!(wanted["asks"]["props"], json!({ "most": 3 }));
+    let key = wanted["key"].as_str().unwrap().to_owned();
+    desk.ask(json!({ "do": "give_from_plugins", "given": { key: { "title": "Rye <b>" } } }));
+    let shown = desk.ask(json!({ "do": "show" }));
+    assert!(shown["html"].as_str().unwrap().contains("Rye &lt;b&gt;"), "{shown}");
+    assert_eq!(shown["wanted"], json!([]));
+
+    // With other settings it shows what it had, and asks again. When there's nothing, it doesn't ask for ever.
+    let shown =
+        desk.ask(json!({ "do": "edit", "edits": [{ "do": "set", "block": "aaaaaaaaaa", "settings": { "most": 4 } }] }));
+    assert_eq!(shown["undo"], true);
+    let shown = desk.ask(json!({ "do": "show" }));
+    assert!(shown.to_string().contains("Rye &lt;b&gt;"), "{shown}");
+    let key = shown["wanted"][0]["key"].as_str().unwrap().to_owned();
+    desk.ask(json!({ "do": "give_from_plugins", "given": { key: null } }));
+    assert_eq!(desk.ask(json!({ "do": "show" }))["wanted"], json!([]));
+    // One that the site has no more is kept as it is.
+    let mut other = Desk::new(&root);
+    assert!(other.ask(json!({ "do": "show" }))["wanted"] == json!([]));
+    assert!(other.page().contains("shop:newest"), "{}", other.page());
+}

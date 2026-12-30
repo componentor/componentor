@@ -1,0 +1,9 @@
+name = Skjema
+description = Spørsmål til dem som besøker siden. Svarene finner du i dashbordet.
+setting-name = Navn på skjemaet
+setting-name-help = Bare du ser det, blant svarene.
+setting-button = Tekst på knappen
+setting-thanks = Hva folk ser når de har sendt det
+setting-thanks-help = For eksempel når de får høre fra deg.
+send = Send
+trap = La dette stå tomt

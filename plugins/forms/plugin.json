@@ -1,0 +1,159 @@
+{
+  "format": 1,
+  "slug": "forms",
+  "name": {
+    "en": "Forms",
+    "nb": "Skjemaer"
+  },
+  "description": {
+    "en": "Forms for your pages, such as a contact form, and a page with the answers.",
+    "nb": "Skjemaer til sidene dine, som et kontaktskjema, og en side med svarene."
+  },
+  "version": "0.6.0",
+  "author": "Componentor",
+  "license": "MIT",
+  "componentor": "0.6.0",
+  "permissions": [
+    "send-email:to"
+  ],
+  "functions": {
+    "send": {
+      "example": {
+        "method": "POST",
+        "language": "en",
+        "fields": {},
+        "from": {
+          "entry": {
+            "id": "0",
+            "type": "page",
+            "address": "/a",
+            "language": "en"
+          },
+          "title": "A",
+          "element": {
+            "id": "a",
+            "type": "forms/form"
+          }
+        }
+      }
+    },
+    "answers": {
+      "example": {
+        "language": "en"
+      }
+    },
+    "delete": {
+      "example": {
+        "language": "en",
+        "row": null
+      }
+    }
+  },
+  "elements": {
+    "form": {},
+    "question": {},
+    "choice": {},
+    "several": {},
+    "option": {},
+    "check": {},
+    "dropdown": {},
+    "dropdown-option": {}
+  },
+  "addresses": {
+    "send": {
+      "function": "send",
+      "takes": "form"
+    }
+  },
+  "pages": [
+    {
+      "key": "answers",
+      "name": {
+        "en": "Answers",
+        "nb": "Svar"
+      },
+      "icon": "inbox",
+      "function": "answers",
+      "actions": {
+        "delete": "delete"
+      }
+    }
+  ],
+  "tables": {
+    "answers": {
+      "name": {
+        "en": "Answers",
+        "nb": "Svar"
+      },
+      "columns": {
+        "said": {
+          "name": {
+            "en": "What they wrote",
+            "nb": "Det som er skrevet"
+          },
+          "kind": "long-text",
+          "required": true
+        },
+        "form": {
+          "name": {
+            "en": "Form",
+            "nb": "Skjema"
+          },
+          "kind": "text",
+          "required": true
+        },
+        "page": {
+          "name": {
+            "en": "Page",
+            "nb": "Side"
+          },
+          "kind": "text"
+        },
+        "address": {
+          "name": {
+            "en": "Address of the page",
+            "nb": "Adressen til siden"
+          },
+          "kind": "text"
+        },
+        "at": {
+          "name": {
+            "en": "When",
+            "nb": "Når"
+          },
+          "kind": "time",
+          "required": true
+        },
+        "who": {
+          "name": {
+            "en": "From",
+            "nb": "Fra"
+          },
+          "kind": "text"
+        },
+        "email": {
+          "name": {
+            "en": "Email",
+            "nb": "E-post"
+          },
+          "kind": "text",
+          "person": true
+        }
+      }
+    }
+  },
+  "settings": [
+    {
+      "key": "to",
+      "kind": "text",
+      "label": {
+        "en": "Tell this address about new answers",
+        "nb": "Si fra til denne adressen om nye svar"
+      },
+      "help": {
+        "en": "The answer is in the email. Leave it empty to get none.",
+        "nb": "Svaret står i e-posten. La det stå tomt for ikke å få noen."
+      }
+    }
+  ]
+}

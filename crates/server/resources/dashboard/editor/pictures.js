@@ -304,7 +304,24 @@ export class Pictures {
 
   select(figure) {
     for (const other of $$(`${PICTURE}[data-selected]`, this.editor)) if (other !== figure) other.toggleAttribute('data-selected', false);
-    figure?.toggleAttribute('data-selected', true);
+    if (!figure || 'selected' in figure.dataset) return;
+    figure.toggleAttribute('data-selected', true);
+    this.placeTools(figure);
+  }
+
+  /** The tools come when a picture is pressed, and the next press may be at the same place, as in a double one. That one is for the
+   * picture too, so they're never drawn there: where they would be, they're right under it instead, or over it at the end of the window. */
+  placeTools(figure) {
+    const tools = $('.picture-tools', figure);
+    if (!tools) return;
+    tools.style.top = '';
+    const { pressed } = this;
+    const { left, right, top, bottom, height } = tools.getBoundingClientRect();
+    if (!pressed || !height) return;
+    const { x, y, room } = pressed;
+    if (x < left - room || x > right + room || y < top - room || y > bottom + room) return;
+    const [under, over] = [y + room + 8, y - room - 8 - height];
+    tools.style.top = `${(under + height < innerHeight ? under : over) - tools.offsetParent.getBoundingClientRect().top}px`;
   }
 
   listen() {
@@ -321,6 +338,11 @@ export class Pictures {
       if (place?.isInText) this.surface.looked();
     });
     document.addEventListener('pointerdown', ({ target }) => target.closest(`${PICTURE}, dialog, c-toasts`) || this.select(null));
+    // A finger or a pen comes down less exactly than a mouse. After a key, nobody has pressed anywhere.
+    document.addEventListener('pointerdown', ({ clientX: x, clientY: y, pointerType, isPrimary }) => {
+      if (isPrimary) this.pressed = { x, y, room: pointerType === 'mouse' ? 6 : 24 };
+    }, { capture: true });
+    document.addEventListener('keydown', () => { this.pressed = null; }, { capture: true });
     editor.addEventListener('focusout', ({ target }) => {
       if (!target.matches('[data-caption-text]')) return;
       const [, place] = at(target);

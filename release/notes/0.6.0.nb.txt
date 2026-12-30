@@ -1,0 +1,11 @@
+Nå kan nettstedet ditt ha utvidelser. To følger med Componentor: én sender e-postene fra nettstedet, og én lager skjemaer. Du bestemmer hva hver av dem får gjøre, og ingenting blir installert før du sier ja.
+
+- Send invitasjoner på e-post, gjennom din egen e-postserver eller SendGrid. Installer E-post under Utvidelser, og send en prøve til deg selv. Kan en e-post ikke sendes, sier siden hvorfor, og det blir prøvd igjen i tre dager.
+- Lag et kontaktskjema, eller et hvilket som helst annet skjema, i sidebyggeren. Installer Skjemaer, dra et skjema inn på en side, og les svarene i kontrollpanelet. Du kan få en e-post om hvert nytt svar.
+- Før du installerer en utvidelse, ser du alt den vil gjøre, og hva den legger til på nettstedet. Den kan ikke gjøre noe annet, og den når ikke filene på serveren din.
+- Du kan installere, slå av og på, oppdatere og gå tilbake mens folk besøker nettstedet. Virker ikke en utvidelse, blir nettstedet som det var.
+- En utvidelse som feiler gang på gang, blir satt på pause, og siden Utvidelser sier hvorfor. Nettstedet fortsetter uten den.
+- Når noen spør hva du har om dem, finner du det med e-postadressen deres, og kan laste det ned eller slette det.
+- AI-verktøy som du har koblet til, kan bruke det en utvidelse tilbyr dem, hvis du slår det på.
+- Alle kan lage en utvidelse og gi den til andre. Veiledningen for det ligger sammen med kildekoden. Det finnes ingen markedsplass ennå.
+- Når du dobbeltklikker på en tekst i sidebyggeren, begynner du alltid å skrive i den. Før kunne det andre klikket treffe en knapp som nettopp hadde dukket opp, som «Flytt opp» eller «Fjern». Det samme er rettet for bilder i innlegg og for vinduene i menybyggeren.

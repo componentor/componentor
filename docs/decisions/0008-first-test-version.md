@@ -163,7 +163,7 @@ Steps 1 and 2 can be done at the same time, and so can 5 and 6. None of them sta
 | | What | Why |
 |---|---|---|
 | 1 | The words about counting, in the draft for the policy and the terms | **Approved on 2026-12-24.** Nothing is counted before they are published, on the day of the download |
-| 2 | A certificate of the kind "Developer ID Application", from the company's Apple developer account | Decision 5. **Approved on 2026-12-24, and made.** [release/sign-for-mac.sh](../../release/sign-for-mac.sh) was run with it on 2026-12-25. Apple accepted the program, and the signed one passed the whole program test |
+| 2 | A certificate of the kind "Developer ID Application", from the company's Apple developer account | Decision 5. **Approved on 2026-12-24, and made.** [release/sign-for-mac.sh](../../release/sign-for-mac.sh) was run with it on 2026-12-25. Apple accepted the program, and the signed one passed the whole program test. Since 0.6.0 the program needs one exception from Apple's rules, for plugins (0018, Decision 2) |
 | 3 | Where people download from while the source code is closed | Decision 8. Only needed if the source code doesn't open on the same day after all. A private repository on GitHub can't give files to everyone. *Suggestion:* a separate public repository there with only the files, or componentor.com |
 | 4 | A last yes before the source code, the files and the words are published | Decisions 8 and 17. The founder approved opening on 2026-12-25, and says when. `INSTALLATIONS_OPEN` is turned on after the words and before the first download |
 

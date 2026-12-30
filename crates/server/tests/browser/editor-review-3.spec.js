@@ -360,7 +360,9 @@ for (const [name, editor] of Object.entries(EDITORS)) {
     problems.splice(0);
     const publish = page.locator(name === 'builder' ? '[data-do="publish"]' : '[data-publish]').first();
     await publish.click();
-    await expect.poll(async () => (await entryOf(page, id)).status, { timeout: 6000 }).toBe('publish');
+    // The page loads again when it's published, which breaks off a question that this test is asking right then. So it's asked
+    // from outside the page.
+    await expect.poll(async () => (await (await page.request.get(`/api/v1/entries/${id}`)).json()).status, { timeout: 6000 }).toBe('publish');
   });
 }
 

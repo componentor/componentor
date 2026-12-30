@@ -160,6 +160,7 @@ pub fn describe(error: &Error) -> (StatusCode, Json) {
         Error::ReadAgain(_) => (StatusCode::CONFLICT, "read_again"),
         Error::Conflict { .. } => (StatusCode::CONFLICT, "busy"),
         Error::Duplicate { .. } | Error::SlugTaken { .. } => (StatusCode::CONFLICT, "taken"),
+        Error::Stopped(_) => (StatusCode::UNPROCESSABLE_ENTITY, "stopped"),
         Error::Fields(_) => (StatusCode::UNPROCESSABLE_ENTITY, "fields"),
         Error::Invalid(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid"),
         Error::NeedsTitle => (StatusCode::UNPROCESSABLE_ENTITY, "needs_title"),
@@ -178,6 +179,12 @@ pub fn describe(error: &Error) -> (StatusCode, Json) {
         Error::Overtaken(overtaken) => overtaken.to_json(),
         Error::SlugTaken { free, .. } => json!({ "free": free }),
         Error::TooMuch { wait } => json!({ "wait": wait }),
+        Error::Stopped(objections) => json!({
+            "plugins": objections
+                .iter()
+                .map(|objection| json!({ "name": objection.from, "why": objection.why, "about": objection.about }))
+                .collect::<Json>(),
+        }),
         Error::Fields(problems) => json!({
             "fields": problems
                 .iter()

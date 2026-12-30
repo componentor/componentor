@@ -12,6 +12,6 @@
   },
   "example": {
     "props": { "width": "wide" },
-    "slots": { "default": [{ "type": "core/heading", "props": { "level": 2, "text": "Our bread" } }] }
+    "slots": { "default": [{ "type": "core/heading", "props": { "level": 2, "text": { "en": "Our bread", "nb": "Brødene våre" } } }] }
   }
 }

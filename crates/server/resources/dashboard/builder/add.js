@@ -72,7 +72,7 @@ export class Add {
     // What a header and a footer are for comes first there.
     const isFirst = ({ name }) => Number(this.isPart && name === 'site');
     const groups = catalog.groups.toSorted((one, other) => isFirst(other) - isFirst(one)).map(({ name, label }) => {
-      const tiles = catalog.elements.filter(({ group, type }) => group === name && isHere(type)).map(({ type, icon, label: words, description }) => {
+      const tiles = catalog.elements.filter(({ group, type, is_off: isOff }) => group === name && !isOff && isHere(type)).map(({ type, icon, label: words, description }) => {
         const tile = make('button', 'build-tile', drawing(icon), make('span', '', words));
         tile.type = 'button';
         tile.dataset.type = type;

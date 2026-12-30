@@ -194,6 +194,8 @@ for (const [how, size] of [['wide screen', { width: 1280, height: 800 }], ['phon
     await page.goto(`/dashboard/icons/${id}/delete`);
     await expect(page.locator('.used')).toContainText(menu.name);
     await press(page, 'Delete for good');
+    // Leaving before the answer could break it off.
+    await expect(page).toHaveURL(/\/dashboard\/icons(\?|$)/);
     await page.goto(`/dashboard/menus/${menu.id}`);
     await expect(page.locator('.tree-open').first().locator('circle')).toHaveCount(0);
     await page.goto(`/dashboard/menus/${menu.id}/preview`);
@@ -329,6 +331,8 @@ for (const [how, size] of [['wide screen', { width: 1440, height: 900 }], ['phon
     await page.goto(`/dashboard/icons/${id}/delete`);
     await expect(page.locator('.used')).toContainText('Our bakery');
     await press(page, 'Delete for good');
+    // Leaving before the answer could break it off.
+    await expect(page).toHaveURL(/\/dashboard\/icons(\?|$)/);
     await page.goto(`/dashboard/entries/${built.id}/build`);
     await expect(page.locator('c-builder[data-ready]')).toBeAttached();
     await expect(order).toHaveText('Order');

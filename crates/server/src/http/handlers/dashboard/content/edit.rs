@@ -346,6 +346,10 @@ pub async fn in_the_sites_look(
         return Ok(page.for_preview());
     }
     let now = Timestamp::from_unix_millis(laravel::now().timestamp().as_millisecond());
+    let mut note = visit.text(texts.0)?;
+    if visitors::Changed::on(&visit.request).may_change_entries() {
+        note = format!("{note} {}", visit.text("preview-plugins")?);
+    }
     let page = visitors::preview(visitors::Previewed {
         post: &entry.post,
         title: &draft.title,
@@ -355,7 +359,7 @@ pub async fn in_the_sites_look(
         pictures: &entry.pictures,
         icons: &entry.icons,
         at: entry.post.published_at.unwrap_or(now),
-        note: &visit.text(texts.0)?,
+        note: &note,
         back: (&visit.text(texts.1)?, &page_of(entry.id)),
         language: visit.language.tag(),
     })

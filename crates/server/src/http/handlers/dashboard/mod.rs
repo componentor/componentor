@@ -22,6 +22,10 @@ mod media;
 mod menus;
 mod passkey;
 mod password;
+#[cfg(unix)]
+mod personal_data;
+#[cfg(unix)]
+mod plugins;
 mod preview;
 mod profile;
 mod settings;
@@ -81,6 +85,10 @@ pub fn routes(route: &mut Router) {
         icons::routes(route);
         leads::routes(route);
         menus::routes(route);
+        #[cfg(unix)]
+        personal_data::routes(route);
+        #[cfg(unix)]
+        plugins::routes(route);
         templates::routes(route);
         preview::routes(route);
         settings::routes(route);

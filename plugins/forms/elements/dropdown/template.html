@@ -1,0 +1,1 @@
+<label><span>{{ label }}{% if not required %} <small>{{ t.optional }}</small>{% end %}</span>{% if help %}<small>{{ help }}</small>{% end %}<select name="{{ element.id }}" required="{% if required %}required{% end %}"><option value="">{{ t.choose }}</option>{{ inside }}</select></label>

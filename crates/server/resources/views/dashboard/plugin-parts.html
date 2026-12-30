@@ -1,0 +1,14 @@
+{# What the two pages about plugins share. #}
+{% from "server::dashboard.parts" import icon %}
+
+{# One line of either list. What the plugin calls something is never a part of what the site says. #}
+{% macro line(one) %}<span>{{ one.text }}{% if one.is_new %} <span class="tag">{{ t("may-new") }}</span>{% endif %}{% if one.own %}<small>{{ t("plugin-own-words") }} <q><bdi>{{ one.own }}</bdi></q></small>{% endif %}{% if one.is_sensitive %}<small>{{ t("may-sensitive") }}</small>{% endif %}</span>{% endmacro %}
+
+{# What a plugin may do, the sensitive things first. #}
+{% macro may(all) %}{% if all %}<ul class="may">{% for one in all %}<li>{{ icon("alert" if one.is_sensitive else "check") }}{{ line(one) }}</li>{% endfor %}</ul>{% else %}<p class="help">{{ t("may-nothing") }}</p>{% endif %}{% endmacro %}
+
+{# What it adds to the site. #}
+{% macro brings(all) %}<ul class="may">{% for one in all %}<li>{{ icon("plugins") }}{{ line(one) }}</li>{% endfor %}</ul>{% endmacro %}
+
+{# Who made it, as far as its signature says. #}
+{% macro made_by(signed) %}{% if signed.kind == "other" %}{{ t("signed-by-other", name=signed.name) }}{% else %}{{ t("signed-by-" ~ signed.kind) }}{% endif %}{% endmacro %}

@@ -3,7 +3,7 @@
 import { MOD, api, carry, element, go, hear, letGoLate, letters, live, on } from './building.js';
 import { templatesPort } from './servers.js';
 import { photo, put } from './pictures.js';
-import { check, expect, join, PHONE, press, test } from './support.js';
+import { check, expect, join, notice, PHONE, press, test } from './support.js';
 
 test.use({ baseURL: async ({}, use, info) => use(`http://localhost:${templatesPort(info)}`) });
 test.describe.configure({ mode: 'default' });
@@ -146,6 +146,8 @@ test('a footer is written as code, and looked at before it is published', async 
   await check(page, 'templates');
   await page.getByRole('button', { name: 'More for Footer' }).click();
   await page.getByRole('button', { name: 'Take off the site' }).click();
+  // Leaving before the answer could break it off.
+  await notice(page).toContainText('It’s off the site');
   await page.goto(address);
   await expect(page.locator('footer.part')).toHaveCount(0);
 });

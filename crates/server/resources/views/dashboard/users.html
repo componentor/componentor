@@ -4,7 +4,8 @@
 {% block title %}{{ t("menu-users") }}{% endblock %}
 {% block actions %}{% if page.may_invite %}<a class="button button-solid" href="/dashboard/users/invite">{{ t("invite") }}</a>{% endif %}{% endblock %}
 {% block content %}<h1 class="hide">{{ t("menu-users") }}</h1>
-{% if page.new_link %}<div class="notice" role="status">{{ icon("link") }}<div><b>{{ t("invited-title") }}</b><p>{{ t("invited-text") }}</p></div>
+{% if page.left %}<div class="notice" role="status">{{ icon("info") }}<div><b>{{ t("left-in-plugins", name=page.left.name) }}</b><p>{{ t("left-in-plugins-text", plugins=page.left.plugins) }}</p></div>{% if page.left.may_open %}<div class="buttons"><a class="button button-line" href="/dashboard/personal-data">{{ t("left-in-plugins-look") }}</a></div>{% endif %}</div>{% endif %}
+{% if page.new_link %}<div class="notice" role="status">{{ icon("link") }}<div><b>{{ t("invited-title") }}</b><p>{{ t("invited-emailed", email=page.sent_to) if page.sent_to else t("invited-text") }}</p></div>
 <div class="notice-field"><label class="hide" for="link">{{ t("invited-link") }}</label><input class="input" id="link" value="{{ page.new_link }}" readonly><button class="button button-line" type="button" data-copy="link" data-copied="{{ t("copied") }}" hidden>{{ t("copy") }}</button></div></div>{% endif %}
 <div class="list"><table class="table"><caption class="hide">{{ t("menu-users") }}</caption>
   <thead><tr><th class="cell-title" scope="col">{{ t("column-name") }}</th><th class="cell-status" scope="col">{{ t("role") }}</th><th class="cell-when" scope="col">{{ t("last-signed-in") }}</th></tr></thead>

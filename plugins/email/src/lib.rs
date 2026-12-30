@@ -3,27 +3,32 @@
 //! It sends one email through the supplier that is chosen in its settings, and gives the same answers whoever that
 //! is. Waiting, trying again and keeping what is unsent belong to whoever uses it.
 //!
-//! Until the plugin sandbox exists it is built in, but it gets only what a sandboxed plugin would get: its own
-//! settings, and connections to the chosen supplier. It doesn't use Laravel, so it has no way to anything else.
+//! A site runs it in the plugin sandbox, where the site makes the connections and keeps the keys: the crate in `sandbox/`
+//! is the plugin itself, and has this one in it. Our own server has it built in. There it gets only what it would get in the
+//! sandbox: its own settings, and connections to the chosen supplier. It doesn't use Laravel, so it has no way to anything
+//! else.
 
 mod message;
+mod mime;
 mod network;
 mod report;
 mod settings;
 mod supplier;
 pub mod suppliers;
+mod words;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::SystemTime;
 
 pub use self::message::{Address, Checked, Field, Message};
-#[cfg(feature = "testing")]
+#[cfg(all(feature = "testing", not(target_family = "wasm")))]
 pub use self::network::StandIn;
 pub use self::network::{Connection, Host, Method, Network, NetworkError, Request, Response};
 pub use self::report::{Call, Failure, ReportError, Why};
 pub use self::settings::{Kind, Secret, Setting, Settings, SettingsError, Wrong};
 pub use self::supplier::{Abilities, Context, Later, Outcome, Problem, Reason, Supplier};
+pub use self::words::Words;
 
 /// What the app that uses the plugin tells it about where it runs.
 #[derive(Debug, Clone, Default)]
@@ -32,8 +37,20 @@ pub struct Surroundings {
     /// computer.
     pub development: bool,
     /// Where the connections go instead.
-    #[cfg(feature = "testing")]
+    #[cfg(all(feature = "testing", not(target_family = "wasm")))]
     pub stand_in: Option<StandIn>,
+}
+
+/// The time. In the sandbox there is no clock, and the site says it.
+pub(crate) fn now() -> SystemTime {
+    #[cfg(not(target_family = "wasm"))]
+    let now = SystemTime::now();
+    #[cfg(target_family = "wasm")]
+    let now = {
+        let since = componentor_plugin_sdk::now().ok().and_then(|now| now.try_into().ok());
+        SystemTime::UNIX_EPOCH + std::time::Duration::from_millis(since.unwrap_or_default())
+    };
+    now
 }
 
 /// The suppliers to choose from.
@@ -94,9 +111,9 @@ impl Sender {
         let settings = Settings::check(supplier.settings(), values)?;
         supplier.check(&settings, surroundings.development)?;
         let hosts = supplier.hosts(&settings);
-        #[cfg(feature = "testing")]
+        #[cfg(all(feature = "testing", not(target_family = "wasm")))]
         let network = Network::new(hosts, surroundings.stand_in);
-        #[cfg(not(feature = "testing"))]
+        #[cfg(any(not(feature = "testing"), target_family = "wasm"))]
         let network = Network::new(hosts);
         Ok(Self {
             supplier: Arc::clone(supplier),

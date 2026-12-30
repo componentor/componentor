@@ -12,9 +12,9 @@
   "example": {
     "style": { "base": { "columns": 3 } },
     "slots": { "default": [
-      { "type": "core/paragraph", "props": { "text": "One" } },
-      { "type": "core/paragraph", "props": { "text": "Two" } },
-      { "type": "core/paragraph", "props": { "text": "Three" } }
+      { "type": "core/paragraph", "props": { "text": { "en": "One", "nb": "Én" } } },
+      { "type": "core/paragraph", "props": { "text": { "en": "Two", "nb": "To" } } },
+      { "type": "core/paragraph", "props": { "text": { "en": "Three", "nb": "Tre" } } }
     ] }
   }
 }

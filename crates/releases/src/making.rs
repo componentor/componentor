@@ -9,7 +9,7 @@ use base64::prelude::BASE64_STANDARD;
 
 use componentor_migrations::Release;
 
-use crate::keys::{PublicKey, Trust, signed};
+use crate::keys::{PluginSignature, PublicKey, Trust, signed, signed_plugin};
 use crate::list::{
     Download, Envelope, List, Platform, Refused, Signature, Withdrawn, Written, WrittenFile, WrittenRelease,
 };
@@ -80,6 +80,29 @@ impl SecretKey {
         }
     }
 
+    /// Both signatures of a message, as text.
+    fn sign_both(&self, message: &[u8]) -> (String, String) {
+        let (ed25519, ml_dsa_65) = self.pairs();
+        let mut second = vec![0; ML_DSA_65_SIGNING.signature_len()];
+        let length = ml_dsa_65.sign(message, &mut second).expect("a message can be signed");
+        second.truncate(length);
+        (
+            BASE64_STANDARD.encode(ed25519.sign(message)),
+            BASE64_STANDARD.encode(second),
+        )
+    }
+
+    /// Sign the list of a plugin's files.
+    ///
+    /// # Panics
+    ///
+    /// Panics when AWS-LC can't sign, which has no reason to happen.
+    #[must_use]
+    pub fn sign_plugin(&self, files: &str) -> PluginSignature {
+        let (ed25519, ml_dsa_65) = self.sign_both(&signed_plugin(files));
+        PluginSignature { ed25519, ml_dsa_65 }
+    }
+
     /// The file `releases.json` for a list.
     ///
     /// # Panics
@@ -87,17 +110,13 @@ impl SecretKey {
     /// Panics when AWS-LC can't sign, which has no reason to happen.
     #[must_use]
     pub fn sign(&self, list: &str) -> String {
-        let (ed25519, ml_dsa_65) = self.pairs();
-        let message = signed(list);
-        let mut second = vec![0; ML_DSA_65_SIGNING.signature_len()];
-        let length = ml_dsa_65.sign(&message, &mut second).expect("a list can be signed");
-        second.truncate(length);
+        let (ed25519, ml_dsa_65) = self.sign_both(&signed(list));
         let envelope = Envelope {
             list: list.to_owned(),
             signatures: vec![Signature {
                 key: self.name.clone(),
-                ed25519: BASE64_STANDARD.encode(ed25519.sign(&message)),
-                ml_dsa_65: BASE64_STANDARD.encode(second),
+                ed25519,
+                ml_dsa_65,
             }],
         };
         let mut text = serde_json::to_string_pretty(&envelope).expect("it's plain data");
