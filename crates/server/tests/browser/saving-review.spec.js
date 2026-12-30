@@ -149,8 +149,8 @@ test('B. words that a window of 0.3.0 kept come to what somebody else wrote ther
   expect(`${await notices(page)}\n${await stored(page, id)}`).toContain('by Bea');
   await bea.context.close();
   quiet(problems);
-  // The editor of 0.3.0 tells the tools of 0.4.0 nothing about itself.
-  problems.splice(0, Infinity, ...problems.filter((one) => !/saver|destructur/.test(one)));
+  // The editor of 0.3.0 tells the tools of 0.4.0 nothing about itself, and marks a button that isn't on the page any more.
+  problems.splice(0, Infinity, ...problems.filter((one) => !/saver|destructur|setAttribute/.test(one)));
 });
 
 const call = (page, name, input = {}) => page.evaluate(async ([name, input]) => {
@@ -238,6 +238,60 @@ for (const [name, editor] of Object.entries(EDITORS)) {
       }).toPass({ timeout: 10_000 });
       expect(await notices(page)).toBe('');
       await kari.context.close();
+      quiet(problems);
+    });
+  }
+
+  // The end of somebody's last word is held back until the cursor of somebody else stands right after the rest of it.
+  test(`D3. ${name}: the last letter of a word arrives while somebody else's cursor stands after the others: both words stay whole`, async ({ page, browser, browserName, baseURL, problems }) => {
+    const { id } = await open(page, browserName, editor);
+    const bea = await another(browser, browserName, baseURL);
+    await editor.write(page, 'Third one', '');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(' ann2');
+    await expect.poll(() => stored(page, id)).toContain('ann2"');
+    await isSaved(page);
+    await page.evaluate(() => {
+      const send = window.fetch;
+      const held = new Promise((go) => { window.release = go; });
+      window.fetch = async (address, more) => {
+        if (/\/edits$/.test(String(address))) await held;
+        return send(address, more);
+      };
+    });
+    await page.keyboard.type('q');
+    await editor.go(bea.page, id);
+    await editor.write(bea.page, 'ann2', '');
+    expect(await stored(bea.page, id)).not.toContain('ann2q');
+    await page.evaluate(() => window.release());
+    await expect.poll(() => editor.screen(bea.page)).toContain('ann2q');
+    await bea.page.keyboard.type(' bea3q');
+    await isSaved(bea.page);
+    await expect.poll(() => stored(page, id)).toContain('ann2q bea3q"');
+    for (const one of [page, bea.page]) await expect.poll(() => editor.screen(one)).toContain('ann2q bea3q');
+    expect(`${await notices(page)}${await notices(bea.page)}`).toBe('');
+    await bea.context.close();
+    quiet(problems);
+  });
+
+  for (const [where, steps, words, more, both] of [
+    ['in the middle of a text', 5, 'Firstly one', null, 'Firstly bea one'],
+    ['in a text that is moved too', 9, 'First ones', (block, after) => ({ do: 'move', block, at: { after } }), 'First ones bea'],
+    ...(name === 'builder' ? [['in a text that looks different too, and has words before that', 9, 'My first ones', (block) => ({ do: 'set_style', block, style: { base: { textAlign: 'center' } } }), 'My first ones bea']] : []),
+  ]) {
+    test(`D4. ${name}: somebody else goes on with the word before a cursor ${where}: what is typed there comes after their word`, async ({ page, browserName, problems }) => {
+      const { id } = await open(page, browserName, editor);
+      await editor.write(page, 'First one', '');
+      for (let back = 9; back > steps; back -= 1) await page.keyboard.press('ArrowLeft');
+      const { version, content } = await entryOf(page, id);
+      const [first, second] = content.root.flatMap((one) => one.slots?.default ?? [one]);
+      const edits = [{ do: 'replace_text', block: first.id, text: words }, ...(more ? [more(first.id, second.id)] : [])];
+      await api(page, 'POST', `/entries/${id}/edits`, { version, edits });
+      await expect.poll(() => editor.screen(page)).toContain(words);
+      await page.keyboard.type(' bea');
+      await isSaved(page);
+      await expect.poll(() => stored(page, id)).toContain(`"${both}"`);
+      expect(await notices(page)).toBe('');
       quiet(problems);
     });
   }

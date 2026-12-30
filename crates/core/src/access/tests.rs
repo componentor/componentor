@@ -228,13 +228,18 @@ fn only_administrators_and_tools_they_let_make_content_types() {
     };
     for (role, _) in roles::BUILT_IN {
         for (through, may) in [
-            (Through::Dashboard, true),
-            (ai(EVERYTHING), true),
-            (ai(no_types), false),
-            (ai(Permissions::default()), false),
+            (Through::Dashboard, &Action::TYPES[..]),
+            // A tool changes the draft, and people do the rest.
+            (ai(EVERYTHING), &[Action::CreateType, Action::ChangeType]),
+            (ai(no_types), &[]),
+            (ai(Permissions::default()), &[]),
         ] {
-            let result = access(role, through, true).check(Action::CreateType, &Subject::of_type("recipe"));
-            assert_eq!(result.is_ok(), may && role == "administrator", "{role}");
+            let access = access(role, through, true);
+            for action in Action::TYPES {
+                let result = access.check(action, &Subject::of_type("recipe"));
+                let expected = may.contains(&action) && role == "administrator";
+                assert_eq!(result.is_ok(), expected, "{role}, {}", action.as_str());
+            }
         }
     }
     let refused = access("administrator", ai(no_types), true).check(Action::CreateType, &Subject::of_type("recipe"));

@@ -5,20 +5,22 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use serde_json::Value as Json;
+use serde_json::{Map, Value as Json};
 
 use super::body::{Body, Clash, Overtaken, Part, overlaps};
 use super::entry::{EntryView, Loaded, State, Version, Writing};
 use super::past::Past;
 use super::saving::{self, Save};
 use super::undo::QUIET_MILLIS;
-use super::{Content, EntryEdit, Host, NewEntry, check_slug, until_written};
+use super::{Content, EntryEdit, Host, NewEntry, RowEdit, check_slug, until_written};
 use crate::access::{Access, Action, Caller, Subject};
 use crate::content::fields::{CONTENT, MAIN_PICTURE};
-use crate::content::{MayEdit, Post, PostStatus, design, language, post, post_type};
+use crate::content::{MayEdit, Post, PostStatus, design, fields, language, post, post_type};
 use crate::page::{BlockId, Edit, Page, What, numbered, tokens_for};
 use crate::ports::Storage;
 use crate::record::Kind;
+use crate::schema::Location;
+use crate::schema::rows::{self, ROW_ID, RowPlace};
 use crate::{Actor, Error, Id, Result, Timestamp};
 
 /// The most edits in one call.
@@ -33,6 +35,8 @@ pub struct EditedEntry {
     pub entry: EntryView,
     /// The ids of the elements that were inserted, one for each `insert`, `duplicate` and `wrap`.
     pub inserted: Vec<BlockId>,
+    /// The places of the rows that were added, one for each `add_row` and `duplicate_row`.
+    pub inserted_rows: Vec<String>,
     /// The parts that were changed since the version the edit started from, and that this edit has now
     /// changed again. `theirs` is what they said. It's also in the history. The caller can be the one who
     /// changed them, in another window.
@@ -47,7 +51,11 @@ impl EditedEntry {
     pub fn to_json(&self) -> Json {
         with_entry(
             &self.entry,
-            saving::answer(&self.inserted, &self.overwritten, &self.changed_by_others),
+            saving::answer(
+                (&self.inserted, &self.inserted_rows),
+                &self.overwritten,
+                &self.changed_by_others,
+            ),
         )
     }
 }
@@ -250,16 +258,19 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         };
         let seen = save.filter(|_| !access.is_ai());
         let with_others = match (seen, changes) {
-            (Some(save), Changes::Edits(edits)) => save.with_others(edits, &now.page),
+            (Some(save), Changes::Edits(edits)) => {
+                let location = Location::PostType(before.state.post.post_type.clone());
+                save.with_others(edits, now, &fields::of(self.storage, &location).await?)
+            }
             _ => None,
         };
-        let (body, touched, inserted) = match changes {
+        let (body, touched, (inserted, inserted_rows)) = match changes {
             Changes::Edits(edits) => self.apply_edits(now, with_others.as_ref().map_or(edits, |(edits, _)| edits))?,
             Changes::Text(text) => {
                 let edited = now.page.edited_as_text(&others.base, text, self.host)?;
                 let mut body = now.clone();
                 body.page = edited.page;
-                (body, on_blocks(edited.touched), edited.inserted)
+                (body, on_blocks(edited.touched), (edited.inserted, Vec::new()))
             }
         };
         self.check_tokens(&access, &now.page, &body.page).await?;
@@ -283,7 +294,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         for (part, by) in &others.parts {
             let over = others.written_over(&access, &touched, part, by);
             // The caller hasn't seen what others wrote in the same text either, and it's still there.
-            let is_both = matches!(part, Part::Block(id, What::Text) if both.contains(id));
+            let is_both = both.contains(part);
             if over.is_empty() || is_both {
                 elsewhere.push(part.clone());
             }
@@ -320,7 +331,11 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         let overwritten = self.sendable(&before.state.post.post_type, clashes).await?;
         let mut builder = self.builder(access.actor(), &[&before])?;
         if let Some(save) = save {
-            builder.save(save.done(id, access.user(), saving::answer(&inserted, &overwritten, &elsewhere)));
+            builder.save(save.done(
+                id,
+                access.user(),
+                saving::answer((&inserted, &inserted_rows), &overwritten, &elsewhere),
+            ));
         }
         let writing = Writing {
             before: &before,
@@ -337,6 +352,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
             before: before.version,
             entry: self.view(&access, &written).await?,
             inserted,
+            inserted_rows,
             overwritten,
             changed_by_others: elsewhere,
         })))
@@ -365,10 +381,11 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         }
     }
 
-    fn apply_edits(&self, now: &Body, edits: &[EntryEdit]) -> Result<(Body, BTreeSet<Part>, Vec<BlockId>)> {
+    fn apply_edits(&self, now: &Body, edits: &[EntryEdit]) -> Result<(Body, BTreeSet<Part>, Added)> {
         let mut body = now.clone();
         let mut touched = BTreeSet::new();
         let mut on_page: Vec<(usize, &Edit)> = Vec::new();
+        let mut rows = Vec::new();
         for (index, edit) in edits.iter().enumerate() {
             match edit {
                 EntryEdit::Title(title) => {
@@ -388,8 +405,19 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
                     if name == CONTENT {
                         return Err(Error::Invalid(format!("`{CONTENT}` isn't changed as a field")));
                     }
-                    body.fields.insert(name.clone(), value.clone());
-                    touched.insert(Part::Field(name.clone()));
+                    let place = rows::now(&body.fields, name).unwrap_or_else(|| name.clone());
+                    let mut value = value.clone();
+                    let was = rows::at(&body.fields, &place);
+                    rows::with_ids(&mut value, was, &place, &mut rows::ids(&body.fields));
+                    rows::set(&mut body.fields, &place, value)
+                        .map_err(|error| numbered(index + 1, edits.len(), error))?;
+                    touched.insert(Part::Field(place));
+                }
+                EntryEdit::Row(edit) => {
+                    let new = self
+                        .edit_row(&mut body.fields, edit, &mut touched)
+                        .map_err(|error| numbered(index + 1, edits.len(), error))?;
+                    rows.extend(new);
                 }
                 EntryEdit::Page(edit) => on_page.push((index + 1, edit)),
             }
@@ -401,7 +429,57 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
             inserted = edited.inserted;
             touched.extend(on_blocks(edited.touched));
         }
-        Ok((body, touched, inserted))
+        Ok((body, touched, (inserted, rows)))
+    }
+
+    /// Do an edit of a row. Gives the place of a new one.
+    fn edit_row(
+        &self,
+        fields: &mut Map<String, Json>,
+        edit: &RowEdit,
+        touched: &mut BTreeSet<Part>,
+    ) -> Result<Option<String>> {
+        let list = |place: &str| rows::split(place).0.to_owned();
+        let place = match edit {
+            RowEdit::Remove(row) => {
+                let place = rows::now(fields, row).unwrap_or_else(|| row.clone());
+                rows::remove(fields, &place)?;
+                touched.insert(Part::Field(place));
+                return Ok(None);
+            }
+            RowEdit::Move(row, to) => {
+                let was = rows::now(fields, row).unwrap_or_else(|| row.clone());
+                let place = rows::move_to(fields, &was, to)?;
+                touched.insert(Part::Order(list(&place)));
+                return Ok(None);
+            }
+            RowEdit::Add(row, to) => {
+                let mut row = Json::Object(row.clone());
+                let mut taken = rows::ids(fields);
+                let own = rows::ids(&Map::from_iter([(String::new(), Json::Array(vec![row.clone()]))]));
+                if let Some(id) = own.intersection(&taken).next() {
+                    return Err(Error::Invalid(format!("there is a row {id} already")));
+                }
+                match rows::row_id(&row).map(str::parse::<BlockId>).transpose()? {
+                    Some(id) => drop(taken.insert(id)),
+                    None => row[ROW_ID] = BlockId::generate(self.host)?.as_str().into(),
+                }
+                let place = rows::row_id(&row).unwrap_or_default().to_owned();
+                rows::with_ids(&mut row, None, &place, &mut taken);
+                rows::insert(fields, row, to)?
+            }
+            RowEdit::Duplicate(row, to) => {
+                let place = rows::now(fields, row).unwrap_or_else(|| row.clone());
+                let mut copy = rows::at(fields, &place)
+                    .filter(|copy| rows::row_id(copy).is_some())
+                    .cloned()
+                    .ok_or_else(|| rows::gone(row))?;
+                rows::as_copy(&mut copy, BlockId::generate(self.host)?, &mut rows::ids(fields));
+                rows::insert(fields, copy, to.as_ref().unwrap_or(&RowPlace::After(place)))?
+            }
+        };
+        touched.insert(Part::Field(place.clone()));
+        Ok(Some(place))
     }
 
     /// What was changed since the caller's version, with who changed each part last. It can be the caller, in another
@@ -412,19 +490,28 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         let base = past.version_after(start).ok_or(Error::NotFound)?;
         let first = past.states([base]).at(base).await?;
         let last = past.who_changed(start).await?;
-        let mut parts = Vec::new();
+        let (mut parts, mut moved) = (Vec::new(), BTreeMap::new());
         for part in first.body.changes(&now.state.body) {
             // Something that was taken away and put back is as whoever put it back left it, though nobody changed its text.
             let back = match &part {
                 Part::Block(id, _) => last.get(&Part::Block(*id, What::Added)),
                 _ => None,
             };
-            if let Some(by) = back.into_iter().chain(last.get(&part)).max_by_key(|(_, at)| *at) {
+            // A row that went and came again as a whole can differ in one field from what it was.
+            let around = last
+                .iter()
+                .filter(|(other, _)| part.place().is_some() && overlaps(&part, other));
+            let all = back.into_iter().chain(last.get(&part)).chain(around.map(|(_, by)| by));
+            if let Some(by) = all.max_by_key(|(_, at)| *at) {
+                if let Some(inside) = first.body.in_moved_row(&now.state.body, &part) {
+                    moved.insert(part.clone(), inside);
+                }
                 parts.push((part, by.clone()));
             }
         }
         Ok(Others {
             parts,
+            moved,
             last,
             base: first.body.page.clone(),
         })
@@ -465,13 +552,12 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
 
     /// Leave out of `clashes` the values that may not be sent.
     pub(super) async fn sendable(&self, post_type: &str, mut clashes: Vec<Clash>) -> Result<Vec<Clash>> {
-        use crate::content::fields;
-        if clashes.iter().any(|clash| matches!(clash.part, Part::Field(_))) {
-            let location = crate::schema::Location::PostType(post_type.to_owned());
+        if clashes.iter().any(|clash| clash.part.place().is_some()) {
+            let location = Location::PostType(post_type.to_owned());
             let schema = fields::of(self.storage, &location).await?;
             for clash in &mut clashes {
-                if let Part::Field(name) = &clash.part
-                    && fields::sent(&schema, name, Json::Null).is_none()
+                if let Some(place) = clash.part.place()
+                    && fields::sent(&schema, place, Json::Null).is_none()
                 {
                     (clash.theirs, clash.yours) = (Json::Null, Json::Null);
                 }
@@ -489,9 +575,15 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
 /// Who changed something, and when.
 type By = (Actor, Timestamp);
 
+/// The ids of the elements that were inserted, and the places of the rows that were added.
+type Added = (Vec<BlockId>, Vec<String>);
+
 /// What others changed: each part, with who changed it last and when.
 struct Others {
     parts: Vec<(Part, By)>,
+    /// What they changed in the rows of `parts` that they put in another list. Where a row is, is nothing that somebody who writes
+    /// in it writes over.
+    moved: BTreeMap<Part, Vec<Part>>,
     /// Who changed each part last, also of an element that is new.
     last: BTreeMap<Part, By>,
     /// The page as the caller had it.
@@ -503,6 +595,7 @@ impl Others {
     fn none(now: &Body) -> Self {
         Self {
             parts: Vec::new(),
+            moved: BTreeMap::new(),
             last: BTreeMap::new(),
             base: now.page.clone(),
         }
@@ -512,7 +605,8 @@ impl Others {
     fn who(&self, part: &Part) -> Option<By> {
         let exact = self.last.get(part);
         let Some(block) = part.block() else {
-            return exact.cloned();
+            let all = self.last.iter().filter(|(other, _)| overlaps(part, other));
+            return all.map(|(_, by)| by).max_by_key(|by| by.1).cloned();
         };
         // Whoever puts an element back is behind all that it says.
         let added = self.last.get(&Part::Block(block, What::Added));
@@ -533,6 +627,12 @@ impl Others {
     /// When an element is new since, that is what they touched of it. Someone who made it and has been alone with it
     /// knows what it says, also when they send the version from before it: but not a person, who can have two windows.
     fn written_over(&self, access: &Access, touched: &BTreeSet<Part>, part: &Part, by: &By) -> Vec<(Part, By)> {
+        if let Some(inside) = self.moved.get(part) {
+            let mine = inside
+                .iter()
+                .filter(|one| touched.iter().any(|mine| overlaps(mine, one)));
+            return mine.map(|one| (one.clone(), by.clone())).collect();
+        }
         let mine: Vec<&Part> = touched.iter().filter(|mine| overlaps(mine, part)).collect();
         let is_removal = |part: &Part| matches!(part, Part::Block(_, What::Removed));
         let Part::Block(block, What::Added) = part else {

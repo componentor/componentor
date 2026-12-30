@@ -13,9 +13,8 @@ use componentor_core::content::menu::LOCATIONS;
 use componentor_core::content::post_type::{self, Editor};
 use componentor_core::content::template::{self, Part, Rule};
 use componentor_core::operations::Designs;
-use componentor_core::page::{Elements, EntryList, Folder};
-use componentor_core::schema::{Field, FieldType, Location, MAIN_PICTURE};
-use componentor_core::visitors::shown_as;
+use componentor_core::page::{Elements, EntryList, Folder, Offer, design_of_one};
+use componentor_core::schema::{Field, FieldType, Location};
 use componentor_core::{Error, Timestamp};
 use laravel::prelude::*;
 use serde_json::{Value as Json, json};
@@ -26,7 +25,7 @@ use super::menus;
 use super::templates::Places;
 use super::visit::Visit;
 use crate::api::ServerHost;
-use crate::changes::id;
+use crate::changes::{SystemRandom, id};
 use crate::http::handlers::visitors;
 
 /// The core, as `build.rs` made it.
@@ -200,6 +199,7 @@ fn texts(visit: &Visit) -> laravel::Result<serde_json::Map<String, Json>> {
         "mark-value",
         "undone-by-you",
         "close",
+        "color-wrong",
         "no-title",
         "page-details",
         "picture",
@@ -215,7 +215,7 @@ fn texts(visit: &Visit) -> laravel::Result<serde_json::Map<String, Json>> {
     ];
     let names = ALL.lines().filter_map(|line| line.split_once(" = "));
     let ours = names.map(|(name, _)| name).filter(|name| name.starts_with("build-"));
-    let mut texts = content::texts(visit, ours.chain(MORE.iter().copied()))?;
+    let mut texts = content::texts(visit, ours.chain(MORE.iter().copied()).chain(content::ROW_TEXTS))?;
     texts.extend(content::review_texts(visit)?);
     // Here everything is about building.
     Ok(texts
@@ -358,7 +358,8 @@ fn now() -> Timestamp {
     Timestamp::from_unix_millis(laravel::now().timestamp().as_millisecond())
 }
 
-/// The types that a list can show, each with the fields that have something to show by themselves.
+/// The types that a list can show, each with what there is to show of its fields, and a page around one of them that shows all
+/// of that.
 async fn types_of(visit: &Visit, desk: &Desk) -> laravel::Result<Json> {
     let mut types = post_type::list(desk.storage()).await?;
     types.retain(|ty| !ty.hidden && ty.name != template::TYPE);
@@ -367,10 +368,15 @@ async fn types_of(visit: &Visit, desk: &Desk) -> laravel::Result<Json> {
     let mut all = Vec::new();
     for (ty, fields) in types.iter().zip(fields) {
         let filters: Json = fields.0.iter().filter_map(filter).collect();
-        let fields = fields.0.iter().filter(|field| field.name != MAIN_PICTURE);
-        let fields = fields
-            .filter_map(|field| Some(json!({ "name": field.name, "label": field.label, "as": shown_as(&field.ty)? })));
-        all.push(json!({ "value": ty.name, "label": content::name_of(visit, ty)?, "fields": fields.collect::<Json>(), "filters": filters }));
+        let offers = fields.offers();
+        let design = match offers.is_empty() {
+            true => None,
+            false => Some(design_of_one(&offers, desk.elements(), &SystemRandom)?.to_text(false)),
+        };
+        all.push(json!({
+            "value": ty.name, "label": content::name_of(visit, ty)?, "filters": filters, "design": design,
+            "fields": Offer::all_to_json(&offers),
+        }));
     }
     Ok(all.into())
 }

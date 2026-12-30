@@ -16,6 +16,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use super::content::{self, Desk, Names, When, Who, caller, no, page_of, sent, state, value};
+use super::types::on_site;
 use super::visit::{Visit, go};
 use crate::api::ServerHost;
 use crate::people::Person;
@@ -344,6 +345,17 @@ pub async fn create(host: Inject<ServerHost>, session: Session, request: Request
         .collect();
     if !rules.is_empty() {
         fields.insert(WHERE.to_owned(), rules.iter().map(Rule::to_json).collect());
+    }
+    if let Some(ty) = ty.filter(|ty| !["post", "page"].contains(&ty.name.as_str())) {
+        // It begins with the fields that the type has, which nothing else would show.
+        let new = NewEntry {
+            language,
+            ..on_site::new_design(&desk, ty, content::name_of(&visit, ty)?).await?
+        };
+        return match desk.content().create(&caller(person), &new).await {
+            Ok(entry) => go(&page_of(entry.id)),
+            Err(error) => no(&visit, error, PAGE).await,
+        };
     }
     let new = NewEntry {
         post_type: template::TYPE.to_owned(),

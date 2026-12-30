@@ -102,7 +102,7 @@ document.addEventListener('submit', (event) => {
 
 document.addEventListener('click', (event) => {
   const link = event.target.closest?.('a[href]');
-  if (!link || !waiting || link.matches('[data-pick]') || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  if (!link || !waiting || link.matches('[data-pick], [data-choose]') || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
   leave(() => location.assign(link.href));
 });

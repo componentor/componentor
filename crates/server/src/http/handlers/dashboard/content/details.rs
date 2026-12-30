@@ -8,7 +8,7 @@ use componentor_core::content::template::{self, Part};
 use componentor_core::content::{Post, PostStatus, PostType, fields, language};
 use componentor_core::operations::{EntryView, Find};
 use componentor_core::page::Look;
-use componentor_core::schema::{Field, FieldType, Fields, Location, MAIN_PICTURE};
+use componentor_core::schema::{Field, FieldType, Fields, Layout, Location, MAIN_PICTURE, Target};
 use componentor_core::visitors::{Visitors, description_of};
 use componentor_core::{Error, Id};
 use laravel::config::config;
@@ -54,6 +54,7 @@ impl Details {
         let schema = fields::of(&desk.storage, &Location::PostType(ty.name.clone())).await?;
         let (fields, later) = shown(visit, ty, &schema, entry)?;
         let (for_search, fields): (Vec<_>, Vec<_>) = fields.into_iter().partition(|field| field.is_for_search);
+        let has_rows = fields.iter().any(|field| field.is_wide);
         let visitors = Visitors::new(&desk.storage, desk.elements().clone())
             .await?
             .ok_or(Error::NotFound)?;
@@ -105,8 +106,9 @@ impl Details {
             only_one_language => language::list(&desk.storage).await?.len() < 2,
             author => entry.post.author_id.map(|id| author.get(id)),
             published => entry.post.published_at.filter(|_| state != "draft").map(|at| When::new(visit, at)),
-            hierarchical => ty.hierarchical, parent => entry.parent.map(|id| id.to_string()), parents,
-            fields, for_search, later, live, front, start => description_of(&entry.page), site_title => site::title().await?,
+            hierarchical => ty.hierarchical, only_inside => ty.only_inside, parent => entry.parent.map(|id| id.to_string()), parents,
+            fields, for_search, has_rows, later, live, front, start => description_of(&entry.page),
+            site_title => site::title().await?,
             site_is_hidden => visitors.search().hidden, site_about => visitors.search().description(&entry.post.language),
             in_trash => is_in_trash,
             may_edit => opened.can_be_changed(),
@@ -132,7 +134,7 @@ impl Details {
 
 /// What someone fills in for a field. `kind` says which part in the template.
 #[derive(Debug, Serialize)]
-struct Shown {
+pub(in super::super) struct Shown {
     name: String,
     label: String,
     help: String,
@@ -144,11 +146,32 @@ struct Shown {
     longest: Option<u64>,
     step: &'static str,
     choices: Vec<(String, String)>,
-    value: Json,
     /// Whether it's what we ask about search engines, on every site.
     is_for_search: bool,
     /// `{ "field": …, "is": [ … ] }`, as text for the script.
     show_when: Option<String>,
+    /// Whether it holds others: fields, rows, or what it points at. The rest is only for those.
+    holds: bool,
+    /// Whether it needs the width of the page.
+    is_wide: bool,
+    /// The names on the way to it, such as `days.talks`. A row can move between the lists that have the same.
+    shape: String,
+    /// The kinds of row, each with its fields. A group has one.
+    rows: Vec<RowKind>,
+    /// What it can point at: `posts`, `terms` or `users`, and which of them.
+    to: Option<&'static str>,
+    only: Vec<String>,
+    several: bool,
+    /// What the button says that adds a row, when it has its own words.
+    add_label: String,
+}
+
+#[derive(Debug, Serialize)]
+struct RowKind {
+    /// Its name, which is empty when there is only one kind.
+    name: String,
+    label: String,
+    fields: Vec<Shown>,
 }
 
 /// The fields that can be filled in here, and the names of the others that hold something.
@@ -166,12 +189,18 @@ fn shown(
         if field.ty == FieldType::Page || is_for_others {
             continue;
         }
+        // What may not leave the site can't be filled in either, and neither can what holds it.
+        let is_sent = fields::sent(schema, &field.name, Json::Null).is_some();
         let is_of_template = |name: &str| ty.name == template::TYPE && field.name == name;
-        match control(
-            field,
-            entry.fields.get(&field.name).cloned().unwrap_or_default(),
-            is_of_template(template::WHERE),
-        ) {
+        match control(visit, field, "")?.filter(|_| is_sent) {
+            Some(shown) if is_of_template(template::WHERE) => can.push(Shown {
+                label: label_of(visit, ty, field)?,
+                kind: "where",
+                holds: false,
+                is_wide: false,
+                rows: Vec::new(),
+                ..shown
+            }),
             Some(shown) => can.push(match search_text(field) {
                 Some(name) => Shown {
                     label: visit.text(name)?,
@@ -195,25 +224,32 @@ fn shown(
     Ok((can, later))
 }
 
-fn control(field: &Field, value: Json, is_where: bool) -> Option<Shown> {
+/// What someone fills in for a field, in something with the shape `above`. `None` when there is nothing for it here yet.
+pub(in super::super) fn control(visit: &Visit, field: &Field, above: &str) -> laravel::Result<Option<Shown>> {
     let mut shown = Shown {
         name: field.name.clone(),
         label: field.label.clone(),
         help: field.help.clone(),
         required: field.required,
-        kind: "text",
-        min: None,
-        max: None,
-        longest: None,
-        step: "any",
-        choices: Vec::new(),
-        value,
-        is_for_search: false,
         show_when: field
             .show_when
             .as_ref()
             .map(|when| json!({ "field": when.field, "is": when.is }).to_string()),
+        shape: format!("{above}{}", field.name),
+        add_label: field.add_label.clone(),
+        ..Shown::text("", String::new())
     };
+    let most = |max: Option<u64>| max.map(|max| u32::try_from(max).map_or(f64::MAX, f64::from));
+    shown.holds = matches!(
+        field.ty,
+        FieldType::Group(_)
+            | FieldType::Repeater { .. }
+            | FieldType::FlexibleContent { .. }
+            | FieldType::Gallery
+            | FieldType::File
+            | FieldType::Relation { .. }
+    );
+    shown.is_wide = shown.holds || field.ty == FieldType::RichText;
     match &field.ty {
         FieldType::Text { multiline, max_length } => {
             shown.kind = if *multiline { "lines" } else { "text" };
@@ -236,11 +272,103 @@ fn control(field: &Field, value: Json, is_where: bool) -> Option<Shown> {
         FieldType::Link => shown.kind = "link",
         FieldType::Color => shown.kind = "color",
         FieldType::Image => shown.kind = "image",
-        // Of what has rows, only where a template is used can be filled in here yet.
-        FieldType::Repeater { .. } if is_where => shown.kind = "where",
-        _ => return None,
+        FieldType::Group(fields) => {
+            shown.kind = "group";
+            shown.rows = vec![row_kind(visit, "", "", fields, &shown.shape)?];
+        }
+        FieldType::Repeater { fields, max, .. } => {
+            (shown.kind, shown.max) = ("rows", most(*max));
+            shown.rows = vec![row_kind(visit, "", "", fields, &shown.shape)?];
+        }
+        FieldType::FlexibleContent { layouts, max, .. } => {
+            (shown.kind, shown.max) = ("rows", most(*max));
+            for Layout { name, label, fields } in layouts {
+                let above = format!("{}.{name}", shown.shape);
+                shown.rows.push(row_kind(visit, name, label, fields, &above)?);
+            }
+        }
+        FieldType::Gallery => {
+            shown.kind = "gallery";
+            let mut description = Shown::text("description", visit.text("description")?);
+            (description.kind, description.longest) = ("lines", Some(2000));
+            description.help = visit.text("description-help")?;
+            let mut decorative = Shown::text("decorative", visit.text("only-decoration")?);
+            decorative.kind = "yes";
+            shown.rows = vec![RowKind {
+                name: String::new(),
+                label: String::new(),
+                fields: vec![description, decorative],
+            }];
+        }
+        FieldType::File => (shown.kind, shown.max) = ("file", Some(1.0)),
+        FieldType::Relation {
+            to,
+            only,
+            multiple,
+            max,
+        } => {
+            shown.kind = "chosen";
+            shown.to = Some(match to {
+                Target::Posts => "posts",
+                Target::Terms => "terms",
+                Target::Users => "users",
+            });
+            shown.only.clone_from(only);
+            shown.several = *multiple;
+            shown.max = most(*max).filter(|_| *multiple);
+        }
+        FieldType::RichText => shown.kind = "rich",
+        FieldType::Page | FieldType::Newer(_) => return Ok(None),
     }
-    Some(shown)
+    Ok(Some(shown))
+}
+
+fn row_kind(visit: &Visit, name: &str, label: &str, fields: &[Field], shape: &str) -> laravel::Result<RowKind> {
+    let mut shown = Vec::new();
+    for field in fields {
+        shown.extend(control(visit, field, &format!("{shape}."))?);
+    }
+    Ok(RowKind {
+        name: name.to_owned(),
+        label: label.to_owned(),
+        fields: shown,
+    })
+}
+
+impl Shown {
+    /// The same under another label.
+    pub fn called(self, label: &str) -> Self {
+        Self {
+            label: label.to_owned(),
+            ..self
+        }
+    }
+
+    /// A line of text, which every other kind begins from.
+    fn text(name: &str, label: String) -> Self {
+        Self {
+            name: name.to_owned(),
+            label,
+            help: String::new(),
+            required: false,
+            kind: "text",
+            min: None,
+            max: None,
+            longest: None,
+            step: "any",
+            choices: Vec::new(),
+            is_for_search: false,
+            show_when: None,
+            holds: false,
+            is_wide: false,
+            shape: String::new(),
+            rows: Vec::new(),
+            to: None,
+            only: Vec::new(),
+            several: false,
+            add_label: String::new(),
+        }
+    }
 }
 
 /// A page that this one can be under.

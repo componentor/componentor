@@ -1,0 +1,14 @@
+{# What fields with rows need once on a page: a row, folded, what says aloud where one went, and the question which kind of row
+   somebody wants. The script is editor/holders.js, and the fields are content/field.html. #}
+{% from "server::dashboard.parts" import icon, menu %}
+{% from "server::dashboard.content.parts" import link_dialog %}
+<p class="hide" role="status" data-rows-say></p>
+<template data-row-shell><li class="row"><div class="row-top">
+  <button class="grip" type="button" popovertarget="row-more" data-grip aria-describedby="row-at">{{ icon("grip") }}</button>
+  <button class="row-open" type="button" data-row-open aria-expanded="false" aria-controls="row-body"><span class="row-number" data-row-number aria-hidden="true"></span><span class="row-shot" data-row-shot hidden></span><span class="row-text"><span><b data-row-says></b><span data-row-more></span></span><small data-row-about hidden></small></span>{{ icon("down") }}</button>
+  <span class="hide" id="row-at" data-row-at></span>
+  {% call menu("row-more", t("more-actions")) %}<a data-row-link target="_blank" rel="noopener" hidden>{{ icon("pages") }}{{ t("menu-open-item") }}</a><button type="button" data-row-do="above">{{ icon("plus") }}{{ t("row-add-above") }}</button><button type="button" data-row-do="below">{{ icon("plus") }}{{ t("menu-add-below") }}</button><button type="button" data-row-do="copy">{{ icon("copy") }}{{ t("menu-copy") }}</button><hr><button type="button" data-row-do="up">{{ icon("up") }}{{ t("menu-step-up") }}</button><button type="button" data-row-do="down">{{ icon("lower") }}{{ t("menu-step-down") }}</button><hr><button type="button" data-row-do="remove">{{ icon("trash") }}{{ t("row-remove") }}</button>{% endcall %}</div>
+  <p class="error" data-row-wrong hidden>{{ icon("alert") }}<span></span></p>
+  <div class="row-body" id="row-body" data-row-body hidden></div></li></template>
+<dialog class="dialog" id="row-kinds" data-row-kinds aria-labelledby="row-kinds-title" closedby="any"><h2 id="row-kinds-title">{{ t("row-which") }}</h2><div class="row-kinds" data-kinds></div><div class="dialog-end"><button class="button button-line" type="button" commandfor="row-kinds" command="close">{{ t("cancel") }}</button></div></dialog>
+{{ link_dialog("data-rich-link", "rich-") }}

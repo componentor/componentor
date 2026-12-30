@@ -9,6 +9,7 @@ mod edit;
 pub(super) mod front;
 mod history;
 mod list;
+mod values;
 mod view;
 
 use std::sync::Arc;
@@ -16,7 +17,7 @@ use std::sync::Arc;
 use componentor_core::access::{Caller, Through, roles};
 use componentor_core::content::post_type::{self, Editor};
 use componentor_core::content::{PostStatus, PostType, template};
-use componentor_core::operations::{Content, Host as _, Icons, Library, Menus, Objection};
+use componentor_core::operations::{Content, Host as _, Icons, Library, Menus, Objection, Types};
 use componentor_core::page::{Effort, Elements};
 use componentor_core::schema::{Field, MAIN_PICTURE, SEARCH_DESCRIPTION, SEARCH_HIDDEN, SEARCH_PICTURE, SEARCH_TITLE};
 use componentor_core::{Error, Id};
@@ -32,9 +33,9 @@ use crate::limits::{self, Counted, Turn};
 use crate::people::Person;
 use crate::refusals;
 
-pub(super) use details::Details;
+pub(super) use details::{Details, Shown, control};
 pub use edit::in_the_sites_look;
-pub(super) use edit::{Opened, files, open, review_texts, texts};
+pub(super) use edit::{Opened, ROW_TEXTS, files, open, review_texts, texts};
 pub use history::did;
 pub use view::{Names, Row, When, Who, name_of_tool, user_of};
 
@@ -282,6 +283,10 @@ impl Desk {
 
     pub fn menus(&self) -> Menus<'_, Counted, ServerHost> {
         Menus::new(&self.storage, &self.host)
+    }
+
+    pub fn types(&self) -> Types<'_, Counted, ServerHost> {
+        Types::new(&self.storage, &self.host)
     }
 
     pub fn icons(&self) -> Icons<'_, Counted, ServerHost> {

@@ -286,6 +286,8 @@ impl Setting {
             Kind::Video => json!({ "type": "video" }),
             Kind::Menu => json!({ "type": "menu" }),
             Kind::EntryType => json!({ "type": "entry_type" }),
+            Kind::EntryField { has_rows: true } => json!({ "type": "entry_rows" }),
+            Kind::EntryField { has_rows: false } => json!({ "type": "entry_text" }),
         }
     }
 
@@ -302,6 +304,14 @@ impl Setting {
                 "description": "The id of a menu, or `header` or `footer` for the one that is chosen for that place.",
             }),
             Kind::EntryType => json!({ "type": "string", "description": "The name of a type, such as `post`." }),
+            Kind::EntryField { has_rows: true } => json!({
+                "type": "string",
+                "description": "A field of the entry with a list in it, such as `field.stops`. In a row it can be `row.days`.",
+            }),
+            Kind::EntryField { has_rows: false } => json!({
+                "type": "string",
+                "description": "A field of the entry with a formatted text in it, such as `field.story`, or `row.story` in a row.",
+            }),
             Kind::Link => json!({
                 "type": "string",
                 "description": "An address: on this site, such as `/about`, or with `https://`, `mailto:` or `tel:`.",

@@ -1,19 +1,21 @@
 // The one place where what several windows or people made of the same entry becomes one. Whoever puts things together here gets
 // the entry, and with it everything that isn't in it although somebody wrote it. So nobody can leave something out without
 // knowing.
-import { elementsOf, partOf, partsOf, sorted } from './stood.js';
+import { at, isRow, merge, now as placeNow, same, withValue } from './rows.js';
+import { changedParts, elementsOf, partOf } from './stood.js';
 
-export const same = (one, other) => one === other || JSON.stringify(sorted(one ?? null)) === JSON.stringify(sorted(other ?? null));
+export { same };
 
+/** `entry` with another value of a part that is there already. */
 export const withPart = (entry, name, value) => (name.startsWith('field ')
-  ? { ...entry, fields: { ...entry.fields, [name.slice(6)]: value } }
+  ? { ...entry, fields: withValue(entry.fields, placeNow(entry.fields, name.slice(6)) ?? name.slice(6), value) }
   : { ...entry, [name]: value });
 
 /** What two made of the same entry. For the same part, mine is kept. `apart` gets what of mine isn't where it was put: a list of
  * `{ mine, leftOut, elsewhere }`, with the page that it was on and the ids of elements. */
 export function mergeEntries(base, mine, theirs, model, apart) {
-  let entry = { ...theirs, page: model.merge(base.page, mine.page, theirs.page, apart) };
-  for (const [name, value] of partsOf(mine)) if (!same(value, partOf(base, name))) entry = withPart(entry, name, value);
+  const entry = { ...theirs, page: model.merge(base.page, mine.page, theirs.page, apart), fields: merge(base.fields, mine.fields, theirs.fields) };
+  for (const name of ['title', 'slug', 'parent']) if (!same(mine[name], base[name])) entry[name] = mine[name];
   return entry;
 }
 
@@ -41,7 +43,7 @@ export function hereFirst({ base, closed, was, others, here }, model) {
 
 /** Whether what somebody else had, as the site says it was written over, is in the `entry` after all. */
 export function isKeptIn({ part, field, block, what, theirs }, entry, model) {
-  if (part !== 'block') return same(theirs, partOf(entry, part === 'field' ? `field ${field}` : part));
+  if (part !== 'block') return same(theirs, partOf(entry, field ? `${part} ${field}` : part));
   const element = elementsOf(model, entry.page).get(block)?.element;
   if (!element || typeof what !== 'string') return false;
   if (what === 'text') return Boolean(theirs) && element.props?.text === theirs.text;
@@ -57,9 +59,10 @@ const looksOf = (style = {}) => Object.fromEntries(Object.entries(style).flatMap
 function missing(base, mine, entry, model, gone) {
   const found = [];
   const lost = (place, theirs, yours) => found.push({ ...place, theirs: theirs ?? null, yours: yours ?? null });
-  for (const [name, value] of partsOf(mine)) {
+  for (const { name, value, one } of changedParts(base, mine)) {
     const now = partOf(entry, name);
-    if (same(value, partOf(base, name)) || same(value, now)) continue;
+    // Where a row is says nothing. A new one that is there can say more by now.
+    if (same(value, now) || one?.isOrder || one?.from || (one && now && isRow(one.place) && !at(base.fields, one.place))) continue;
     lost(name.startsWith('field ') ? { part: 'field', field: name.slice(6) } : { part: name }, value, now);
   }
   const [was, is, now] = [base, mine, entry].map(({ page }) => elementsOf(model, page));

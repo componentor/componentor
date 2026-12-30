@@ -219,6 +219,9 @@ async fn there_are_no_tools_for_what_ai_must_not_do(app: Application) {
             "get_preview",
             "publish_content",
             "create_content_type",
+            "get_content_type",
+            "change_content_type",
+            "find_for_field",
             "find_pictures",
             "get_picture",
             "change_picture",
@@ -752,18 +755,163 @@ async fn a_tool_makes_a_content_type_and_fills_it(app: Application) {
     assert_eq!((&made["name"], &made["may_create"]), (&json!("recipe"), &json!(true)));
     let note = made["note"].as_str().unwrap();
     assert!(
-        note.contains("{field.price}") && note.contains("<entries type"),
+        note.contains("`ready_templates`") && note.contains("<entries type"),
         "{note}"
     );
     let entry = json!({ "type": "recipe", "title": "Bread", "fields": { "minutes": 90, "level": "easy" } });
     let entry = tool.call("create_content", entry).await;
     assert_eq!(entry["fields"]["minutes"], 90);
     ann.get("/dashboard/content/recipe").await.assert_see("Bread");
+    // What shows the fields is ready to be made, too.
+    let ready = tool.call("get_design", json!({})).await;
+    let has = |all: &Value, name: &str| all.as_array().unwrap().iter().any(|one| one == name);
+    assert!(has(&ready["ready_templates"]["single"], "fields-recipe") && has(&ready["ready_sections"], "list-recipe"));
+    let around = tool.call("get_design", json!({ "section": "fields-recipe" })).await;
+    let where_it_is = json!([{ "does": "show", "what": "type", "of": "recipe" }]);
+    let written = async |new: Value, ready: Value| {
+        let made = tool.call("create_content", new).await;
+        let page = json!({ "id": made["id"], "version": made["version"], "text": ready["text"] });
+        tool.call("write_page", page).await["entry"].clone()
+    };
+    let template =
+        json!({ "type": "_template", "title": "A recipe", "fields": { "part": "single", "where": where_it_is } });
+    let template = written(template, around).await;
+    let list = tool.call("get_design", json!({ "section": "list-recipe" })).await;
+    let list = written(json!({ "type": "page", "title": "All recipes" }), list).await;
+    for made in [&entry, &template, &list] {
+        let path = format!("/entries/{}/publish", made["id"].as_str().unwrap());
+        ann.api(&path, json!({ "version": made["version"] })).await;
+    }
+    let seen = app.get("/recipe/bread").await;
+    seen.assert_see("Minutes: 90").assert_see("Easy");
+    app.get("/all-recipes")
+        .await
+        .assert_see("Bread")
+        .assert_see("/recipe/bread");
     let error = tool.try_call("create_content_type", new).await.unwrap_err();
     assert!(error["message"].as_str().unwrap().contains("already"), "{error}");
     let wrong = json!({ "name": "event", "label": "Events", "fields": [{ "name": "x", "type": "script" }] });
     let error = tool.try_call("create_content_type", wrong).await.unwrap_err();
     assert!(error["message"].as_str().unwrap().contains("The types are"), "{error}");
+}
+
+/// A tool works on the draft that people see too. It takes back what it did, and a person publishes.
+#[laravel::test]
+async fn a_tool_changes_a_content_type_and_a_person_publishes(app: Application) {
+    shelf(&app);
+    let mut ann = ann(&app).await;
+    let tool = Tool::connect(&mut ann, &EVERYTHING).await;
+    let sees = json!({ "type": "relation", "label": "Goes with", "to": "posts", "only": ["post"] });
+    let start = json!({ "label": "Trips", "edits": [
+        { "do": "add_field", "field": { "type": "repeater", "label": "Days", "add_label": "Add a day", "fields": [
+            { "type": "text", "label": "Where" }, { "type": "rich_text", "label": "What we do" },
+        ] } },
+        { "do": "add_field", "field": sees },
+    ] });
+    let made = tool.call("change_content_type", start).await;
+    assert_eq!((&made["name"], &made["is_new"]), (&json!("trips"), &json!(true)));
+    assert!(
+        made["edit_at"].as_str().unwrap().ends_with("/dashboard/types/trips"),
+        "{made}"
+    );
+    assert!(made["note"].as_str().unwrap().contains("a person publishes"));
+    assert!(
+        made["allowed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|one| one != "publish_type")
+    );
+    // Nobody writes one before that.
+    let one = json!({ "type": "trips", "title": "One" });
+    tool.try_call("create_content", one.clone()).await.unwrap_err();
+    let publish = json!({ "version": made["version"] });
+    ann.api("/content-types/trips/publish", publish).await;
+    let rye = ann.write("post", "Rye bread", "Text").await;
+    let found = json!({ "to": "posts", "only": ["post"], "search": "rye" });
+    let found = tool.call("find_for_field", found).await;
+    assert_eq!(found["found"][0]["id"], rye["id"]);
+    let mut one = one;
+    one["fields"] = json!({ "goes_with": rye["id"], "days": [{ "where": "Bergen" }] });
+    let one = tool.call("create_content", one).await;
+    let ids = json!({ "to": "posts", "ids": [one["fields"]["goes_with"]] });
+    assert_eq!(tool.call("find_for_field", ids).await["found"][0]["name"], "Rye bread");
+    let wrong = json!({ "to": "posts", "ids": "x" });
+    let error = tool.try_call("find_for_field", wrong).await.unwrap_err();
+    assert!(error["message"].as_str().unwrap().contains("list"), "{error}");
+
+    let less = json!({ "name": "trips", "edits": [{ "do": "remove_field", "field": "days" }] });
+    let less = tool.call("change_content_type", less).await;
+    assert_eq!(
+        (&less["effects"][0]["label"], &less["effects"][0]["entries"]),
+        (&json!("Days"), &json!(1))
+    );
+    let changes = tool.call("list_changes", json!({ "id": "trips" })).await;
+    assert_eq!(changes["changes"][0]["did"]["removed"], json!(["Days"]));
+    assert_eq!(
+        (&changes["changes"][0]["yours"], &changes["changes"][1]["yours"]),
+        (&json!(true), &json!(false))
+    );
+    let undo = json!({ "id": "trips", "change": less["change"] });
+    let back = tool.call("undo_changes", undo).await;
+    assert_eq!((&back["has_changes"], &back["effects"]), (&json!(false), &Value::Null));
+    assert_eq!(
+        tool.call("get_content_type", json!({})).await["types"][2]["name"],
+        "trips"
+    );
+    assert_eq!(
+        tool.call("get_content_type", json!({ "name": "trips" })).await["fields"],
+        back["fields"]
+    );
+    let published = json!({ "id": "trips", "change": changes["changes"][1]["change"] });
+    tool.refused("undo_changes", published).await;
+    for wrong in [json!({}), json!({ "name": "trips", "label": "Tours" })] {
+        let error = tool.try_call("change_content_type", wrong).await.unwrap_err();
+        assert!(error["message"].as_str().unwrap().contains("send `name`"), "{error}");
+    }
+    // People see which tool it was.
+    ann.get("/dashboard/types/trips/history").await.assert_see("Claude");
+}
+
+/// Rows have the same edits as in the dashboard, and the ones of a tool are marked where they are.
+#[laravel::test]
+async fn a_tool_works_in_rows(app: Application) {
+    shelf(&app);
+    let mut ann = ann(&app).await;
+    let tool = Tool::connect(&mut ann, &EVERYTHING).await;
+    let fields = json!([{ "name": "steps", "type": "repeater", "label": "Steps", "fields": [
+        { "name": "what", "type": "text", "label": "What to do" },
+    ]}]);
+    let new = json!({ "name": "recipe", "label": "Recipes", "fields": fields });
+    tool.call("create_content_type", new).await;
+    let entry =
+        json!({ "type": "recipe", "title": "Bread", "fields": { "steps": [{ "what": "Mix" }, { "what": "Bake" }] } });
+    let entry = tool.call("create_content", entry).await;
+    let place = |entry: &Value, index: usize| {
+        let id = entry["fields"]["steps"][index]["_id"].as_str().unwrap();
+        format!("steps.#{id}")
+    };
+    let edits = json!([
+        { "do": "add_row", "row": { "what": "Wait" }, "at": { "after": place(&entry, 0) } },
+        { "do": "move_row", "row": place(&entry, 1), "at": { "start_of": "steps" } },
+        { "do": "set_field", "field": format!("{}.what", place(&entry, 0)), "value": "Mix well" },
+    ]);
+    let edited = tool
+        .call(
+            "edit_content",
+            json!({ "id": entry["id"], "version": entry["version"], "edits": edits }),
+        )
+        .await;
+    let now = tool.call("get_content", json!({ "id": entry["id"] })).await;
+    let steps: Vec<_> = now["fields"]["steps"].as_array().unwrap().iter().collect();
+    assert_eq!(
+        steps
+            .iter()
+            .map(|step| step["what"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["Bake", "Mix well", "Wait"]
+    );
+    assert_eq!(edited["inserted_rows"], json!([place(&now, 2)]));
 }
 
 /// The version before, which says hello first.

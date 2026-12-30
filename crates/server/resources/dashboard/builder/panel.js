@@ -255,12 +255,15 @@ export class Panel {
       icon: () => icon({ ...common, icons: this.catalog.icons, own: this.catalog.own, say: this.say }),
       menu: () => select({ ...common, choices: this.catalog.menus, isNeeded: true }),
       entry_type: () => select({ ...common, choices: this.catalog.types, isNeeded: true }),
+      ...Object.fromEntries([['entry_rows', 'rows'], ['entry_text', 'formatted']].map(([kind, as]) => [kind, () => select({ ...common, choices: this.wholeFields(as), none: this.say('choose-field') })])),
       image: () => picture({ ...common, clear: !isNeeded && { words: this.say('take-away'), act: () => send(null, { isDone: true }) }, words: this.say('other-picture'), shotOf: (value) => this.pictures.shotOf(value), choose: () => this.choosePicture() }),
     }[type]?.() ?? text({ ...common, max });
     const value = this.values.beside(this.id, setting, { label: setting.label, changed: (pattern, { isDone }) => this.from(name, pattern, isDone) });
     const [field, missing] = this.field(setting, { ...made, id }, value ? [value.button] : []);
     if (value) made.element.before(...value.before);
     field.dataset.setting = name;
+    const as = { entry_rows: 'rows', entry_text: 'formatted' }[type];
+    if (as && !this.wholeFields(as).length) field.append(make('p', { className: 'help' }, this.say(`from-no-${as}`)));
     this.bringWrong(name, made);
     this.controls.push({
       show: () => {
@@ -276,6 +279,13 @@ export class Panel {
       },
     });
     return field;
+  }
+
+  /** The fields that an element can show all of, and the one that it shows now, also when the type doesn't have it any more. */
+  wholeFields(as) {
+    const { field } = this.book.find(this.id).props ?? {};
+    const all = this.values.wholeFor(this.id, as);
+    return field && !all.some(({ value }) => value === field) ? [...all, { value: field, label: this.values.nameOf(field) }] : all;
   }
 
   /** What a list can choose by: the fields of the type that it shows, and what those can be. */

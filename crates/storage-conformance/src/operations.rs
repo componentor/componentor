@@ -11,7 +11,7 @@ use componentor_core::content::menu::Viewer;
 use componentor_core::files::FileKey;
 use componentor_core::operations::{
     Content, EditedEntry, EntryEdit, EntryView, Find, FrontPages, MOST_BEHIND_FOR_AI, NewEntry, NewType, Overtaken,
-    Part, QUIET_MINUTES, Sort, Version,
+    Part, QUIET_MINUTES, Save, Sort, Types, Version,
 };
 use componentor_core::page::{Elements, Page, What};
 use componentor_core::ports::{Applied, ChangeQuery, Clock, PlaceLeft, Seq, Storage, StoredChange, Unused};
@@ -98,6 +98,10 @@ impl<'a, S: Storage> Office<'a, S> {
             ..NewEntry::default()
         };
         self.content().create(by, &new).await.expect("the post is valid")
+    }
+
+    pub(crate) const fn types(&self) -> Types<'_, S, World> {
+        Types::new(self.site.storage, &self.site.world)
     }
 
     pub(crate) async fn get(&self, by: &Caller, id: Id) -> EntryView {
@@ -1201,7 +1205,7 @@ pub async fn a_draft_follows_what_changes_elsewhere<S: Storage>(storage: &S) {
         (&json!(12), &json!("dark"))
     );
 
-    // Wrong values and unknown fields are refused, and rich text doesn't leave the site.
+    // Wrong values and unknown fields are refused, and nothing but text is in a text with formatting.
     let refused = office
         .edit(
             &ada,
@@ -1215,15 +1219,37 @@ pub async fn a_draft_follows_what_changes_elsewhere<S: Storage>(storage: &S) {
         .site
         .define("notes", Location::PostType("post".into()), rich)
         .await;
-    let edits = json!([{ "do": "set_field", "field": "notes", "value": "<script>alert(1)</script>" }]);
-    let noted = office.edit(&ada, &bread, edits).await.unwrap().entry;
-    assert_eq!(noted.withheld, ["notes"]);
-    assert!(!noted.to_json().to_string().contains("alert(1)"));
+    let notes = |text: &str| json!([{ "do": "set_field", "field": "notes", "value": text }]);
+    let refused = office.edit(&ada, &bread, notes("<script>alert(1)</script>")).await;
+    assert!(matches!(refused, Err(Error::Fields(_))), "{refused:?}");
+    let written = "<paragraph>Keep it <b>dry</b></paragraph>\n";
+    let noted = office.edit(&ada, &bread, notes(written)).await.unwrap().entry;
+    assert_eq!(noted.withheld, Vec::<String>::new());
+    assert_eq!(noted.to_text_json()["fields"]["notes"], written);
     let compared = content
         .compare(&ada, bread.id, bread.version, noted.version)
         .await
         .unwrap();
-    assert!(!compared.to_string().contains("alert(1)"), "{compared}");
+    assert!(compared.to_string().contains("Keep it dry"), "{compared}");
+    // Two who write in different places of it have both written.
+    let mut hers = noted.fields["notes"].clone();
+    hers["_text"][0]["props"] =
+        json!({ "text": "Keep it very dry", "marks": [{ "type": "bold", "from": 8, "to": 16 }] });
+    let inside = notes("<paragraph>Keep it <b>dry</b> inside</paragraph>");
+    office.edit(&ada, &noted, inside).await.unwrap();
+    let seen = json!({ "fields": { "notes": noted.fields["notes"] } });
+    let save = json!({ "window": office.world().id().to_string(), "number": 1, "seen": seen });
+    let save = Save::from_json(&save, &Elements::built_in()).unwrap();
+    let edits = json!([{ "do": "set_field", "field": "notes", "value": hers }]);
+    let edits = EntryEdit::list_from_json(&edits).unwrap();
+    let answer = content
+        .save(&ada, bread.id, noted.version, &edits, &save)
+        .await
+        .unwrap();
+    assert_eq!(answer["overwritten"], json!([]));
+    let now = office.get(&ada, bread.id).await.to_text_json();
+    let now = now["fields"]["notes"].as_str().unwrap();
+    assert!(now.contains("very") && now.contains("inside"), "{now}");
 }
 
 /// Whoever changes a value that is the same in every language changes the other versions, so that takes the right

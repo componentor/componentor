@@ -23,13 +23,13 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
 
-use super::content::{Names, When, Who, caller, name_of_tool, page_of, types_for, user_of};
+use super::content::{Names, When, Who, caller, name_of as name_of_type, name_of_tool, page_of, types_for, user_of};
 use super::icons::page_of as page_of_icons;
 use super::media::page_of as page_of_picture;
 use super::menus::{PAGE as MENUS, name_of_place, page_of as page_of_menu};
 use super::settings::CONNECTIONS;
-use super::templates;
 use super::visit::Visit;
+use super::{templates, types};
 use crate::api::ServerHost;
 use crate::changes::{id, uuid};
 use crate::event_log::{self, Event, Place, PluginChange, Through, What};
@@ -255,7 +255,7 @@ struct Known {
     /// Icon sets and icons.
     icons: BTreeMap<Id, IconCalled>,
     /// The content types that the site has.
-    types: HashMap<Id, String>,
+    types: HashMap<Id, PostType>,
     connections: HashMap<Uuid, String>,
     /// What the plugins were changed to.
     plugins: HashMap<Uuid, PluginChange>,
@@ -276,7 +276,7 @@ impl Known {
             match event {
                 Event::Changed(StoredChange { event, .. }) => {
                     people.extend(user_of(&event.actor));
-                    if event.action.as_deref() == Some(CREATE_TYPE) {
+                    if event.kind == Kind::PostType {
                         types.push(event.entity_id);
                     } else if event.kind == Kind::Option {
                         // The site has one design and one front page, and says one thing to search engines. Those need no name.
@@ -312,7 +312,7 @@ impl Known {
             }
         }
         let types = all_with_ids(&LaravelStore::new(), Kind::PostType, types).await?;
-        let types = types.iter().map(|ty| Ok((ty.id, PostType::from_record(ty)?.label)));
+        let types = types.iter().map(|ty| Ok((ty.id, PostType::from_record(ty)?)));
         let connections = if has_connections {
             let all = connections::list(None).await?;
             all.into_iter().map(|one| (one.id, one.tool)).collect()
@@ -362,8 +362,10 @@ impl Known {
         Ok(match event {
             Event::Changed(StoredChange { event, sitting, .. }) => {
                 let action = event.action.as_deref().unwrap_or("edit");
-                let did = if action == CREATE_TYPE {
-                    visit.text("log-create-type")?
+                let did = if event.kind == Kind::PostType {
+                    visit
+                        .text(&name_of("log", action))
+                        .or_else(|_| visit.text("log-other"))?
                 } else if event.kind == Kind::Option {
                     visit.text(match action {
                         CHANGE_DESIGN => "log-change-design",
@@ -386,11 +388,9 @@ impl Known {
                 } else {
                     super::content::did(visit, Some(action))?
                 };
-                let thing = if action == CREATE_TYPE {
-                    self.types.get(&event.entity_id).map(|name| Thing {
-                        name: name.clone(),
-                        link: None,
-                    })
+                let thing = if event.kind == Kind::PostType {
+                    let ty = self.types.get(&event.entity_id);
+                    ty.map(|ty| content_type(visit, person, ty)).transpose()?
                 } else if event.kind == Kind::Option {
                     None
                 } else if event.kind == Kind::Media {
@@ -616,6 +616,13 @@ impl Known {
     }
 }
 
+fn content_type(visit: &Visit, person: &Person, ty: &PostType) -> laravel::Result<Thing> {
+    Ok(Thing {
+        name: name_of_type(visit, ty)?,
+        link: types::may_open(person).then(|| types::page_of(&ty.name)),
+    })
+}
+
 /// The page is there on systems that can run plugins. The lines about them only come from there.
 const PLUGINS: &str = "/dashboard/plugins";
 
@@ -654,8 +661,6 @@ fn approved(visit: &Visit, line: &Line, plugin: &PluginChange) -> laravel::Resul
         .text_with("log-plugin-may", &FluentArgs::from_iter([("what", granted)]))
         .map(Some)
 }
-
-const CREATE_TYPE: &str = componentor_core::access::Action::CreateType.as_str();
 
 /// The name of a text about an action, such as `log-signed-in`.
 fn name_of(kind: &str, action: &str) -> String {
@@ -708,7 +713,10 @@ mod tests {
         names.extend(Action::FRONT_PAGE.map(|action| name_of("log-refused", action.as_str())));
         names.extend(Action::SEARCH_ENGINES.map(|action| name_of("log-refused", action.as_str())));
         names.extend([CHANGE_DESIGN, CHANGE_FRONT_PAGE, CHANGE_SEARCH].map(|action| name_of("log", action)));
-        names.push(name_of("log-refused", CREATE_TYPE));
+        for action in Action::TYPES {
+            names.push(name_of("log", action.as_str()));
+            names.push(name_of("log-refused", action.as_str()));
+        }
         names.extend(refusals::Place::ALL.map(|place| name_of("log-refused", place.as_str())));
         names.extend(What::ALL.map(|what| name_of("log-what", what.as_str())));
         names.extend(Through::ALL.map(|through| name_of("log-through", through.as_str())));

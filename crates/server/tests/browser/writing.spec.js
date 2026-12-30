@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { photo, put } from './pictures.js';
 import { check, expect, forgetLostRequests, heading, join, notice, PHONE, press, test, wroteEnough } from './support.js';
 import { finished, fromStoredPage, samePage, tidy, toStoredPage } from '../../resources/dashboard/editor/page.js';
-import { carryCursor, fromStored, isAddress, together, toStored } from '../../resources/dashboard/editor/text.js';
+import { carryCursor, carryPart, fromStored, isAddress, together, toStored } from '../../resources/dashboard/editor/text.js';
 import { apply, merge, plan, without } from '../../resources/dashboard/editor/changes.js';
 import { joined } from '../../resources/dashboard/editor/joined.js';
 import { LINES } from '../../resources/dashboard/editor/saver.js';
@@ -970,11 +970,11 @@ test('everything can be done from the keyboard', async ({ page, browserName }) =
   await page.keyboard.press(`Shift+${tab}`);
   await page.keyboard.press(`Shift+${tab}`);
   // From the tools, back in the text the cursor is where it was.
-  await page.locator('[data-do="quote"]').focus();
+  await page.locator('[data-tool="quote"]').focus();
   await page.keyboard.press('Enter');
   await saved(page);
   expect(outline((await stored(page, entry)).content.root)).toEqual(['paragraph One', ['quote', ['paragraph Two']]]);
-  await expect(page.locator('[data-do="quote"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-tool="quote"]')).toHaveAttribute('aria-pressed', 'true');
   await reach('More', 'button', `Shift+${tab}`);
   await page.keyboard.press('Enter');
   await expect(page.getByRole('menuitem', { name: 'History' })).toBeFocused();
@@ -1119,9 +1119,9 @@ test('the fields of a type are filled in and saved', async ({ page, browserName 
   await page.getByLabel('Keeps for months').fill('3');
   await page.getByLabel('First baked').fill('1998-05-17');
   await page.getByLabel('Color', { exact: true }).fill('#c0392b');
-  await page.getByLabel('Source', { exact: true }).fill('/about');
-  await page.getByLabel('Source: Text').fill('Grandma');
-  await page.getByLabel('Source: Text').press('Tab');
+  await page.getByLabel('Source: Address').fill('/about');
+  await page.getByLabel('Source: Text to show').fill('Grandma');
+  await page.getByLabel('Source: Text to show').press('Tab');
   await saved(page);
   expect((await stored(page, entry)).fields).toMatchObject({
     intro: 'Soft.\nSweet.', minutes: 45, kind: 'cake', for: ['trip'], frozen: true, months: 3, day: '1998-05-17', color: '#c0392b',
@@ -1140,7 +1140,7 @@ test('the fields of a type are filled in and saved', async ({ page, browserName 
   await page.reload();
   await ready(page);
   await expect(page.getByLabel('Minutes')).toHaveValue('45');
-  await expect(page.getByLabel('Source: Text')).toHaveValue('Grandma');
+  await expect(page.getByLabel('Source: Text to show')).toHaveValue('Grandma');
   // What the server doesn't take is said at the field, and the rest is still saved.
   await page.getByLabel('Minutes').fill('0');
   await page.getByLabel('Minutes').press('Tab');
@@ -1184,14 +1184,14 @@ test.describe('on a phone', () => {
     await small.keyboard.type(' bread');
     await small.keyboard.press('Enter');
     // The keyboard stays open when a tool is pressed, because the text keeps the focus.
-    await small.locator('[data-do="list"]').tap();
+    await small.locator('[data-tool="list"]').tap();
     await expect(text(small)).toBeFocused();
     await small.keyboard.type('Flour');
     await saved(small);
     expect(outline((await stored(page, entry)).content.root)).toEqual(['paragraph Rye bread', ['list', ['list-item Flour']]]);
     // The tools are always there, also far down on the page.
     for (let line = 0; line < 30; line += 1) await small.keyboard.press('Shift+Enter');
-    await expect(small.locator('[data-do="bold"]')).toBeInViewport();
+    await expect(small.locator('[data-tool="bold"]')).toBeInViewport();
     await saved(small);
     await phone.close();
   });
@@ -1624,6 +1624,12 @@ test('a cursor at the end of a word that somebody else goes on writing stays at 
   expect(carryCursor('Rye ', 'Rye bread', 4)).toBe(4);
   expect(carryCursor('Rye bre', 'Rye bread', 3)).toBe(3);
   expect(carryCursor('Rye', 'Good Rye', 3)).toBe(8);
+  // The same in the middle of a text, and when there are other words before it too.
+  expect(carryCursor('Rye bre and rolls', 'Rye bread and rolls', 7)).toBe(9);
+  expect(carryCursor('Rye bre', 'Good rye bread', 7)).toBe(14);
+  // What somebody has chosen doesn't get longer.
+  expect(carryPart('Rye bre', 'Rye bread', 7, 7)).toEqual([9, 9]);
+  expect(carryPart('Rye bre', 'Rye bread', 4, 7)).toEqual([4, 7]);
 });
 
 test('what one window writes over in another is found, and nothing else', () => {

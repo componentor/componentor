@@ -35,7 +35,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use componentor_core::page::{
     BlockId, Edit, Element, Elements, EntryList, Folder, FromPlugins, Given, Icons, Lines, Look, Page, Pictures,
-    Reminder, Site, Wanted, mistake_in, ready_parts, ready_sections,
+    Reminder, Site, Values, Wanted, mistake_in, ready_parts, ready_sections,
 };
 use componentor_core::ports::Rng;
 use componentor_core::{Error, Result};
@@ -260,8 +260,17 @@ impl Builder {
             }
             None => Page::from_new_json(&json!({ "root": question["blocks"] }), &self.elements, rng)?,
         };
-        // A list shows what is in it, or something made up while nobody knows.
+        // A list shows what is in it, or something made up while nobody knows. So does what fills itself in: something that is
+        // dragged would be nothing to look at when this entry has none of it, or when it's of a row.
         let mut given = self.given.clone();
+        if let Some(example) = &self.given.example {
+            // First what is in the lists on the page.
+            let listed = self.given.lists.values().flat_map(|listed| listed.entries.first());
+            let own = given.entry.take().unwrap_or_default();
+            let entry = listed.fold(own, Values::or).or(example);
+            given.row = Some(entry.any_row());
+            given.entry = Some(entry);
+        }
         for list in page.lists() {
             let listed = given.lists.entry(list.key()).or_default();
             if let Some(example) = self.given.example.as_ref().filter(|_| listed.entries.is_empty()) {

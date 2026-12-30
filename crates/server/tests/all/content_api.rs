@@ -696,6 +696,30 @@ async fn an_entry_lives_its_whole_life_over_the_api(app: Application) -> laravel
     let front = client.ok("post", "/front-page", choice(1, &json!(null))).await;
     assert_eq!(front["languages"][0]["address"], "/");
 
+    let found = client
+        .ok("get", "/pointable?to=posts&search=welc&limit=5", json!({}))
+        .await;
+    assert_eq!(found["found"][0]["id"], page["id"]);
+    let asked = format!("/pointable?to=posts&ids={}", page["id"].as_str().unwrap());
+    let found = client.ok("get", &asked, json!({})).await;
+    assert_eq!(
+        (&found["found"][0]["name"], &found["more"]),
+        (&json!("Welcome"), &json!(false))
+    );
+    let found = client.ok("get", "/pointable?to=users", json!({})).await;
+    assert_eq!(found["found"][0]["name"], "administrator");
+    for wrong in [
+        "",
+        "?to=all",
+        "?to=posts&ids=x",
+        "?to=posts&limit=0",
+        "?to=posts&limit=x",
+    ] {
+        client
+            .refused("get", &format!("/pointable{wrong}"), json!({}), (422, "invalid"))
+            .await;
+    }
+
     let said = client.ok("get", "/search-engines", json!({})).await;
     let change = json!({ "version": said["version"], "hidden": true, "descriptions": { "en": "Bread since 1920." } });
     let said = client.ok("post", "/search-engines", change.clone()).await;
@@ -710,7 +734,12 @@ async fn an_entry_lives_its_whole_life_over_the_api(app: Application) -> laravel
         client.refused("post", "/search-engines", wrong, (422, "invalid")).await;
     }
 
-    let elsewhere = |of| matches!(of, Operation::Pictures(_) | Operation::Menus(_) | Operation::Icons(_));
+    let elsewhere = |of| {
+        matches!(
+            of,
+            Operation::Pictures(_) | Operation::Menus(_) | Operation::Icons(_) | Operation::Types(_)
+        )
+    };
     let all = ENDPOINTS.iter().filter(|one| !elsewhere(one.operation));
     let all: BTreeSet<_> = all.map(|endpoint| endpoint.name).collect();
     assert_eq!(*client.called.lock().unwrap(), all, "every endpoint is tried");
@@ -906,6 +935,132 @@ async fn a_menu_lives_its_whole_life_over_the_api(app: Application) {
         .iter()
         .filter(|one| matches!(one.operation, Operation::Menus(_)));
     let all: BTreeSet<_> = all.map(|endpoint| endpoint.name).collect();
+    assert_eq!(*client.called.lock().unwrap(), all, "every endpoint is tried");
+}
+
+/// Every endpoint for content types, and what is wrong in each way.
+#[laravel::test]
+async fn a_content_type_lives_its_whole_life_over_the_api(app: Application) {
+    let storage = LaravelStore::new();
+    let office = Office::open(&storage).await;
+    let ada = office.person("administrator").await;
+    let client = Client::new(app);
+    client.sign_in(&ada);
+    let days = json!({ "type": "repeater", "label": "Days", "add_label": "Add a day", "fields": [
+        { "type": "text", "label": "Where" },
+        { "type": "rich_text", "label": "What we do" },
+        { "type": "relation", "label": "See too", "to": "posts", "only": ["post"], "multiple": true },
+    ] });
+    let level = json!({ "type": "select", "label": "How hard", "choices": [{ "label": "Easy" }, { "label": "Hard" }] });
+    let start = json!({ "label": "Trips", "edits": [
+        { "do": "add_field", "field": days },
+        { "do": "add_field", "field": level, "at": { "before": "days" } },
+        { "do": "add_field", "field": { "type": "flexible_content", "label": "Parts" } },
+    ] });
+    let (status, made) = client.call("post", "/content-types", start).await;
+    assert_eq!(
+        (status, &made["name"], &made["is_new"]),
+        (201, &json!("trips"), &json!(true))
+    );
+    assert_eq!(made["made"], json!(["days", "how_hard", "parts"]));
+    assert_eq!(made["lacks"], json!([{ "field": "parts", "needs": "kinds" }]));
+    assert_eq!(made["fields"][1]["add_label"], "Add a day");
+    // What every type has for search engines is from no plugin.
+    assert_eq!(made["from_plugins"], json!([]));
+    let at = |rest: &str| format!("/content-types/trips{rest}");
+    let seen = |json: &Json| json!({ "version": json["version"] });
+    client
+        .refused("post", &at("/publish"), seen(&made), (422, "invalid"))
+        .await;
+    // Every edit that there is. A kind of row has no type.
+    let kind = json!({ "label": "Tip", "fields": [{ "type": "text", "label": "Says" }] });
+    let was = json!({ "label": "Hard to do" });
+    let edits = json!({ "edits": [
+        { "do": "add_field", "field": kind, "at": { "end_of": "parts" } },
+        { "do": "change_field", "field": "how_hard", "set": { "label": "Level", "help": "For most" }, "seen": was },
+        { "do": "duplicate_field", "field": "days.where" },
+        { "do": "move_field", "field": "parts", "at": { "start_of": null } },
+        { "do": "set_type", "label": "Journeys", "hierarchical": false },
+    ] });
+    let changed = client.ok("post", &at("/change"), edits).await;
+    assert_eq!(
+        (&changed["name"], &changed["label"]),
+        (&json!("trips"), &json!("Journeys"))
+    );
+    assert_eq!(changed["fields"][0]["layouts"][0]["fields"][0]["name"], "says");
+    assert_eq!(
+        changed["overwritten"],
+        json!([{ "field": "level", "setting": "label", "was": "How hard" }])
+    );
+    let live = client.ok("post", &at("/publish"), seen(&changed)).await;
+    assert_eq!((&live["live"], &live["has_changes"]), (&live["fields"], &json!(false)));
+    let entry = json!({ "title": "One", "fields": { "level": "easy", "days": [{ "where": "Bergen" }] } });
+    let entry = client.ok("post", "/content/trips", entry).await;
+
+    let less = json!({ "edits": [{ "do": "remove_field", "field": "level" }] });
+    let less = client.ok("post", &at("/change"), less).await;
+    let effects = client.ok("get", &at("/effects"), json!({})).await;
+    assert_eq!(
+        effects["effects"],
+        json!([{ "field": "level", "label": "Level", "entries": 1, "or_more": false }])
+    );
+    assert_eq!(less["taken_away"], json!(["level"]));
+    let back = json!({ "edits": [{ "do": "bring_back", "field": "level" }] });
+    client.ok("post", &at("/change"), back).await;
+    let history = client.ok("get", &at("/history"), json!({})).await;
+    assert_eq!(history["changes"][0]["did"]["added"], json!(["Level"]));
+    let undone = json!({ "change": history["changes"][0]["change"] });
+    let undone = client.ok("post", &at("/undo"), undone).await;
+    assert_eq!(undone["taken_away"], json!(["level"]));
+    client
+        .refused("post", &at("/discard"), seen(&less), (409, "read_again"))
+        .await;
+    let whole = client.ok("post", &at("/discard"), seen(&undone)).await;
+    assert_eq!(whole["fields"].as_array().unwrap().len(), 3);
+    assert_eq!(client.ok("get", &at(""), json!({})).await["version"], whole["version"]);
+    let types = client.ok("get", "/content-types", json!({})).await;
+    assert_eq!(types["types"][2]["name"], "trips");
+
+    for (path, body) in [
+        ("/content-types".to_owned(), json!({ "edits": [] })),
+        ("/content-types".to_owned(), json!({ "label": "x", "name": "x" })),
+        ("/content-types".to_owned(), json!({ "label": " " })),
+        (at("/change"), json!({ "edits": [{ "do": "paint" }] })),
+        (
+            at("/change"),
+            json!({ "edits": [{ "do": "add_field", "field": { "type": "script" } }] }),
+        ),
+        (at("/change"), json!({ "edits": [], "version": 1 })),
+        (at("/publish"), json!({})),
+        (at("/undo"), json!({ "change": "x" })),
+    ] {
+        client.refused("post", &path, body, (422, "invalid")).await;
+    }
+    let gone = json!({ "edits": [{ "do": "remove_field", "field": "none" }] });
+    client.refused("post", &at("/change"), gone, (409, "read_again")).await;
+    client.refused("delete", &at(""), json!({}), (422, "invalid")).await;
+    client
+        .refused("get", "/content-types/none", json!({}), (404, "not_found"))
+        .await;
+    client.sign_in(&office.person("editor").await);
+    client.refused("get", &at(""), json!({}), (403, "refused")).await;
+    client
+        .refused("get", "/content-types", json!({}), (403, "refused"))
+        .await;
+    client.sign_in(&ada);
+    let id = entry["id"].as_str().unwrap();
+    client.ok("post", &format!("/entries/{id}/trash"), json!({})).await;
+    client.ok("delete", &format!("/entries/{id}"), json!({})).await;
+    client.ok("delete", &at(""), json!({})).await;
+    client.refused("get", &at(""), json!({}), (404, "not_found")).await;
+
+    let is_ours = |one: &&Endpoint| {
+        matches!(
+            one.operation,
+            Operation::Types(_) | Operation::Create | Operation::Trash | Operation::Delete
+        )
+    };
+    let all: BTreeSet<_> = ENDPOINTS.iter().filter(is_ours).map(|endpoint| endpoint.name).collect();
     assert_eq!(*client.called.lock().unwrap(), all, "every endpoint is tried");
 }
 

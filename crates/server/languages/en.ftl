@@ -518,9 +518,42 @@ published-on = Published
 address-help = It’s made from the title when you publish, if you leave it empty.
 address-change-help = If you change it, the old address leads to the new one when you publish.
 later-fields = Can’t be filled in here yet: { $names }
+row-add = Add to { $name }
+row-add-above = Add above
+row-add-pictures = Add pictures
+row-add-file = Choose a file
+row-find = Search by name
+row-which = What do you want to add?
+rows-drop = You can drop files here too.
+rows-full = { $count ->
+    [one] There’s only room for one.
+   *[other] There’s only room for { $count }.
+}
+rows-fold = Fold all
+rows-open = Open all
+row-empty = Empty
+row-number = Row { $number }
+row-at = { $name }, number { $at } of { $count }
+row-move = Move { $name }
+row-copied = { $name } is duplicated.
+row-gone = { $name } is removed.
+row-remove = Remove
+row-lands-after = After { $name }
+row-lands-first = At the top
+row-lands-nowhere = There’s only room for { $count } here.
+row-wrong = Something in this row isn’t right.
+row-decoration = Only decoration
+row-undescribed = No description
+row-picture-gone = It’s no longer in the library.
+row-file = A file
+row-sending = Uploading { $name }
+row-not-sent = It wasn’t uploaded. Check that you’re online.
+row-pointed-gone = This is no longer on the site.
+row-pointed-hidden = Something you can’t see
 choose = Choose
 link-address = Address
 link-words = Text
+link-shown = Text to show
 yes = Yes
 discard = Throw away the changes
 discard-ask = Throw away the changes?
@@ -534,7 +567,6 @@ format-up = Move up
 format-down = Move down
 format-redo = Redo
 link-add = Link
-link-hint = https:// or /about
 link-remove = Remove the link
 link-wrong = Write a web address, an email address, or an address on this site that starts with /.
 done = Done
@@ -568,6 +600,7 @@ part-block = Text
 part-added = added
 part-removed = removed
 part-moved = moved
+part-order = In another order
 part-marks = bold or italics changed
 part-links = link changed
 link-on = Link on
@@ -783,6 +816,10 @@ log-nothing-text = Nothing in the last 12 months fits this.
 log-kept = The log goes back 12 months. Nobody can change or delete single lines.
 log-other = Changed something
 log-create-type = Made a content type
+log-change-type = Changed a content type
+log-discard-type = Threw away the draft of a content type
+log-publish-type = Published a content type
+log-delete-type = Deleted a content type
 log-change-design = Changed the design of the site
 log-signed-in = Signed in
 log-confirmed = Confirmed who they are
@@ -889,6 +926,10 @@ log-refused-trash-picture = Wasn’t allowed to move a picture to the trash
 log-refused-restore-picture = Wasn’t allowed to restore a picture
 log-refused-delete-picture = Wasn’t allowed to delete a picture
 log-refused-create-type = Wasn’t allowed to make a content type
+log-refused-change-type = Wasn’t allowed to change a content type
+log-refused-discard-type = Wasn’t allowed to throw away the draft of a content type
+log-refused-publish-type = Wasn’t allowed to publish a content type
+log-refused-delete-type = Wasn’t allowed to delete a content type
 log-refused-users = Wasn’t allowed to change users
 log-refused-settings = Wasn’t allowed to change the settings
 log-refused-connections = Wasn’t allowed to end someone else’s connection
@@ -1864,6 +1905,19 @@ build-from-entry-picture = Main picture
 build-from-entry-link = Its address
 build-from-site-name = Name of the site
 build-from-site-home = Front page
+build-from-row = The row
+build-from-part-link = { $name }: its address
+build-from-part-picture = { $name }: its picture
+build-from-part-text = { $name }: its words
+build-from-part-label = { $name }, only for a yes
+build-from-row-title = What it’s called
+build-from-row-link = Its address
+build-from-row-picture = The picture
+build-from-row-kind = The kind of row
+build-from-no-rows = There’s no list to show here yet. Add a field that is a list to the content type.
+build-from-no-formatted = There’s no text with formatting to show here. Add such a field to the content type.
+build-choose-field = Choose a field
+build-with-fields = With the fields of { $kind }
 build-where-one = One page or post
 build-where-front = Front page
 build-where-not-found = Page not found
@@ -2260,6 +2314,207 @@ one-front-posts = The front page shows the newest posts now.
 log-change-front-page = Changed what the front page shows
 log-refused-use-front-page = Wasn’t allowed to see what the front page shows
 log-refused-change-front-page = Wasn’t allowed to choose the front page
+
+## Content types: what people can write, and the form that each has (record 0015)
+menu-types = Content types
+types-text = What people can write on your site, and the form that they fill in for each.
+types-own = Your own
+types-none = Is there something else to write about?
+types-none-text = Make a content type for what your site has many of, such as recipes, trips or people who work with you.
+types-every-site = On every site
+types-every-site-text = You can add fields to these too.
+type-new = New content type
+type-ask-name = What do you call them?
+type-ask-name-help = The name for many of them, such as Recipes or Trips.
+type-make = Make it
+type-needs-script = This page needs JavaScript. Turn it on in your browser.
+type-no-name = No name yet
+type-kinds = Fields
+type-kinds-help = Drag one into the form, or press it.
+type-which = What should be filled in here?
+type-form = The form
+type-its-text = Text
+type-every-has = Every one has a title and a text. Your fields come after them.
+type-empty = Add the first field
+type-empty-list = Put fields here
+type-add-field = Add a field
+type-add-kind = Add a kind of row
+type-new-kind = New kind
+type-add-above = Add above
+type-add-below = Add below
+type-add-above-of = Add a field above { $name }
+type-add-below-of = Add a field below { $name }
+type-open-field = Change { $name } ({ $kind })
+type-kind-of-row = Kind of row
+type-required-mark = Required
+type-when = Only when { $field } is { $answers }
+type-take-away = Take away
+type-at = { $place } of { $of }
+type-at-in = { $place } of { $of } in { $in }
+type-moved = { $name }: { $where }
+type-lands-first = First
+type-lands-after = After { $name }
+type-lands-in = In { $name }: { $where }
+type-lands-outside = Drag it into the form
+type-lands-deep = There are too many levels here
+type-removed = { $name } is taken away.
+type-removed-live = { $name } is out of the draft. Visitors see it until you publish, and what is written in it is kept.
+type-someone-removed = Somebody took this field away.
+type-field-gone = This field is gone
+type-field-gone-text = It was taken away. The history says by whom, and can bring it back.
+type-not-saved = That wasn’t saved, because the site didn’t answer.
+type-overwrote = Somebody else had just written “{ $was }” there. Yours is there now.
+type-overwrote-something = Somebody else had just changed that. Yours is there now.
+type-name-wrong = That name can’t be used. Use lowercase letters, digits and underscores, begin with a letter, and choose one that nothing else here has or had.
+
+## The settings of a field
+type-choose-one = Press a field in the form to change it.
+type-set-name = Name
+type-set-help = Help
+type-set-help-help = A few words below the field that say what to write.
+type-set-required = Must be filled in
+type-set-required-help = Nobody can publish without it.
+type-more = More
+type-set-kind = Kind of field
+type-choices = Choices
+type-choice = Choice
+type-choice-add = Add a choice
+type-choice-remove = Take away { $name }
+type-choices-help = You can paste a list, with one on each line.
+type-only = What can be chosen
+type-only-help = Without any marked, all of them can.
+type-several = Several can be chosen
+type-longest = The most characters
+type-least = Smallest
+type-largest = Largest
+type-whole = Only whole numbers
+type-fewest-rows = Fewest rows
+type-most-rows = Most rows
+type-most = The most that can be chosen
+type-add-label = What the button says
+type-add-label-help = The button that adds a row, such as “Add a stop”.
+type-default = Filled in from the start
+type-default-help = New ones begin with this.
+type-default-yes = On from the start
+type-default-none = Nothing
+type-show = Show it
+type-show-always = Always
+type-same = The same in every language
+type-same-help = For what isn’t translated, such as a price or a date.
+type-main-picture = Use as the main picture
+type-main-picture-help = It’s then shown in lists and when somebody shares the page.
+type-is-main-picture = This is the main picture. It’s shown in lists and when somebody shares the page.
+type-code-name = Name in code
+type-code-name-help = For designs and other programs. It follows the name until you write another.
+type-code-name-live = For designs and other programs. It stays, because what people have written is kept under it.
+type-hierarchical = One can be under another
+type-hierarchical-help = For what has parts, such as countries with cities.
+type-only-inside = Only shown inside other pages
+type-only-inside-help = They get no address of their own. For what belongs in lists, such as opening hours or logos.
+type-on-site = On the site
+type-site-no-design = Visitors see the title and the text of each one now. Make a design, and they see your fields too.
+type-site-has-design = Each one is shown with this design. A field that you add later isn’t in it until you put it there.
+type-site-inside = They have no pages of their own. Visitors see them where a page lists them.
+type-site-change = Change the design “{ $name }”
+type-site-design = Make a design with the fields
+type-site-list = Make a page that lists them
+# The address of that page, such as all-trips. What the type itself is called is where each of them is.
+type-list-address = all { $name }
+type-address = Their addresses begin with
+type-from-plugins = From plugins
+type-taken-away = Taken away
+type-taken-away-help = What people wrote in these is kept, and is there again if you bring them back.
+type-bring-back = Bring back
+type-lacks-label = It needs a name.
+type-lacks-fields = It needs a field in it.
+type-lacks-kinds = It needs a kind of row.
+type-lacks-choices = It needs choices.
+
+## Publishing a content type, and the rest that is done to it
+type-write-one = Write one
+type-see-entries = See what is written
+type-not-ready = Not ready to publish yet
+type-publish-loses = Something goes from what is already written
+type-publish-loses-text = Nothing is deleted. It’s kept, but nobody sees it unless you bring the field back.
+type-loses-field = { $more ->
+    [yes] Written in { $count } of them or more
+   *[no] { $count ->
+        [one] Written in 1 of them
+       *[other] Written in { $count } of them
+    }
+}
+type-loses-moved = { $more ->
+    [yes] Written in { $count } of them or more. What is written doesn’t move along
+   *[no] { $count ->
+        [one] Written in 1 of them. What is written doesn’t move along
+       *[other] Written in { $count } of them. What is written doesn’t move along
+    }
+}
+type-loses-choice = { $more ->
+    [yes] Chosen in { $count } of them or more
+   *[no] { $count ->
+        [one] Chosen in 1 of them
+       *[other] Chosen in { $count } of them
+    }
+}
+type-published = Published. The form is as you made it.
+type-published-now = { $name } is published. The form is ready to be filled in.
+type-discard-ask = Throw away the draft?
+type-discard-text = The form goes back to what is published. You can undo this in the history.
+type-discarded = The draft is gone. The form is as it’s published.
+type-delete-text = Only a content type that nothing is written in can be deleted. Its form is gone for good.
+type-deleted = The content type is deleted.
+type-has-entries = Something is written in it, also in the trash perhaps. Delete that first.
+type-undone = Undone. The change is in the draft.
+type-did-added = added { $fields }
+type-did-removed = took away { $fields }
+type-did-changed = changed { $fields }
+history-create-type = Made it
+history-change-type = Changed the draft
+history-discard-type = Threw away the draft
+history-publish-type = Published
+
+## What a field can be
+kinds-write = To write
+kinds-choose = To choose
+kinds-media = Pictures
+kinds-point = From your site
+kinds-hold = To put fields together
+color-pick = choose a color
+color-wrong = Press the square to choose a color, or write one like #c0392b.
+kind-text = Short text
+kind-text-help = One line, such as a name
+kind-lines = Long text
+kind-lines-help = Several lines, without formatting
+kind-rich = Formatted text
+kind-rich-help = With headings, lists and links
+kind-number = Number
+kind-number-help = Such as a price or a distance
+kind-date = Date
+kind-moment = Date and time
+kind-link = Link
+kind-link-help = An address and its words
+kind-color = Color
+kind-one = One of several
+kind-one-help = A list where one is chosen
+kind-several = Some of several
+kind-several-help = Boxes to mark
+kind-yes = Yes or no
+kind-image = Picture
+kind-gallery = Pictures
+kind-file = File
+kind-file-help = One from the library
+kind-entries = Posts and pages
+kind-entries-help = Or others that you have made
+kind-people = People
+kind-people-help = Who have an account here
+kind-terms = Categories and tags
+kind-list = List
+kind-list-help = Rows with the same fields, such as the days of a trip
+kind-group = Group
+kind-group-help = Fields that belong together
+kind-mixed = Mixed list
+kind-mixed-help = Rows of different kinds
 
 # What the site says to search engines (record 0016).
 search-engines = Search engines

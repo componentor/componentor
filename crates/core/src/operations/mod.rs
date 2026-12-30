@@ -20,8 +20,10 @@
 //! | `icons` | [`Icons`]: the same for icon sets (record 0014) |
 //! | `matches` | where a search is found |
 //! | `menus` | [`Menus`]: the same for menus (record 0013) |
+//! | `types` | [`Types`]: making content types and their fields (record 0015) |
 //! | `design` | [`Designs`]: the design of the site (record 0005) |
 //! | `front_page` | [`FrontPages`]: what the front page shows (record 0017) |
+//! | `pointing` | what a field can point at (record 0015) |
 //! | `objections` | who else has a say before something is written |
 //! | `search` | [`SearchEngines`]: what the site says to search engines (record 0016) |
 //! | `saving` | a save that is done once, however often it's sent |
@@ -44,10 +46,12 @@ pub mod menus;
 mod news;
 mod objections;
 mod past;
+mod pointing;
 mod saving;
 mod search;
 mod site;
 mod states;
+pub mod types;
 mod undo;
 mod uses;
 
@@ -59,7 +63,7 @@ pub use find::{Find, Found, FoundEntry, Sort};
 pub use front_page::{FrontPageView, FrontPages, ShownPage};
 pub use history::HistoryItem;
 pub use icons::Icons;
-pub use input::{EntryEdit, NewEntry, NewType};
+pub use input::{EntryEdit, NewEntry, NewType, RowEdit};
 pub use library::Library;
 pub use marks::{KEEP, Mark, Marks, Place, Unmarked};
 pub use matches::{Found as FoundIn, FoundPlace};
@@ -67,9 +71,11 @@ pub use menus::Menus;
 pub use news::{Called, News};
 pub use objections::{Objection, Planned, Proposal};
 pub use past::{MOST_BEHIND, MOST_BEHIND_FOR_AI};
+pub use pointing::{Pointed, Wanted};
 pub use saving::Save;
 pub use search::{SearchEngines, SearchView};
 pub use site::{SiteView, TypeView};
+pub use types::Types;
 pub use undo::{QUIET_MINUTES, UndoneSession};
 pub use uses::{EntryUse, Uses};
 
@@ -180,7 +186,8 @@ fn check_slug(slug: &str) -> Result<()> {
 }
 
 /// A slug made from a title: `Our bread!` becomes `our-bread`. Letters of every language stay.
-fn slug_from(title: &str) -> String {
+#[must_use]
+pub fn slug_from(title: &str) -> String {
     let mut slug = String::new();
     for character in title.chars().flat_map(char::to_lowercase) {
         if character.is_alphanumeric() {

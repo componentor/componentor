@@ -1,0 +1,12 @@
+name = List from a field
+description = Shows a list that is filled in where the entry is written, such as the stops of a trip. What is inside is shown once for each row.
+setting-field = Which list
+setting-look = Marks
+choice-look-plain = None
+choice-look-dots = Dots
+choice-look-numbers = Numbers
+setting-hide-section = Hide the section when the list is empty
+setting-hide-section-help = With its heading, until there’s something to show.
+list-section-hidden = Visitors don’t see this section now, because the list is empty.
+list-hidden = Visitors don’t see this list now, because it’s empty.
+field-unchosen = Choose which list to show.

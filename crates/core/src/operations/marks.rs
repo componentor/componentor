@@ -22,7 +22,7 @@ use crate::access::{Action, Caller};
 use crate::content::{Kept, fields, kept};
 use crate::page::{Arrangement, BlockId, ById, Effort, Gathered, LinkChange, Page, Text, Trace, What, turn};
 use crate::ports::Storage;
-use crate::schema::{Fields, Location};
+use crate::schema::{Fields, Location, rows};
 use crate::{Actor, ActorKind, Error, Guard, Hlc, Id, Result, RevisionInfo, Timestamp};
 
 /// What history calls it when someone keeps changes.
@@ -40,8 +40,10 @@ pub enum Place {
     Slug,
     /// The parent.
     Parent,
-    /// This field.
+    /// This place in the fields, which can be a whole row.
     Field(String),
+    /// The order of the rows at this place.
+    Order(String),
     /// This element.
     Block(BlockId),
 }
@@ -54,6 +56,7 @@ impl Place {
             Part::Slug => Self::Slug,
             Part::Parent => Self::Parent,
             Part::Field(name) => Self::Field(name.clone()),
+            Part::Order(name) => Self::Order(name.clone()),
             Part::Block(id, _) => Self::Block(*id),
         }
     }
@@ -67,6 +70,7 @@ impl fmt::Display for Place {
             Self::Slug => f.write_str("slug"),
             Self::Parent => f.write_str("parent"),
             Self::Field(name) => write!(f, "field:{name}"),
+            Self::Order(name) => write!(f, "order:{name}"),
             Self::Block(id) => write!(f, "block:{id}"),
         }
     }
@@ -82,6 +86,7 @@ impl FromStr for Place {
             ("slug", _) => Ok(Self::Slug),
             ("parent", _) => Ok(Self::Parent),
             (_, Some(("field", name))) if !name.is_empty() => Ok(Self::Field(name.to_owned())),
+            (_, Some(("order", name))) if !name.is_empty() => Ok(Self::Order(name.to_owned())),
             (_, Some(("block", id))) => Ok(Self::Block(id.parse()?)),
             _ => Err(Error::Invalid(format!(
                 "{:?} isn't a marked place. Send the `place` of a mark as you got it",
@@ -333,6 +338,8 @@ impl Walk {
                     held.insert(*id, *holder);
                     continue;
                 }
+            } else if self.is_in_a_marked_row(part) || self.is_in_a_row_that_is_gone(part) {
+                continue;
             }
             places.entry(Place::of(part)).or_default().push(part);
         }
@@ -350,6 +357,28 @@ impl Walk {
         };
         let inside = held.keys().map(|id| (*id, top(*id))).collect();
         (places, inside)
+    }
+
+    /// Whether a row around `part` has a mark, which is about everything in it.
+    fn is_in_a_marked_row(&self, part: &Part) -> bool {
+        let mut place = part.place().unwrap_or_default();
+        while let Some((around, _)) = place.rsplit_once('.') {
+            place = around;
+            if self.open.contains_key(&Part::Field(place.to_owned())) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Whether `part` was in a row that isn't there. It's marked again when the row comes back.
+    fn is_in_a_row_that_is_gone(&self, part: &Part) -> bool {
+        let row = part.place().and_then(|place| {
+            let at = place.rfind('#')?;
+            let end = place[at..].find('.')?;
+            Some(&place[..at + end])
+        });
+        row.is_some_and(|row| rows::at(&self.now.body.fields, row).is_none())
     }
 
     /// What a tool put on the page again inside something new, with that. It shares the mark, because it goes with it.
@@ -493,7 +522,7 @@ impl Walk {
                     .unwrap_or_else(|| json!({ "end_of": null }));
                 return json;
             }
-            Part::Field(name) => {
+            Part::Field(name) | Part::Order(name) => {
                 let sent = |body: &Body| fields::sent(schema, name, body.value(part));
                 let (Some(was), Some(now)) = (sent(was), sent(now)) else {
                     json["withheld"] = true.into();
@@ -597,7 +626,15 @@ impl Walk {
             Part::Block(id, _) => {
                 is_asked(&Place::Block(*id)) || inside.get(id).is_some_and(|top| is_asked(&Place::Block(*top)))
             }
-            part => is_asked(&Place::of(part)),
+            // What a tool did in a row that it also added goes with that.
+            part => {
+                let mut place = part.place().unwrap_or_default();
+                let mut around = std::iter::from_fn(|| {
+                    place = place.rsplit_once('.')?.0;
+                    Some(Place::Field(place.to_owned()))
+                });
+                is_asked(&Place::of(part)) || around.any(|place| is_asked(&place))
+            }
         };
         parts.extend(self.open.keys().filter(is_in).cloned());
         parts
@@ -1000,6 +1037,29 @@ async fn step(
             it.trace = Some(trace);
         }
     }
+    // What was marked in a row that has come back can say something else by now.
+    for row in changed.iter().filter_map(Part::place) {
+        let is_back = rows::at(&after.body.fields, row).is_some();
+        let mut same = Vec::new();
+        for (part, open) in &mut open.parts {
+            if !is_back || !part.place().is_some_and(|place| rows::is_inside(place, row)) {
+                continue;
+            }
+            match &mut open.trace {
+                Some(trace) => {
+                    trace.change(&text_of(&after.body, part).unwrap_or_default(), is_ai(info), effort);
+                    if trace.is_clean() {
+                        same.push(part.clone());
+                    }
+                }
+                None if after.body.is_same(&open.was.body, part) => same.push(part.clone()),
+                None => {}
+            }
+        }
+        for part in same {
+            open.remove(&part);
+        }
+    }
     // With a type that is back, so are the settings it doesn't have, whoever chose them for the other one.
     let back: Vec<Part> = changed
         .iter()
@@ -1022,7 +1082,7 @@ async fn step(
             (Part::Live | Part::Block(_, What::Added | What::Removed | What::Moved), _) | (_, None) => false,
             (part, Some(open)) => match &open.trace {
                 Some(trace) => trace.is_clean(),
-                None => after.body.value(part) == open.was.body.value(part),
+                None => after.body.is_same(&open.was.body, part),
             },
         };
         if says_the_same {

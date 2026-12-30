@@ -7,6 +7,7 @@ use crate::content::icon_set::own_icon;
 use crate::content::menu::{LOCATIONS, location};
 use crate::icons;
 use crate::page::text::{Text, check_href};
+use crate::page::value::is_field;
 use crate::schema::describe;
 use crate::{Error, Id, Result};
 
@@ -183,6 +184,12 @@ impl Setting {
                 };
                 if !value.as_str().is_some_and(is_name) {
                     return wrong("the name of a type, such as `post`", Some(value));
+                }
+            }
+            Kind::EntryField { .. } => {
+                let value = props.entry(name.clone()).or_insert_with(|| "".into());
+                if !value.as_str().is_some_and(|field| field.is_empty() || is_field(field)) {
+                    return wrong("the name of a field of the entry, such as `field.stops`", Some(value));
                 }
             }
             Kind::Video => {

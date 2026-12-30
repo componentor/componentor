@@ -117,7 +117,7 @@ export class Dragging {
     this.began(what);
     if (what.isInFrame) return;
     if (what.id) this.frame.tell('lift', { id: what.id, since: what.since });
-    else this.frame.tell('new', { type: what.type, since: what.since });
+    else this.frame.tell('new', { type: what.type, since: what.since, within: what.within });
   }
 
   drawGhost(what) {
@@ -138,7 +138,7 @@ export class Dragging {
     follow(this.ghost, event);
     if (this.now.isInFrame) return;
     // The tree is another picture of the same page, and things land there too.
-    this.inTree = this.tree.placeAt(event, this.now.type, this.now.id);
+    this.inTree = this.tree.placeAt(event, this.now.type, this.now.id, this.now.within);
     this.heardAt = Date.now();
     this.frame.tell('over', { ...(this.inTree ? { x: -1, y: -1 } : this.frame.inside(event)), when: this.heardAt });
   }

@@ -115,8 +115,8 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
             let mut json = part.to_json();
             match &part {
                 Part::Block(..) => continue,
-                Part::Field(name) => {
-                    let sent = |body: &Body| fields::sent(&schema, name, body.value(&part)).unwrap_or_default();
+                Part::Field(place) | Part::Order(place) => {
+                    let sent = |body: &Body| fields::sent(&schema, place, body.value(&part)).unwrap_or_default();
                     json["was"] = sent(&was.body);
                     json["now"] = sent(&now.body);
                 }

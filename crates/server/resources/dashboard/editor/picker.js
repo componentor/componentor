@@ -9,9 +9,11 @@ const PAUSE = 250;
 const EARLY = '300px';
 
 export class Picker {
-  /** `shown` gives the element for a picture of the library, `picked` gets the one that was chosen, and `chose` a file. */
+  /** `shown` gives the element for a picture of the library, `picked` gets the one that was chosen, and `chose` a file. Who opens it for
+   * several gives its own `picked` and `chose`, which get a list. */
   constructor(dialog, { shown, picked, chose, failed }) {
-    Object.assign(this, { dialog, shown, picked, chose, failed });
+    Object.assign(this, { dialog, shown, failed, usual: { picked: ([picture]) => picked(picture), chose: ([file]) => chose(file) } });
+    this.now = this.usual;
     this.tiles = $('.tiles', dialog);
     this.search = $('[data-search]', dialog);
     this.use = $('[data-use]', dialog);
@@ -30,23 +32,31 @@ export class Picker {
       this.begin();
     });
     dialog.addEventListener('change', ({ target }) => {
-      if (target.type === 'radio') this.use.disabled = false;
+      if (target.name === 'picture') {
+        // What was chosen counts too when another search doesn't find it.
+        if (!this.now.several) this.chosen.clear();
+        this.chosen[target.checked ? 'add' : 'delete'](target.value);
+        this.use.disabled = !this.chosen.size;
+      }
       if (!target.matches('[data-files]')) return;
-      const [file] = target.files;
+      const files = [...target.files];
+      const { chose } = this.now;
       dialog.close();
-      if (file) this.chose(file);
+      if (files.length) chose(files);
     });
-    this.tiles.addEventListener('dblclick', ({ target }) => target.closest('.tile') && this.use.click());
+    this.tiles.addEventListener('dblclick', ({ target }) => !this.now.several && target.closest('.tile') && this.use.click());
     dialog.addEventListener('close', () => {
-      const chosen = $('[name="picture"]:checked', dialog)?.value;
-      const isUsed = dialog.returnValue === 'use' && chosen;
+      const chosen = dialog.returnValue === 'use' ? [...this.chosen] : [];
       dialog.returnValue = '';
-      if (isUsed) this.picked(this.pictures.get(chosen));
+      if (chosen.length) this.now.picked(chosen.map((id) => this.pictures.get(id)));
     });
   }
 
-  open() {
+  open(now = this.usual) {
+    this.now = now;
+    this.chosen = new Set();
     $('form', this.dialog).reset();
+    for (const input of this.dialog.querySelectorAll('[data-files]')) input.multiple = Boolean(now.several);
     this.dialog.showModal();
     this.begin();
   }
@@ -74,12 +84,13 @@ export class Picker {
     }
     if (isNew) {
       this.tiles.replaceChildren();
-      this.pictures.clear();
-      this.use.disabled = true;
+      this.use.disabled = !this.chosen.size;
     }
     for (const picture of json.pictures) {
       const tile = this.template.content.firstElementChild.cloneNode(true);
-      $('input', tile).value = picture.id;
+      const input = $('input', tile);
+      Object.assign(input, { value: picture.id, type: this.now.several ? 'checkbox' : 'radio', checked: this.chosen.has(picture.id) });
+      input.classList.toggle('check', Boolean(this.now.several));
       $('.tile-view', tile).classList.toggle('is-drawing', picture.file.format === 'svg');
       $('.tile-view', tile).append(this.shown(picture));
       $('b', tile).textContent = picture.name;

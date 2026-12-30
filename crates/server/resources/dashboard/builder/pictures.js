@@ -24,6 +24,7 @@ export class Library {
   constructor({ files, say, waiting }) {
     Object.assign(this, { files, say, waiting });
     this.known = new Map();
+    this.names = new Map();
     this.send = sendTo((file) => `/api/v1/media?name=${encodeURIComponent(file.name)}`, files);
     this.picker = new Picker($('#picker'), {
       shown: ({ file }) => imageOf(file.copies) ?? '',
@@ -40,6 +41,11 @@ export class Library {
 
   shotOf(id) {
     return imageOf(this.known.get(id));
+  }
+
+  /** What the fields with pictures in rows use of it. */
+  forFields() {
+    return { shot: (id) => this.shotOf(id), nameOf: (id) => this.names.get(id), learn: ({ id, name, file }) => { this.known.set(id, file.copies); this.names.set(id, name); }, picker: this.picker, files: this.files };
   }
 
   /** Let somebody choose one. `then` gets its settings, and the picture as the core reads it, and says whether it's on the page. */

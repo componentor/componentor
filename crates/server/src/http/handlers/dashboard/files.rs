@@ -11,7 +11,7 @@ const JAVASCRIPT: &str = "text/javascript; charset=utf-8";
 type File = (&'static str, &'static [u8]);
 
 /// The parts of the editor. `screen.js` begins, and gets the others.
-const EDITOR: [File; 21] = [
+const EDITOR: [File; 25] = [
     (
         "actions.js",
         include_bytes!("../../../../resources/dashboard/editor/actions.js"),
@@ -31,6 +31,10 @@ const EDITOR: [File; 21] = [
     (
         "dragging.js",
         include_bytes!("../../../../resources/dashboard/editor/dragging.js"),
+    ),
+    (
+        "holders.js",
+        include_bytes!("../../../../resources/dashboard/editor/holders.js"),
     ),
     (
         "joined.js",
@@ -77,6 +81,14 @@ const EDITOR: [File; 21] = [
         include_bytes!("../../../../resources/dashboard/editor/reminder.js"),
     ),
     (
+        "rich-text.js",
+        include_bytes!("../../../../resources/dashboard/editor/rich-text.js"),
+    ),
+    (
+        "rows.js",
+        include_bytes!("../../../../resources/dashboard/editor/rows.js"),
+    ),
+    (
         "saver.js",
         include_bytes!("../../../../resources/dashboard/editor/saver.js"),
     ),
@@ -95,6 +107,10 @@ const EDITOR: [File; 21] = [
     (
         "text.js",
         include_bytes!("../../../../resources/dashboard/editor/text.js"),
+    ),
+    (
+        "tools.js",
+        include_bytes!("../../../../resources/dashboard/editor/tools.js"),
     ),
 ];
 
@@ -170,6 +186,21 @@ pub fn routes(route: &mut Router) {
     route.get("/dashboard/ghost.js", || async {
         file(include_bytes!("../../../../resources/dashboard/ghost.js"), JAVASCRIPT)
     });
+    route.get("/dashboard/dragging.js", || async {
+        file(
+            include_bytes!("../../../../resources/dashboard/dragging.js"),
+            JAVASCRIPT,
+        )
+    });
+    route.get("/dashboard/dragging.css", || async {
+        file(include_bytes!("../../../../resources/dashboard/dragging.css"), CSS)
+    });
+    route.get("/dashboard/rows.css", || async {
+        file(include_bytes!("../../../../resources/dashboard/rows.css"), CSS)
+    });
+    route.get("/dashboard/colors.js", || async {
+        file(include_bytes!("../../../../resources/dashboard/colors.js"), JAVASCRIPT)
+    });
     route.get("/dashboard/leads.js", || async {
         file(include_bytes!("../../../../resources/dashboard/leads.js"), JAVASCRIPT)
     });
@@ -244,6 +275,30 @@ pub fn routes(route: &mut Router) {
     });
     route.get("/dashboard/menus.css", || async {
         file(include_bytes!("../../../../resources/dashboard/menus.css"), CSS)
+    });
+    route.get("/dashboard/types.js", || async {
+        file(include_bytes!("../../../../resources/dashboard/types.js"), JAVASCRIPT)
+    });
+    route.get("/dashboard/types-dragging.js", || async {
+        file(
+            include_bytes!("../../../../resources/dashboard/types-dragging.js"),
+            JAVASCRIPT,
+        )
+    });
+    route.get("/dashboard/types-sending.js", || async {
+        file(
+            include_bytes!("../../../../resources/dashboard/types-sending.js"),
+            JAVASCRIPT,
+        )
+    });
+    route.get("/dashboard/types-settings.js", || async {
+        file(
+            include_bytes!("../../../../resources/dashboard/types-settings.js"),
+            JAVASCRIPT,
+        )
+    });
+    route.get("/dashboard/types.css", || async {
+        file(include_bytes!("../../../../resources/dashboard/types.css"), CSS)
     });
     route.get("/dashboard/templates.css", || async {
         file(include_bytes!("../../../../resources/dashboard/templates.css"), CSS)

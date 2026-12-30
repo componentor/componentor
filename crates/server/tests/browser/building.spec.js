@@ -610,6 +610,8 @@ test('on a phone, a finger drags from the sheet, and the settings come from belo
   if (browserName === 'chromium') {
     // A real finger: it rests on a tile, which lifts it, and then goes to the page.
     const chrome = await context.newCDPSession(page);
+    // The fields of pages come first, so it can be further down.
+    await it.tile('Text').scrollIntoViewIfNeeded();
     const { x, y, width, height } = await it.tile('Text').boundingBox();
     const at = [x + width / 2, y + height / 2];
     const touch = (type, points) => chrome.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y]) => ({ x, y })) });

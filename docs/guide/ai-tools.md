@@ -70,6 +70,8 @@ The **Event log** in the menu shows everything that each tool has done, and what
 <!-- from 0.5.0 -->
 - **It can make a new kind of content, such as recipes, if you allow it.** Visitors see the title, pictures and text of each one. Its fields, and a list of them, are shown where you put them, on a page or in a [template](templates.md).
 - **It can change the header, the footer and other [templates](templates.md), if you allow it.** They are around every page, so that is off until you turn it on.
+<!-- from 0.7.0 -->
+- **It can also change [content types](content-types.md) that are there,** with the permission to make them. It changes the draft, and only a person can publish it. If it may work on templates too, it gets a ready design with every field of the type, and a page that lists them, and makes them for you.
 <!-- always -->
 - **Some things it never can:** change users or how people sign in, and delete anything for good.
 - **It ends by itself** after 30 days unless you renew it, or after 7 days without use.

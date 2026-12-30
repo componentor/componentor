@@ -182,8 +182,9 @@ export class Tree {
     act();
   }
 
-  /** Where something of `type` would land with the pointer here, as an edit has it, or null. It's shown with a line. */
-  placeAt({ clientX, clientY }, type, dragged) {
+  /** Where something of `type` would land with the pointer here, as an edit has it, or null. It's shown with a line. `within` has the only
+   * elements that it can be in, if it's said. */
+  placeAt({ clientX, clientY }, type, dragged, within) {
     this.line.remove();
     const row = document.elementFromPoint(clientX, clientY)?.closest?.('.build-tree [role="treeitem"]');
     if (!row) return null;
@@ -192,7 +193,7 @@ export class Tree {
     const { top, height } = row.getBoundingClientRect();
     const part = (clientY - top) / height;
     const owner = this.book.ownerOf(id);
-    const can = (holder) => this.catalog.takes(holder && this.book.find(holder).type, type) || holder === null;
+    const can = (holder) => (this.catalog.takes(holder && this.book.find(holder).type, type) || holder === null) && (!within || within.includes(holder));
     const isIn = can(id) && (part > .3 || !can(owner)) && (part < .7 || this.book.inside(id).length > 0 || !can(owner));
     if (!isIn && !can(owner)) return null;
     const [where, at] = isIn ? ['in', { start_of: id }] : part < .5 ? ['before', { before: id }] : ['after', { after: id }];

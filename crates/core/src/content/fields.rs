@@ -8,7 +8,7 @@ use crate::changeset::conflict;
 use crate::ports::{Clock, Rng, Storage};
 use crate::query::{Filter, MAX_LIMIT, Query, Target};
 use crate::record::{FIELDS, Kind, Record, Scalar};
-use crate::schema::{Field, FieldType, Fields, Location, MAX_PROBLEMS, Moment, Pointer, Problem};
+use crate::schema::{Field, FieldType, Fields, LAYOUT, Location, MAX_PROBLEMS, Moment, Pointer, Problem, rich_text};
 use crate::{ChangeSetBuilder, Error, Guard, Id, Result};
 
 pub use crate::schema::{CONTENT, MAIN_PICTURE, SEARCH_DESCRIPTION, SEARCH_HIDDEN, SEARCH_PICTURE, SEARCH_TITLE};
@@ -96,6 +96,13 @@ fn fields_in(groups: &[Record], location: &Location) -> Result<Fields> {
         }
     }
     Ok(fields)
+}
+
+/// Whether a field is one that this program gives a type by itself, and that nobody has defined in another way.
+pub fn is_given(field: &Field) -> bool {
+    field.ty == FieldType::Page
+        || *field == Field::new(MAIN_PICTURE, FieldType::Image)
+        || for_search_engines().contains(field)
 }
 
 /// What every entry with a page of its own can say to search engines (record 0016).
@@ -208,39 +215,69 @@ pub(super) async fn check_draft<S: Storage, C: Clock, R: Rng>(
     Ok((schema, checked.values))
 }
 
-/// The value of one field, if it [may be sent](that_may_be_sent).
+/// The value at a place, if the field that it's in [may be sent](that_may_be_sent).
 #[must_use]
-pub fn sent(schema: &Fields, name: &str, value: Json) -> Option<Json> {
+pub fn sent(schema: &Fields, place: &str, value: Json) -> Option<Json> {
+    let name = crate::schema::rows::field_of(place);
     let one = [(name.to_owned(), value)].into_iter().collect();
     that_may_be_sent(schema, &one).0.remove(name)
 }
 
-/// The values that may leave the site, and the names of the others.
+/// The values that may leave the site, and the names of the others: those whose field is gone, or is from a newer version, so
+/// that nobody knows what they are.
 ///
-/// Rich text is stored as it was written, and nothing cleans it yet, so it stays here until something does
-/// (record 0002, "As built"). So does a value whose field is gone, which may be rich text too.
+/// A text with formatting that was stored before those were cleaned comes as it would be stored now.
 #[must_use]
 pub fn that_may_be_sent(schema: &Fields, values: &Map<String, Json>) -> (Map<String, Json>, Vec<String>) {
-    fn is_clean(field: &Field) -> bool {
+    fn is_known(field: &Field) -> bool {
         match &field.ty {
-            FieldType::RichText | FieldType::Newer(_) => false,
-            FieldType::Group(fields) | FieldType::Repeater { fields, .. } => fields.iter().all(is_clean),
+            FieldType::Newer(_) => false,
+            FieldType::Group(fields) | FieldType::Repeater { fields, .. } => fields.iter().all(is_known),
             FieldType::FlexibleContent { layouts, .. } => {
-                layouts.iter().all(|layout| layout.fields.iter().all(is_clean))
+                layouts.iter().all(|layout| layout.fields.iter().all(is_known))
             }
             _ => true,
         }
     }
     let mut kept = Vec::new();
     let mut sent = values.clone();
-    sent.retain(|name, _| {
-        let clean = schema.get(name).is_some_and(is_clean);
-        if !clean {
-            kept.push(name.clone());
+    sent.retain(|name, value| {
+        let field = schema.get(name).filter(|field| is_known(field));
+        match field {
+            Some(field) => clean(field, value),
+            None => kept.push(name.clone()),
         }
-        clean
+        field.is_some()
     });
     (sent, kept)
+}
+
+/// Clean the texts with formatting in a value that were stored as somebody wrote them.
+fn clean(field: &Field, value: &mut Json) {
+    fn all(fields: &[Field], values: &mut Json) {
+        for field in fields {
+            if let Some(value) = values.get_mut(&field.name) {
+                clean(field, value);
+            }
+        }
+    }
+    match (&field.ty, value) {
+        (FieldType::RichText, value @ Json::String(_)) => {
+            let text = rich_text::read(value, None);
+            *value = text.ok().flatten().unwrap_or_default();
+        }
+        (FieldType::Group(fields), value) => all(fields, value),
+        (FieldType::Repeater { fields, .. }, Json::Array(rows)) => rows.iter_mut().for_each(|row| all(fields, row)),
+        (FieldType::FlexibleContent { layouts, .. }, Json::Array(rows)) => {
+            for row in rows {
+                let name = row.get(LAYOUT).and_then(Json::as_str);
+                if let Some(layout) = layouts.iter().find(|layout| Some(layout.name.as_str()) == name) {
+                    all(&layout.fields, row);
+                }
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Everything that is newly pointed at must exist, and be of the right post type or taxonomy.

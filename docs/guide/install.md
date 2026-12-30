@@ -167,6 +167,10 @@ About four times a day, your site also asks GitHub for a signed list of our vers
 
 ## If something doesn't work
 
+### It says “The site hasn't started yet”
+
+It makes its database the first time, which takes a moment. Ask for the link again.
+
 ### Another program uses port 8000
 
 Choose another number. Componentor remembers it, and the link follows:

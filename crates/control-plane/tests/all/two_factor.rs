@@ -454,7 +454,13 @@ async fn another_app_ends_the_first_one(app: Application) {
     ann.post("/account/two-factor/app", &[("code", &code(&new, 0))])
         .await
         .assert_redirect_to("/account/security");
+    // It goes there too when nothing has changed.
+    assert_says(&ann.get("/account/security").await, "Your authenticator app is ready.");
     app.travel(1.minutes());
+    // Of a million codes, three are right at any time. By chance, that of the old app can be one of them.
+    while [-1, 0, 1].map(|at| code(&new, at)).contains(&code(&old, 0)) {
+        app.travel(30.seconds());
+    }
     let mut browser = half(&app, ANN).await;
     browser.second_step(&code(&old, 0)).await;
     assert_eq!(browser.who().await, None);

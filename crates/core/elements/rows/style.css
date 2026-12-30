@@ -1,0 +1,14 @@
+.c-rows { display: grid; min-width: 0; }
+.c-rows > :is(ul, ol) { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; gap: inherit; align-items: inherit; margin: 0; padding: 0; list-style: none; }
+.c-rows > :is(ul, ol) > li { position: relative; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; margin: 0; }
+.c-rows > :is(ul, ol) > li > * { margin-block: 0; }
+.c-rows.is-marked > :is(ul, ol) > li { padding-inline-start: 2rem; }
+.c-rows.is-marked > ol { counter-reset: row; }
+.c-rows.is-marked > ol > li { counter-increment: row; }
+.c-rows.is-marked > :is(ul, ol) > li::before { content: counter(row) "."; position: absolute; inset-inline-start: 0; color: var(--color-soft); font-variant-numeric: tabular-nums; }
+.c-rows.is-dots > ul > li::before { content: "•"; inset-inline-start: .5rem; }
+.c-rows .goes { text-decoration: none; }
+.c-rows .goes::after { content: ""; position: absolute; inset: 0; }
+.c-rows li:has(.goes:hover) .goes { text-decoration: underline; text-decoration-thickness: 1px; }
+.c-rows li a:not(.goes), .c-rows li :is(button, details) { position: relative; z-index: 1; }
+.c-rows > p { grid-column: 1 / -1; margin: 0; color: var(--color-soft); }

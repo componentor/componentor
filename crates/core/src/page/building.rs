@@ -101,7 +101,7 @@ fn our_own_elements_are_right_and_their_examples_can_be_put_on_a_page() {
     for language in ["en", "nb"] {
         let catalog = set.catalog("en", language);
         let elements = catalog["elements"].as_array().unwrap();
-        assert_eq!(elements.len(), 20);
+        assert_eq!(elements.len(), 22);
         for element in elements {
             let mut example = element["example"].clone();
             example["type"] = element["type"].clone();

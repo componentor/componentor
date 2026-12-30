@@ -1,0 +1,7 @@
+.c-formatted { min-width: 0; }
+.c-formatted > .text { overflow: visible; }
+.c-formatted > .text > * { width: 100%; }
+.c-formatted > .is-written > :is(h1, h2, h3, h4, h5, h6) { margin-block: 2rem .5rem; }
+.c-formatted > .is-written > :first-child { margin-block-start: 0; }
+.c-formatted > .is-written > :last-child { margin-block-end: 0; }
+.c-formatted > p { color: var(--color-soft); }

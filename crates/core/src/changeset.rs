@@ -659,6 +659,11 @@ impl<C: Clock, R: Rng> ChangeSetBuilder<'_, C, R> {
     }
 
     /// What it writes so far.
+    pub(crate) const fn operation_id(&self) -> Id {
+        self.changes.operation_id
+    }
+
+    /// What it writes so far.
     pub(crate) fn writes(&self) -> &[Write] {
         &self.changes.writes
     }

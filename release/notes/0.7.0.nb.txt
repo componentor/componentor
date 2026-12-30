@@ -1,0 +1,11 @@
+Nå kan du lage dine egne typer innhold, som turer, oppskrifter eller personer. Du bygger skjemaet ved å dra felt på plass, og besøkende ser det som blir fylt inn.
+
+- Under Innholdstyper lager du en type og skjemaet til den. Dra feltene dit du vil ha dem, eller bruk en finger, knappene eller tastaturet. Det du ser, er det den som skriver, får se.
+- Det finnes 18 slags felt: tekster, tall, datoer, valg, bilder, lenker til andre innlegg og personer, og lister med rader som har egne felt.
+- Ingen får det nye skjemaet før du publiserer det. Du kan angre hvert steg, og før du publiserer, får du vite hva det betyr for det som er skrevet fra før. Ingenting som noen har skrevet, blir slettet.
+- Én knapp lager et design med alle feltene i, og en annen lager en side som lister dem opp. Begge åpnes i sidebyggeren, der du endrer dem som en hvilken som helst side.
+- I sidebyggeren ligger feltene dine klare til å dras inn på en side eller i en mal. Lister vises rad for rad, og det ingen har fylt inn, er ikke der for besøkende.
+- Det som ikke trenger en egen side, som åpningstider eller logoer, kan vises bare inni andre sider.
+- KI-verktøy som du har koblet til, kan endre en innholdstype som et utkast og lage designet til den. Bare en person kan publisere typen.
+- Når du starter nettstedet på en annen port, er lenkene fra «setup» og «login» riktige fra første stund.
+- Når to personer skriver på samme sted i en tekst, blir ordene deres ikke lenger blandet. Ingen bokstaver gikk tapt.

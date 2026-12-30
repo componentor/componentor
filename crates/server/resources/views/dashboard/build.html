@@ -8,7 +8,7 @@
 {% from "server::dashboard.content.picture" import picker, picker_tile %}
 {% from "server::dashboard.content.parts" import discard, front_offer, notice_template, mark_template, review, more_acts %}
 {% block title %}{{ page.title or t("no-title") }}{% endblock %}
-{% block scripts %}<link rel="stylesheet" href="/dashboard/media.css"><link rel="stylesheet" href="/dashboard/picture.css"><link rel="stylesheet" href="/dashboard/leads.css"><link rel="stylesheet" href="/dashboard/builder/builder.css">
+{% block scripts %}<link rel="stylesheet" href="/dashboard/media.css"><link rel="stylesheet" href="/dashboard/picture.css"><link rel="stylesheet" href="/dashboard/leads.css"><link rel="stylesheet" href="/dashboard/dragging.css"><link rel="stylesheet" href="/dashboard/rows.css"><link rel="stylesheet" href="/dashboard/builder/builder.css">
 <link rel="preload" href="/dashboard/builder/core.wasm" as="fetch" type="application/wasm" crossorigin>
 <script type="module" src="/dashboard/builder/screen.js"></script>{% endblock %}
 
@@ -114,4 +114,5 @@
 {% call picker(page.may_upload) %}{% endcall %}
 <template data-picker-tile>{{ picker_tile() }}</template>
 <p class="hide" role="status" data-announce></p>
+{% include "server::dashboard.content.rows" %}
 {% if page.brings_icons %}<template data-bring-icons>{{ where_chosen() }}</template>{% endif %}</c-builder>{{ words() }}{{ toasts() }}{% endblock %}

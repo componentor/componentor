@@ -1,9 +1,6 @@
 // The page where someone writes: the text, the tools above it, what is known about it at the side, and saving.
-import {
-  at, canIndent, chosen, indent, insertText, isCaret, linkAround, move, outdent, selectedRuns, setLink, setStyle, toggleList, toggleQuote,
-} from './actions.js';
+import { at } from './actions.js';
 import { toast } from '../media/common.js';
-import { Leads } from '../leads.js';
 import { refresh, steady } from '../refresh.js';
 import { Details, Field } from './details.js';
 import { copyOfShot } from './dragging.js';
@@ -14,7 +11,7 @@ import { InField, Pictures } from './pictures.js';
 import { Reminder } from './reminder.js';
 import { entryFrom, Saver } from './saver.js';
 import { Surface } from './surface.js';
-import { lookAt, toAddress } from './text.js';
+import { Links, Tools } from './tools.js';
 
 const isMac = /Mac|iP(hone|ad|od)/.test(navigator.platform);
 const page = document;
@@ -51,6 +48,7 @@ class Editor extends HTMLElement {
         this.shared();
       },
       picture: (element, details) => new PictureField(element, this, details),
+      media: this.pictures.forFields(),
     });
     this.entry = entryFrom(entry);
 
@@ -59,7 +57,7 @@ class Editor extends HTMLElement {
       say: (name) => this.say(name),
       pictures: this.pictures,
       changed: () => this.changed(),
-      looked: () => this.showLook(),
+      looked: () => this.tools?.show(),
       clashed: () => toast(this.say('undo-clashed')),
       shown: () => {
         this.marks?.layout();
@@ -67,7 +65,14 @@ class Editor extends HTMLElement {
         this.pictures.count();
       },
     });
-    this.surface.pressed = (event) => this.pressed(event);
+    this.tools = new Tools({
+      bar: this.querySelector('.write-top .tools'),
+      surface: this.surface,
+      links: new Links(this.querySelector('[data-link]'), (name) => this.say(name)),
+      say: (...what) => this.say(...what),
+      tell: (name) => this.announce(name),
+      more: { picture: () => this.pictures.add() },
+    });
     this.surface.composed = () => {
       this.changed();
       this.isDone?.();
@@ -88,7 +93,7 @@ class Editor extends HTMLElement {
     this.show(this.entry);
     this.reminder = new Reminder(this.querySelector('#reminder'), this.pictures);
     this.marks = new MarksInText(this, marks);
-    this.showLook();
+    this.tools.show();
     this.listen();
     if (isMac) for (const [name, key] of [['mod', '⌘'], ['alt', '⌥']]) for (const place of this.querySelectorAll(`[data-${name}]`)) place.textContent = key;
     this.begin();
@@ -129,8 +134,8 @@ class Editor extends HTMLElement {
   /** What the site answered, with what was written meanwhile. */
   arrived(next, stored) {
     this.steady(() => {
-      this.show(next);
       this.pictures.learn(stored.pictures);
+      this.show(next);
     });
     this.stored = stored;
     // Until an input method is done, the text it's in still says what it said.
@@ -311,18 +316,6 @@ class Editor extends HTMLElement {
     });
     // Whoever leaves a chosen picture for the text goes where they clicked, and not back to it.
     this.text.addEventListener('focus', () => this.surface.chosenPicture() || this.surface.select());
-    for (const button of this.querySelectorAll('[data-do]')) {
-      // The text keeps the cursor when a tool is pressed.
-      button.addEventListener('pointerdown', (event) => event.preventDefault());
-      button.addEventListener('mousedown', (event) => event.preventDefault());
-      button.addEventListener('click', () => this.do(button.dataset.do));
-    }
-    this.styles = this.querySelector('[data-style]');
-    this.styles.addEventListener('change', () => {
-      this.surface.act(setStyle, Number(this.styles.value));
-      this.text.focus();
-    });
-    this.listenToLink();
     this.leaving = new Leaving(this.saver, {
       isDone: () => this.saver.isSaved() && !this.pictures.onTheirWay().length,
       leave: (go, isPublishing) => this.leave(go, isPublishing),
@@ -344,34 +337,6 @@ class Editor extends HTMLElement {
     else (this.querySelector('[aria-invalid="true"]') ?? this.querySelector('[data-notices]')).focus();
   }
 
-  do(name) {
-    const { surface } = this;
-    const actions = {
-      bold: () => surface.mark('bold'),
-      italic: () => surface.mark('italic'),
-      link: () => this.openLink(),
-      list: () => surface.act(toggleList, false),
-      numbers: () => surface.act(toggleList, true),
-      quote: () => surface.act(toggleQuote),
-      in: () => surface.act(indent),
-      out: () => surface.act(outdent),
-      up: () => this.move(false),
-      down: () => this.move(true),
-      picture: () => this.pictures.add(),
-      undo: () => surface.undo() && this.announce('undone-step'),
-      redo: () => surface.redo() && this.announce('redone-step'),
-    };
-    actions[name]();
-  }
-
-  move(down) {
-    const before = this.surface.page;
-    this.surface.act(move, down);
-    if (before === this.surface.page) return;
-    this.announce(down ? 'moved-down' : 'moved-up');
-    this.surface.scroll();
-  }
-
   /** Say it to those who don't see it. */
   announce(name) {
     this.announceText(this.say(name));
@@ -381,110 +346,6 @@ class Editor extends HTMLElement {
     const place = this.querySelector('[data-announce]');
     // The same words twice are news too.
     place.textContent = text + (place.textContent.endsWith('\u00a0') ? '' : '\u00a0');
-  }
-
-  pressed(event) {
-    const { key, altKey, shiftKey } = event;
-    if (event.isComposing) return;
-    const isMod = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-    let name = null;
-    if (isMod && !altKey) {
-      const letter = key.toLowerCase();
-      name = { b: 'bold', i: 'italic', k: 'link', z: shiftKey ? 'redo' : 'undo', y: isMac ? null : 'redo', ']': 'in', '[': 'out' }[letter];
-    } else if (altKey && shiftKey) {
-      name = { ArrowUp: 'up', ArrowDown: 'down' }[key];
-    }
-    if (!name) return;
-    event.preventDefault();
-    this.do(name);
-  }
-
-  /** The tools say how the text at the cursor looks. */
-  showLook() {
-    const { page: written, selection } = this.surface;
-    if (!selection || !this.styles) return;
-    const lines = chosen(written, selection);
-    const [first] = lines;
-    if (!first) return;
-    const look = isCaret(selection) ? this.surface.look ?? lookAt(first, selection.focus.offset) : null;
-    const runs = look ? [look] : selectedRuns(written, selection);
-    const list = first.lists.at(-1);
-    const isOn = {
-      bold: runs.length > 0 && runs.every((run) => run.bold),
-      italic: runs.length > 0 && runs.every((run) => run.italic),
-      link: runs.some((run) => run.href),
-      list: Boolean(list) && !written.ordered[list],
-      numbers: Boolean(list) && written.ordered[list],
-      quote: Boolean(first.quote),
-    };
-    for (const [name, on] of Object.entries(isOn)) this.tool(name).setAttribute('aria-pressed', String(on));
-    this.tool('in').hidden = this.tool('out').hidden = !list;
-    this.tool('in').disabled = !canIndent(written, selection);
-    // There is nothing to write in a picture.
-    const isPicture = Boolean(this.surface.chosenPicture());
-    this.styles.disabled = isPicture;
-    for (const name of Object.keys(isOn)) this.tool(name).disabled = isPicture;
-    this.tool('undo').disabled = !this.surface.past.length;
-    this.tool('redo').disabled = !this.surface.future.length;
-    const level = first.type === 'heading' ? first.level : 0;
-    if (![...this.styles.options].some(({ value }) => value === String(level))) {
-      const option = new Option(this.say('style-level', { level }), level);
-      this.styles.append(option);
-    }
-    this.styles.value = level;
-  }
-
-  tool(name) {
-    return this.querySelector(`[data-do="${name}"]`);
-  }
-
-  // Links.
-
-  listenToLink() {
-    this.dialog = this.querySelector('[data-link]');
-    const form = this.dialog.querySelector('form');
-    const { address, words } = form.elements;
-    this.leads = new Leads(address, this.say('leads-list'));
-    address.after(...this.leads.under);
-    form.addEventListener('submit', (event) => {
-      event.preventDefault();
-      const href = toAddress(address.value);
-      address.setAttribute('aria-invalid', String(!href));
-      form.querySelector('.error').hidden = Boolean(href);
-      if (!href) {
-        address.focus();
-        return;
-      }
-      this.link(href, words.value.trim() || address.value.trim());
-    });
-    form.querySelector('[data-close]').addEventListener('click', () => this.dialog.close());
-    form.querySelector('[data-unlink]').addEventListener('click', () => this.link(null));
-    this.dialog.addEventListener('close', () => this.text.focus());
-  }
-
-  openLink() {
-    const { surface } = this;
-    surface.sync();
-    const around = linkAround(surface.page, surface.selection);
-    this.linked = isCaret(surface.selection) && around ? around.selection : surface.selection;
-    const form = this.dialog.querySelector('form');
-    const { address, words } = form.elements;
-    address.value = around?.href ?? selectedRuns(surface.page, this.linked).find(({ href }) => href)?.href ?? '';
-    address.removeAttribute('aria-invalid');
-    words.value = '';
-    form.querySelector('.error').hidden = true;
-    form.querySelector('[data-words]').hidden = !isCaret(this.linked);
-    form.querySelector('[data-unlink]').hidden = !address.value;
-    this.dialog.showModal();
-    address.select();
-    this.leads.show(address.value);
-    this.leads.look('');
-  }
-
-  link(href, words) {
-    this.surface.selection = this.linked;
-    this.surface.act(isCaret(this.linked) && href ? (written, selection) => insertText(written, selection, [{ text: words, href }]) : (written, selection) => setLink(written, selection, href));
-    this.dialog.close();
   }
 }
 

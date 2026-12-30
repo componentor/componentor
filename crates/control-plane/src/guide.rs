@@ -50,7 +50,7 @@ impl File {
 }
 
 /// In the order that people read them.
-const FILES: [File; 11] = [
+const FILES: [File; 12] = [
     File {
         name: "install.md",
         address: "/guide/install",
@@ -95,6 +95,15 @@ const FILES: [File; 11] = [
         about: "How to make your own header and footer for a Componentor site, and decide what is around each post and page.",
         source: include_str!("../../../docs/guide/templates.md"),
         from: Some("0.5.0"),
+    },
+    File {
+        name: "content-types.md",
+        address: "/guide/content-types",
+        lang: ENGLISH,
+        who: "You",
+        about: "How to make your own kinds of content for a Componentor site, with fields that you drag into place, and show them to visitors.",
+        source: include_str!("../../../docs/guide/content-types.md"),
+        from: Some("0.7.0"),
     },
     File {
         name: "search-engines.md",
@@ -216,6 +225,8 @@ pub struct Facts {
     /// Whether that version has templates, such as a header and a footer, and what search engines read.
     has_templates: bool,
     has_plugins: bool,
+    /// Whether that version has the builder for content types, whose fields visitors see.
+    has_types: bool,
     /// The folder with the files, without a slash at the end.
     downloads: String,
     image: String,
@@ -311,6 +322,7 @@ pub fn opened(config: &Config) -> Option<Opened> {
         has_builder: is_reached("0.4.0", newest),
         has_templates: is_reached("0.5.0", newest),
         has_plugins: is_reached("0.6.0", newest),
+        has_types: is_reached("0.7.0", newest),
         downloads: settings.downloads.trim_end_matches('/').to_owned(),
         image: settings.image.clone(),
         source: source(&settings.downloads),
@@ -537,6 +549,7 @@ mod tests {
             has_builder: false,
             has_templates: false,
             has_plugins: false,
+            has_types: false,
             downloads: "https://downloads.example/files".into(),
             image: "images.example/componentor".into(),
             source: None,
@@ -609,6 +622,15 @@ mod tests {
     }
 
     #[test]
+    fn content_types_are_in_the_guide_from_the_version_that_has_them() {
+        let (before, after) = (at("0.6.0"), at("0.7.0"));
+        assert_eq!((before.len(), after.len()), (11, 12));
+        assert!(before.iter().all(|page| !page.html.contains("/guide/content-types")));
+        assert_eq!(after[5].address, "/guide/content-types");
+        assert!(after[4].html.contains("/guide/content-types"));
+    }
+
+    #[test]
     fn plugins_and_email_are_in_the_guide_from_the_version_that_has_them() {
         let (before, after) = (at("0.5.0"), at("0.6.0"));
         assert_eq!((before.len(), after.len()), (9, 11));
@@ -655,6 +677,7 @@ mod tests {
             at("0.4.0"),
             at("0.5.0"),
             at("0.6.0"),
+            at("0.7.0"),
         ] {
             lead_somewhere(&pages);
         }
@@ -728,6 +751,7 @@ mod tests {
             has_builder: false,
             has_templates: false,
             has_plugins: false,
+            has_types: false,
             downloads: String::new(),
             image: "<script>".into(),
             source: None,

@@ -202,3 +202,41 @@ async fn rules_hold_inside_a_transaction_that_began_earlier() {
     })
     .await;
 }
+
+/// A new version of the site changes a table while this one still answers, after a transaction here has begun. MySQL doesn't read
+/// the table in that one any more, and says that starting over helps.
+#[tokio::test]
+async fn a_save_starts_over_when_a_table_changes_under_it() {
+    with_site(async |url| {
+        if url.starts_with("sqlite") {
+            return; // The transaction would keep the other from writing at all.
+        }
+        let db = connect(url);
+        let storage = LaravelStore::on(db.clone());
+        let [first, _] = Races::start(&storage).await.same_slug("hello").await;
+        let other = connect(url);
+
+        let result: laravel::Result<()> = db
+            .transaction(async |_| {
+                // From here on, it sees the database as it was now.
+                db.table("setup").count().await?;
+                other
+                    .query("ALTER TABLE posts ADD COLUMN only_later INTEGER NULL")
+                    .statement()
+                    .await?;
+                storage.apply(&first).await?;
+                Ok(())
+            })
+            .await;
+        if let Err(error) = result {
+            assert!(
+                matches!(error.downcast_ref(), Some(Error::Conflict { kind: "change log", .. })),
+                "{error:#}"
+            );
+            storage.apply(&first).await.unwrap();
+        }
+        let posts = db.table("posts").filter(col("slug").eq("hello")).count().await.unwrap();
+        assert_eq!(posts, 1);
+    })
+    .await;
+}

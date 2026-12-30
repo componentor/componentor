@@ -1,0 +1,39 @@
+{# One field of an entry, to fill in: `field` is a `Shown`, and `prefix` begins its ids. One that holds others has their fields in
+   templates, by this same file, and the script is editor/holders.js. The others are for editor/details.js. #}
+{% from "server::dashboard.parts" import icon %}
+{% from "server::dashboard.content.picture" import frame %}
+{% from "server::dashboard.content.parts" import wrong, text_tools %}
+{% macro chosen(name) %}<div class="chosen-picture"><span class="chosen-picture-shot" data-shot></span><div class="buttons"><button class="button button-line button-small" type="button" data-choose>{{ t("choose-picture") }}</button><button class="button button-quiet button-small" type="button" data-remove>{{ t("picture-remove") }}</button></div></div>
+<div class="fields" data-said hidden><label class="field"><span class="field-label">{{ t("description") }}</span><textarea class="input" rows="2" maxlength="2000" data-description></textarea></label>
+<label class="choice"><input class="check" type="checkbox" data-decoration><span>{{ t("only-decoration") }}</span></label>
+{% if name == "main_picture" %}<label class="choice" data-on-top hidden><input class="check" type="checkbox"><span>{{ t("picture-on-top") }}</span></label>{% endif %}</div>{% endmacro %}
+{% macro refused() %}<p class="error" data-holder-error role="alert" hidden>{{ icon("alert") }}<span></span></p>{% endmacro %}
+{% set id = prefix ~ field.name %}{% set about = id ~ "-help " ~ id ~ "-error" %}
+{% if field.holds %}<div class="field holder holder-{{ field.kind }}" data-field="field {{ field.name }}" data-kind="{{ field.kind }}" data-label="{{ field.label }}" data-shape="{{ field.shape }}"{% if field.max %} data-max="{{ field.max|int }}"{% endif %}{% if field.show_when %} data-show-when="{{ field.show_when }}"{% endif %}{% if field.to %} data-to="{{ field.to }}" data-only="{{ field.only|join(",") }}" data-several="{{ "true" if field.several else "false" }}"{% endif %}{% if field.kind in ["gallery", "file"] and page.may_upload %} data-takes-files{% endif %} role="group" aria-labelledby="{{ id }}-label">
+  <div class="holder-top"><span class="field-label" id="{{ id }}-label">{{ field.label }}</span>{% if field.kind == "rows" or field.kind == "gallery" %}<button class="link" type="button" data-fold-all hidden></button>{% endif %}</div>
+  {% if field.help %}<p class="help">{{ field.help }}</p>{% endif %}
+  {% if field.kind == "group" %}<div class="fields group-fields" data-inside></div>
+  {% else %}<ol class="rows" data-rows></ol>
+  {% if field.kind in ["gallery", "file"] %}<ul class="rows-waiting" data-waiting></ul>{% endif %}
+  {% if field.kind == "chosen" %}<div data-finds><span class="input-icon"><input class="input" id="{{ id }}" type="search" data-find placeholder="{{ t("row-find") }}" aria-label="{{ field.label }}: {{ t("row-find") }}">{{ icon("search") }}</span></div>
+  {% else %}<button class="button button-line rows-add" type="button" data-add>{{ icon("media" if field.kind in ["gallery", "file"] else "plus") }}{% if field.add_label %}<span>{{ field.add_label }}</span>{% elif field.kind == "rows" %}<span>{{ t("row-add", name=field.label) }}</span>{% else %}<span>{{ t("row-add-pictures" if field.kind == "gallery" else "row-add-file") }}</span><span class="hide">: {{ field.label }}</span>{% endif %}</button>{% if page.may_upload and field.kind in ["gallery", "file"] %}<span class="help not-on-phone rows-drop">{{ t("rows-drop") }}</span>{% endif %}{% endif %}
+  {% if field.max %}<p class="help" data-full hidden>{{ t("rows-full", count=field.max|int) }}</p>{% endif %}{% endif %}
+  {{ refused() }}
+  {% for kind in field.rows %}<template data-kind-of-row="{{ kind.name }}" data-label="{{ kind.label }}">{% if field.kind != "group" %}<div class="fields">{% endif %}{% set inner = prefix ~ field.name ~ "-" ~ kind.name ~ "-" %}{% for one in kind.fields %}{% with field = one, prefix = inner %}{% include "server::dashboard.content.field" %}{% endwith %}{% endfor %}{% if field.kind != "group" %}</div>{% endif %}</template>{% endfor %}
+</div>
+{% else %}<div class="field" data-field="field {{ field.name }}" data-kind="{{ field.kind }}" data-label="{{ field.label }}"{% if field.show_when %} data-show-when="{{ field.show_when }}"{% endif %}>
+  {% if field.kind == "yes" %}<label class="choice"><input class="switch" id="{{ id }}" type="checkbox" role="switch" aria-describedby="{{ about }}"><span>{{ field.label }}</span></label>
+  {% elif field.kind == "image" and page.builds %}<span class="field-label">{{ field.label }}</span>{{ chosen(field.name) }}
+  {% elif field.kind == "image" %}<span class="field-label">{{ field.label }}</span>{{ frame(name=field.label, look="is-field", every=true, may_upload=page.may_upload) }}
+  {% elif field.kind == "where" %}<span class="field-label" id="{{ id }}">{{ field.label }}</span><p class="help" data-everywhere>{{ t({"single": "template-where-all-single", "list": "template-where-every-language", "not_found": "template-where-every-language"}[page.part]|default("template-where-all")) }}</p><div class="build-rules" role="group" aria-labelledby="{{ id }}" data-rules></div><button class="button button-line button-small" type="button" data-add-rule>{{ t("template-where-add") }}</button>
+  {% elif field.kind == "several" %}<fieldset><legend class="field-label">{{ field.label }}</legend>{% for value, label in field.choices %}<label class="choice"><input class="check" type="checkbox" value="{{ value }}" aria-describedby="{{ about }}"><span>{{ label }}</span></label>{% endfor %}</fieldset>
+  {% elif field.kind == "link" %}<fieldset class="link-parts"><legend class="field-label">{{ field.label }}</legend>
+    <div class="field"><label for="{{ id }}"><span class="hide">{{ field.label }}: </span>{{ t("link-address") }}</label><input class="input" id="{{ id }}" inputmode="url" autocapitalize="none" spellcheck="false" placeholder="{{ t("menu-add-find") }}" aria-describedby="{{ about }}"></div>
+    <div class="field"><label for="{{ id }}-words"><span class="hide">{{ field.label }}: </span>{{ t("link-shown") }}</label><input class="input" id="{{ id }}-words" data-words></div></fieldset>
+  {% elif field.kind == "rich" %}<span class="field-label" id="{{ id }}-label">{{ field.label }}</span>
+    <div class="rich">{{ text_tools() }}<div class="text" id="{{ id }}" role="textbox" aria-multiline="true" tabindex="0" spellcheck="true" data-rich aria-labelledby="{{ id }}-label" aria-describedby="{{ about }}"></div></div>
+  {% else %}<label for="{{ id }}">{{ field.label }}</label>
+  {% if field.kind == "lines" %}<textarea class="input" id="{{ id }}"{% if field.longest %} maxlength="{{ field.longest }}"{% endif %} aria-describedby="{{ about }}"></textarea>
+  {% elif field.kind == "one" %}<span class="input-icon"><select class="input" id="{{ id }}" aria-describedby="{{ about }}"><option value="">{{ t("choose") }}</option>{% for value, label in field.choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>{{ icon("down") }}</span>
+  {% else %}{% if field.kind == "color" %}<span class="color-field">{% endif %}<input class="input" id="{{ id }}" type="{{ {"number": "number", "date": "date", "moment": "datetime-local"}[field.kind]|default("text") }}"{% if field.kind == "number" %} step="{{ field.step }}"{% if field.min is not none %} min="{{ field.min }}"{% endif %}{% if field.max is not none %} max="{{ field.max }}"{% endif %}{% endif %}{% if field.longest %} maxlength="{{ field.longest }}"{% endif %}{% if field.kind == "color" %} placeholder="#c0392b"{% endif %} aria-describedby="{{ about }}">{% if field.kind == "color" %}<input class="is-none" type="color" data-picker aria-label="{{ field.label }}: {{ t("color-pick") }}"></span>{% endif %}{% endif %}{% endif %}
+  <p class="help" id="{{ id }}-help">{{ field.help }}</p>{{ wrong(id) }}</div>{% endif %}

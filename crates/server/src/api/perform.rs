@@ -14,7 +14,7 @@ use serde_json::{Map, Value as Json, json};
 
 use super::endpoints::{Endpoint, Operation};
 use super::host::ServerHost;
-use super::{icons, menus, pictures};
+use super::{icons, menus, pictures, pointing, types};
 use crate::address;
 use crate::changes;
 use crate::mcp::in_the_browser_of;
@@ -106,6 +106,13 @@ impl Asked {
     fn seen(&self) -> Result<Version> {
         let [version] = self.members(["version"])?;
         Self::version(version)
+    }
+
+    /// The same for what has a number as its version.
+    pub(super) fn seen_number(&self) -> Result<u64> {
+        let [version] = self.members(["version"])?;
+        let version = version.as_u64();
+        version.ok_or_else(|| Error::Invalid("`version` must be a number".into()))
     }
 
     pub(super) fn change(&self) -> Result<Id> {
@@ -284,6 +291,8 @@ pub(super) async fn perform<S: Storage>(
             let language = asked.query.get("language").map_or("en", String::as_str);
             host.elements().catalog(language, language)
         }
+        Operation::Types(wanted) => return types::perform(storage, host, caller, wanted, asked).await,
+        Operation::Pointable => pointing::find(&content, caller, &pointing::Sent::of(&asked.query)).await?,
         Operation::Icons(wanted) => return icons::perform(storage, host, caller, wanted, asked).await,
         Operation::Menus(wanted) => return menus::perform(storage, host, caller, wanted, asked).await,
         Operation::Pictures(wanted) => return pictures::perform(storage, host, caller, wanted, asked).await,

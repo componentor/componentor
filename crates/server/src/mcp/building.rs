@@ -6,13 +6,15 @@ use std::collections::BTreeSet;
 use componentor_core::Error;
 use componentor_core::access::{Access, Action, Caller, Subject};
 use componentor_core::content::template::{self, Part};
-use componentor_core::content::{design, language};
+use componentor_core::content::{design, fields, language, post_type};
 use componentor_core::operations::{Changes, Content, Designs, EditedEntry, EntryView, Host as _};
-use componentor_core::page::{Page, ready_parts, ready_sections, value_names};
+use componentor_core::page::{Elements, Page, design_of_all, design_of_one, ready_parts, ready_sections, value_names};
+use componentor_core::schema::Location;
 use serde_json::{Map, Value as Json, json};
 
 use super::tools::Arguments;
 use crate::api::ServerHost;
+use crate::changes::SystemRandom;
 use crate::http::handlers::visitors::site_for_building;
 use crate::limits::Counted;
 
@@ -23,8 +25,11 @@ const AS_TEXT: &str = "Write the page as in `example`: `<heading level=\"2\">Bre
 
 /// How a setting gets its value from the entry or the site.
 const FROM: &str = "`from.text=\"By {entry.author}\"` on an element fills a setting in by itself: from the entry that is shown, from \
-                    each one inside `<entries>`, or from the site. `{field.price}` is a field of it. What the setting has itself is \
-                    shown when there is none. `values` has the names, by the type of the setting.";
+                    each one inside `<entries>`, or from the site. `{field.price}` is a field of it, `{field.address.street}` one in a group. What the \
+                    setting has itself is shown when there is none. `values` has the names, by the type of the setting. The \
+                    rows of a list are `<rows field=\"field.stops\">`, with what is in each inside, such as \
+                    `<paragraph from.text=\"{row.day}\"/>`, or `{row.quote.words}` when it's mixed. A text with formatting is \
+                    `<formatted field=\"field.story\"/>`.";
 
 /// How templates work, for whoever may work on them.
 pub(super) const TEMPLATES: &str = "A template is an entry of the type `_template`, so the same tools make, change and publish it. `part` \
@@ -33,7 +38,7 @@ pub(super) const TEMPLATES: &str = "A template is an entry of the type `_templat
      `hide`), `what` (`site`, `front`, `type`, `entry`, `not_found` or `language`) and `of` (the name of the type, the \
      `translation_group` of the entry, or the language). Without it, it's used everywhere. Of several, visitors see the one for just \
      that page, then the one for its type, and of two alike the one that was published last. It changes every page it's on when it's \
-     published, so show the person a preview first. get_design has ready ones under `ready_templates`.";
+     published, so show the person a preview first. get_design has ready ones under `ready_templates`: `fields-` with the name of a type shows every field of it.";
 
 /// What a check without a browser can't find.
 const NOT_CHECKED: &str =
@@ -142,6 +147,21 @@ fn settings_have_icon(element: &Json) -> bool {
     settings.any(|setting| setting["type"] == "icon")
 }
 
+/// For each type of the site's own: a template around one entry that shows every field, and a section that lists them all.
+async fn of_types(storage: &Counted, elements: &Elements) -> componentor_core::Result<(Vec<Json>, Vec<Json>)> {
+    let mut types = post_type::list(storage).await?;
+    types.retain(|ty| !ty.hidden && ty.name != template::TYPE && !["post", "page"].contains(&ty.name.as_str()));
+    let at: Vec<_> = types.iter().map(|ty| Location::PostType(ty.name.clone())).collect();
+    let (mut around, mut lists) = (Vec::new(), Vec::new());
+    for (ty, fields) in types.iter().zip(fields::of_each(storage, &at).await?) {
+        let one = design_of_one(&fields.offers(), elements, &SystemRandom)?;
+        let all = design_of_all(&ty.name, &ty.label, &fields, elements, &SystemRandom)?;
+        around.push(json!({ "name": format!("fields-{}", ty.name), "text": one.to_text(false) }));
+        lists.push(json!({ "name": format!("list-{}", ty.name), "text": all.to_text(false) }));
+    }
+    Ok((around, lists))
+}
+
 /// The design of the site in short, or one of the sections that are made already.
 pub(super) async fn design_of(
     storage: &Counted,
@@ -152,13 +172,19 @@ pub(super) async fn design_of(
     let view = Designs::new(storage, host).get(caller).await?;
     let main = language::main(storage).await?;
     let sections = ready_sections(main.as_str(), main.as_str());
-    let sections = sections.as_array().map(Vec::as_slice).unwrap_or_default();
+    let mut sections = sections.as_array().cloned().unwrap_or_default();
+    let (around, lists) = of_types(storage, &host.elements()).await?;
+    sections.extend(lists);
     let mut templates = Vec::new();
     let access = Access::load(storage, caller).await?;
     if access.check(Action::Edit, &Subject::of_type(template::TYPE)).is_ok() {
         let (site, _) = site_for_building(&main, BTreeSet::new(), host.elements()).await?;
         for part in Part::ALL {
-            templates.push((part, ready_parts(part, main.as_str(), main.as_str(), &site)));
+            let mut ready = ready_parts(part, main.as_str(), main.as_str(), &site);
+            if let (Part::Single, Json::Array(ready)) = (part, &mut ready) {
+                ready.extend(around.iter().cloned());
+            }
+            templates.push((part, ready));
         }
     }
     let of_parts = || {

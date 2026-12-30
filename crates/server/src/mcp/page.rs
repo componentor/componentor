@@ -44,10 +44,11 @@ pub enum Screen {
     Entry,
     Media,
     Menus,
+    Types,
 }
 
 impl Screen {
-    pub const ALL: [Self; 4] = [Self::Content, Self::Entry, Self::Media, Self::Menus];
+    pub const ALL: [Self; 5] = [Self::Content, Self::Entry, Self::Media, Self::Menus, Self::Types];
 
     #[must_use]
     pub const fn name(self) -> &'static str {
@@ -56,6 +57,7 @@ impl Screen {
             Self::Entry => "entry",
             Self::Media => "media",
             Self::Menus => "menus",
+            Self::Types => "types",
         }
     }
 
@@ -68,6 +70,7 @@ impl Screen {
             "build" | "content.edit" => Self::Entry,
             "media.library" | "media.picture" | "media.trash" => Self::Media,
             "menus.list" | "menus.one" | "menus.history" => Self::Menus,
+            "types.list" | "types.one" | "types.history" => Self::Types,
             _ => return None,
         })
     }
@@ -75,14 +78,17 @@ impl Screen {
 
 /// Where a tool belongs. Three are for connected tools only: two give out an address that works without signing in.
 const fn screens(does: Does) -> &'static [Screen] {
-    use Screen::{Content, Entry, Media, Menus};
+    use Screen::{Content, Entry, Media, Menus, Types};
     match does {
-        Does::Site => &[Content, Entry, Media, Menus],
+        Does::Site => &[Content, Entry, Media, Menus, Types],
         Does::Find => &[Content, Entry, Menus],
         Does::Get | Does::Edit | Does::Write | Does::Check | Does::Elements | Does::Design => &[Content, Entry],
-        Does::Create | Does::CreateType => &[Content],
+        Does::Create => &[Content],
+        Does::CreateType => &[Content, Types],
+        Does::GetType | Does::ChangeType => &[Types],
+        Does::FindForField => &[Content, Entry],
         Does::Trash | Does::Publish => &[Content, Entry, Menus],
-        Does::History | Does::Undo => &[Content, Entry, Media, Menus],
+        Does::History | Does::Undo => &[Content, Entry, Media, Menus, Types],
         Does::FindPictures | Does::GetPicture | Does::Upload => &[Content, Entry, Media],
         Does::ChangePicture | Does::TrashPicture => &[Media],
         Does::GetIcons | Does::SaveIconSet => &[Content, Entry, Menus],
@@ -151,6 +157,7 @@ impl May {
         let menu = |action| self.menus.contains(&action);
         let picture = |action| self.pictures.contains(&action);
         match does {
+            Does::Site if screen == Screen::Types => self.types,
             // Whoever writes nothing here sees the site as visitors do.
             Does::Site | Does::Find | Does::Get => entry(Action::Read) || entry(Action::Edit),
             Does::Create => entry(Action::Create),
@@ -164,8 +171,10 @@ impl May {
                 Screen::Content | Screen::Entry => entry(Action::History),
                 Screen::Media => picture(Action::UsePicture),
                 Screen::Menus => menu(Action::ChangeMenu),
+                Screen::Types => self.types,
             },
-            Does::CreateType => self.types,
+            Does::CreateType | Does::GetType | Does::ChangeType => self.types,
+            Does::FindForField => entry(Action::Edit) || entry(Action::Create),
             Does::FindPictures | Does::GetPicture => picture(Action::UsePicture),
             Does::Upload => picture(Action::UploadPicture),
             Does::ChangePicture => picture(Action::ChangePicture),

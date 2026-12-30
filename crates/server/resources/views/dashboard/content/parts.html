@@ -49,3 +49,22 @@
 {# Asks about the first page of a site, once it's published. Whatever is answered, it isn't asked again. `use` and `keep` are
    what the two buttons do. #}
 {% macro front_offer(title, address, use, keep) %}<div class="notice front-offer">{{ icon("home") }}<div><b>{{ t("front-offer-title", title=title or t("no-title")) }}</b><p>{{ t("front-offer-text", address=address) }}</p></div><div class="buttons"><button class="button button-solid button-small" {{ use|safe }}>{{ t("front-page-use") }}</button><button class="button button-line button-small" {{ keep|safe }}>{{ t("front-offer-keep") }}</button></div></div>{% endmacro %}
+
+{# The tools above a text that somebody writes in: the main one, which can have pictures, and those in fields. The script is editor/tools.js. #}
+{% macro tool(name, picture, label="") %}<button class="button button-quiet button-icon" type="button" data-tool="{{ name }}" title="{{ label }}" aria-label="{{ label }}">{{ icon(picture) }}</button>{% endmacro %}
+{% macro text_tools(pictures="") %}<div class="tools needs-script" role="group" aria-label="{{ t("formatting") }}">
+  <label class="input-icon"><span class="hide">{{ t("text-style") }}</span><select class="input" data-style><option value="0">{{ t("style-text") }}</option><option value="2">{{ t("style-heading") }}</option><option value="3">{{ t("style-small-heading") }}</option></select>{{ icon("down") }}</label>
+  {% if pictures %}{{ tool("picture", "media", t("picture")) }}{% endif %}
+  {% for name, picture in [("bold", "bold"), ("italic", "italic"), ("link", "link"), ("list", "list"), ("numbers", "numbers"), ("quote", "quote")] %}{{ tool(name, picture, t("format-" ~ name)) }}{% endfor %}
+  {{ tool("out", "outdent", t("format-out")) }}{{ tool("in", "indent", t("format-in")) }}
+  {% if pictures %}{{ tool("up", "up", t("format-up")) }}{{ tool("down", "lower", t("format-down")) }}{% endif %}
+  {{ tool("undo", "undo", t("undo")) }}{{ tool("redo", "redo", t("format-redo")) }}
+</div>{% endmacro %}
+
+{# The window that asks where a link in a text goes. `prefix` begins its ids. #}
+{% macro link_dialog(name, prefix="") %}<dialog class="dialog" {{ name }} aria-labelledby="{{ prefix }}link-add" closedby="any"><form method="dialog">
+  <h2 id="{{ prefix }}link-add">{{ t("link-add") }}</h2>
+  <div class="field"><label for="{{ prefix }}link-address">{{ t("link-address") }}</label><input class="input" id="{{ prefix }}link-address" name="address" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="{{ t("menu-add-find") }}" aria-describedby="{{ prefix }}link-wrong"><p class="error" id="{{ prefix }}link-wrong" hidden>{{ icon("alert") }}<span>{{ t("link-wrong") }}</span></p></div>
+  <div class="field" data-words><label for="{{ prefix }}link-words">{{ t("link-words") }}</label><input class="input" id="{{ prefix }}link-words" name="words"></div>
+  <div class="dialog-end"><button class="button button-quiet" type="button" data-unlink>{{ t("link-remove") }}</button><button class="button button-line" type="button" data-close>{{ t("cancel") }}</button><button class="button button-solid">{{ t("done") }}</button></div>
+</form></dialog>{% endmacro %}

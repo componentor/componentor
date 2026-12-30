@@ -213,7 +213,7 @@ async fn links_lead_to_the_front(app: &Application, ann: &mut Browser<'_>) {
         ("newest", "Posts", "The newest posts", "/post"),
     ] {
         let found = leads(&format!("find={find}")).await["found"].clone();
-        let expected = json!([{ "name": name, "kind": kind, "address": address, "state": null }]);
+        let expected = json!([{ "id": null, "name": name, "kind": kind, "address": address, "state": null }]);
         assert_eq!(found, expected, "{find}");
     }
     for (at, name, kind) in [

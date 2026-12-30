@@ -9,8 +9,8 @@ use super::describe;
 use crate::record::validate_field_name;
 use crate::{Error, Result};
 
-/// How many levels of fields may be inside each other: a group in a repeater is two.
-pub const MAX_DEPTH: usize = 5;
+/// How many levels of fields there may be: five of those that hold others, and what is in the innermost.
+pub const MAX_DEPTH: usize = 6;
 /// The most fields in one field group, the ones inside others included.
 pub const MAX_FIELDS: usize = 200;
 /// The most choices in one select.
@@ -54,6 +54,8 @@ pub struct Field {
     pub same_in_every_language: bool,
     /// When people see it. A field they don't see isn't required, but keeps its value.
     pub show_when: Option<ShowWhen>,
+    /// What the button says that adds a row, such as `Add a stop`. Only for a type with rows, and empty for the usual words.
+    pub add_label: String,
     /// What it holds.
     pub ty: FieldType,
 }
@@ -88,7 +90,7 @@ pub struct Layout {
 }
 
 /// What a relation points at.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Target {
     /// Posts, of any type or some types.
     Posts,
@@ -100,6 +102,13 @@ pub enum Target {
 
 impl Target {
     const ALL: [(&'static str, Self); 3] = [("posts", Self::Posts), ("terms", Self::Terms), ("users", Self::Users)];
+
+    /// The one with this name: `posts`, `terms` or `users`.
+    #[must_use]
+    pub fn called(name: &str) -> Option<Self> {
+        let mut all = Self::ALL.into_iter();
+        all.find_map(|(called, target)| (called == name).then_some(target))
+    }
 }
 
 /// What a field holds (record 0001, decision 22).
@@ -112,7 +121,7 @@ pub enum FieldType {
         /// The most characters.
         max_length: Option<u64>,
     },
-    /// Text with formatting, as HTML.
+    /// Text with formatting: see [`rich_text`](super::rich_text).
     RichText,
     /// The main content of a post: a [page](crate::page) of elements. Only the field `content` is one.
     Page,
@@ -229,6 +238,15 @@ impl FieldType {
         }]
     }
 
+    /// Whether people add rows to it with a button.
+    #[must_use]
+    pub const fn has_rows(&self) -> bool {
+        matches!(
+            self,
+            Self::Repeater { .. } | Self::FlexibleContent { .. } | Self::Gallery
+        )
+    }
+
     /// Whether it's one plain value, which can have a default.
     const fn is_plain(&self) -> bool {
         matches!(
@@ -257,6 +275,7 @@ impl Field {
             default: None,
             same_in_every_language: false,
             show_when: None,
+            add_label: String::new(),
             ty,
         }
     }
@@ -268,7 +287,25 @@ impl Field {
     ///
     /// Returns [`Error::Invalid`], which names the field and what is wrong with it.
     pub fn read_new(json: &Json) -> Result<Vec<Self>> {
-        let reading = &mut Reading { strict: true, count: 0 };
+        let reading = &mut Reading {
+            strict: true,
+            is_begun: false,
+            count: 0,
+        };
+        reading.fields(json, 1, "")
+    }
+
+    /// The same for definitions that somebody still works on: a list can have no fields yet, and a select no choices.
+    ///
+    /// # Errors
+    ///
+    /// As [`read_new`](Self::read_new).
+    pub fn read_begun(json: &Json) -> Result<Vec<Self>> {
+        let reading = &mut Reading {
+            strict: true,
+            is_begun: true,
+            count: 0,
+        };
         reading.fields(json, 1, "")
     }
 
@@ -281,6 +318,7 @@ impl Field {
     pub fn read_stored(json: &Json) -> Result<Vec<Self>> {
         let reading = &mut Reading {
             strict: false,
+            is_begun: false,
             count: 0,
         };
         reading.fields(json, 1, "")
@@ -308,6 +346,9 @@ impl Field {
         }
         if let Some(when) = &self.show_when {
             set("show_when", serde_json::json!({ "field": when.field, "is": when.is }));
+        }
+        if !self.add_label.is_empty() {
+            set("add_label", self.add_label.clone().into());
         }
         let mut yes = |key: &str, value: bool| {
             if value {
@@ -372,7 +413,10 @@ fn list(fields: &[Field]) -> Json {
 }
 
 struct Reading {
+    /// Whether anything unknown is wrong.
     strict: bool,
+    /// Whether something can still have nothing in it.
+    is_begun: bool,
     count: usize,
 }
 
@@ -456,6 +500,7 @@ impl Reading {
             default: None,
             same_in_every_language: read.yes("same_in_every_language")?,
             show_when: read.show_when()?,
+            add_label: String::new(),
             ty: FieldType::TrueFalse,
         };
         if field.same_in_every_language && depth > 1 {
@@ -463,6 +508,9 @@ impl Reading {
         }
         let ty = read.text("type", MAX_LABEL)?.unwrap_or_default();
         field.ty = self.ty(&ty, &mut read, depth, &path)?;
+        if field.ty.has_rows() {
+            field.add_label = read.text("add_label", 60)?.unwrap_or_default().trim().to_owned();
+        }
         if let Some(default) = read.get("default").filter(|default| !default.is_null()) {
             if !field.ty.is_plain() && !matches!(field.ty, FieldType::Newer(_)) {
                 return Err(read.wrong(&format!("a {ty} can't have a default")));
@@ -502,7 +550,7 @@ impl Reading {
                 time: read.yes("time")?,
             },
             "select" => FieldType::Select {
-                choices: read.choices()?,
+                choices: read.choices(self.is_begun)?,
                 multiple: read.yes("multiple")?,
             },
             "true_false" => FieldType::TrueFalse,
@@ -513,14 +561,13 @@ impl Reading {
             "color" => FieldType::Color,
             "relation" => {
                 let to = read.text("to", MAX_LABEL)?.unwrap_or_default();
-                let to = Target::ALL.iter().find(|(name, _)| *name == to);
-                let (_, to) = to.ok_or_else(|| read.wrong("`to` must be `posts`, `terms` or `users`"))?;
+                let to = Target::called(&to).ok_or_else(|| read.wrong("`to` must be `posts`, `terms` or `users`"))?;
                 let only = read.names("only")?;
-                if *to == Target::Users && !only.is_empty() {
+                if to == Target::Users && !only.is_empty() {
                     return Err(read.wrong("`only` is for posts and terms"));
                 }
                 FieldType::Relation {
-                    to: *to,
+                    to,
                     only,
                     multiple: read.yes("multiple")?,
                     max: read.count("max", MAX_ROWS)?,
@@ -546,9 +593,12 @@ impl Reading {
     }
 
     fn inside(&mut self, read: &mut Settings<'_>, depth: usize, path: &str) -> Result<Vec<Field>> {
-        let fields = read.get("fields").ok_or_else(|| read.wrong("needs `fields`"))?;
+        let fields = match read.get("fields") {
+            None if self.is_begun => return Ok(Vec::new()),
+            fields => fields.ok_or_else(|| read.wrong("needs `fields`"))?,
+        };
         let fields = self.fields(fields, depth + 1, path)?;
-        if fields.is_empty() {
+        if fields.is_empty() && !self.is_begun {
             return Err(read.wrong("needs at least one field inside it"));
         }
         Ok(fields)
@@ -559,7 +609,10 @@ impl Reading {
             .get("layouts")
             .and_then(Json::as_array)
             .filter(|list| !list.is_empty());
-        let list = list.ok_or_else(|| read.wrong("needs a list of `layouts`"))?;
+        let list = match list {
+            None if self.is_begun => return Ok(Vec::new()),
+            list => list.ok_or_else(|| read.wrong("needs a list of `layouts`"))?,
+        };
         let mut layouts: Vec<Layout> = Vec::with_capacity(list.len());
         for layout in list {
             let object = layout
@@ -690,13 +743,16 @@ impl<'a> Settings<'a> {
         names.ok_or_else(|| self.wrong(&format!("`{key}` must be a list of names")))
     }
 
-    fn choices(&mut self) -> Result<Vec<Choice>> {
+    fn choices(&mut self, can_be_none: bool) -> Result<Vec<Choice>> {
         let wrong = "needs a list of `choices`, each like {\"value\": \"red\", \"label\": \"Red\"}";
         let list = self
             .get("choices")
             .and_then(Json::as_array)
             .filter(|list| !list.is_empty());
-        let list = list.ok_or_else(|| self.wrong(wrong))?;
+        let list = match list {
+            None if can_be_none => return Ok(Vec::new()),
+            list => list.ok_or_else(|| self.wrong(wrong))?,
+        };
         if list.len() > MAX_CHOICES {
             return Err(self.wrong(&format!("has more than {MAX_CHOICES} choices")));
         }

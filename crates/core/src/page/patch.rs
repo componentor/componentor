@@ -5,7 +5,7 @@
 
 use serde_json::{Value as Json, json};
 
-use super::element::{ENTRIES, SECTION};
+use super::element::{ENTRIES, ROWS, SECTION};
 use super::{BlockId, Element, Look, Page};
 
 /// The way from one page on a screen to the next.
@@ -86,8 +86,8 @@ fn compare<'a>(was: &Element, now: &'a Element, changed: &mut Vec<&'a Element>) 
         changed.push(now);
         return;
     }
-    if now.ty == ENTRIES {
-        // What is in it is there once for each entry.
+    if [ENTRIES, ROWS].contains(&now.ty.as_str()) {
+        // What is in it is there once for each entry or row.
         if was != now {
             changed.push(now);
         }

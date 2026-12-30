@@ -44,9 +44,9 @@ function dragOver(x, y) {
   if (speed(y) && !turning) turning = requestAnimationFrame(turn);
 }
 
-function beginDrag(type, element = null) {
+function beginDrag(type, element = null, within = null) {
   stopWriting();
-  drag = { type, element, place: null, at: null };
+  drag = { type, element, within, place: null, at: null };
   document.documentElement.classList.add('is-dragging');
   if (element) element.dataset.lifted = '';
   draw();

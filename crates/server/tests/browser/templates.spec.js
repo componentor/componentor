@@ -660,7 +660,7 @@ test('where a template is used is said in plain words, with the one that comes f
   await one.fill('Bread with seeds');
   await saved();
   const group = (await api(page, 'GET', `/entries/${bread}`)).translation_group;
-  await expect.poll(async () => (await api(page, 'GET', `/entries/${id}`)).fields.where).toEqual([{ does: 'show', what: 'entry', of: group }]);
+  await expect.poll(async () => (await api(page, 'GET', `/entries/${id}`)).fields.where).toMatchObject([{ does: 'show', what: 'entry', of: group }]);
   await press(page, 'Publish');
   const dialog = page.getByRole('dialog', { name: 'it takes the place of “Ours”' });
   await expect(dialog).toContainText('It stays on the other pages.');

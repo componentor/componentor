@@ -13,6 +13,7 @@ use super::EntryEdit;
 use super::body::{Body, Clash, Part};
 use crate::changeset::Saved;
 use crate::page::{BlockId, Edit, Element, Elements, Page, Text, What, together};
+use crate::schema::{FieldType, Fields, rich_text, rows};
 use crate::{Actor, Error, Id, Result, Timestamp};
 
 /// What a window says about a save.
@@ -84,7 +85,14 @@ impl Save {
 
     /// The `edits` of this save with what others have written in the same texts meanwhile, which are in `now`, and the elements of those
     /// texts. Where both have changed the same words, the edit stays as it is, and [writes over](Self::writes_over) what they wrote.
-    pub(super) fn with_others(&self, edits: &[EntryEdit], now: &Page) -> Option<(Vec<EntryEdit>, BTreeSet<BlockId>)> {
+    ///
+    /// So with the text of a field, and with a list of entries that a field points at.
+    pub(super) fn with_others(
+        &self,
+        edits: &[EntryEdit],
+        now: &Body,
+        schema: &Fields,
+    ) -> Option<(Vec<EntryEdit>, BTreeSet<Part>)> {
         let on_text = |edit: &EntryEdit| match edit {
             EntryEdit::Page(Edit::ReplaceText { block, .. } | Edit::SetMarks { block, .. }) => Some(*block),
             _ => None,
@@ -92,12 +100,24 @@ impl Save {
         let mut both = BTreeSet::new();
         let mut made = edits.to_vec();
         for edit in &mut made {
+            if let EntryEdit::Field(name, value) = edit {
+                let place = rows::now(&now.fields, name).unwrap_or_else(|| name.clone());
+                let is_once = |one: &&EntryEdit| matches!(one, EntryEdit::Field(other, _) if other == name);
+                if edits.iter().filter(is_once).count() == 1
+                    && let Some(seen) = self.seen.parts.get(&Part::Field(name.clone()))
+                    && let Some(together) = field_with_theirs(seen, value, now, &place, schema)
+                {
+                    *value = together;
+                    both.insert(Part::Field(place));
+                }
+                continue;
+            }
             // Somebody who says the same text twice in one save doesn't stand on what they had seen the second time.
             let is_once = |id: &BlockId| edits.iter().filter(|one| on_text(one) == Some(*id)).count() == 1;
             if let Some(block) = on_text(edit).filter(is_once)
-                && let Some(text) = self.with_theirs(edit, block, now)
+                && let Some(text) = self.with_theirs(edit, block, &now.page)
             {
-                both.insert(block);
+                both.insert(Part::Block(block, What::Text));
                 *edit = EntryEdit::Page(Edit::ReplaceText {
                     block,
                     text: text.as_str().to_owned(),
@@ -106,6 +126,20 @@ impl Save {
             }
         }
         (!both.is_empty()).then_some((made, both))
+    }
+
+    /// What they had seen of a part besides the page. A row can be somewhere else by now.
+    fn seen_at(&self, part: &Part) -> Option<&Json> {
+        let exact = self.seen.parts.get(part);
+        exact.or_else(|| {
+            let Part::Field(place) = part else { return None };
+            let at = place.rfind('#')?;
+            let mut all = self.seen.parts.iter().filter(|(other, _)| {
+                let Part::Field(other) = other else { return false };
+                other.rfind('#').is_some_and(|start| other[start..] == place[at..])
+            });
+            all.next().map(|(_, seen)| seen)
+        })
     }
 
     /// What an `edit` makes of the text of `block`, with what others have made of it. Nothing when nobody has, or when both can't be.
@@ -133,7 +167,7 @@ impl Save {
         &self,
         touched: &BTreeSet<Part>,
         (now, after): (&Body, &Body),
-        both: &BTreeSet<BlockId>,
+        both: &BTreeSet<Part>,
         who: &dyn Fn(&Part) -> Option<(Actor, Timestamp)>,
     ) -> Result<Vec<Clash>> {
         let mut clashes = Vec::new();
@@ -153,7 +187,7 @@ impl Save {
         };
         for part in touched {
             let Part::Block(id, what) = part else {
-                if self.seen.parts.get(part).is_some_and(|seen| *seen != now.value(part)) {
+                if !both.contains(part) && self.seen_at(part).is_some_and(|seen| *seen != now.value(part)) {
                     differs(part.clone());
                 }
                 continue;
@@ -165,7 +199,7 @@ impl Save {
             let seen = self.seen.elements.get(id);
             match (what, seen) {
                 (What::Added | What::Moved, _) => {}
-                (What::Text, _) if both.contains(id) => {}
+                (What::Text, _) if both.contains(part) => {}
                 (What::Removed, None) => {
                     return Err(Error::ReadAgain(format!(
                         "somebody has put the element {id} in what this takes away. Read the entry again, and go on from the \
@@ -185,6 +219,34 @@ impl Save {
             }
         }
         Ok(clashes)
+    }
+}
+
+/// What a field makes of a text or a list, with what others have made of it. Nothing when nobody has, or when both can't be.
+fn field_with_theirs(seen: &Json, mine: &Json, now: &Body, place: &str, schema: &Fields) -> Option<Json> {
+    let theirs = rows::at(&now.fields, place).cloned().unwrap_or_default();
+    if *seen == theirs || *seen == *mine || *mine == theirs {
+        return None;
+    }
+    let plain = |value: &Json| match value {
+        Json::Null => Some(Text::default()),
+        value => value.as_str().map(|text| Text::plain(text.to_owned())),
+    };
+    match schema.at(&now.fields, place)?.ty {
+        FieldType::Text { max_length, .. } => {
+            let text = together(&plain(seen)?, &plain(mine)?, &plain(&theirs)?)?;
+            let fits = max_length.is_none_or(|most| text.as_str().chars().count() as u64 <= most);
+            fits.then(|| text.as_str().into())
+        }
+        FieldType::RichText => rich_text::both(seen, mine, &theirs),
+        FieldType::Relation {
+            multiple: true, max, ..
+        } => {
+            let list = rows::lists_together(seen, mine, &theirs)?;
+            let count = list.as_array().map_or(0, Vec::len) as u64;
+            max.is_none_or(|most| count <= most).then_some(list)
+        }
+        _ => None,
     }
 }
 
@@ -222,9 +284,10 @@ impl Seen {
 }
 
 /// What came of a save, without the entry: that is always sent as it is now.
-pub(super) fn answer(inserted: &[BlockId], overwritten: &[Clash], others: &[Part]) -> Json {
+pub(super) fn answer((elements, rows): (&[BlockId], &[String]), overwritten: &[Clash], others: &[Part]) -> Json {
     json!({
-        "inserted": inserted.iter().map(|id| id.as_str()).collect::<Json>(),
+        "inserted": elements.iter().map(|id| id.as_str()).collect::<Json>(),
+        "inserted_rows": rows,
         "overwritten": overwritten.iter().map(Clash::to_json).collect::<Json>(),
         "changed_by_others": others.iter().map(Part::to_json).collect::<Json>(),
     })

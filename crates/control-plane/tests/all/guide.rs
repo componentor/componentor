@@ -459,3 +459,32 @@ async fn plugins_are_in_the_test_version_from_0_6_0_on(app: Application) {
         assert_eq!(app.get("/guide/plugins").await.status() == 200, is_out, "{version}");
     }
 }
+
+/// From 0.7.0 on, people can make content types whose fields visitors see.
+#[laravel::test]
+async fn content_types_are_in_the_test_version_from_0_7_0_on(app: Application) {
+    drop(app);
+    for (version, is_out) in [("0.6.0", false), ("0.7.0", true)] {
+        let mut settings = SETTINGS;
+        settings[1].1 = version;
+        let app = with(&settings);
+        let home = app.get("/").await.text();
+        assert_eq!(home.contains("drag the fields into a form"), is_out, "{version}");
+        assert_eq!(
+            home.contains("visitors don’t see their fields yet"),
+            !is_out,
+            "{version}"
+        );
+        assert_eq!(
+            app.get("/guide/content-types").await.status() == 200,
+            is_out,
+            "{version}"
+        );
+        let said = app.get("/llms.txt").await.text();
+        assert_eq!(
+            said.contains("made by dragging fields into a form"),
+            is_out,
+            "{version}"
+        );
+    }
+}

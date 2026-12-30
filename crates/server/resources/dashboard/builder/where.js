@@ -148,7 +148,7 @@ export class WhereField extends Field {
   }
 
   /** Rules as people read them. */
-  says(rules) {
+  words(rules) {
     const names = new Map(this.choices());
     return [rules].flat().map(({ does, what, of }) => {
       const place = what === 'entry' ? this.titles.get(of) ?? this.say('where-one') : names.get(of ? `${what}:${of}` : what) ?? of ?? what;

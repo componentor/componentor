@@ -190,12 +190,27 @@ impl Application {
     ///
     /// Returns an error when the application fails to boot, or when the server can't bind its address.
     pub async fn serve(self, address: impl tokio::net::ToSocketAddrs) -> std::io::Result<()> {
-        self.serve_with_output(address, &mut Console::terminal()).await
+        self.serve_with_output(address, |_| {}, &mut Console::terminal()).await
+    }
+
+    /// Serve as [`serve`](Self::serve) does, and call `bound` with the address once it's the server's own, before the first
+    /// request is answered.
+    ///
+    /// # Errors
+    ///
+    /// As [`serve`](Self::serve). Then `bound` is only called if the address could be bound.
+    pub async fn serve_when_bound(
+        self,
+        address: impl tokio::net::ToSocketAddrs,
+        bound: impl FnOnce(std::net::SocketAddr),
+    ) -> std::io::Result<()> {
+        self.serve_with_output(address, bound, &mut Console::terminal()).await
     }
 
     pub(super) async fn serve_with_output(
         self,
         address: impl tokio::net::ToSocketAddrs,
+        bound: impl FnOnce(std::net::SocketAddr),
         console: &mut Console,
     ) -> std::io::Result<()> {
         let shared = Arc::clone(&self.shared);
@@ -204,6 +219,7 @@ impl Application {
             self.boot().await.map_err(std::io::Error::other)?;
 
             let listener = tokio::net::TcpListener::bind(address).await?;
+            bound(listener.local_addr()?);
             self.serve_on(listener, console, shutdown_signal()).await
         }
         .await;

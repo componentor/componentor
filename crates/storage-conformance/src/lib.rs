@@ -2,7 +2,7 @@
 //! decision 19).
 //!
 //! Each public function in [`cases`], [`languages`], [`terms`], [`fields`], [`access`], [`operations`],
-//! [`marks`], [`library`], [`pictures`], [`picture_tools`] and [`ai_tools`] is one test. It takes an adapter over an empty,
+//! [`rows`], [`marks`], [`library`], [`pictures`], [`picture_tools`] and [`ai_tools`] is one test. It takes an adapter over an empty,
 //! migrated database and panics when the adapter breaks the port's contract. An adapter's own tests call
 //! every case, so that each one shows up by name:
 //!
@@ -13,6 +13,8 @@
 //! componentor_storage_conformance::for_each_field_case!(my_test_macro);
 //! componentor_storage_conformance::for_each_access_case!(my_test_macro);
 //! componentor_storage_conformance::for_each_operation_case!(my_test_macro);
+//! componentor_storage_conformance::for_each_row_case!(my_test_macro);
+//! componentor_storage_conformance::for_each_type_case!(my_test_macro);
 //! componentor_storage_conformance::for_each_mark_case!(my_test_macro);
 //! componentor_storage_conformance::for_each_library_case!(my_test_macro);
 //! componentor_storage_conformance::for_each_picture_case!(my_test_macro);
@@ -37,9 +39,11 @@ pub mod operations;
 pub mod picture_tools;
 pub mod pictures;
 pub mod races;
+pub mod rows;
 pub mod saves;
 pub mod templates;
 pub mod terms;
+pub mod types;
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
@@ -320,6 +324,36 @@ macro_rules! for_each_menu_case {
         $callback!(an_item_is_for_who_was_chosen);
         $callback!(a_stored_address_is_checked_too);
         $callback!(an_address_has_an_end);
+    };
+}
+
+/// Calls `$callback!(name)` for every case in [`rows`].
+#[macro_export]
+macro_rules! for_each_row_case {
+    ($callback:ident) => {
+        $callback!(rows_have_edits_of_their_own);
+        $callback!(two_people_work_in_rows);
+        $callback!(a_row_that_is_gone_is_told_and_comes_back);
+        $callback!(changes_to_rows_are_undone);
+        $callback!(what_ai_tools_do_in_rows_is_marked);
+        $callback!(two_people_write_in_one_row);
+        $callback!(rows_are_published_and_come_back);
+    };
+}
+
+/// Calls `$callback!(name)` for every case in [`types`].
+#[macro_export]
+macro_rules! for_each_type_case {
+    ($callback:ident) => {
+        $callback!(a_type_is_made_piece_by_piece);
+        $callback!(what_is_taken_away_is_told_and_comes_back);
+        $callback!(changes_to_types_are_undone);
+        $callback!(two_people_make_one_type);
+        $callback!(posts_get_fields_too);
+        $callback!(a_type_without_entries_is_deleted);
+        $callback!(who_may_make_types);
+        $callback!(what_a_field_can_point_at);
+        $callback!(every_field_is_shown_to_visitors);
     };
 }
 

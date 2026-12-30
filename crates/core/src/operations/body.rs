@@ -10,7 +10,8 @@ use crate::content::fields::CONTENT;
 use crate::content::{Draft, Post};
 use crate::page::{BlockId, Elements, Page, Placed, What};
 use crate::record::Kind;
-use crate::schema::{FieldType, Fields};
+use crate::schema::Fields;
+use crate::schema::rows::{self, Difference};
 use crate::{Actor, Error, Id, Result, Timestamp};
 
 /// Everything about an entry that people edit in its working copy.
@@ -35,8 +36,11 @@ pub enum Part {
     Slug,
     /// The parent.
     Parent,
-    /// This field.
+    /// The value at this place: a field such as `price`, one inside others such as `ingredients.#k3v9x2m7qa.grams`, or a whole
+    /// row that came or went.
     Field(String),
+    /// The order of the rows at this place.
+    Order(String),
     /// This part of this element.
     Block(BlockId, What),
 }
@@ -50,6 +54,30 @@ impl Part {
         }
     }
 
+    /// What it is of the fields.
+    fn in_fields(&self) -> Option<Difference> {
+        match self {
+            Self::Field(place) => Some(Difference::At(place.clone())),
+            Self::Order(place) => Some(Difference::Order(place.clone())),
+            _ => None,
+        }
+    }
+
+    fn of_fields(what: Difference) -> Self {
+        match what {
+            Difference::At(place) => Self::Field(place),
+            Difference::Order(place) => Self::Order(place),
+        }
+    }
+
+    /// The place in the fields that it's about.
+    pub(super) fn place(&self) -> Option<&str> {
+        match self {
+            Self::Field(place) | Self::Order(place) => Some(place),
+            _ => None,
+        }
+    }
+
     /// The part as JSON.
     #[must_use]
     pub fn to_json(&self) -> Json {
@@ -59,6 +87,7 @@ impl Part {
             Self::Slug => json!({ "part": "slug" }),
             Self::Parent => json!({ "part": "parent" }),
             Self::Field(name) => json!({ "part": "field", "field": name }),
+            Self::Order(name) => json!({ "part": "order", "field": name }),
             Self::Block(id, what) => json!({ "part": "block", "block": id.as_str(), "what": what.name() }),
         }
     }
@@ -152,7 +181,7 @@ impl Body {
         let Some(base) = base.filter(|base| *base != live) else {
             return Ok(body);
         };
-        let unchanged = |part: &Part| body.value(part) == base.value(part);
+        let unchanged = |part: &Part| body.is_same(base, part);
         let parts: Vec<Part> = base.simple_parts(live).into_iter().filter(unchanged).collect();
         for part in &parts {
             body.take(part, live);
@@ -176,7 +205,11 @@ impl Body {
                 .map_err(|error| Error::Invalid(format!("the content of this entry can't be read: {error}")))?,
         };
         let others = fields.iter().filter(|(name, _)| *name != CONTENT);
-        let fields = others.map(|(name, value)| (name.clone(), value.clone())).collect();
+        let mut fields: Map<String, Json> = others.map(|(name, value)| (name.clone(), value.clone())).collect();
+        let mut taken = rows::ids(&fields);
+        for (name, value) in &mut fields {
+            rows::with_ids(value, None, name, &mut taken);
+        }
         Ok(Self {
             title: title.to_owned(),
             slug: slug.to_owned(),
@@ -204,7 +237,7 @@ impl Body {
         in_fields.chain(self.page.pictures().map(|placed| placed.id)).collect()
     }
 
-    /// Take `pictures` off the page and out of the image fields.
+    /// Take `pictures` off the page and out of the fields.
     pub fn lose_pictures(&mut self, pictures: &BTreeSet<Id>, schema: &Fields) {
         if pictures.is_empty() {
             return;
@@ -213,10 +246,7 @@ impl Body {
         let elements = self.page.elements();
         let lost = elements.filter(|element| element.picture().is_some_and(is_lost));
         self.page = self.page.without(&lost.map(crate::page::Element::id).collect());
-        self.fields.retain(|name, value| {
-            let is_image = schema.get(name).is_some_and(|field| field.ty == FieldType::Image);
-            !is_image || !value.as_object().and_then(Placed::read).is_some_and(is_lost)
-        });
+        schema.lose(&mut self.fields, pictures);
     }
 
     /// Put it in `post`.
@@ -229,12 +259,27 @@ impl Body {
 
     /// The parts besides the page that differ from `other`.
     fn simple_parts(&self, other: &Self) -> Vec<Part> {
-        let names: BTreeSet<&String> = self.fields.keys().chain(other.fields.keys()).collect();
         let parts = [Part::Title, Part::Slug, Part::Parent].into_iter();
+        let fields = rows::differences(&self.fields, &other.fields).into_iter();
         parts
-            .chain(names.into_iter().cloned().map(Part::Field))
             .filter(|part| self.value(part) != other.value(part))
+            .chain(fields.map(Part::of_fields))
             .collect()
+    }
+
+    /// What `other` changed in the row that `part` is, when all else that happened to it is that it went to another list.
+    pub(super) fn in_moved_row(&self, other: &Self, part: &Part) -> Option<Vec<Part>> {
+        let Part::Field(place) = part else { return None };
+        let inside = rows::moved(&self.fields, &other.fields, place)?;
+        Some(inside.into_iter().map(Part::of_fields).collect())
+    }
+
+    /// Whether both say the same about a part that isn't on the page. The order of rows is that of those that both have.
+    pub fn is_same(&self, other: &Self, part: &Part) -> bool {
+        match part.in_fields() {
+            Some(what) => rows::is_same(&self.fields, &other.fields, &what),
+            None => self.value(part) == other.value(part),
+        }
     }
 
     /// Every part that differs from `other`.
@@ -261,7 +306,8 @@ impl Body {
             Part::Title => json!(self.title),
             Part::Slug => json!(self.slug),
             Part::Parent => self.parent.map_or(Json::Null, |id| id.to_string().into()),
-            Part::Field(name) => self.fields.get(name).cloned().unwrap_or_default(),
+            Part::Field(place) => rows::at(&self.fields, place).cloned().unwrap_or_default(),
+            Part::Order(place) => rows::order(&self.fields, place),
             Part::Block(id, what) => on_page(*id, what),
         }
     }
@@ -272,10 +318,11 @@ impl Body {
             Part::Title => self.title.clone_from(&other.title),
             Part::Slug => self.slug.clone_from(&other.slug),
             Part::Parent => self.parent = other.parent,
-            Part::Field(name) => match other.fields.get(name) {
-                Some(value) => drop(self.fields.insert(name.clone(), value.clone())),
-                None => drop(self.fields.remove(name)),
-            },
+            Part::Field(_) | Part::Order(_) => {
+                if let Some(what) = part.in_fields() {
+                    rows::take(&mut self.fields, &what, &other.fields);
+                }
+            }
             Part::Live | Part::Block(..) => {}
         }
     }
@@ -292,10 +339,9 @@ impl Body {
         let mut body = self.clone();
         let mut clashes = Vec::new();
         for part in before.simple_parts(after).into_iter().filter(wanted) {
-            let now = self.value(&part);
-            if now == after.value(&part) {
+            if self.is_same(after, &part) {
                 body.take(&part, before);
-            } else if now != before.value(&part) {
+            } else if !self.is_same(before, &part) {
                 clashes.push(part);
             }
         }
@@ -323,6 +369,10 @@ pub(super) fn overlaps(mine: &Part, theirs: &Part) -> bool {
         // All of an element is theirs when it wasn't there before. That's also all that is known of one that was made and
         // written on in the same sitting: the version that the caller read may be gone, and with it what the element said.
         (Part::Block(one, _), Part::Block(other, What::Added)) => one == other,
+        // A row and what is in it.
+        (Part::Field(one), Part::Field(other)) => {
+            one == other || rows::is_inside(one, other) || rows::is_inside(other, one)
+        }
         _ => mine == theirs,
     }
 }

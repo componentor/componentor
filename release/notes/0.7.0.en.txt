@@ -1,0 +1,11 @@
+You can now make your own kinds of content, such as trips, recipes or people. You build the form by dragging fields into place, and visitors see what is filled in.
+
+- Under Content types you make a type and its form. Drag the fields to where you want them, or use a finger, the buttons or the keyboard. What you see is what whoever writes will see.
+- There are 18 kinds of field: texts, numbers, dates, choices, pictures, links to other posts and people, and lists with rows that hold fields of their own.
+- Nobody gets the new form before you publish it. You can undo every step, and publishing first says what it means for what is written already. Nothing that people have written is deleted.
+- One button makes a design with all the fields in it, and another makes a page that lists them. Both open in the page builder, where you change them like any other page.
+- In the page builder, your fields are ready to drag onto a page or a template. Lists are shown row by row, and what nobody has filled in isn’t there for visitors.
+- For what needs no page of its own, such as opening hours or logos, a type can be shown only inside other pages.
+- AI tools that you have connected can change a content type as a draft, and make the design for it. Only a person can publish the type.
+- When you start the site on another port, the links from “setup” and “login” are right from the first moment.
+- When two people write in the same place in a text, their words no longer get mixed. No letters were lost.

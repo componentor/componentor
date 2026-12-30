@@ -278,7 +278,7 @@ pub(super) const fn is_in_name(byte: u8) -> bool {
 /// Whether the setting has the value that it gets when nobody says anything.
 fn is_as_it_starts(kind: &Kind, value: &Json) -> bool {
     match kind {
-        Kind::RichText | Kind::Text { .. } | Kind::Link | Kind::Icon => value == "",
+        Kind::RichText | Kind::Text { .. } | Kind::Link | Kind::Icon | Kind::EntryField { .. } => value == "",
         Kind::TrueFalse => value == false,
         Kind::Menu => value == LOCATIONS[0].name,
         Kind::Select(choices) => choices.first().is_some_and(|first| value == first.as_str()),

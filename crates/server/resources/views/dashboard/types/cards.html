@@ -1,0 +1,23 @@
+{# A list of fields as they will look, or of the kinds of row in a mixed list: `cards` in what is called `list`, whose fields are
+   `level` deep. What one holds is a list again, by this same file. Pressing one chooses it, and the script moves them. #}
+{% from "server::dashboard.parts" import icon, menu %}
+{% macro add(at, words, look) %}<button class="{{ look }}" type="button" data-add="{{ at }}">{{ icon("plus") }}<span>{{ words }}</span></button>{% endmacro %}
+<div class="cards-zone" data-zone="{{ list }}" data-takes="{{ takes }}" data-level="{{ level }}">
+<ol class="cards" data-cards>{% for card in cards %}<li class="form-card{% if card.takes %} is-holder{% endif %}{% if takes == "kind" %} is-kind{% endif %}{% if page.chosen and page.chosen.id == card.id %} is-chosen{% endif %}" data-key="{{ card.id }}" data-name="{{ card.name }}" data-is="{{ takes }}" data-depth="{{ card.depth }}"{% if card.is_live %} data-live-field{% endif %}>
+  {% if page.may_change %}<button class="card-plus is-above" type="button" data-add="before:{{ card.id }}" aria-label="{{ t("type-add-above-of", name=card.name) }}">{{ icon("plus") }}</button>{% endif %}
+  <div class="card-row">{% if page.may_change %}<button class="grip" type="button" popovertarget="more-{{ card.id }}" data-grip aria-label="{{ t("menu-move", name=card.name) }}" aria-describedby="at-{{ card.id }}">{{ icon("grip") }}</button>{% endif %}
+    <a class="card-open" href="{{ page.page }}?field={{ card.id }}" data-choose="{{ card.id }}"{% if page.chosen and page.chosen.id == card.id %} aria-current="true"{% endif %}><span class="hide">{{ t("type-open-field", name=card.name, kind=card.kind) }}{% if card.lack %} {{ card.lack }}{% endif %}</span></a>
+    <div class="card-face">
+      {% if card.takes %}<div class="card-holder"><b class="field-label" data-its-label>{{ card.name }}</b>{% if takes == "kind" %}<span class="tag">{{ card.kind }}</span>{% endif %}{% if card.help %}<p class="help">{{ card.help }}</p>{% endif %}</div>
+      {% elif card.shown %}<div inert>{% with field = card.shown, prefix = "look-" ~ card.id ~ "-" %}{% include "server::dashboard.content.field" %}{% endwith %}</div>
+      {% else %}<p>{{ card.name }}</p>{% endif %}
+      {% if card.required or card.when or card.lack %}<p class="card-marks">{% if card.lack %}<span class="card-lack">{{ icon("alert") }}{{ card.lack }}</span>{% endif %}{% if card.required %}<span>{{ t("type-required-mark") }}</span>{% endif %}{% if card.when %}<span>{{ card.when }}</span>{% endif %}</p>{% endif %}
+    </div>
+    <span class="hide" id="at-{{ card.id }}" data-at>{{ card.at }}</span>
+    {% if page.may_change %}{% call menu("more-" ~ card.id, t("menu-more-about", name=card.name)) %}<button type="button" data-add="before:{{ card.id }}">{{ icon("plus") }}{{ t("type-add-above") }}</button><button type="button" data-add="after:{{ card.id }}">{{ icon("plus") }}{{ t("type-add-below") }}</button><button type="button" data-do="copy">{{ icon("copy") }}{{ t("menu-copy") }}</button><hr><button type="button" data-do="up"{% if card.is_first %} disabled{% endif %}>{{ icon("up") }}{{ t("menu-step-up") }}</button><button type="button" data-do="down"{% if card.is_last %} disabled{% endif %}>{{ icon("lower") }}{{ t("menu-step-down") }}</button><hr><button type="button" data-do="remove">{{ icon("trash") }}{{ t("type-take-away") }}</button>{% endcall %}{% endif %}
+  </div>
+  {% if card.takes %}<div class="card-inside is-{{ "group" if not card.add_label else "rows" }}">{% with cards = card.cards, list = card.id, takes = card.takes, level = level if takes == "kind" else level + 1 %}{% include "server::dashboard.types.cards" %}{% endwith %}{% if card.add_label %}<span class="button button-line card-adds" inert>{{ icon("plus") }}{{ card.add_label }}</span>{% endif %}</div>{% endif %}
+  {% if page.may_change %}<button class="card-plus is-below" type="button" data-add="after:{{ card.id }}" aria-label="{{ t("type-add-below-of", name=card.name) }}">{{ icon("plus") }}</button>{% endif %}
+</li>{% endfor %}</ol>
+{% if page.may_change %}{% if takes == "kind" %}{{ add("end_of:" ~ list, t("type-add-kind"), "cards-add" if cards else "cards-empty") }}{% elif cards %}{{ add("end_of:" ~ list, t("type-add-field"), "cards-add") }}{% else %}{{ add("end_of:" ~ list, t("type-empty-list") if list else t("type-empty"), "cards-empty" if list else "cards-empty is-first") }}{% endif %}{% endif %}
+</div>

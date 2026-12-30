@@ -62,7 +62,7 @@ impl Serve {
         let port = self.port.unwrap_or_else(|| app.config().server.port);
 
         app.clone()
-            .serve_with_output((host.as_str(), port), console)
+            .serve_with_output((host.as_str(), port), |_| {}, console)
             .await
             .with_context(|| format!("failed to serve on `{host}:{port}`"))?;
 

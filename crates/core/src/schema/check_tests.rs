@@ -58,8 +58,8 @@ fn values_get_one_form() {
         (json!({ "type": "text", "max_length": 3 }), json!("æøå"), json!("æøå")),
         (
             json!({ "type": "rich_text" }),
-            json!("<p>a\nb</p>"),
-            json!("<p>a\nb</p>"),
+            json!("<paragraph id=\"k3v9x2m7qa\">a\nb</paragraph>"),
+            json!({ "_text": [{ "id": "k3v9x2m7qa", "type": "core/paragraph", "version": 1, "props": { "text": "a b" } }] }),
         ),
         (json!({ "type": "number" }), json!(5.0), json!(5)),
         (json!({ "type": "number" }), json!(-0.0), json!(0)),
@@ -231,7 +231,16 @@ fn a_wrong_value_says_what_is_wrong() {
             json!("yes"),
             "must be true or false, not text",
         ),
-        (json!({ "type": "gallery" }), json!([ID]), "can't hold anything yet"),
+        (
+            json!({ "type": "gallery" }),
+            json!(ID),
+            "must be a list of rows, not text",
+        ),
+        (
+            json!({ "type": "file" }),
+            json!("menu.pdf"),
+            "must be the id of a file in the media library, not text",
+        ),
         (
             json!({ "type": "image" }),
             json!("/media/a.webp"),
@@ -408,7 +417,7 @@ fn a_type_from_a_newer_version_keeps_its_values() {
 
 #[test]
 fn everything_together_has_a_limit() {
-    let fields = fields(json!([{ "name": "a", "type": "rich_text" }, { "name": "b", "type": "text" }]));
+    let fields = fields(json!([{ "name": "a", "type": "text", "multiline": true }, { "name": "b", "type": "text" }]));
     let big = json!({ "a": "x".repeat(MAX_BYTES) });
     assert!(
         check(&fields, json!({}), big.clone(), DRAFT)

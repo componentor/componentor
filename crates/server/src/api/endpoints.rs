@@ -52,6 +52,9 @@ pub enum Operation {
     Menus(OnMenus),
     /// Something with the icon sets.
     Icons(OnIcons),
+    /// Something with the content types.
+    Types(OnTypes),
+    Pointable,
     Design,
     ChangeDesign,
     FrontPage,
@@ -90,6 +93,22 @@ pub enum OnIcons {
     Rename,
     Uses,
     Delete,
+}
+
+/// What can be done with content types.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(missing_docs)] // They are the operations' own names.
+pub enum OnTypes {
+    List,
+    Create,
+    Get,
+    Change,
+    Effects,
+    Publish,
+    Discard,
+    Delete,
+    History,
+    Undo,
 }
 
 /// What can be done with the library of pictures.
@@ -187,7 +206,7 @@ const WRITE: Endpoint = Endpoint {
     ..READ
 };
 
-/// Every endpoint for content, pictures, menus, icons and the design.
+/// Every endpoint for content, content types, pictures, menus, icons and the design.
 pub static ENDPOINTS: &[Endpoint] = &[
     Endpoint {
         path: "/content/{type}",
@@ -379,6 +398,132 @@ pub static ENDPOINTS: &[Endpoint] = &[
         gives: Some("UndoneSession"),
         can_clash: true,
         ..WRITE
+    },
+    Endpoint {
+        path: "/content-types",
+        operation: Operation::Types(OnTypes::List),
+        name: "listContentTypes",
+        about: "Every content type that people work with, those that are only drafts included.",
+        gives: Some("ContentTypeList"),
+        ..READ
+    },
+    Endpoint {
+        path: "/content-types",
+        operation: Operation::Types(OnTypes::Create),
+        name: "createContentType",
+        about: "Begin a content type, with fields if there are any. It's a draft: nobody can write entries of it until \
+                someone publishes it. Its name is made from the label, and stays.",
+        takes: Some("NewContentType"),
+        gives: Some("ContentType"),
+        ..WRITE
+    },
+    Endpoint {
+        path: "/content-types/{type}",
+        operation: Operation::Types(OnTypes::Get),
+        name: "getContentType",
+        about: "One content type with the fields of its draft and those that are live.",
+        gives: Some("ContentType"),
+        ..READ
+    },
+    Endpoint {
+        path: "/content-types/{type}",
+        method: Method::Delete,
+        operation: Operation::Types(OnTypes::Delete),
+        name: "deleteContentType",
+        about: "Delete a content type for good. It must have no entries, not in the trash either. AI tools can't.",
+        gives: None,
+        ..WRITE
+    },
+    Endpoint {
+        path: "/content-types/{type}/change",
+        operation: Operation::Types(OnTypes::Change),
+        name: "changeContentType",
+        about: "Change the draft of a content type. The edits are done to the draft as it is now, all of them or none, and are \
+                one step in its history.",
+        takes: Some("ContentTypeEdits"),
+        gives: Some("ContentType"),
+        can_clash: true,
+        ..WRITE
+    },
+    Endpoint {
+        path: "/content-types/{type}/effects",
+        operation: Operation::Types(OnTypes::Effects),
+        name: "contentTypeEffects",
+        about: "What publishing the draft would take away from entries that are written already. Look here first.",
+        gives: Some("ContentTypeEffects"),
+        ..READ
+    },
+    Endpoint {
+        path: "/content-types/{type}/publish",
+        operation: Operation::Types(OnTypes::Publish),
+        name: "publishContentType",
+        about: "Put the draft live, if nobody has changed it since that version. What is written in a field that was taken \
+                away is kept, and comes back with the field. AI tools can't.",
+        takes: Some("SeenContentType"),
+        gives: Some("ContentType"),
+        can_clash: true,
+        ..WRITE
+    },
+    Endpoint {
+        path: "/content-types/{type}/discard",
+        operation: Operation::Types(OnTypes::Discard),
+        name: "discardContentTypeDraft",
+        about: "Throw the draft away, if nobody has changed it since that version. What is live stays. AI tools can't.",
+        takes: Some("SeenContentType"),
+        gives: Some("ContentType"),
+        can_clash: true,
+        ..WRITE
+    },
+    Endpoint {
+        path: "/content-types/{type}/history",
+        operation: Operation::Types(OnTypes::History),
+        name: "contentTypeHistory",
+        about: "What was done to a content type, the last first. The last 100 changes.",
+        gives: Some("ContentTypeHistory"),
+        ..READ
+    },
+    Endpoint {
+        path: "/content-types/{type}/undo",
+        operation: Operation::Types(OnTypes::Undo),
+        name: "undoContentTypeChange",
+        about: "Take back one change of the draft, or the last publishing. What others did to other fields since stays.",
+        takes: Some("Change"),
+        gives: Some("ContentType"),
+        can_clash: true,
+        ..WRITE
+    },
+    Endpoint {
+        path: "/pointable",
+        operation: Operation::Pointable,
+        name: "findPointable",
+        about: "What a field of the type `relation` can point at, by what it's called. Only what the caller may know of: \
+                entries that they may read, terms, and the people who write here.",
+        query: &[
+            Parameter {
+                one_of: &["posts", "terms", "users"],
+                ..required("to", "The `to` of the field.")
+            },
+            optional(
+                "only",
+                "The `only` of the field: names of content types or taxonomies, with commas between them.",
+            ),
+            optional("search", "Only what has this in its name or title."),
+            optional(
+                "language",
+                "Only what is in this language, such as `nb`. People have none.",
+            ),
+            optional(
+                "limit",
+                "How many, 1 to 100. Of entries, how many of each type. Otherwise 20.",
+            ),
+            optional(
+                "ids",
+                "Instead of searching: what the ones with these ids are called, with commas between them, 100 at most. Those \
+                 that are gone aren't in the answer.",
+            ),
+        ],
+        gives: Some("Pointable"),
+        ..READ
     },
     Endpoint {
         path: "/media",

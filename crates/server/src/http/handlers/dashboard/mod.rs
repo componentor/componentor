@@ -33,6 +33,7 @@ mod setup;
 mod sign_in;
 mod templates;
 mod tools;
+mod types;
 mod updates;
 mod users;
 mod visit;
@@ -93,6 +94,7 @@ pub fn routes(route: &mut Router) {
         preview::routes(route);
         settings::routes(route);
         tools::routes(route);
+        types::routes(route);
         updates::routes(route);
 
         route.get("/dashboard/users", users::list);

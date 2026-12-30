@@ -518,9 +518,42 @@ published-on = Publisert
 address-help = Lar du den stå tom, lages den av tittelen når du publiserer.
 address-change-help = Hvis du endrer den, fører den gamle adressen til den nye når du publiserer.
 later-fields = Kan ikke fylles ut her ennå: { $names }
+row-add = Legg til i { $name }
+row-add-above = Legg til over
+row-add-pictures = Legg til bilder
+row-add-file = Velg en fil
+row-find = Søk etter navn
+row-which = Hva vil du legge til?
+rows-drop = Du kan også slippe filer her.
+rows-full = { $count ->
+    [one] Det er bare plass til én.
+   *[other] Det er bare plass til { $count }.
+}
+rows-fold = Fold sammen alle
+rows-open = Åpne alle
+row-empty = Tom
+row-number = Rad { $number }
+row-at = { $name }, nummer { $at } av { $count }
+row-move = Flytt { $name }
+row-copied = { $name } er duplisert.
+row-gone = { $name } er fjernet.
+row-remove = Fjern
+row-lands-after = Etter { $name }
+row-lands-first = Øverst
+row-lands-nowhere = Det er bare plass til { $count } her.
+row-wrong = Noe i denne raden er ikke riktig.
+row-decoration = Bare pynt
+row-undescribed = Ingen beskrivelse
+row-picture-gone = Det er ikke lenger i biblioteket.
+row-file = En fil
+row-sending = Laster opp { $name }
+row-not-sent = Den ble ikke lastet opp. Sjekk at du er på nett.
+row-pointed-gone = Dette er ikke lenger på nettstedet.
+row-pointed-hidden = Noe du ikke kan se
 choose = Velg
 link-address = Adresse
 link-words = Tekst
+link-shown = Teksten som vises
 yes = Ja
 discard = Forkast endringene
 discard-ask = Forkaste endringene?
@@ -534,7 +567,6 @@ format-up = Flytt opp
 format-down = Flytt ned
 format-redo = Gjør om
 link-add = Lenke
-link-hint = https:// eller /om
 link-remove = Fjern lenken
 link-wrong = Skriv en nettadresse, en e-postadresse eller en adresse på dette nettstedet som begynner med /.
 done = Ferdig
@@ -568,6 +600,7 @@ part-block = Tekst
 part-added = lagt til
 part-removed = fjernet
 part-moved = flyttet
+part-order = I en annen rekkefølge
 part-marks = fet eller kursiv endret
 part-links = lenke endret
 link-on = Lenke på
@@ -783,6 +816,10 @@ log-nothing-text = Ingenting fra de siste 12 månedene passer med dette.
 log-kept = Loggen går 12 måneder tilbake. Ingen kan endre eller slette enkelte linjer.
 log-other = Endret noe
 log-create-type = Laget en innholdstype
+log-change-type = Endret en innholdstype
+log-discard-type = Forkastet utkastet til en innholdstype
+log-publish-type = Publiserte en innholdstype
+log-delete-type = Slettet en innholdstype
 log-change-design = Endret designet på nettstedet
 log-signed-in = Logget inn
 log-confirmed = Bekreftet identiteten sin
@@ -889,6 +926,10 @@ log-refused-trash-picture = Fikk ikke lov til å flytte et bilde til papirkurven
 log-refused-restore-picture = Fikk ikke lov til å gjenopprette et bilde
 log-refused-delete-picture = Fikk ikke lov til å slette et bilde
 log-refused-create-type = Fikk ikke lov til å lage en innholdstype
+log-refused-change-type = Fikk ikke lov til å endre en innholdstype
+log-refused-discard-type = Fikk ikke lov til å forkaste utkastet til en innholdstype
+log-refused-publish-type = Fikk ikke lov til å publisere en innholdstype
+log-refused-delete-type = Fikk ikke lov til å slette en innholdstype
 log-refused-users = Fikk ikke lov til å endre brukere
 log-refused-settings = Fikk ikke lov til å endre innstillingene
 log-refused-connections = Fikk ikke lov til å avslutte tilkoblingen til noen andre
@@ -1864,6 +1905,19 @@ build-from-entry-picture = Hovedbilde
 build-from-entry-link = Adressen til den
 build-from-site-name = Navnet på nettstedet
 build-from-site-home = Forside
+build-from-row = Raden
+build-from-part-link = { $name }: adressen
+build-from-part-picture = { $name }: bildet
+build-from-part-text = { $name }: teksten
+build-from-part-label = { $name }, bare ved ja
+build-from-row-title = Hva den heter
+build-from-row-link = Adressen
+build-from-row-picture = Bildet
+build-from-row-kind = Hva slags rad det er
+build-from-no-rows = Det er ingen liste å vise her ennå. Legg til et felt som er en liste i innholdstypen.
+build-from-no-formatted = Det er ingen tekst med formatering å vise her. Legg til et slikt felt i innholdstypen.
+build-choose-field = Velg et felt
+build-with-fields = Med feltene i { $kind }
 build-where-one = Én side eller ett innlegg
 build-where-front = Forside
 build-where-not-found = Siden finnes ikke
@@ -2260,6 +2314,207 @@ one-front-posts = Forsiden viser de nyeste innleggene nå.
 log-change-front-page = Endret hva forsiden viser
 log-refused-use-front-page = Fikk ikke lov til å se hva forsiden viser
 log-refused-change-front-page = Fikk ikke lov til å velge forside
+
+## Content types: what people can write, and the form that each has (record 0015)
+menu-types = Innholdstyper
+types-text = Det folk kan skrive på nettstedet ditt, og skjemaet de fyller ut for hver.
+types-own = Dine egne
+types-none = Er det noe mer å skrive om?
+types-none-text = Lag en innholdstype for det nettstedet ditt har mange av, for eksempel oppskrifter, turer eller ansatte.
+types-every-site = På alle nettsteder
+types-every-site-text = Du kan legge til felt i disse også.
+type-new = Ny innholdstype
+type-ask-name = Hva kaller du dem?
+type-ask-name-help = Navnet på flere av dem, for eksempel Oppskrifter eller Turer.
+type-make = Lag den
+type-needs-script = Denne siden trenger JavaScript. Slå det på i nettleseren.
+type-no-name = Uten navn ennå
+type-kinds = Felt
+type-kinds-help = Dra et felt inn i skjemaet, eller trykk på det.
+type-which = Hva skal fylles ut her?
+type-form = Skjemaet
+type-its-text = Tekst
+type-every-has = Alle har en tittel og en tekst. Feltene dine kommer etter dem.
+type-empty = Legg til det første feltet
+type-empty-list = Legg felt her
+type-add-field = Legg til et felt
+type-add-kind = Legg til en radtype
+type-new-kind = Ny type
+type-add-above = Legg til over
+type-add-below = Legg til under
+type-add-above-of = Legg til et felt over { $name }
+type-add-below-of = Legg til et felt under { $name }
+type-open-field = Endre { $name } ({ $kind })
+type-kind-of-row = Radtype
+type-required-mark = Må fylles ut
+type-when = Bare når { $field } er { $answers }
+type-take-away = Ta bort
+type-at = { $place } av { $of }
+type-at-in = { $place } av { $of } i { $in }
+type-moved = { $name }: { $where }
+type-lands-first = Først
+type-lands-after = Etter { $name }
+type-lands-in = I { $name }: { $where }
+type-lands-outside = Dra det inn i skjemaet
+type-lands-deep = Det er for mange nivåer her
+type-removed = { $name } er tatt bort.
+type-removed-live = { $name } er ute av utkastet. Besøkende ser det til du publiserer, og det som er skrevet i det, blir tatt vare på.
+type-someone-removed = Noen har tatt bort dette feltet.
+type-field-gone = Dette feltet er borte
+type-field-gone-text = Det er tatt bort. Historikken viser av hvem, og kan hente det tilbake.
+type-not-saved = Det ble ikke lagret, fordi nettstedet ikke svarte.
+type-overwrote = Noen andre hadde nettopp skrevet «{ $was }» der. Nå står ditt der.
+type-overwrote-something = Noen andre hadde nettopp endret det. Nå gjelder ditt.
+type-name-wrong = Det navnet kan ikke brukes. Bruk små bokstaver, tall og understrek, begynn med en bokstav, og velg et som ikke noe annet her har eller har hatt.
+
+## The settings of a field
+type-choose-one = Trykk på et felt i skjemaet for å endre det.
+type-set-name = Navn
+type-set-help = Hjelpetekst
+type-set-help-help = Noen ord under feltet som sier hva man skal skrive.
+type-set-required = Må fylles ut
+type-set-required-help = Ingen kan publisere uten det.
+type-more = Mer
+type-set-kind = Type felt
+type-choices = Valg
+type-choice = Valg
+type-choice-add = Legg til et valg
+type-choice-remove = Ta bort { $name }
+type-choices-help = Du kan lime inn en liste, med ett på hver linje.
+type-only = Hva som kan velges
+type-only-help = Uten noe avkrysset kan alle velges.
+type-several = Flere kan velges
+type-longest = Høyst så mange tegn
+type-least = Minst
+type-largest = Størst
+type-whole = Bare hele tall
+type-fewest-rows = Færrest rader
+type-most-rows = Flest rader
+type-most = Høyst så mange kan velges
+type-add-label = Hva det står på knappen
+type-add-label-help = Knappen som legger til en rad, for eksempel «Legg til et stopp».
+type-default = Fylt ut fra start
+type-default-help = Nye begynner med dette.
+type-default-yes = På fra start
+type-default-none = Ingenting
+type-show = Vis det
+type-show-always = Alltid
+type-same = Likt på alle språk
+type-same-help = For det som ikke blir oversatt, for eksempel en pris eller en dato.
+type-main-picture = Bruk som hovedbilde
+type-main-picture-help = Da vises det i lister og når noen deler siden.
+type-is-main-picture = Dette er hovedbildet. Det vises i lister og når noen deler siden.
+type-code-name = Navn i kode
+type-code-name-help = For design og andre programmer. Det følger navnet til du skriver et annet.
+type-code-name-live = For design og andre programmer. Det endres ikke, fordi det folk har skrevet, er lagret under det.
+type-hierarchical = En kan ligge under en annen
+type-hierarchical-help = For det som har deler, for eksempel land med byer.
+type-only-inside = Vises bare inni andre sider
+type-only-inside-help = De får ingen egen adresse. For det som hører hjemme i lister, for eksempel åpningstider eller logoer.
+type-on-site = På nettstedet
+type-site-no-design = Besøkende ser tittelen og teksten nå. Lag et design, så ser de feltene dine også.
+type-site-has-design = Alle vises med dette designet. Et felt du legger til senere, er ikke med før du setter det inn der.
+type-site-inside = De har ingen egne sider. Besøkende ser dem der en side lister dem opp.
+type-site-change = Endre designet «{ $name }»
+type-site-design = Lag et design med feltene
+type-site-list = Lag en side som lister dem opp
+# The address of that page, such as all-trips. What the type itself is called is where each of them is.
+type-list-address = alle { $name }
+type-address = Adressene begynner med
+type-from-plugins = Fra utvidelser
+type-taken-away = Tatt bort
+type-taken-away-help = Det folk har skrevet i disse, er tatt vare på, og er der igjen hvis du henter dem tilbake.
+type-bring-back = Hent tilbake
+type-lacks-label = Det trenger et navn.
+type-lacks-fields = Det trenger et felt inni seg.
+type-lacks-kinds = Det trenger en radtype.
+type-lacks-choices = Det trenger noen valg.
+
+## Publishing a content type, and the rest that is done to it
+type-write-one = Skriv en
+type-see-entries = Se det som er skrevet
+type-not-ready = Ikke klar til å publiseres ennå
+type-publish-loses = Noe forsvinner fra det som alt er skrevet
+type-publish-loses-text = Ingenting blir slettet. Det blir tatt vare på, men ingen ser det med mindre du henter feltet tilbake.
+type-loses-field = { $more ->
+    [yes] Skrevet i { $count } av dem eller flere
+   *[no] { $count ->
+        [one] Skrevet i 1 av dem
+       *[other] Skrevet i { $count } av dem
+    }
+}
+type-loses-moved = { $more ->
+    [yes] Skrevet i { $count } av dem eller flere. Det som er skrevet, flyttes ikke med
+   *[no] { $count ->
+        [one] Skrevet i 1 av dem. Det som er skrevet, flyttes ikke med
+       *[other] Skrevet i { $count } av dem. Det som er skrevet, flyttes ikke med
+    }
+}
+type-loses-choice = { $more ->
+    [yes] Valgt i { $count } av dem eller flere
+   *[no] { $count ->
+        [one] Valgt i 1 av dem
+       *[other] Valgt i { $count } av dem
+    }
+}
+type-published = Publisert. Skjemaet er slik du laget det.
+type-published-now = { $name } er publisert. Skjemaet er klart til å fylles ut.
+type-discard-ask = Forkaste utkastet?
+type-discard-text = Skjemaet blir som det som er publisert. Du kan angre det i historikken.
+type-discarded = Utkastet er borte. Skjemaet er som det er publisert.
+type-delete-text = Bare en innholdstype som ingenting er skrevet i, kan slettes. Skjemaet blir borte for godt.
+type-deleted = Innholdstypen er slettet.
+type-has-entries = Det er skrevet noe i den, kanskje også i papirkurven. Slett det først.
+type-undone = Angret. Endringen er i utkastet.
+type-did-added = la til { $fields }
+type-did-removed = tok bort { $fields }
+type-did-changed = endret { $fields }
+history-create-type = Laget den
+history-change-type = Endret utkastet
+history-discard-type = Forkastet utkastet
+history-publish-type = Publiserte
+
+## What a field can be
+kinds-write = Å skrive
+kinds-choose = Å velge
+kinds-media = Bilder
+kinds-point = Fra nettstedet ditt
+kinds-hold = For å samle felt
+color-pick = velg en farge
+color-wrong = Trykk på ruten for å velge en farge, eller skriv en slik: #c0392b.
+kind-text = Kort tekst
+kind-text-help = Én linje, for eksempel et navn
+kind-lines = Lang tekst
+kind-lines-help = Flere linjer, uten formatering
+kind-rich = Formatert tekst
+kind-rich-help = Med overskrifter, lister og lenker
+kind-number = Tall
+kind-number-help = For eksempel en pris eller en avstand
+kind-date = Dato
+kind-moment = Dato og tid
+kind-link = Lenke
+kind-link-help = En adresse og ordene for den
+kind-color = Farge
+kind-one = Én av flere
+kind-one-help = En liste der man velger én
+kind-several = Noen av flere
+kind-several-help = Bokser å krysse av i
+kind-yes = Ja eller nei
+kind-image = Bilde
+kind-gallery = Flere bilder
+kind-file = Fil
+kind-file-help = En fra biblioteket
+kind-entries = Innlegg og sider
+kind-entries-help = Eller andre du har laget
+kind-people = Personer
+kind-people-help = Som har en konto her
+kind-terms = Kategorier og stikkord
+kind-list = Liste
+kind-list-help = Rader med de samme feltene, for eksempel dagene i en tur
+kind-group = Gruppe
+kind-group-help = Felt som hører sammen
+kind-mixed = Blandet liste
+kind-mixed-help = Rader av ulike typer
 
 # What the site says to search engines (record 0016).
 search-engines = Søkemotorer

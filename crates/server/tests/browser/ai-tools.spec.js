@@ -150,7 +150,7 @@ test.describe('in a browser with tools', () => {
     await expect(page.locator('textarea[data-title], input[data-title]').first()).toHaveValue('Rye bread');
     await expect(page.locator('.mark').first()).toContainText('In the browser of Kari Baker');
     await text.click();
-    await page.locator('[data-do="undo"]').click();
+    await page.locator('[data-tool="undo"]').click();
     await expect(text).toHaveText('Old words');
     await saved(page);
     expect(JSON.stringify((await entryOf(page, id)).content)).not.toContain('Flour');

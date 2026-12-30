@@ -10,6 +10,7 @@
 //! | `endpoints` | the one list of what the API can do. Routes and documentation both come from it |
 //! | `perform` | reads a request, calls the operation, and gives its result |
 //! | `pictures` | the same for the library of pictures, where files go in and out |
+//! | `types`, `pointing` | content types, and what a field can point at |
 //! | `answer` | errors as answers |
 //! | `document` | the documentation, as OpenAPI |
 //! | `schemas` | what the documents that go in and out look like |
@@ -24,7 +25,9 @@ pub(crate) mod icons;
 pub(crate) mod menus;
 mod perform;
 pub(crate) mod pictures;
+pub(crate) mod pointing;
 mod schemas;
+pub(crate) mod types;
 
 use std::sync::Arc;
 
@@ -40,9 +43,10 @@ use crate::media::{Uploads, patience};
 pub(crate) use answer::{describe, log};
 pub use callers::{Callers, SignedIn};
 pub use document::document;
-pub use endpoints::{ENDPOINTS, Endpoint, Method, OnIcons, OnMenus, OnPictures, Operation, Parameter};
+pub use endpoints::{ENDPOINTS, Endpoint, Method, OnIcons, OnMenus, OnPictures, OnTypes, Operation, Parameter};
 pub use host::ServerHost;
 pub(crate) use perform::{front_page_change, search_changes};
+pub(crate) use pointing::MOST_POINTED;
 pub(crate) use schemas::{object, schemas};
 
 /// Registers what the API needs.

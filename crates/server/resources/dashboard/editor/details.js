@@ -1,21 +1,31 @@
 // What is known about an entry besides its text: its address, what it's under, and its fields. It's the same where an entry is
 // written and where one is built. The template is content/details.html.
+import { showColor } from '../colors.js';
+import { Leads } from '../leads.js';
+import { follow, Form, holderOf, ownIn, wordsOf } from './holders.js';
 import { toAddress } from './text.js';
 
 const isOwnPart = (name) => name === 'slug' || name === 'parent';
 
 export class Details {
   /** `root` has the fields. `say` gives a text, `labels` has what each field is called, also those that aren't here, and
-   * `changed` hears that somebody filled in something. `picture` makes the field for a picture from its element, and `where` that for
-   * where a template is used. */
-  constructor(root, { say, labels, changed, picture, where }) {
+   * `changed` hears that somebody filled in something. `picture` makes the field for a picture from its element, `where` that for
+   * where a template is used, and `media` is what `Form` in `holders.js` says. */
+  constructor(root, { say, labels, changed, picture, where, media }) {
     Object.assign(this, { root, say, labels });
+    /** What the site doesn't take, with the fields that say so. */
+    this.wrong = new Map();
     /** Somebody filled in something, in a field that hears of it by itself. */
     this.told = () => {
       this.follow();
       changed();
     };
-    this.fields = [...root.querySelectorAll('[data-field]')].map((element) => ({ image: picture, where }[element.dataset.kind]?.(element, this) ?? new Field(element)));
+    this.form = new Form({
+      root, say, media,
+      make: (element) => holderOf(element, this.form) ?? { image: picture, where }[element.dataset.kind]?.(element, this) ?? new Field(element),
+      changed: this.told,
+    });
+    this.fields = ownIn(root, '[data-field]').map((element) => this.form.make(element));
     for (const field of this.fields) {
       // It tells by itself, when a line of it is finished.
       if (field.kind === 'where') continue;
@@ -47,11 +57,7 @@ export class Details {
 
   /** What follows from the others: fields that only matter for some answers, and the address up to its last part. */
   follow() {
-    for (const box of this.root.querySelectorAll('[data-show-when]')) {
-      const { field, is } = JSON.parse(box.dataset.showWhen);
-      const value = this.at(`field:${field}`)?.now() ?? this.entry?.fields[field] ?? false;
-      box.hidden = ![value].flat().some((one) => is.includes(one));
-    }
+    follow(this.root, (field) => this.at(`field:${field}`)?.now() ?? this.entry?.fields[field]);
     const start = this.root.querySelector('[data-start]');
     const parent = this.fields.find(({ name }) => name === 'parent');
     if (start) start.textContent = parent?.input.selectedOptions[0]?.dataset.address || start.dataset.start;
@@ -72,14 +78,23 @@ export class Details {
     this.root.querySelector('[data-found-hidden]').hidden = !said('search_hidden');
   }
 
-  /** The field at a place, as marks and the history call one: `slug`, `parent` or `field:price`. */
+  /** The field at a place, as marks and the history call one: `slug`, `parent`, `field:price`, or `field:steps.#k3v9x2m7qa.text`. What is in a
+   * row that is folded or gone is found as what it's in. */
   at(place) {
-    const key = place.startsWith('field:') ? place.slice(6) : null;
-    return this.fields.find((field) => (key === null ? field.name === place : field.key === key));
+    return this.way(place).at(-1);
+  }
+
+  /** Everything that a place goes through, from the outside. */
+  way(place) {
+    const isField = /^(field|order):/.test(place);
+    const [key, ...rest] = isField ? place.slice(6).split('.') : [];
+    const field = this.fields.find((one) => (isField ? one.key === key : one.name === place));
+    return field ? [field, ...(rest.length ? field.way?.(rest) ?? [] : [])] : [];
   }
 
   labelOf(place) {
-    return this.at(place)?.label ?? this.labels[place.slice(6)] ?? place.slice(6);
+    const way = this.way(place);
+    return way.length ? way.map(({ label }) => label).join(', ') : this.labels[place.slice(6)] ?? place.slice(6);
   }
 
   /** A stored value as people know it. */
@@ -87,9 +102,12 @@ export class Details {
     if (value === null || value === undefined || value === '') return '';
     if (what === 'setting:level') return this.say('style-level', { level: value });
     if (typeof value === 'boolean') return this.say(value ? 'value-yes' : 'value-no');
-    const field = place && this.at(place);
-    if (field?.says) return field.says(value);
-    const { element } = field || {};
+    const field = place ? this.at(place) : null;
+    const { element, source } = field ?? {};
+    // A row, or what has rows.
+    if (field?.list && typeof value === 'object') return field.list.words(value);
+    if (field?.words) return field.words(value);
+    if (source) return wordsOf(source, value, this.form) || textOf(value);
     if (!element) return textOf(value);
     return [value].flat().map((one) => {
       const option = [...element.querySelectorAll('option')].find((choice) => choice.value === one);
@@ -100,14 +118,23 @@ export class Details {
 
   /** The site doesn't take a part, or takes it again when there is no `error`. */
   refused(part, error) {
-    const field = this.fields.find(({ name, key }) => (part.startsWith('field ') ? key === part.slice(6) : name === part));
-    if (!field) return;
-    const name = !error ? null
-      : error.code === 'taken' ? (error.free ? 'address-taken' : 'address-taken-now')
-        : part === 'slug' ? 'address-wrong' : part === 'parent' ? 'not-possible' : 'field-wrong';
+    const isField = /^(field|order) /.test(part);
+    let way = this.way(isField ? `field:${part.slice(6)}` : part);
+    for (const one of this.wrong.get(part) ?? []) one.error(null);
+    this.wrong.delete(part);
+    if (!way.length || !error) return;
+    // The site counts rows, and says which one it is about.
+    const [, ...inside] = isField ? (error.fields?.[0]?.field ?? '').split('.').slice(part.slice(6).split('.').length - 1) : [];
+    way = [...way, ...wayTo(way.at(-1), inside)];
+    const field = way.findLast((one) => one.error && !one.source);
+    const name = error.code === 'taken' ? (error.free ? 'address-taken' : 'address-taken-now')
+        : part === 'slug' ? 'address-wrong' : part === 'parent' ? 'not-possible' : field.kind === 'color' ? 'color-wrong' : 'field-wrong';
     // Not where nobody sees it.
-    if (name) field.element.closest('details')?.setAttribute('open', '');
-    field.error(name && this.say(name, { free: error.free, field: field.label }));
+    field.element.closest('details')?.setAttribute('open', '');
+    field.error(this.say(name, { free: error.free, field: field.label }));
+    const rows = way.filter((one) => one.list && one !== field);
+    for (const row of rows) row.error(this.say('row-wrong'));
+    this.wrong.set(part, [field, ...rows]);
   }
 
   /** Where the entry stands, right after it was saved. Until the side is brought up to date, it only knows what the entry was. */
@@ -149,6 +176,13 @@ export class Details {
   }
 }
 
+/** The way from a field to one inside it, where rows are counted. */
+function wayTo(field, [name, ...rest]) {
+  if (!field || name === undefined) return [];
+  const next = /^\d+$/.test(name) ? field.rows?.[Number(name)] : field.inside?.fields.find(({ key }) => key === name);
+  return next ? [next, ...wayTo(next, rest)] : [];
+}
+
 /** Something to fill in at the side. */
 export class Field {
   constructor(element) {
@@ -157,6 +191,9 @@ export class Field {
     this.kind = element.dataset.kind;
     this.label = element.dataset.label;
     this.input = element.querySelector('input, select, textarea');
+    if (this.kind !== 'link') return;
+    this.leads = new Leads(this.input, this.label);
+    this.input.after(...this.leads.under);
   }
 
   value() {
@@ -173,6 +210,8 @@ export class Field {
         return values.length ? values : null;
       }
       case 'link': {
+        // Words to find something with aren't an address.
+        if (this.leads.isFinding) return this.shown;
         if (!text.trim()) return null;
         const words = this.element.querySelector('[data-words]').value.trim();
         const link = { url: toAddress(text) ?? text.trim() };
@@ -194,6 +233,10 @@ export class Field {
   show(value) {
     // Not under the hands of someone who is writing in it, when only space at the end differs.
     const isWriting = this.drawn && JSON.stringify(this.value()) !== this.drawn && this.element.contains(document.activeElement);
+    if (this.leads?.isFinding) {
+      this.shown = value ?? null;
+      return;
+    }
     if (isWriting && typeof value === 'string' && value.trim() === this.input.value.trim()) return;
     this.draw(value);
     this.shown = value ?? (this.kind === 'slug' ? '' : this.kind === 'yes' ? value : null);
@@ -206,9 +249,11 @@ export class Field {
     else if (this.kind === 'several') for (const box of this.element.querySelectorAll('input')) box.checked = [value].flat().includes(box.value);
     else if (this.kind === 'link') {
       input.value = value?.url ?? '';
+      this.leads.show(input.value);
       this.element.querySelector('[data-words]').value = value?.text ?? '';
     } else if (this.kind === 'moment') input.value = value ? local(new Date(value)) : '';
     else input.value = value ?? '';
+    if (this.kind === 'color') showColor(input);
   }
 
   /** An address as someone types it, made into one that works. */

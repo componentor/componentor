@@ -30,7 +30,7 @@ const blockOf = (target) => {
 /** What an element is in: another one, or the page. */
 const holderOf = (element) => blockOf(element.parentElement) ?? page;
 /** Where the elements in one stand: those of a list are in the first of what it shows. */
-const boxOf = (holder) => holder.querySelector(':scope > ul > .inside') ?? holder;
+const boxOf = (holder) => holder.querySelector(':scope > :is(ul, ol) > .inside') ?? holder;
 const inside = (holder) => {
   const all = [...boxOf(holder).children].filter(idOf);
   // An element from a plugin can have them deeper in it.

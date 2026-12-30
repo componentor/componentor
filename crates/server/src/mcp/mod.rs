@@ -13,6 +13,7 @@
 //! | `page` | the same tools for an AI in the browser, in an open page of the dashboard (record 0005, decision 39a) |
 //! | `plugins` | the tools of plugins, for a connected AI |
 //! | `pictures` | the tools for pictures, and the addresses that take a file (record 0009, build step 4) |
+//! | `types` | the tools for content types, and for what a field can point at (record 0015) |
 //! | `schemas` | what goes into the tools |
 //! | `using` | who uses a tool: a connected one, or one in the browser of who is signed in |
 //!
@@ -28,6 +29,7 @@ mod plugins;
 mod protocol;
 mod schemas;
 mod tools;
+mod types;
 mod using;
 
 use std::sync::Arc;

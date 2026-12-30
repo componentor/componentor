@@ -3,6 +3,7 @@
 
 use serde_json::{Value as Json, json};
 
+use super::type_draft::Making;
 use super::{Reader, all, is_name, template};
 use crate::ports::Storage;
 use crate::record::{Kind, Scalar};
@@ -35,6 +36,9 @@ pub struct PostType {
     pub label: String,
     /// Whether its entries can be under each other.
     pub hierarchical: bool,
+    /// Whether its entries are only shown inside other pages, in lists and where something points at them. Then they have no
+    /// address.
+    pub only_inside: bool,
     /// Whether it's only for programs. Then it has no screen of its own and its entries have no address.
     pub hidden: bool,
     /// Where its entries are made.
@@ -50,6 +54,7 @@ impl PostType {
             name: name.to_owned(),
             label: String::new(),
             hierarchical,
+            only_inside: false,
             hidden: false,
             editor,
         }
@@ -68,11 +73,43 @@ impl PostType {
         Ok(Self {
             label: labels["plural"].as_str().unwrap_or(&name).to_owned(),
             hierarchical: settings["hierarchical"] == Json::Bool(true),
-            hidden: settings["hidden"] == Json::Bool(true),
+            only_inside: settings["only_inside"] == Json::Bool(true),
+            // Until it's published for the first time, only those who make it see it.
+            hidden: settings["hidden"] == Json::Bool(true) || settings["is_new"] == Json::Bool(true),
             editor: Editor::Writes,
             name,
         })
     }
+}
+
+/// What people call the entries of a type, as somebody wrote it.
+///
+/// # Errors
+///
+/// Returns [`Error::Invalid`] when it's empty or too long.
+pub(crate) fn tidy_label(label: &str) -> Result<String> {
+    let label = label.trim();
+    if label.is_empty() || label.chars().count() > LONGEST_LABEL || label.chars().any(char::is_control) {
+        return Err(Error::Invalid(format!(
+            "`label` is what people call the entries, such as `Recipes`, in 1 to {LONGEST_LABEL} characters"
+        )));
+    }
+    Ok(label.to_owned())
+}
+
+/// `record` as somebody made it. Everything else in it stays.
+pub(crate) fn as_made(record: Record, making: &Making) -> Record {
+    let object = |name: &str| match record.get(name) {
+        Some(Scalar::Json(json)) if json.is_object() => json.clone(),
+        _ => json!({}),
+    };
+    let (mut labels, mut settings) = (object("labels"), object("settings"));
+    labels["plural"] = making.label.as_str().into();
+    settings["hierarchical"] = making.hierarchical.into();
+    settings["only_inside"] = making.only_inside.into();
+    record
+        .with("labels", Scalar::Json(labels))
+        .with("settings", Scalar::Json(settings))
 }
 
 /// The record of a new post type, made in the admin. Whether anything else has its name is up to the caller.
@@ -87,12 +124,7 @@ pub fn new_record(id: Id, name: &str, label: &str, hierarchical: bool) -> Result
              underscores, with a letter first, such as `recipe`"
         )));
     }
-    let label = label.trim();
-    if label.is_empty() || label.chars().count() > LONGEST_LABEL || label.chars().any(char::is_control) {
-        return Err(Error::Invalid(format!(
-            "`label` is what people call the entries, such as `Recipes`, in 1 to {LONGEST_LABEL} characters"
-        )));
-    }
+    let label = tidy_label(label)?;
     Ok(Record::new(Kind::PostType, id)
         .with("name", Scalar::Text(name.to_owned()))
         .with("labels", Scalar::Json(json!({ "plural": label })))

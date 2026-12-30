@@ -71,8 +71,16 @@ pub enum Action {
     Restore,
     /// Delete an entry for good.
     Delete,
-    /// Make a content type, with its fields. It isn't about an entry, so it isn't in [`Action::ALL`].
+    /// Make a content type, with its fields. This and the next four aren't about an entry, so they are in [`Action::TYPES`].
     CreateType,
+    /// Change the draft of a content type and its fields.
+    ChangeType,
+    /// Throw that draft away.
+    DiscardType,
+    /// Put that draft live, for every entry of the type at once.
+    PublishType,
+    /// Delete a content type that has no entries.
+    DeleteType,
     /// See the pictures in the library, and put them in what one writes. This and the rest are about pictures, so
     /// they are in [`Action::PICTURES`].
     UsePicture,
@@ -165,6 +173,15 @@ impl Action {
         Self::DeleteMenu,
     ];
 
+    /// Every action on content types.
+    pub const TYPES: [Self; 5] = [
+        Self::CreateType,
+        Self::ChangeType,
+        Self::DiscardType,
+        Self::PublishType,
+        Self::DeleteType,
+    ];
+
     /// Every action on icons.
     pub const ICONS: [Self; 4] = [Self::UseIcon, Self::AddIcon, Self::ChangeIcon, Self::DeleteIcon];
     /// Every action on the design.
@@ -192,6 +209,10 @@ impl Action {
             Self::Restore => "restore",
             Self::Delete => "delete",
             Self::CreateType => "create_type",
+            Self::ChangeType => "change_type",
+            Self::DiscardType => "discard_type",
+            Self::PublishType => "publish_type",
+            Self::DeleteType => "delete_type",
             Self::UsePicture => "use_picture",
             Self::UploadPicture => "upload_picture",
             Self::ChangePicture => "change_picture",
@@ -222,7 +243,8 @@ impl Action {
     /// Whether no AI tool may do it, whoever connected it (record 0006, decision 13).
     ///
     /// Discarding is here too: it throws away everybody's changes at once, and an AI tool can undo its own. So is
-    /// giving a picture another file, because every page that shows it changes at once, without a draft.
+    /// giving a picture another file, because every page that shows it changes at once, without a draft. Publishing a changed
+    /// content type is here because it can take fields away from entries that others wrote.
     #[must_use]
     pub const fn is_for_people(self) -> bool {
         matches!(
@@ -235,6 +257,9 @@ impl Action {
                 | Self::DeleteMenu
                 | Self::DeleteIcon
                 | Self::ChangeDesign
+                | Self::DiscardType
+                | Self::PublishType
+                | Self::DeleteType
         )
     }
 }
@@ -300,6 +325,7 @@ impl Permissions {
             // The only two that give nothing back which the tool didn't send.
             Action::Create if self.write => return None,
             Action::CreateType if self.types => return None,
+            Action::ChangeType => (self.types, "make content types"),
             Action::Create | Action::Edit | Action::ChangePicture | Action::ChangeMenu | Action::ChangeIcon => {
                 (self.write, "write in drafts")
             }
@@ -323,7 +349,10 @@ impl Permissions {
             | Action::DiscardMenu
             | Action::DeleteMenu
             | Action::DeleteIcon
-            | Action::ChangeDesign => (false, "do that"),
+            | Action::ChangeDesign
+            | Action::DiscardType
+            | Action::PublishType
+            | Action::DeleteType => (false, "do that"),
         };
         match (given, self.read) {
             (false, _) => Some(name),
@@ -407,8 +436,16 @@ pub struct Refusal {
 
 impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.action == Action::CreateType {
-            return write!(f, "you can't make a content type: {}", self.reason);
+        let with_types = match self.action {
+            Action::CreateType => Some("make"),
+            Action::ChangeType => Some("change"),
+            Action::DiscardType => Some("throw away the draft of"),
+            Action::PublishType => Some("publish"),
+            Action::DeleteType => Some("delete"),
+            _ => None,
+        };
+        if let Some(verb) = with_types {
+            return write!(f, "you can't {verb} a content type: {}", self.reason);
         }
         let what = self.action.as_str();
         match what.split_once('_') {
@@ -678,7 +715,11 @@ impl Access {
                 needed
             }
             Action::Trash | Action::Restore | Action::Delete => with("delete"),
-            Action::CreateType => vec![roles::MANAGE_OPTIONS.into()],
+            Action::CreateType
+            | Action::ChangeType
+            | Action::DiscardType
+            | Action::PublishType
+            | Action::DeleteType => vec![roles::MANAGE_OPTIONS.into()],
             // Pictures, menus, icons, the design, the front page and search engines have rules of their own, in the files
             // called that. As an entry's, nobody may do them.
             Action::UsePicture

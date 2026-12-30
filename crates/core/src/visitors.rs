@@ -9,12 +9,14 @@
 //!
 //! Anything else, and everything that isn't published, isn't there. Nothing here says which of the two it is.
 
+mod fields;
 mod given;
 mod listed;
 mod menus;
 mod parts;
 
-pub use given::{Wanted, Wording, is_place, shown_as};
+pub use fields::made_up;
+pub use given::{Wanted, Wording, is_place};
 pub use listed::{Listed, Listing};
 pub use menus::{Link, Target as LinkTarget, Trees};
 pub use parts::Parts;
@@ -353,6 +355,12 @@ impl<'a, S: Storage> Visitors<'a, S> {
         Ok(Some(visitors))
     }
 
+    /// Where the site is stored.
+    #[must_use]
+    pub const fn storage(&self) -> &S {
+        self.storage
+    }
+
     /// The site's main language.
     #[must_use]
     pub const fn main(&self) -> &LanguageTag {
@@ -561,7 +569,8 @@ impl<'a, S: Storage> Visitors<'a, S> {
             parent: Option<Id>,
         }
         let begin = |spot: Spot| {
-            let ty = self.types.iter().find(|ty| ty.name == spot.post_type && !ty.hidden)?;
+            let has_address = |ty: &&PostType| ty.name == spot.post_type && !ty.hidden && !ty.only_inside;
+            let ty = self.types.iter().find(has_address)?;
             let way = Way {
                 front: self.front(&spot.language)?,
                 parts: vec![spot.slug],

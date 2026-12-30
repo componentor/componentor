@@ -1,0 +1,53 @@
+{# One content type: what a field can be, the form as it will look, and the settings of what is chosen. The scripts are types.js and
+   types-dragging.js. #}
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.parts" import icon, status, menu, toasts %}
+{% set here = page.list %}{% set trail = [(t("menu-types"), page.list), (page.name, page.page)] %}
+{% block title %}{{ page.name }}{% endblock %}
+{% block scripts %}<link rel="stylesheet" href="/dashboard/media.css"><link rel="stylesheet" href="/dashboard/picture.css"><link rel="stylesheet" href="/dashboard/dragging.css"><link rel="stylesheet" href="/dashboard/rows.css"><link rel="stylesheet" href="/dashboard/types.css"><script type="module" src="/dashboard/types.js"></script>{% endblock %}
+{% set asks = page.lacks or page.losses %}
+{% block actions %}<div class="buttons" data-live="actions">
+  {% if page.may_change %}<button class="button button-quiet button-icon needs-script" type="button" data-undo disabled aria-label="{{ t("undo") }}" title="{{ t("undo") }}">{{ icon("undo") }}</button><button class="button button-quiet button-icon needs-script" type="button" data-redo disabled aria-label="{{ t("format-redo") }}" title="{{ t("format-redo") }}">{{ icon("redo") }}</button>{% endif %}
+  {% if page.may_publish and page.has_changes %}{% if page.lacks or page.losses %}<button class="button button-solid" type="button" commandfor="publish" command="show-modal" data-publish>{{ t("publish") }}</button>{% else %}<form method="post" action="{{ page.page }}/publish"><input type="hidden" name="version" value="{{ page.version }}"><button class="button button-solid" data-publish>{{ t("publish") }}</button></form>{% endif %}
+  {% elif page.entries and not page.built_in %}<form method="post" action="{{ page.entries }}/new"><button class="button button-solid">{{ icon("plus") }}{{ t("type-write-one") }}</button></form>{% endif %}
+  {% call menu("more", t("menu-more-about", name=page.name)) %}
+    {% if page.entries %}<a href="{{ page.entries }}">{{ t("type-see-entries") }}</a>{% endif %}<a href="{{ page.page }}/history">{{ t("history") }}</a>
+    {% if page.may_discard and page.has_changes %}<hr><button type="button" commandfor="discard" command="show-modal">{{ t("menu-discard") }}</button>{% endif %}
+    {% if page.may_delete %}<hr><button type="button" commandfor="delete" command="show-modal">{{ t("delete") }}</button>{% endif %}
+  {% endcall %}</div>{% endblock %}
+{% block content %}<div class="type-page" data-type="{{ page.ty }}" data-page="{{ page.page }}" data-texts="{{ page.texts }}">
+<div class="type-title"><h1 tabindex="-1">{{ page.name }}</h1>{{ status(page.state) }}</div>
+{% if page.on_site %}{% set designs = page.on_site.designs %}<section class="type-site" aria-labelledby="site-title"><div><h2 id="site-title">{{ t("type-on-site") }}</h2><p>{% if page.only_inside %}{{ t("type-site-inside") }}{% elif designs %}{{ t("type-site-has-design") }}{% else %}{{ t("type-site-no-design") }}{% endif %}</p>
+  {% if designs %}<ul>{% for design in designs %}<li data-key="{{ design.page }}"><a class="link" href="{{ design.page }}">{{ t("type-site-change", name=design.title) }}</a> {{ status(design.state) }}</li>{% endfor %}</ul>{% endif %}</div>
+  <div class="buttons">{% if page.on_site.may_design and not designs and not page.only_inside %}<form method="post" action="{{ page.page }}/design"><button class="button button-solid" data-make-design>{{ t("type-site-design") }}</button></form>{% endif %}
+  {% if page.on_site.may_list %}<form method="post" action="{{ page.page }}/list"><button class="button button-line" data-make-list>{{ t("type-site-list") }}</button></form>{% endif %}</div></section>{% endif %}
+<div class="notice without-script">{{ icon("info") }}<div><p>{{ t("type-needs-script") }}</p></div></div>
+{# Nobody can press what does nothing yet: types.js opens it once it hears them. #}
+<div class="type-frame" inert>
+{% if page.may_change %}<div class="type-kinds needs-script" role="group" aria-labelledby="kinds-title"><h2 id="kinds-title">{{ t("type-kinds") }}</h2><p class="help">{{ t("type-kinds-help") }}</p>{% with prefix = "about-", drags = true %}{% include "server::dashboard.types.kinds" %}{% endwith %}</div>{% endif %}
+<div class="type-form" aria-label="{{ t("type-form") }}" role="group">
+  {# What every entry has, as it looks where one is written. #}
+  <div class="type-every" aria-hidden="true"><span class="write-title">{{ t("title") }}</span><span class="type-text">{{ t("type-its-text") }}</span></div>
+  <p class="help type-every-help">{{ t("type-every-has") }}</p>
+  {% with cards = page.cards, list = "", takes = "field", level = 1 %}{% include "server::dashboard.types.cards" %}{% endwith %}
+  {% if page.others %}<section class="type-others"><h2>{{ t("type-from-plugins") }}</h2><div inert>{% for field in page.others %}{% with prefix = "other-" %}{% include "server::dashboard.content.field" %}{% endwith %}{% endfor %}</div></section>{% endif %}
+</div>
+<div class="type-settings" role="group" aria-labelledby="settings-title" data-settings>{% if page.chosen %}<div data-key="{{ page.chosen.id }}" data-field-settings="{{ page.chosen.id }}">{% include "server::dashboard.types.chosen" %}</div>
+{% elif page.asked %}<div data-key="gone" data-field-gone><div class="settings-top"><h2 id="settings-title" tabindex="-1">{{ t("type-field-gone") }}</h2><a class="button button-quiet button-icon" href="{{ page.page }}" data-choose="" aria-label="{{ t("close") }}">{{ icon("close") }}</a></div><p>{{ t("type-field-gone-text") }}</p></div>
+{% else %}<div data-key="type" data-type-settings><div class="settings-top"><h2 id="settings-title" tabindex="-1">{{ page.name }}</h2></div><div class="fields">
+  {% if page.may_change and not page.built_in %}<div class="field"><label for="type-label">{{ t("type-ask-name") }}</label><input class="input" id="type-label" data-set="label" data-as="text" value="{{ page.label }}" maxlength="100" autocomplete="off"></div>
+  <label class="choice"><input class="switch" type="checkbox" role="switch" data-set="hierarchical" data-as="yes"{% if page.hierarchical %} checked{% endif %} autocomplete="off" aria-describedby="type-hierarchical-help"><span>{{ t("type-hierarchical") }}</span><span class="help" id="type-hierarchical-help">{{ t("type-hierarchical-help") }}</span></label>
+  <label class="choice"><input class="switch" type="checkbox" role="switch" data-set="only_inside" data-as="yes"{% if page.only_inside %} checked{% endif %} autocomplete="off" aria-describedby="type-inside-help"><span>{{ t("type-only-inside") }}</span><span class="help" id="type-inside-help">{{ t("type-only-inside-help") }}</span></label>
+  {% if not page.only_inside %}<p class="help">{{ t("type-address") }} <bdi class="input-code">/{{ page.ty }}/…</bdi></p>{% endif %}{% endif %}
+  <p class="help">{{ t("type-choose-one") }}</p></div>
+  {% if page.removed and page.may_change %}<section class="type-removed"><h3>{{ t("type-taken-away") }}</h3><p class="help">{{ t("type-taken-away-help") }}</p><ul>{% for path, label in page.removed %}<li data-key="{{ path }}"><span>{{ label }}</span><button class="button button-line button-small" type="button" data-bring-back="{{ path }}">{{ icon("undo") }}{{ t("type-bring-back") }}<span class="hide">: {{ label }}</span></button></li>{% endfor %}</ul></section>{% endif %}</div>{% endif %}</div>
+</div>
+{% if page.lacks or page.losses %}<dialog class="dialog" id="publish" data-stays aria-labelledby="publish-title" closedby="any"><form method="post" action="{{ page.page }}/publish"><input type="hidden" name="version" value="{{ page.version }}">
+  {% if page.lacks %}<h2 id="publish-title">{{ t("type-not-ready") }}</h2><ul class="type-list">{% for id, label, says in page.lacks %}<li><a class="link" href="{{ page.page }}?field={{ id }}" data-choose="{{ id }}">{{ label }}</a><small>{{ says }}</small></li>{% endfor %}</ul>
+  <div class="dialog-end"><button class="button button-line" type="button" commandfor="publish" command="close">{{ t("close") }}</button></div>
+  {% else %}<h2 id="publish-title">{{ t("type-publish-loses") }}</h2><p>{{ t("type-publish-loses-text") }}</p><ul class="type-list">{% for loss in page.losses %}<li><b>{{ loss.what }}</b><small>{{ loss.says }}</small></li>{% endfor %}</ul>
+  <div class="dialog-end"><button class="button button-line" type="button" commandfor="publish" command="close">{{ t("cancel") }}</button><button class="button button-solid">{{ t("publish") }}</button></div>{% endif %}</form></dialog>{% endif %}
+{% if page.may_discard and page.has_changes %}<dialog class="dialog" id="discard" data-stays aria-labelledby="discard-title" closedby="any"><form method="post" action="{{ page.page }}/discard"><input type="hidden" name="version" value="{{ page.version }}"><h2 id="discard-title">{{ t("type-discard-ask") }}</h2><p>{{ t("type-discard-text") }}</p><div class="dialog-end"><button class="button button-line" type="button" commandfor="discard" command="close">{{ t("cancel") }}</button><button class="button button-solid">{{ t("menu-discard") }}</button></div></form></dialog>{% endif %}
+{% if page.may_delete %}<dialog class="dialog" id="delete" data-stays aria-labelledby="delete-title" closedby="any"><form method="post" action="{{ page.page }}/delete"><h2 id="delete-title">{{ t("delete") }}: {{ page.name }}</h2><p>{{ t("type-delete-text") }}</p><div class="dialog-end"><button class="button button-line" type="button" commandfor="delete" command="close">{{ t("cancel") }}</button><button class="button button-danger">{{ t("delete") }}</button></div></form></dialog>{% endif %}
+{% if page.may_change %}<dialog class="dialog kinds-dialog" id="kinds" data-kinds aria-labelledby="kinds-dialog-title" closedby="any"><div class="settings-top"><h2 id="kinds-dialog-title">{{ t("type-which") }}</h2><button class="button button-quiet button-icon" type="button" commandfor="kinds" command="close" aria-label="{{ t("close") }}">{{ icon("close") }}</button></div><div class="kinds-found">{% with prefix = "tells-", drags = false %}{% include "server::dashboard.types.kinds" %}{% endwith %}</div></dialog>{% endif %}
+</div><p class="hide" role="status" data-moved></p>{{ toasts() }}{% endblock %}

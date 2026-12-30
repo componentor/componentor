@@ -7,7 +7,7 @@
 // Something that is only right as a whole, such as an address, is told when somebody is done with it. What isn't right then is told
 // to `wrong(typed)`, and `bring(typed)` puts it back in the field. Such a field has `data-late`, because what stands in it isn't
 // on the page while somebody writes.
-import { carry, clean } from '../editor/text.js';
+import { carryPart, clean } from '../editor/text.js';
 import { Leads } from '../leads.js';
 import { drawing } from './add.js';
 
@@ -91,7 +91,7 @@ export function text({ id, type, max, say, changed }) {
       show(value);
       // From somebody else, while the cursor is in it: it stays at the same words.
       if (document.activeElement !== input || isComposing || clean(input.value) === (value ?? '')) return;
-      const [from, to] = [input.selectionStart, input.selectionEnd].map((at) => carry(input.value, value ?? '', at));
+      const [from, to] = carryPart(input.value, value ?? '', input.selectionStart, input.selectionEnd);
       put(value ?? '');
       input.setSelectionRange(from, to);
     },

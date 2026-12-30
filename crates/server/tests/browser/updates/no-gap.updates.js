@@ -13,7 +13,7 @@ import { device, expect, heading, press, saveCodes, signOut, test as base } from
 import { go } from '../building.js';
 import { pack } from '../plugin.js';
 import { connect } from '../tool.js';
-import { empty, PORTS, serve, sign, system, work } from './places.js';
+import { DATABASE, empty, PORTS, serve, sign, system, work } from './places.js';
 import { answers, download, startedBy, up } from './site.js';
 import { Visitors } from './visitors.js';
 
@@ -22,10 +22,10 @@ const test = base.extend({
     const port = PORTS + 900 + parallelIndex * 10;
     const folder = empty(join(work, `no-gap-${parallelIndex}`));
     const github = await serve(folder, port + 5);
-    const site = download('0.6.0', { from: github.address, port });
+    const site = download('0.7.0', { from: github.address, port });
     const release = (version, more) => {
       cpSync(join(work, 'files', `v${version}`), join(folder, `v${version}`), { recursive: true });
-      sign(folder, version, { database: version === '0.7.0' ? '0.7.0' : '0.6.0', ...more });
+      sign(folder, version, { database: version === '0.8.0' ? '0.8.0' : DATABASE, ...more });
     };
     await use({ github, site, port, folder, release });
     await site.clean();
@@ -73,12 +73,12 @@ async function deaf(port) {
 
 test('a site stops while another starter changes the version', async ({ world }) => {
   const { site, release } = world;
-  release('0.6.1');
+  release('0.7.1');
   const running = await begin(world);
   const letGo = await lead(site);
   site.commandMeanwhile('update');
   try {
-    await expect.poll(() => site.state()?.switch?.to, { timeout: 60_000 }).toBe('0.6.1');
+    await expect.poll(() => site.state()?.switch?.to, { timeout: 60_000 }).toBe('0.7.1');
     // It has asked for its turn by now.
     await pause(10_000);
     running.child.kill('SIGTERM');
@@ -93,12 +93,12 @@ test('a site stops while another starter changes the version', async ({ world })
 
 test('a site that ends while another starter changes the version is started again', async ({ world }) => {
   const { site, port, release } = world;
-  release('0.6.1');
+  release('0.7.1');
   const running = await begin(world);
   const letGo = await lead(site);
   site.commandMeanwhile('update');
   try {
-    await expect.poll(() => site.state()?.switch?.to, { timeout: 60_000 }).toBe('0.6.1');
+    await expect.poll(() => site.state()?.switch?.to, { timeout: 60_000 }).toBe('0.7.1');
     await pause(10_000);
     process.kill(children(running)[0], 'SIGKILL');
     // Either its starter starts it again, or it ends so that systemd does.
@@ -120,9 +120,9 @@ test('a site that ends while its own starter tries a slow version is started aga
   mkdirSync(join(site.programs, version), { recursive: true });
   writeFileSync(program, '#!/bin/sh\nexec sleep 300\n');
   chmodSync(program, 0o755);
-  const state = site.state() ?? { launched: '0.6.0', current: '0.6.0', versions: [] };
+  const state = site.state() ?? { launched: '0.7.0', current: '0.7.0', versions: [] };
   state.versions.push({ version, sha256: createHash('sha256').update(readFileSync(program)).digest('hex') });
-  state.switch = { id: crypto.randomUUID(), from: '0.6.0', to: version, step: 'planned', by_hand: true, migrates: false, undo: false, beside: true };
+  state.switch = { id: crypto.randomUUID(), from: '0.7.0', to: version, step: 'planned', by_hand: true, migrates: false, undo: false, beside: true };
   const [old] = children(running);
   writeFileSync(join(site.programs, 'state.json'), JSON.stringify(state));
   await expect.poll(() => programs(running).some((line) => line.includes('sleep')), { timeout: 60_000 }).toBe(true);
@@ -137,11 +137,11 @@ test('a site that ends while its own starter tries a slow version is started aga
 
 test('a site that ends during a long change of its database is started again before the change is done', async ({ world }) => {
   const { site, port, release } = world;
-  release('0.7.0');
+  release('0.8.0');
   const running = await begin(world);
   const letGo = await lead(site);
   site.commandMeanwhile('update');
-  await expect.poll(() => site.state()?.switch?.to, { timeout: 60_000 }).toBe('0.7.0');
+  await expect.poll(() => site.state()?.switch?.to, { timeout: 60_000 }).toBe('0.8.0');
   // The change can't end before this does.
   const database = new DatabaseSync(join(site.home, 'Componentor/storage/app/database.sqlite'), { timeout: 10_000 });
   database.exec('begin immediate');
@@ -155,12 +155,12 @@ test('a site that ends during a long change of its database is started again bef
     await expect.poll(() => Promise.race([up(port), pause(1000).then(() => 0)]), { timeout: 60_000 }).toBe(200);
     console.log('nobody answered for', Math.round(performance.now() - since), 'ms');
     expect(changing(), 'the change goes on').toHaveLength(1);
-    expect(site.state().current).toBe('0.6.0');
+    expect(site.state().current).toBe('0.7.0');
   } finally {
     database.exec('commit');
     database.close();
   }
-  await expect.poll(() => site.state().current, { timeout: 120_000 }).toBe('0.7.0');
+  await expect.poll(() => site.state().current, { timeout: 120_000 }).toBe('0.8.0');
   expect(await up(port)).toBe(200);
 });
 
@@ -221,7 +221,7 @@ test('plugins are on every page while the site is updated and goes back, and our
   await plugins(world);
   const form = await withForm(world, cookie);
   await form.answer('Ann');
-  expect(forms(site)).toEqual(['0.6.0', 1]);
+  expect(forms(site)).toEqual(['0.7.0', 1]);
   const page = () => ask(port, 'GET', '/ask-us');
   const without = [];
   let isOver = false;
@@ -235,18 +235,18 @@ test('plugins are on every page while the site is updated and goes back, and our
     }
   })();
   try {
-    release('0.7.0');
+    release('0.8.0');
     await updated(site);
-    await expect.poll(() => site.state().current, { timeout: 120_000 }).toBe('0.7.0');
-    await expect.poll(() => forms(site), { timeout: 60_000 }).toEqual(['0.7.0', 1]);
+    await expect.poll(() => site.state().current, { timeout: 120_000 }).toBe('0.8.0');
+    await expect.poll(() => forms(site), { timeout: 60_000 }).toEqual(['0.8.0', 1]);
     await form.answer('Bo');
     await pause(2000);
     const back = await site.commandMeanwhile('rollback');
     expect(back.ok, back.text).toBe(true);
-    expect(site.state().current).toBe('0.6.0');
-    await expect.poll(() => forms(site), { timeout: 60_000 }).toEqual(['0.6.0', 2]);
+    expect(site.state().current).toBe('0.7.0');
+    await expect.poll(() => forms(site), { timeout: 60_000 }).toEqual(['0.7.0', 2]);
     await form.answer('Cy');
-    expect(forms(site)).toEqual(['0.6.0', 3]);
+    expect(forms(site)).toEqual(['0.7.0', 3]);
     await pause(2000);
   } finally {
     isOver = true;
@@ -259,16 +259,16 @@ test('plugins are on every page while the site is updated and goes back, and our
 
 test('one visitor who never reads an answer doesn’t keep an old version, nor the next update away', async ({ world }) => {
   const { site, port, release } = world;
-  release('0.6.1');
+  release('0.7.1');
   const running = await begin(world, { more: { SERVER_BODY_TIMEOUT: '12' } });
   const visitor = await deaf(port);
   try {
     await updated(site);
-    expect(site.state().current).toBe('0.6.1');
-    release('0.7.0');
+    expect(site.state().current).toBe('0.7.1');
+    release('0.8.0');
     let is = null;
     site.commandMeanwhile('update').then((said) => { is = said; });
-    await expect.poll(() => site.state().current, { timeout: 180_000, message: `the old version is still there: ${programs(running).join(' | ')}` }).toBe('0.7.0');
+    await expect.poll(() => site.state().current, { timeout: 180_000, message: `the old version is still there: ${programs(running).join(' | ')}` }).toBe('0.8.0');
     await expect.poll(() => is?.ok).toBe(true);
   } finally {
     console.log('at the end:', programs(running), JSON.stringify(site.state().switch), running.text.slice(-600));
@@ -278,7 +278,7 @@ test('one visitor who never reads an answer doesn’t keep an old version, nor t
 
 test('a site with a visitor who never reads an answer stops when it’s asked to', async ({ world }) => {
   const { site, port, release } = world;
-  release('0.6.1');
+  release('0.7.1');
   const running = await begin(world);
   const visitor = await deaf(port);
   try {
@@ -319,9 +319,9 @@ threading.Thread(target=hear, daemon=True).start()
 server.serve_forever()'
 `);
   chmodSync(program, 0o755);
-  const state = site.state() ?? { launched: '0.6.0', current: '0.6.0', versions: [] };
+  const state = site.state() ?? { launched: '0.7.0', current: '0.7.0', versions: [] };
   state.versions.push({ version, sha256: createHash('sha256').update(readFileSync(program)).digest('hex') });
-  state.switch = { id: crypto.randomUUID(), from: '0.6.0', to: version, step: 'planned', by_hand: true, migrates: false, undo: false, beside: true };
+  state.switch = { id: crypto.randomUUID(), from: '0.7.0', to: version, step: 'planned', by_hand: true, migrates: false, undo: false, beside: true };
   writeFileSync(join(site.programs, 'state.json'), JSON.stringify(state));
   await expect.poll(() => site.state().current, { timeout: 90_000 }).toBe(version);
   const both = () => [one, two].map((server) => programs(server).some((line) => line.includes('http.server')));
@@ -419,7 +419,7 @@ async function front(port, to) {
 
 test('steady visitors, directly and through something slow in front, notice nothing', async ({ world, browser, browserName }) => {
   const { site, port, release } = world;
-  release('0.6.1');
+  release('0.7.1');
   const running = site.start();
   await answers(port, running);
   const { context, cookie, made } = await signedIn(world, browser, browserName);
@@ -458,7 +458,7 @@ test('steady visitors, directly and through something slow in front, notice noth
     await pause(3000);
     await updated(site);
     await pause(10_000);
-    release('0.7.0');
+    release('0.8.0');
     await updated(site);
     await pause(10_000);
     expect((await site.commandMeanwhile('rollback')).ok).toBe(true);
@@ -486,7 +486,7 @@ const released = (version) => {
   return file;
 };
 
-for (const old of ['0.2.0', '0.2.1', '0.2.2', '0.3.1', '0.4.0', '0.4.1', '0.5.0']) test(`the released ${old} starts 0.6.1 and 0.7.0, and goes back to itself`, async ({ world }) => {
+for (const old of ['0.2.0', '0.2.1', '0.2.2', '0.3.1', '0.4.0', '0.4.1', '0.5.0', '0.6.0']) test(`the released ${old} starts 0.7.1 and 0.8.0, and goes back to itself`, async ({ world }) => {
   const file = released(old);
   const { site, port, folder } = world;
   const own = join(site.folder, 'real');
@@ -519,33 +519,33 @@ for (const old of ['0.2.0', '0.2.1', '0.2.2', '0.3.1', '0.4.0', '0.4.1', '0.5.0'
     await answers(port);
     command('setup', '--title', 'Harbour', '--name', 'Ann', '--email', 'ann@example.com');
     const before = tables();
-    await to(old, '0.6.1');
+    await to(old, '0.7.1');
     const with3 = tables();
-    await to('0.6.1', '0.7.0');
+    await to('0.7.1', '0.8.0');
     expect(tables()).toContain('only_in_two');
-    await to('0.7.0', '0.6.1');
+    await to('0.8.0', '0.7.1');
     expect(tables()).toEqual(with3);
-    await to('0.6.1', old);
+    await to('0.7.1', old);
     expect(tables()).toEqual(before);
     expect(first.child.exitCode).toBeNull();
     expect(command('--version')).toContain(old);
     first.child.kill('SIGTERM');
     await first.ended;
-    // And a new starter, with the site at 0.7.0 in a database that 0.6.1 leaves as it is, then the old starter again.
-    const now = site.start({ with: site.unpack('0.7.0') });
+    // And a new starter, with the site at 0.8.0 in a database that 0.7.1 leaves as it is, then the old starter again.
+    const now = site.start({ with: site.unpack('0.8.0') });
     await answers(port);
     await expect.poll(() => tables()).toContain('only_in_two');
     const { current } = site.state();
-    expect(current).toBe('0.7.0');
-    const back = await site.commandMeanwhile('rollback', '0.6.1');
+    expect(current).toBe('0.8.0');
+    const back = await site.commandMeanwhile('rollback', '0.7.1');
     console.log('rollback', back.text.slice(-500));
-    expect(site.state().current).toBe('0.6.1');
+    expect(site.state().current).toBe('0.7.1');
     now.child.kill('SIGTERM');
     await now.ended;
     const again = site.start({ with: real });
     await answers(port);
-    expect(site.state().current).toBe('0.6.1');
-    // The way that 0.6.1 writes down, for a starter that doesn't know all of it.
+    expect(site.state().current).toBe('0.7.1');
+    // The way that 0.7.1 writes down, for a starter that doesn't know all of it.
     const last = await new Promise((done) => {
       const child = spawn(real, ['rollback', old], { cwd: site.home, env: { HOME: site.home, PATH: process.env.PATH, COMPONENTOR_CONTACT: 'off', UPDATES_FROM: `http://127.0.0.1:${port + 5}` } });
       let text = '';
@@ -563,7 +563,7 @@ for (const old of ['0.2.0', '0.2.1', '0.2.2', '0.3.1', '0.4.0', '0.4.1', '0.5.0'
 });
 
 // A version runs beside the minor version before it, and no older one (0012, Decision 16).
-for (const before of ['0.5.0']) test(`the released ${before} and 0.6.0 answer side by side from one database, there and back, and a built page stays whole`, async ({ world, browser, browserName }) => {
+for (const before of ['0.6.0']) test(`the released ${before} and 0.7.0 answer side by side from one database, there and back, and a built page stays whole`, async ({ world, browser, browserName }) => {
   const file = released(before);
   const { site, port } = world;
   const own = join(site.folder, 'real');
@@ -571,8 +571,7 @@ for (const before of ['0.5.0']) test(`the released ${before} and 0.6.0 answer si
   execFileSync('tar', ['-xzf', file, '-C', own]);
   const real = join(own, `componentor-${before}`, 'componentor-server');
   startOnce(real);
-  const programOf = { [before]: real, '0.6.0': site.program };
-  const has = (name) => site.query('select count(*) as many from sqlite_master where name = ?', name)[0].many === 1;
+  const programOf = { [before]: real, '0.7.0': site.program };
   /** What `update` and `rollback` write down. Our keys aren't in the released one, so no list can say it. */
   const to = async (from, version, migrates) => {
     const state = site.state() ?? { launched: before, current: before, versions: [] };
@@ -592,7 +591,6 @@ for (const before of ['0.5.0']) test(`the released ${before} and 0.6.0 answer si
   await answers(port, first);
   const { context, cookie, made } = await signedIn(world, browser, browserName);
   await context.close();
-  expect(has('installed_packages')).toBe(false);
   const told = async (method, path, body) => {
     const answer = await ask(port, method, `/api/v1${path}`, { cookie, ...(body && { body: JSON.stringify(body) }) });
     expect(answer.status, `${method} ${path}: ${answer.text}`).toBeLessThan(300);
@@ -614,11 +612,11 @@ for (const before of ['0.5.0']) test(`the released ${before} and 0.6.0 answer si
   })();
   try {
     await pause(2000);
-    await to(before, '0.6.0', true);
-    expect([has('saves'), has('installed_packages')]).toEqual([true, true]);
+    // The database is the same for both, so nothing changes in it.
+    await to(before, '0.7.0', false);
     await pause(2000);
-    // What only the new one can: a page of elements, and a save of a window.
-    const inside = [{ type: 'core/heading', props: { text: 'Side by side', level: 2 } }, { type: 'core/button', props: { text: 'Order', link: '/order' } }];
+    // A page with an element that only the new one knows, and a save of a window.
+    const inside = [{ type: 'core/heading', props: { text: 'Side by side', level: 2 } }, { type: 'core/button', props: { text: 'Order', link: '/order' } }, { type: 'core/rows', props: { field: 'field.stops' }, slots: { default: [{ type: 'core/paragraph', style: { from: { text: '{row.stop}' } } }] } }];
     const page = await told('POST', '/content/page', { title: 'Built', content: { root: [{ type: 'core/section', style: { base: { background: 'color.surface' } }, slots: { default: inside } }] } });
     const block = page.content.root[0].slots.default[0].id;
     const saved = await told('POST', `/entries/${page.id}/edits`, {
@@ -635,9 +633,8 @@ for (const before of ['0.5.0']) test(`the released ${before} and 0.6.0 answer si
     await expect.poll(seen).toContain('Harbour Street 1');
     expect(await seen()).toContain('Opening hours');
 
-    await to('0.6.0', before, false);
+    await to('0.7.0', before, false);
     await pause(2000);
-    expect(has('installed_packages'), 'the database stays as the newer one left it').toBe(true);
     const without = await seen();
     expect(without).toContain('Opening hours');
     const old = await told('GET', `/entries/${page.id}`);
@@ -646,7 +643,7 @@ for (const before of ['0.5.0']) test(`the released ${before} and 0.6.0 answer si
     const edited = await told('POST', `/entries/${page.id}/edits`, { version: old.version, edits: [{ do: 'set_title', title: 'Built, then named' }] });
     expect(edited.entry.content).toEqual(content);
 
-    await to(before, '0.6.0', false);
+    await to(before, '0.7.0', false);
     await pause(2000);
     expect(await seen()).toContain('Harbour Street 1');
     const again = await told('GET', `/entries/${page.id}`);
@@ -664,14 +661,43 @@ for (const before of ['0.5.0']) test(`the released ${before} and 0.6.0 answer si
   expect(site.query("select count(*) as many from posts where title like 'Steady %'")[0].many).toBe(saves);
 });
 
-for (const old of ['0.5.0']) test(`the released ${old} becomes 0.6.0 while somebody writes in both editors, gets plugins, goes back and comes again: every word is stored once`, async ({ world, browser, browserName }) => {
+/** A content type of the site's own with one that is written, its design and the page that lists them, as 0.7.0 makes them. */
+async function withType({ port }, cookie) {
+  const send = async (path, body) => {
+    const answer = await ask(port, 'POST', path, { cookie, ...(body && { body: JSON.stringify(body) }) });
+    expect(answer.status, `${path}: ${answer.text.slice(0, 500)}`).toBeLessThan(400);
+    return answer;
+  };
+  const api = async (path, body) => JSON.parse((await send(`/api/v1${path}`, body)).text);
+  const fields = [
+    { name: 'country', label: 'Country', type: 'text' },
+    { name: 'days', label: 'Days', type: 'repeater', fields: [{ name: 'where', label: 'Where', type: 'text' }, { name: 'story', label: 'Story', type: 'rich_text' }] },
+  ];
+  const { name, version } = await api('/content-types', { label: 'Trips', edits: fields.map((field) => ({ do: 'add_field', field })) });
+  await api(`/content-types/${name}/publish`, { version });
+  const filled = { country: 'Norway', days: [{ where: 'Voss', story: '<paragraph>By <b>boat</b>.</paragraph>' }, { where: 'Bergen' }] };
+  const { id } = await api(`/content/${name}`, { title: 'By the fjord', fields: filled });
+  const show = async (id) => {
+    const { version } = JSON.parse((await ask(port, 'GET', `/api/v1/entries/${id}`, { cookie })).text);
+    return (await api(`/entries/${id}/publish`, { version })).slug;
+  };
+  const pages = [`/${name}/${await show(id)}`];
+  for (const what of ['design', 'list']) {
+    const { headers } = await send(`/dashboard/types/${name}/${what}`);
+    const slug = await show(headers.location.match(/entries\/([^/]+)/)[1]);
+    if (what === 'list') pages.push(`/${slug}`);
+  }
+  return { name, id, pages };
+}
+
+for (const old of ['0.6.0']) test(`the released ${old} becomes 0.7.0 while somebody writes in both editors, gets plugins, goes back and comes again: every word is stored once`, async ({ world, browser, browserName }) => {
   const file = released(old);
   const { site, port } = world;
   site.settings({ APP_ENV: 'local' });
   const own = join(site.folder, 'real');
   mkdirSync(own);
   execFileSync('tar', ['-xzf', file, '-C', own]);
-  const programOf = { [old]: join(own, `componentor-${old}`, 'componentor-server'), '0.6.0': site.program };
+  const programOf = { [old]: join(own, `componentor-${old}`, 'componentor-server'), '0.7.0': site.program };
   startOnce(programOf[old]);
   /** What `update` and `rollback` write down. Our keys aren't in the released one, so no list can say it. */
   const to = async (from, version, migrates) => {
@@ -720,13 +746,27 @@ for (const old of ['0.5.0']) test(`the released ${old} becomes 0.6.0 while someb
   }));
   const during = [];
   let form = null;
+  let type = null;
+  let written;
   const without = [];
   let looks = 0;
+  // The pages of the type of its own, which both versions show.
+  const trips = { looks: 0, wrong: [] };
+  const travelling = (async () => {
+    while (!isOver) {
+      for (const path of type?.pages ?? []) {
+        const { status, text } = await ask(port, 'GET', path);
+        trips.looks += 1;
+        if (status !== 200 || !text.includes('By the fjord')) trips.wrong.push([path, status, site.state()?.current, text.slice(0, 200)]);
+      }
+      await pause(20);
+    }
+  })();
   const looking = (async () => {
     // The change is written down first. Then the new one opens, and the one before may answer until it hears of that.
     let hasOpened = false;
     while (!isOver) {
-      const isNew = () => Boolean(form) && site.state().current === '0.6.0' && !site.state().switch;
+      const isNew = () => Boolean(form) && site.state().current === '0.7.0' && !site.state().switch;
       const before = isNew();
       const { text } = await ask(port, 'GET', '/ask-us');
       const isWhole = text.includes('name="mark"') && text.includes('action="/p/forms/send"');
@@ -737,19 +777,30 @@ for (const old of ['0.5.0']) test(`the released ${old} becomes 0.6.0 while someb
     }
   })();
   try {
-    for (const [from, version, migrates] of [[old, '0.6.0', true], ['0.6.0', old, false], [old, '0.6.0', false]]) {
+    for (const [from, version, migrates] of [[old, '0.7.0', false], ['0.7.0', old, false], [old, '0.7.0', false]]) {
       await pause(3000);
       const before = windows.map(({ words }) => words.length);
       await to(from, version, migrates);
       during.push(windows.map(({ words }, at) => words.length - before[at]));
-      if (version === '0.6.0' && !form) {
+      if (version === '0.7.0' && !form) {
         await plugins(world);
         const made = await withForm(world, cookie);
         await made.answer('Ann');
         form = made;
+        type = await withType(world, cookie);
+        written = await told('GET', `/entries/${type.id}`);
+        const { text } = await ask(port, 'GET', type.pages[0]);
+        for (const word of ['Norway', 'Voss', '<strong>boat</strong>', 'Bergen']) expect(text).toContain(word);
       } else if (version === old) {
-        // It knows no plugins. The page is there all the same, and what they have is kept.
+        // It has the plugins too, and the form of the newer one still works there.
         expect(await form.html()).toContain('Ask us');
+        // Somebody goes on writing in the type of the newer one. The one before doesn't show a list with formatted text in it, and
+        // it's there again below.
+        const { version, fields } = await told('GET', `/entries/${type.id}`);
+        expect(fields.country).toBe('Norway');
+        const { entry } = await told('POST', `/entries/${type.id}/edits`, { version, edits: [{ do: 'set_title', title: 'By the fjord, twice' }] });
+        expect(entry.title).toBe('By the fjord, twice');
+        await told('POST', `/entries/${type.id}/publish`, { version: entry.version });
       }
     }
     await pause(3000);
@@ -759,7 +810,7 @@ for (const old of ['0.5.0']) test(`the released ${old} becomes 0.6.0 while someb
     throw error;
   } finally {
     isOver = true;
-    await Promise.all([visitors.end(), writing, looking]);
+    await Promise.all([visitors.end(), writing, looking, travelling]);
   }
   for (const { window, id, words } of windows) {
     await expect(window.locator('[data-save]')).toHaveAttribute('data-save', 'saved');
@@ -772,9 +823,18 @@ for (const old of ['0.5.0']) test(`the released ${old} becomes 0.6.0 while someb
   expect(without).toEqual([]);
   expect(looks).toBeGreaterThan(20);
   await form.answer('Bo');
-  expect(forms(site)).toEqual(['0.6.0', 2]);
+  expect(forms(site)).toEqual(['0.7.0', 2]);
+  console.log('of the type', trips.looks, 'pages');
+  expect(trips.wrong).toEqual([]);
+  expect(trips.looks).toBeGreaterThan(100);
+  expect((await told('GET', `/entries/${type.id}`)).fields).toEqual(written.fields);
+  const { text: trip } = await ask(port, 'GET', type.pages[0]);
+  for (const word of ['twice', 'Norway', 'Voss', '<strong>boat</strong>', 'Bergen']) expect(trip).toContain(word);
+  // Its form is whole, and can be changed.
+  const more = await told('POST', `/content-types/${type.name}/change`, { edits: [{ do: 'add_field', field: { name: 'price', label: 'Price', type: 'number' } }] });
+  expect(JSON.stringify(more)).toContain('"price"');
   for (const some of during) expect(Math.min(...some), 'somebody wrote while the version changed').toBeGreaterThan(0);
-  // What opens now has the scripts of 0.6.0, and goes on in the same text.
+  // What opens now has the scripts of 0.7.0, and goes on in the same text.
   await post.reload();
   await expect(post.locator('c-editor[data-ready]')).toBeAttached();
   await windows[0].line.click();
@@ -797,7 +857,7 @@ async function line(port) {
 
 test('what is taken away in the new version is gone at once in the one before, and they count together', async ({ world, browser, browserName }) => {
   const { site, port, release } = world;
-  release('0.6.1');
+  release('0.7.1');
   site.start();
   await answers(port);
   const { context, cookie } = await signedIn(world, browser, browserName);

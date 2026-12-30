@@ -17,7 +17,8 @@ export class OwnIcons {
     this.sets = null;
     /** What takes the files that are brought in each window, by its part for that. */
     this.takers = new WeakMap();
-    if (template) dropping((event) => this.taker?.over(Boolean(event)), (files) => this.taker.take(files), () => Boolean(this.taker));
+    // Fields take files too, whoever may bring icons.
+    dropping((event) => this.taker?.over(Boolean(event)), (files) => this.taker.take(files), () => Boolean(this.taker));
   }
 
   /** The one of the window that is open just now, if any. */

@@ -122,7 +122,7 @@ pub(in super::super) async fn open(
 }
 
 /// Every text that the script on the page can say.
-const TEXTS: [&str; 92] = [
+const TEXTS: [&str; 86] = [
     "address-taken",
     "address-taken-now",
     "address-wrong",
@@ -135,6 +135,7 @@ const TEXTS: [&str; 92] = [
     "built-text",
     "cant-edit-this",
     "close",
+    "color-wrong",
     "field-wrong",
     "format-link",
     "gone-text",
@@ -143,7 +144,6 @@ const TEXTS: [&str; 92] = [
     "is-now",
     "keep",
     "kept",
-    "leads-list",
     "link-goes-to",
     "link-none",
     "link-on",
@@ -160,8 +160,6 @@ const TEXTS: [&str; 92] = [
     "mark-value",
     "may-not-text",
     "may-not-upload",
-    "moved-down",
-    "moved-up",
     "no-title",
     "not-possible",
     "not-saved",
@@ -190,7 +188,6 @@ const TEXTS: [&str; 92] = [
     "publish",
     "publish-changes",
     "redo",
-    "redone-step",
     "restored-text",
     "save-failed-text",
     "saved",
@@ -199,14 +196,11 @@ const TEXTS: [&str; 92] = [
     "signed-out-text",
     "other-person-text",
     "stopped-title",
-    "style-level",
     "too-long",
     "too-much-text",
     "try-again",
     "undo",
-    "undo-clashed",
     "undone-by-you",
-    "undone-step",
     "upload-broke",
     "value-empty",
     "value-no",
@@ -243,7 +237,7 @@ pub async fn show(
         Ok(details) => details,
         Err(response) => return Ok(response),
     };
-    let mut texts = texts(&visit, TEXTS)?;
+    let mut texts = texts(&visit, TEXTS.into_iter().chain(ROW_TEXTS))?;
     texts.extend(review_texts(&visit)?);
     let uploading = json!({ "mayUpload": person.access.has("upload_files"), "files": files(&visit)? });
     let mut data = details.for_page;
@@ -268,6 +262,36 @@ pub(in super::super) fn texts(
         .map(|name| Ok((name.to_owned(), text(name)?.into())))
         .collect()
 }
+
+/// What the scripts of the fields that hold rows, and of those for a text with formatting, can say.
+pub(in super::super) const ROW_TEXTS: [&str; 26] = [
+    "leads-list",
+    "moved-down",
+    "moved-up",
+    "redone-step",
+    "row-at",
+    "row-copied",
+    "row-decoration",
+    "row-empty",
+    "row-file",
+    "row-gone",
+    "row-lands-after",
+    "row-lands-first",
+    "row-lands-nowhere",
+    "row-move",
+    "row-not-sent",
+    "row-number",
+    "row-picture-gone",
+    "row-pointed-gone",
+    "row-sending",
+    "row-undescribed",
+    "row-wrong",
+    "rows-fold",
+    "rows-open",
+    "style-level",
+    "undo-clashed",
+    "undone-step",
+];
 
 /// How many changes of AI tools there are to look at.
 pub(in super::super) fn review_texts(visit: &Visit) -> laravel::Result<[(String, Json); 2]> {

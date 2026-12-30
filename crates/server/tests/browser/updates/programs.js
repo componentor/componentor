@@ -54,11 +54,11 @@ function become(folder, version) {
   const migrations = join(folder, 'crates/server/database/migrations');
   const added = join(migrations, '2027_01_15_000000_create_only_in_two.rs');
   const list = readFileSync(join(repository, 'crates/server/database/migrations/mod.rs'), 'utf8');
-  if (version === '0.7.0') {
+  if (version === '0.8.0') {
     put(added, MIGRATION);
     const end = '],\n    }';
     if (!list.includes(end)) throw new Error('the list of migrations looks different now');
-    put(join(migrations, 'mod.rs'), list.replace(end, '],\n        "0.7.0" => ["2027_01_15_000000_create_only_in_two.rs"],\n    }'));
+    put(join(migrations, 'mod.rs'), list.replace(end, '],\n        "0.8.0" => ["2027_01_15_000000_create_only_in_two.rs"],\n    }'));
   } else {
     rmSync(added, { force: true });
     put(join(migrations, 'mod.rs'), list);
@@ -95,13 +95,13 @@ export default function build() {
   const words = ['build', '-j', JOBS, '-p', 'componentor-server'];
   const folder = join(work, 'source');
   for (const version of VERSIONS) {
-    if (version === OLD || version === '0.6.0') extract(folder, version === OLD ? process.env.OLD : 'HEAD');
+    if (version === OLD || version === '0.7.0') extract(folder, version === OLD ? process.env.OLD : 'HEAD');
     become(folder, version);
     run('cargo', words, { cwd: folder, env: { ...process.env, ...PROFILE, COMPONENTOR_RELEASE_KEYS: join(work, 'keys'), CARGO_TARGET_DIR: join(work, 'target') } });
     pack(join(work, 'target/debug/componentor-server'), version, system);
   }
   for (const version of wantsLinux ? VERSIONS : []) {
-    if (version === OLD || version === '0.6.0') extract(folder, version === OLD ? process.env.OLD : 'HEAD');
+    if (version === OLD || version === '0.7.0') extract(folder, version === OLD ? process.env.OLD : 'HEAD');
     become(folder, version);
     // Sent to it: in a folder that both see, a file that has just changed can still have its old length there.
     const input = execFileSync('tar', ['-c', '-C', folder, '.'], { maxBuffer: 2e9, env: { ...process.env, COPYFILE_DISABLE: '1' } });

@@ -6,7 +6,7 @@
 
 use serde_json::{Value as Json, json};
 
-use super::element::{ENTRIES, SECTION};
+use super::element::{ENTRIES, FORMATTED, ROWS, SECTION};
 use super::value::Values;
 use super::{BlockId, Element, Page};
 
@@ -136,7 +136,7 @@ impl EntryList {
 }
 
 /// What is in a list.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Listed {
     /// The entries, in their order.
     pub entries: Vec<Values>,
@@ -210,19 +210,22 @@ impl Element {
         EntryList::of(self).map(|list| list.key())
     }
 
-    /// Whether it's a list that takes the section around it with it when there is nothing to show.
+    /// Whether it's a list, or a text from a field, that takes the section around it with it when there is nothing to show.
     pub(super) fn hides_section(&self) -> bool {
-        self.ty == ENTRIES && self.is_known() && self.props.get("hide-section") == Some(&Json::Bool(true))
+        [ENTRIES, ROWS, FORMATTED].contains(&self.ty.as_str())
+            && self.is_known()
+            && self.props.get("hide-section") == Some(&Json::Bool(true))
     }
 
-    /// The lists in this section that can hide it. One in a section further in is about that one.
+    /// The lists in this section that can hide it. One in a section further in is about that one, and one in a list is
+    /// there once for each in it.
     pub(super) fn hiding_lists(&self) -> Vec<&Self> {
         let mut found = Vec::new();
         let mut inside: Vec<_> = self.children().collect();
         while let Some(element) = inside.pop() {
             if element.hides_section() {
                 found.push(element);
-            } else if element.ty != SECTION {
+            } else if ![SECTION, ENTRIES, ROWS].contains(&element.ty.as_str()) {
                 inside.extend(element.children());
             }
         }

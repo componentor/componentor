@@ -1,0 +1,17 @@
+{
+  "type": "core/rows",
+  "version": 1,
+  "group": "site",
+  "icon": "M4 5h3v3H4ZM10.500 6.500H20M4 10.500h3v3H4ZM10.500 12H20M4 16h3v3H4ZM10.500 17.500H20",
+  "settings": [
+    { "name": "field", "type": "entry_rows" },
+    { "name": "look", "type": "select", "choices": ["plain", "dots", "numbers"] },
+    { "name": "hide-section", "type": "true_false" }
+  ],
+  "holds": "anything",
+  "styles": ["columns", "layout", "margin", "typography", "size", "place"],
+  "starts": {
+    "base": { "columns": 1, "gap": "space.4" }
+  },
+  "example": {}
+}

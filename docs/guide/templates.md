@@ -26,6 +26,11 @@ Under **Around the content**, choose **Make a template**. **The content** is the
 
 The button beside a setting in the panel does the same for any text, picture or link. Choose where it comes from, and write what should be before and after it, such as “By”. What you wrote in the setting itself is shown when there's nothing to fill in.
 
+<!-- from 0.7.0 -->
+If you have made [content types](content-types.md), their fields are under **Add** too, in a group with the name of the type. **With the fields of** the type, at the start of an empty template, puts in all of them at once. **List from a field** shows a list in a field, one row at a time, and **Text from a field** shows a text as it was written, with its headings and lists.
+
+<!-- always -->
+
 ## Show the newest posts
 
 Drag **Content list** into a page or a template. What is inside it is how one of them looks, and it's shown once for each. In the panel you choose what to show, how many and in which order, and what it says when there's nothing.

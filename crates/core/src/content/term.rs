@@ -41,6 +41,16 @@ pub struct Term {
     pub translation_group: Id,
 }
 
+/// Whether the site has any.
+///
+/// # Errors
+///
+/// Returns an error when storage fails.
+pub async fn is_there<S: Storage>(storage: &S) -> Result<bool> {
+    let any = Query::new(Kind::Term).limit(1);
+    Ok(!storage.rows(&any, &[]).await?.is_empty())
+}
+
 impl Term {
     /// A term in a group of its own.
     #[must_use]

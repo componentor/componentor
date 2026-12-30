@@ -303,10 +303,13 @@ export function isBesideWord(before, after, position, at) {
 /** Whether a word that ends at `at` runs into the next one. */
 export const isGlued = (text, at) => isInWord(text[at - 1]) && isInWord(text[at]);
 
-/** The same for a cursor. At the end of a word that somebody else is still writing it stays at the end of the word, so that
- * nobody's words come in the middle of it. */
+/** The same for a cursor. At the end of a word that somebody else is still writing it stays at the end of the word, wherever in the
+ * text that is, so that nobody's words come in the middle of it. The frame of the builder does the same, in `canvas/writing.js`. */
 export function carryCursor(before, after, position) {
   const at = carry(before, after, position);
-  if (position !== before.length || at !== position || !isInWord(before.at(-1))) return at;
+  if (!isInWord(before[position - 1]) || isInWord(before[position]) || !isInWord(after[at - 1])) return at;
   return at + after.slice(at).match(/^[\p{L}\p{N}\p{M}]*/u)[0].length;
 }
+
+/** What is chosen in a field, `from` one position `to` another: a cursor when they're the same. */
+export const carryPart = (before, after, from, to) => [from, to].map((at) => (from === to ? carryCursor : carry)(before, after, at));

@@ -367,6 +367,9 @@ fn duplicate(kind: Kind, id: Id) -> Error {
 fn gave_way(error: &laravel::Error) -> bool {
     // MariaDB: "Record has changed since last read". Someone wrote after this transaction began.
     const CHANGED_SINCE_READ: u16 = 1020;
+    // MySQL: "Table definition has changed, please retry transaction". A new version of the site changed the table after
+    // this transaction began, while this one still answers.
+    const TABLE_CHANGED: u16 = 1412;
     error
         .downcast_ref::<DatabaseError>()
         .and_then(DatabaseError::as_server_error)
@@ -374,7 +377,7 @@ fn gave_way(error: &laravel::Error) -> bool {
             matches!(
                 server.kind,
                 ErrorKind::Deadlock | ErrorKind::SerializationFailure | ErrorKind::Busy | ErrorKind::Locked
-            ) || server.mysql_errno == Some(CHANGED_SINCE_READ)
+            ) || matches!(server.mysql_errno, Some(CHANGED_SINCE_READ | TABLE_CHANGED))
         })
 }
 

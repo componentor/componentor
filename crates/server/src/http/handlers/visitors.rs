@@ -19,15 +19,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 
 use componentor_core::content::menu::{LOCATIONS, Viewer};
-use componentor_core::content::template::{self, Part, Spot};
-use componentor_core::content::{MenuItem, Post};
+use componentor_core::content::template::{self, On, Part, Rule, Spot};
+use componentor_core::content::{MenuItem, Post, fields, post_type};
 use componentor_core::operations::{EntryView, Host as _};
 use componentor_core::page::{
     About, Content, Elements, EntryList, Fetch, FromPlugins, Given, Icons, ListedEntry, Look, NamedStyles, Page,
     Pictures, Placed, Rendered, Site, SiteLink, Together, Value, Values, picture_html,
 };
+use componentor_core::schema::Location;
 use componentor_core::visitors::{
-    At, Link, Newest, OtherVersion, Parts, Shown, Visitors, Wanted, Wording, is_place, top_picture,
+    At, Link, Newest, OtherVersion, Parts, Shown, Visitors, Wanted, Wording, is_place, made_up as fields_made_up,
+    top_picture,
 };
 use componentor_core::{Error, Id, LanguageTag, Timestamp};
 use componentor_store_laravel::LaravelStore;
@@ -570,6 +572,10 @@ async fn given(
             day: &|at| day(language, Some(at)).map(|(_, day)| day),
             date: &|date| language.date(date),
             number: &|number| language.number(number),
+            yes: &|yes| {
+                let text = language.text(if yes { "value-yes" } else { "value-no" }, &FluentArgs::new());
+                text.unwrap_or_default()
+            },
             link: &encoded,
         },
     };
@@ -1143,7 +1149,7 @@ pub async fn given_for_building(
     .await?
     .given
     .languages;
-    given.example = Some(made_up(words(tag)));
+    given.example = Some(made_up(&storage, words(tag), &entry.fields).await?);
     Ok(json!({ "given": given.to_json(), "pictures": pictures.to_json(false) }))
 }
 
@@ -1172,7 +1178,7 @@ async fn example(
     let page = json!({ "root": [{ "type": "core/paragraph", "props": { "text": text } }] });
     let page = Page::from_new_json(&page, visitors.elements(), &SystemRandom)?;
     Ok(Some(Example::MadeUp(Box::new(Given {
-        entry: Some(made_up(words(tag))),
+        entry: Some(made_up(visitors.storage(), words(tag), fields).await?),
         content: Some(Content {
             html: page.to_html(&Look::plain(&Pictures::default())),
             ..Content::default()
@@ -1181,8 +1187,13 @@ async fn example(
     }))))
 }
 
-/// An entry that isn't there, to show what one looks like.
-fn made_up(language: Language) -> Values {
+/// An entry that isn't there, to show what one looks like. It has something in the fields of every type, and first in those that
+/// a template with these `fields` is for.
+async fn made_up(
+    storage: &LaravelStore,
+    language: Language,
+    fields: &Map<String, Json>,
+) -> componentor_core::Result<Values> {
     let text = |name: &str| Value::Text(language.text(name, &FluentArgs::new()).unwrap_or_default());
     let now = Timestamp::from_unix_millis(laravel::now().timestamp().as_millisecond());
     let date = day(language, Some(now)).map_or_else(String::new, |(_, day)| day);
@@ -1193,12 +1204,26 @@ fn made_up(language: Language) -> Values {
         ("entry.date", Value::Text(date)),
         ("entry.link", Value::Link("#".into())),
     ];
-    Values(
-        entry
-            .into_iter()
-            .map(|(name, value)| (name.to_owned(), value))
-            .collect(),
-    )
+    let mut types: Vec<_> = Rule::all(fields)
+        .into_iter()
+        .filter_map(|rule| match rule.on {
+            On::Type(ty) if rule.is_there => Some(ty),
+            _ => None,
+        })
+        .collect();
+    let all = post_type::list(storage).await?;
+    types.extend(all.into_iter().filter(|ty| !ty.hidden).map(|ty| ty.name));
+    let at: Vec<_> = types.into_iter().map(Location::PostType).collect();
+    let mut made = Values(entry.map(|(name, value)| (name.to_owned(), value)).into());
+    let text = language
+        .text("site-example-text", &FluentArgs::new())
+        .unwrap_or_default();
+    for fields in fields::of_each(storage, &at).await? {
+        for (name, value) in fields_made_up(&fields.offers(), &text).0 {
+            made.0.entry(name).or_insert(value);
+        }
+    }
+    Ok(made)
 }
 
 /// The entry with what its draft says.
@@ -1264,6 +1289,8 @@ async fn draw_part(
         example = front.map(|shown| Example::Found(Box::new(shown)));
     }
     let language = words(tag);
+    let nothing = Map::new();
+    let of_part = part.map_or(&nothing, |part| part.fields);
     if let Some(Example::Found(shown)) = &example {
         let scene = Scene {
             here: Some(&shown.address),
@@ -1273,7 +1300,7 @@ async fn draw_part(
         let mut around = around(who, visitors, &changed, &scene, instead).await?;
         around.frame.has_more |= says_more;
         if building.is_some() {
-            around.given.example = Some(made_up(language));
+            around.given.example = Some(made_up(visitors.storage(), language, of_part).await?);
         }
         return entry_in(
             (visitors, &changed),
@@ -1303,7 +1330,7 @@ async fn draw_part(
         around.given.content = values.content;
     }
     if building.is_some() {
-        around.given.example = Some(made_up(language));
+        around.given.example = Some(made_up(visitors.storage(), language, of_part).await?);
     }
     let mut posts = if around.has_main(instead) {
         Vec::new()
@@ -1369,7 +1396,7 @@ pub async fn canvas(entry: &EntryView, at: Timestamp, language: &str) -> laravel
     };
     let changed = Changed::here().await?;
     let mut around = around(Who::Like(&Viewer::Visitor), &visitors, &changed, &scene, instead).await?;
-    around.given.example = Some(made_up(words));
+    around.given.example = Some(made_up(&storage, words, &entry.fields).await?);
     let from = (&changed, visitors.elements(), Asks::draft(&entry.post));
     let (rendered, _) = around
         .draw(Some((&entry.page, look)), styles, instead, Some(Building::Page), from)

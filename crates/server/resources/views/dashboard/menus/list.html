@@ -3,7 +3,7 @@
 {% from "server::dashboard.parts" import icon, status, menu, empty, when, toasts %}
 {% set here = page.base %}{% set trail = [(t("menu-menus"), page.base)] %}
 {% block title %}{{ t("menu-menus") }}{% endblock %}
-{% block scripts %}<link rel="stylesheet" href="/dashboard/menus.css"><script type="module" src="/dashboard/menus.js"></script>{% endblock %}
+{% block scripts %}<link rel="stylesheet" href="/dashboard/dragging.css"><link rel="stylesheet" href="/dashboard/menus.css"><script type="module" src="/dashboard/menus.js"></script>{% endblock %}
 {# A choice that somebody else has changed is another one, whatever was chosen here before. #}
 {% macro choose(choice, id, label) %}<form class="menu-choice" method="post" action="/dashboard/menus/place" data-stay data-key="{{ id }}-{% for value, name, is_chosen in choice.options %}{% if is_chosen %}{{ value }}{% endif %}{% endfor %}">
   <input type="hidden" name="location" value="{{ choice.location }}"><input type="hidden" name="language" value="{{ choice.language }}">

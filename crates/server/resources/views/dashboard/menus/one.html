@@ -6,7 +6,7 @@
 {% from "server::dashboard.media.parts" import choose, uploads, drop_window, words %}
 {% set here = page.list %}{% set trail = [(t("menu-menus"), page.list), (page.name, page.page)] %}
 {% block title %}{{ page.name }}{% endblock %}
-{% block scripts %}{% if page.may_upload %}<link rel="stylesheet" href="/dashboard/media.css">{% endif %}<link rel="stylesheet" href="/dashboard/menus.css"><script type="module" src="/dashboard/menus.js"></script>{% endblock %}
+{% block scripts %}{% if page.may_upload %}<link rel="stylesheet" href="/dashboard/media.css">{% endif %}<link rel="stylesheet" href="/dashboard/dragging.css"><link rel="stylesheet" href="/dashboard/menus.css"><script type="module" src="/dashboard/menus.js"></script>{% endblock %}
 {% block actions %}<div class="buttons" data-live="actions">{% if not page.is_trash %}
   {% if page.may_publish and page.has_changes %}<form method="post" action="{{ page.page }}/publish" data-stay><input type="hidden" name="version" value="{{ page.version }}"><button class="button button-solid">{{ t("publish") }}</button></form>{% endif %}
   {% call menu("more", t("menu-more-about", name=page.name)) %}

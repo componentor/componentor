@@ -16,7 +16,7 @@ use crate::page::{Icons, Look, Pictures};
 use crate::ports::Storage;
 use crate::query::{Filter, MAX_LIMIT, Query, Target};
 use crate::record::{Kind, Record, Scalar};
-use crate::schema::{Fields, Location};
+use crate::schema::{Fields, Location, rich_text};
 use crate::visitors;
 use crate::{Actor, ChangeSet, ChangeSetBuilder, Error, Guard, Hlc, Id, Operation, Result, RevisionInfo, Write};
 
@@ -167,6 +167,7 @@ impl EntryView {
     #[must_use]
     pub fn to_outline_json(&self) -> Json {
         let mut json = self.head();
+        rich_text::as_words(&mut json["fields"]);
         json["outline"] = self.page.outline().iter().map(|item| item.to_json()).collect();
         json
     }
@@ -175,6 +176,7 @@ impl EntryView {
     #[must_use]
     pub fn to_text_json(&self) -> Json {
         let mut json = self.head();
+        rich_text::as_words(&mut json["fields"]);
         json["text"] = self.page.to_text(true).into();
         json
     }

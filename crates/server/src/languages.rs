@@ -185,8 +185,8 @@ impl Language {
     /// A text for a script, which fills in what it knows: `{name}` stands where the name goes.
     pub fn with_gaps(self, name: &str) -> Result<String, String> {
         let gaps = [
-            "count", "field", "free", "host", "kind", "level", "line", "most", "name", "on", "plugin", "typed",
-            "where", "why", "width", "words",
+            "at", "count", "field", "free", "host", "kind", "level", "line", "most", "name", "number", "on", "plugin",
+            "typed", "where", "why", "width", "words",
         ]
         .map(|gap| (gap, format!("{{{gap}}}")));
         self.text(name, &FluentArgs::from_iter(gaps))

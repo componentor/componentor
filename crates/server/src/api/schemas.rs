@@ -6,6 +6,7 @@ mod front_page;
 mod icons;
 mod menus;
 mod search;
+mod types;
 
 use componentor_core::access::Action;
 use componentor_core::content::PostStatus;
@@ -320,6 +321,7 @@ fn edits() -> Json {
         object(&all)
     };
     let block = || ("block", about(text(), "The id of an element."));
+    let row = || ("row", about(text(), "The place of a row, such as `steps.#k3v9x2m7qa`."));
     let marks = |name: &'static str| (name, list(&refer("Mark")));
     json!({ "oneOf": [
         edit("insert", &[("block", refer("NewElement")), ("at", refer("Place"))]),
@@ -337,17 +339,37 @@ fn edits() -> Json {
         edit("set_title", &[("title", text())]),
         edit("set_slug", &[("slug", text())]),
         edit("set_parent", &[("parent", text_or_null())]),
-        edit("set_field", &[("field", text()), ("value", anything("What the field takes. `null` empties it."))]),
+        edit("set_field", &[
+            ("field", about(text(), "Its name, or its place inside others: `address.street`, or `steps.#k3v9x2m7qa.text` with the \
+                                     `_id` of a row.")),
+            ("value", anything("What the field takes. `null` empties it.")),
+        ]),
+        edit("add_row", &[
+            ("row", about(
+                json!({ "type": "object" }),
+                "The fields of the new row, with `layout` in flexible content and `picture` in a gallery.",
+            )),
+            ("at", refer("RowPlace")),
+        ]),
+        edit("move_row", &[row(), ("at", refer("RowPlace"))]),
+        edit("duplicate_row", &[row(), ("at?", about(refer("RowPlace"), "Else right after it."))]),
+        edit("remove_row", &[row()]),
     ] })
 }
 
 /// Every schema, by its name, on a site with these elements.
 pub fn schemas(elements: &Elements) -> Json {
     let part = |more: &[(&str, Json)]| {
-        let kinds = ["live", "title", "slug", "parent", "field", "block"];
+        let kinds = ["live", "title", "slug", "parent", "field", "order", "block"];
         let mut members = vec![
             ("part", json!({ "type": "string", "enum": kinds })),
-            ("field?", text()),
+            (
+                "field?",
+                about(
+                    text(),
+                    "The place of the field or the row. With `order`, of what has the rows.",
+                ),
+            ),
             ("block?", text()),
             ("what?", about(text(), "Which part of the element.")),
         ];
@@ -554,6 +576,13 @@ pub fn schemas(elements: &Elements) -> Json {
             object(&[("start_of", about(text_or_null(), "An element, or `null` for the page."))]),
             object(&[("end_of", about(text_or_null(), "An element, or `null` for the page."))]),
         ] },
+        "RowPlace": about(json!({ "oneOf": [
+            object(&[("after", text())]),
+            object(&[("before", text())]),
+            object(&[("start_of", text())]),
+            object(&[("end_of", text())]),
+        ] }), "`after` or `before` the place of a row, or the start or end of a list, such as `steps`. A row can move to another \
+               list of the same field that has the same fields."),
         "Edits": object(&[
             ("version", about(text(), "The version of the entry that the edits were made on.")),
             ("edits", json!({ "type": "array", "items": refer("Edit"), "minItems": 1, "maxItems": MAX_EDITS })),
@@ -584,6 +613,7 @@ pub fn schemas(elements: &Elements) -> Json {
         "EditedEntry": object(&[
             ("entry", refer("Entry")),
             ("inserted", about(list(&text()), "The ids of the new elements, one for each `insert`, `duplicate` and `wrap`.")),
+            ("inserted_rows", about(list(&text()), "The places of the new rows, one for each `add_row` and `duplicate_row`.")),
             ("overwritten", about(
                 list(&refer("Clash")),
                 "Parts that were changed since that version, and that this changed again. `theirs` is in the \
@@ -733,6 +763,7 @@ pub fn schemas(elements: &Elements) -> Json {
     for (name, schema) in design::schemas()
         .into_iter()
         .chain(menus::schemas())
+        .chain(types::schemas())
         .chain(icons::schemas())
         .chain(front_page::schemas())
         .chain(search::schemas())

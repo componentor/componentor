@@ -11,16 +11,17 @@ const make = (name, more = {}, ...inside) => {
 };
 const looksLikeAddress = (words) => /[/.:#@]/.test(words);
 /** What the site says. `null` when it doesn't answer, or when something newer was asked for meanwhile. */
-const ask = (query, signal) => fetch(`/dashboard/leads?${new URLSearchParams(query)}`, { signal, headers: { 'x-by-itself': '1' } })
+export const ask = (query, signal) => fetch(`/dashboard/leads?${new URLSearchParams(query)}`, { signal, headers: { 'x-by-itself': '1' } })
   .then((answer) => (answer.ok ? answer.json() : null))
   .then((json) => (signal.aborted ? null : json))
   .catch(() => null);
 
-/** Let somebody find where `input` leads. What stands under it belongs after it on the page. Choosing something is `input` and
- * `change` of the field, as when it's written. */
+/** Let somebody find where `input` leads, or with `kinds` what of these kinds there is, whether it has an address or not. What
+ * stands under it belongs after it on the page. Choosing something is `input` and `change` of the field, as when it's
+ * written. */
 export class Leads {
-  constructor(input, label) {
-    this.input = input;
+  constructor(input, label, kinds = {}) {
+    Object.assign(this, { input, kinds });
     this.list = make('div', { className: 'leads-list', id: `leads-${count += 1}`, role: 'listbox', hidden: true });
     this.list.setAttribute('aria-label', label);
     this.says = make('p', { className: 'help', hidden: true });
@@ -31,7 +32,14 @@ export class Leads {
     this.isOn = true;
     this.shown = '';
     for (const [name, value] of Object.entries({ role: 'combobox', autocomplete: 'off', 'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': this.list.id })) input.setAttribute(name, value);
-    input.addEventListener('input', () => this.isChoosing || this.look(input.value));
+    /** Whether what is in the field are words to find something with, until whoever writes them is done. */
+    this.isFinding = false;
+    input.addEventListener('input', () => {
+      if (this.isChoosing) return;
+      this.isFinding = Boolean(input.value.trim()) && !looksLikeAddress(input.value);
+      this.look(input.value);
+    });
+    input.addEventListener('change', () => { this.isFinding = false; });
     input.addEventListener('click', () => this.list.hidden && this.look(''));
     input.addEventListener('blur', () => this.close());
     input.addEventListener('keydown', (event) => this.pressed(event));
@@ -55,19 +63,13 @@ export class Leads {
     this.isAsking = true;
     this.isWanted = false;
     this.now.hidden = true;
-    const answer = await ask({ find, language: this.language }, signal);
+    const answer = await ask({ find, language: this.language, ...this.kinds }, signal);
     if (signal.aborted) return;
     this.isAsking = false;
     const { found = [], says = '' } = answer ?? {};
     // An address that is written needs nothing found.
     const isAddress = looksLikeAddress(find);
-    this.list.replaceChildren(...found.map(({ name, kind, address, state }, index) => {
-      const one = make('div', { id: `${this.list.id}-${index}` }, make('b', {}, name), make('small', {}, kind === name ? address : `${kind} · ${address}`));
-      if (state) one.append(make('span', { className: `status status-${state[0]}` }, state[1]));
-      one.setAttribute('role', 'option');
-      one.dataset.address = address;
-      return one;
-    }));
+    this.list.replaceChildren(...found.map((one, index) => this.optionOf(one, index)));
     this.list.hidden = !found.length;
     this.says.textContent = says;
     this.says.hidden = !says || isAddress;
@@ -75,6 +77,15 @@ export class Leads {
     // Enter takes the first that words find. With an address it's the address.
     this.point(find.trim() && !isAddress ? 0 : -1);
     if (this.isWanted && this.options[this.at]) this.choose(this.options[this.at]);
+  }
+
+  optionOf({ name, kind, address = '', id = '', state }, index) {
+    const more = [kind === name ? '' : kind, address].filter(Boolean).join(' · ');
+    const one = make('div', { id: `${this.list.id}-${index}` }, make('b', {}, name), make('small', {}, more));
+    if (state) one.append(make('span', { className: `status status-${state[0]}` }, state[1]));
+    one.setAttribute('role', 'option');
+    Object.assign(one.dataset, { address, id });
+    return one;
   }
 
   get options() {
@@ -112,6 +123,7 @@ export class Leads {
   choose({ dataset: { address } }) {
     this.close();
     this.input.value = address;
+    this.isFinding = false;
     this.isChoosing = true;
     for (const name of ['input', 'change']) this.input.dispatchEvent(new Event(name, { bubbles: true }));
     this.isChoosing = false;

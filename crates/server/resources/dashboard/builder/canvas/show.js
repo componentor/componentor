@@ -92,9 +92,8 @@ let isSeen = false;
 
 function show({ order, changed = [], html, css, types, filled = [], is_built: isBuilt, has_title: hasTitle, title, heard, held = [], isMine, number }) {
   wrote.heard = heard;
-  // Where the cursor is, for when the element is gone after this.
-  const part = writing && chosenPart();
-  if (writing) Object.assign(writing, { at: part?.[1], isHere: document.activeElement === writing.host });
+  // Where the cursor is: a browser forgets it when the element is moved, and it's needed when the element is gone after this.
+  if (writing) Object.assign(writing, { part: chosenPart(), isHere: document.activeElement === writing.host });
   for (const map of [made, unmade]) for (const [id, { number }] of map) if (number <= heard) map.delete(id);
   state.types = { ...types, ...Object.fromEntries([...made].map(([id, { type }]) => [id, type])) };
   state.filled = new Set(filled);
@@ -139,11 +138,11 @@ function show({ order, changed = [], html, css, types, filled = [], is_built: is
   if (writing && !writing.element.isConnected) {
     // It's in something else now, or it's nowhere.
     const again = find(idOf(writing.element));
-    if (again) goOnIn(again, part);
+    if (again) goOnIn(again);
     else stray(isMine);
   } else if (writing?.isHere && document.activeElement !== writing.host) {
     writing.host.focus({ preventScroll: true });
-    if (part) choosePart(...part);
+    if (writing.part) choosePart(...writing.part);
   }
   askAgain();
   // What was written before this went out before it, so whoever hears this knows what was seen.

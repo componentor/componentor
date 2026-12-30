@@ -4,13 +4,11 @@
 {% from "server::dashboard.parts" import icon, by, status, menu, notice_line, when, toasts %}
 {% from "server::dashboard.media.parts" import moving, words %}
 {% from "server::dashboard.content.picture" import frame, picker, picker_tile, reminder %}
-{% from "server::dashboard.content.parts" import discard, wrong, notice_template, mark_template, review, more_acts %}
+{% from "server::dashboard.content.parts" import discard, wrong, text_tools, link_dialog, notice_template, mark_template, review, more_acts %}
 {% set here = page.list %}{% set full = true %}
 {% set title = page.title or t("no-title") %}{% set trail = [(page.list_name, page.list), (title, page.page)] %}
 {% block title %}{{ title }}{% endblock %}
-{% block scripts %}<link rel="stylesheet" href="/dashboard/media.css"><link rel="stylesheet" href="/dashboard/picture.css"><link rel="stylesheet" href="/dashboard/leads.css">{% if page.may_edit %}<script type="module" src="/dashboard/editor/screen.js"></script>{% endif %}{% endblock %}
-
-{% macro tool(name, picture, label="") %}<button class="button button-quiet button-icon" type="button" data-do="{{ name }}" title="{{ label }}" aria-label="{{ label }}">{{ icon(picture) }}</button>{% endmacro %}
+{% block scripts %}<link rel="stylesheet" href="/dashboard/media.css"><link rel="stylesheet" href="/dashboard/picture.css"><link rel="stylesheet" href="/dashboard/leads.css"><link rel="stylesheet" href="/dashboard/dragging.css"><link rel="stylesheet" href="/dashboard/rows.css">{% if page.may_edit %}<script type="module" src="/dashboard/editor/screen.js"></script>{% endif %}{% endblock %}
 
 {% block actions %}<div class="as-is" data-live="actions">
 {% if page.may_edit %}<span class="who save-state needs-script" data-save="saved">{{ t("saved") }}</span>{% endif %}
@@ -31,14 +29,7 @@
 <{{ "c-editor" if page.may_edit else "div" }} class="write">
   <div class="write-page">
     <div class="write-top">
-    {% if page.may_edit %}<div class="tools needs-script" role="group" aria-label="{{ t("formatting") }}">
-      <label class="input-icon"><span class="hide">{{ t("text-style") }}</span><select class="input" data-style><option value="0">{{ t("style-text") }}</option><option value="2">{{ t("style-heading") }}</option><option value="3">{{ t("style-small-heading") }}</option></select>{{ icon("down") }}</label>
-      {{ tool("picture", "media", t("picture")) }}
-      {% for name, picture in [("bold", "bold"), ("italic", "italic"), ("link", "link"), ("list", "list"), ("numbers", "numbers"), ("quote", "quote")] %}{{ tool(name, picture, t("format-" ~ name)) }}{% endfor %}
-      {{ tool("out", "outdent", t("format-out")) }}{{ tool("in", "indent", t("format-in")) }}
-      {{ tool("up", "up", t("format-up")) }}{{ tool("down", "lower", t("format-down")) }}
-      {{ tool("undo", "undo", t("undo")) }}{{ tool("redo", "redo", t("format-redo")) }}
-    </div>{% endif %}
+    {% if page.may_edit %}{{ text_tools("picture") }}{% endif %}
     <div class="write-notices" data-notices tabindex="-1" role="alert"></div>
     </div>
     {{ notice_line(notice) }}
@@ -52,6 +43,8 @@
     <div class="text-frame"><div class="text" data-text lang="{{ page.language }}" aria-label="{{ t("content") }}" data-hint="{{ t("write-hint") }}">{{ page.html|safe }}</div>{% if page.may_edit %}<section class="marks needs-script" data-marks aria-label="{{ t("marks") }}"></section>{% endif %}</div>
     {% if not page.html %}<p class="help{% if page.may_edit %} without-script{% endif %}">{{ t("nothing-yet") }}</p>{% endif %}
     <p class="hide" role="status" data-announce></p>
+    {% if page.may_edit and page.has_rows %}<div class="write-fields needs-script">{% for field in page.fields if field.is_wide %}{% set prefix = "field-" %}{% include "server::dashboard.content.field" %}{% endfor %}</div>{% endif %}
+  {% if page.may_edit %}{% include "server::dashboard.content.rows" %}{% endif %}
   </div>
   <aside class="write-side" aria-label="{{ t("page-details") }}">
     <div class="fields">
@@ -66,12 +59,7 @@
       </dl><p class="help">{{ t("keys-leave") }}</p></details>{% endif %}
     </div>
   </aside>
-  {% if page.may_edit %}<dialog class="dialog" data-link aria-labelledby="link-add" closedby="any"><form method="dialog">
-    <h2 id="link-add">{{ t("link-add") }}</h2>
-    <div class="field"><label for="link-address">{{ t("link-address") }}</label><input class="input" id="link-address" name="address" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="{{ t("menu-add-find") }}" aria-describedby="link-wrong"><p class="error" id="link-wrong" hidden>{{ icon("alert") }}<span>{{ t("link-wrong") }}</span></p></div>
-    <div class="field" data-words><label for="link-words">{{ t("link-words") }}</label><input class="input" id="link-words" name="words"></div>
-    <div class="dialog-end"><button class="button button-quiet" type="button" data-unlink>{{ t("link-remove") }}</button><button class="button button-line" type="button" data-close>{{ t("cancel") }}</button><button class="button button-solid">{{ t("done") }}</button></div>
-  </form></dialog>
+  {% if page.may_edit %}{{ link_dialog("data-link") }}
   {% call picker(page.may_upload) %}{% endcall %}
   {{ reminder() }}
   <template data-picker-tile>{{ picker_tile() }}</template>

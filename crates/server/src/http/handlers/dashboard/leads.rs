@@ -1,10 +1,17 @@
 //! Where a link can go, for whoever writes one: the pages and the other entries of the site, found by their titles. A link
 //! has an address, so what is given for each is the one that it has, or will have when it's published.
+//!
+//! What a field of an entry can point at is found here too, whether it has an address or not: see [`pointing`].
 
-use componentor_core::LanguageTag;
+mod pointing;
+
+use std::collections::BTreeSet;
+
 use componentor_core::content::{Post, PostStatus, post};
 use componentor_core::operations::Find;
+use componentor_core::schema::Target;
 use componentor_core::visitors::{At, Visitors};
+use componentor_core::{Id, LanguageTag};
 use fluent_bundle::FluentArgs;
 use laravel::prelude::*;
 use serde::Serialize;
@@ -16,6 +23,8 @@ use super::visit::Visit;
 use crate::api::ServerHost;
 use crate::http::handlers::visitors::encoded;
 use crate::languages::Language;
+use crate::limits::Counted;
+use crate::people::Person;
 
 /// How many of each type are given. Those who look for another one write more of its title.
 const MOST: u32 = 12;
@@ -33,6 +42,12 @@ struct Asked {
     language: Option<String>,
     /// An address, to tell what has it.
     at: Option<String>,
+    /// For a field that points at something: `posts`, `terms` or `users`.
+    to: Option<String>,
+    /// The types or taxonomies that it takes, with commas between them. All of them without it.
+    only: Option<String>,
+    /// Instead of words, the ids of what it points at, with commas between them.
+    ids: Option<String>,
 }
 
 /// Something that a link can lead to.
@@ -42,6 +57,8 @@ struct Lead {
     /// What kind of thing it is, in words.
     kind: String,
     address: String,
+    /// What a field that points at it keeps.
+    id: Option<String>,
     /// Where it stands, as a name and in words, when visitors can't open it yet.
     state: Option<(&'static str, String)>,
 }
@@ -59,10 +76,23 @@ async fn found(host: Inject<ServerHost>, session: Session, request: Request) -> 
         return Ok(StatusCode::NOT_FOUND.into_response());
     };
     let asked: Asked = visit.request.query().await?;
-    let tag = asked.language.and_then(|tag| tag.parse::<LanguageTag>().ok());
+    let tag = asked
+        .language
+        .as_deref()
+        .and_then(|tag| tag.parse::<LanguageTag>().ok());
     let tag = tag.unwrap_or_else(|| visitors.main().clone());
-    if let Some(at) = asked.at {
-        return Ok(Json(json!({ "at": at_address(&visit, &visitors, &at).await? })).into_response());
+    if let Some(at) = &asked.at {
+        return Ok(Json(json!({ "at": at_address(&visit, &visitors, at).await? })).into_response());
+    }
+    if let Some(to) = &asked.to {
+        let desk = pointing::Pointing {
+            visit: &visit,
+            person,
+            desk: &desk,
+            visitors: &visitors,
+            language: &tag,
+        };
+        return desk.answer(to, &asked).await;
     }
     let find = asked.find.unwrap_or_default();
     // Whoever knows a part of the address writes that. An address elsewhere finds nothing.
@@ -91,6 +121,7 @@ async fn found(host: Inject<ServerHost>, session: Session, request: Request) -> 
                 name,
                 kind,
                 address: encoded(&address),
+                id: None,
                 state: None,
             });
         }
@@ -128,6 +159,7 @@ async fn found(host: Inject<ServerHost>, session: Session, request: Request) -> 
                 },
                 kind: kind.clone(),
                 address: encoded(&address),
+                id: None,
                 state: match is_live {
                     true => None,
                     false => Some((state, visit.text(&format!("status-{state}"))?)),
@@ -146,6 +178,30 @@ async fn found(host: Inject<ServerHost>, session: Session, request: Request) -> 
         }
     }
     Ok(Json(json!({ "found": leads, "says": says.join(" ") })).into_response())
+}
+
+/// What the entries, terms or people with these ids are called, by their ids. The ones that are gone aren't there.
+pub(super) async fn called(
+    visit: &Visit,
+    person: &Person,
+    desk: &Desk,
+    visitors: &Visitors<'_, Counted>,
+    to: Target,
+    ids: BTreeSet<Id>,
+) -> laravel::Result<Vec<(String, String)>> {
+    let language = visitors.main();
+    let pointing = pointing::Pointing {
+        visit,
+        person,
+        desk,
+        visitors,
+        language,
+    };
+    let leads = pointing.called(to, ids).await?;
+    Ok(leads
+        .into_iter()
+        .filter_map(|lead| Some((lead.id?, lead.name)))
+        .collect())
 }
 
 /// What visitors see that the front page is called, and what the dashboard calls it.
@@ -170,11 +226,7 @@ fn kind_of(visit: &Visit, ty: &str) -> laravel::Result<Option<String>> {
 }
 
 /// What visitors find at an address of this site.
-async fn at_address(
-    visit: &Visit,
-    visitors: &Visitors<'_, crate::limits::Counted>,
-    address: &str,
-) -> laravel::Result<Option<Lead>> {
+async fn at_address(visit: &Visit, visitors: &Visitors<'_, Counted>, address: &str) -> laravel::Result<Option<Lead>> {
     let path = address.split(['?', '#']).next().unwrap_or_default();
     let Some(path) = path.strip_prefix('/').filter(|path| !path.starts_with('/')) else {
         return Ok(None);
@@ -212,6 +264,7 @@ async fn at_address(
         name,
         kind,
         address: address.to_owned(),
+        id: None,
         state: None,
     }))
 }

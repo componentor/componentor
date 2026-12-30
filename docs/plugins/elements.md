@@ -129,6 +129,7 @@ People can also put your element in a list of posts, or in the header, the foote
 
 - **A setting can come from the entry.** People choose it in the panel, such as the title or a field of the post. Your template and your function get what it says there, as if somebody had typed it.
 - **In a list,** the element is shown once for each entry, and your function is asked once for each. `asked.entry` is then that entry, and not the page that the list is on.
+- **In a list from a field,** such as the stops of a trip, it's shown once for each row, and a setting can come from the row. `asked.entry` is the entry that has the list. It doesn't say which row it is, so take what you need as a setting.
 - **In the header and the footer,** `asked.entry` is `None`: what is there is about the site, and the same on every page. So one answer is enough for all of them.
 - **With `each_visitor`** in the header or the footer, no page of the site can be kept by a cache. Only use it there when it must be so.
 

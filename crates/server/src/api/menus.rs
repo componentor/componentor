@@ -48,8 +48,8 @@ pub(super) async fn perform<S: Storage>(
             let (seen, edit) = MenuEdit::from_json(&asked.body)?;
             menus.change(caller, asked.id()?, seen, &edit).await?
         }
-        OnMenus::Publish => menus.publish(caller, asked.id()?, seen(asked)?).await?,
-        OnMenus::Discard => menus.discard(caller, asked.id()?, seen(asked)?).await?,
+        OnMenus::Publish => menus.publish(caller, asked.id()?, asked.seen_number()?).await?,
+        OnMenus::Discard => menus.discard(caller, asked.id()?, asked.seen_number()?).await?,
         OnMenus::Trash => menus.trash(caller, asked.id()?).await?,
         OnMenus::Restore => menus.restore(caller, asked.id()?).await?,
         OnMenus::Delete => {
@@ -65,13 +65,6 @@ pub(super) async fn perform<S: Storage>(
         OnMenus::Undo => menus.undo(caller, asked.id()?, asked.change()?).await?,
     };
     Ok(Some(done.to_json()))
-}
-
-fn seen(asked: &Asked) -> Result<u64> {
-    let [version] = asked.members(["version"])?;
-    version
-        .as_u64()
-        .ok_or_else(|| Error::Invalid("`version` must be a number".into()))
 }
 
 /// The places for menus, as the API and the AI tools give them.

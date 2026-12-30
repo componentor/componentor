@@ -5,6 +5,9 @@
 //! says itself is there when the value isn't: so an older version, a plugin that is gone and a post without a picture all
 //! show something that was meant to be shown.
 //!
+//! A list among the fields has an element of its own, which shows each of its rows the same way. In there, a name begins with
+//! `row.` for what is in the row (record 0015, decision 16).
+//!
 //! The server finds the values, and the editor gets them with the page. So both make the same HTML.
 
 use std::borrow::Cow;
@@ -12,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value as Json, json};
 
-use super::element::{Definition, Kind};
+use super::element::{Definition, Elements, Kind};
 use super::list::Listed;
 use super::site::SiteLink;
 use super::{Element, Page, Placed, Site};
@@ -28,8 +31,12 @@ const MOST: usize = 500;
 const TEXTS: [&str; 5] = ["entry.title", "entry.start", "entry.date", "entry.author", "site.name"];
 const PICTURES: [&str; 1] = ["entry.picture"];
 const LINKS: [&str; 2] = ["entry.link", "site.home"];
-/// What the name of a field begins with.
-const FIELD: &str = "field.";
+/// What the name of a field of the entry begins with. One in a group is `field.address.street`.
+pub(super) const FIELD: &str = "field.";
+/// The same for what is in the row that is shown, inside an element that shows each row of a list.
+pub(super) const ROW: &str = "row.";
+/// The deepest that something in a field is named.
+const DEEPEST: usize = 16;
 
 /// What a setting can come from, by what kind of setting takes it: a text, a picture or a link.
 #[must_use]
@@ -53,7 +60,7 @@ pub struct ListedEntry {
 }
 
 /// One value of an entry.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     /// Words.
     Text(String),
@@ -61,10 +68,14 @@ pub enum Value {
     Picture(Id, String),
     /// An address, as it's written in a link.
     Link(String),
+    /// A text with formatting: paragraphs, headings and lists.
+    Formatted(Page),
+    /// The rows of a list, each with its values. Their names begin with `row.`.
+    Rows(Vec<Values>),
 }
 
 /// The values of an entry, by their names, such as `entry.title` and `field.price`. What it doesn't have isn't there.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Values(pub BTreeMap<String, Value>);
 
 impl Values {
@@ -92,12 +103,46 @@ impl Values {
         })
     }
 
-    /// The pictures among them.
-    pub fn pictures(&self) -> impl Iterator<Item = Id> {
-        self.0.values().filter_map(|value| match value {
-            Value::Picture(id, _) => Some(*id),
+    /// Where the row of a list leads, when it stands for something that has an address.
+    pub(super) fn row_link(&self) -> Option<&str> {
+        match self.0.get("row.link")? {
+            Value::Link(link) if !link.is_empty() => Some(link),
             _ => None,
-        })
+        }
+    }
+
+    /// The pictures among them, also in rows.
+    #[must_use]
+    pub fn pictures(&self) -> Vec<Id> {
+        let mut found = Vec::new();
+        for value in self.0.values() {
+            match value {
+                Value::Picture(id, _) => found.push(*id),
+                Value::Rows(rows) => rows.iter().for_each(|row| found.extend(row.pictures())),
+                _ => {}
+            }
+        }
+        found
+    }
+
+    /// These, and those of `other` that aren't among them.
+    #[must_use]
+    pub fn or(mut self, other: &Self) -> Self {
+        for (name, value) in &other.0 {
+            self.0.entry(name.clone()).or_insert_with(|| value.clone());
+        }
+        self
+    }
+
+    /// One row that has something of every list among them, also of those in rows.
+    #[must_use]
+    pub fn any_row(&self) -> Self {
+        let rows = self.0.values().filter_map(|value| match value {
+            Value::Rows(rows) => Some(rows),
+            _ => None,
+        });
+        rows.flatten()
+            .fold(Self::default(), |all, row| all.or(row).or(&row.any_row()))
     }
 
     /// For the editor.
@@ -107,6 +152,8 @@ impl Values {
             Value::Text(text) => json!(text),
             Value::Picture(id, description) => json!({ "picture": id.to_string(), "description": description }),
             Value::Link(link) => json!({ "link": link }),
+            Value::Formatted(page) => json!({ "formatted": page.to_json() }),
+            Value::Rows(rows) => json!({ "rows": rows.iter().map(Self::to_json).collect::<Json>() }),
         };
         let all = self.0.iter().map(|(name, value)| (name.clone(), one(value)));
         all.collect::<Map<_, _>>().into()
@@ -121,6 +168,13 @@ impl Values {
             }
             if let Some(link) = value["link"].as_str() {
                 return Some(Value::Link(link.to_owned()));
+            }
+            if let Some(rows) = value["rows"].as_array() {
+                return Some(Value::Rows(rows.iter().map(Self::from_json).collect()));
+            }
+            if value["formatted"].is_object() {
+                let page = Page::from_json(&value["formatted"], &Elements::of_text());
+                return page.ok().map(Value::Formatted);
             }
             let description = value["description"].as_str().unwrap_or_default().to_owned();
             Some(Value::Picture(value["picture"].as_str()?.parse().ok()?, description))
@@ -147,7 +201,7 @@ pub struct Content {
 }
 
 /// Everything that a page can show of the entry that it's about, besides the page itself.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Given {
     /// The entry.
     pub entry: Option<Values>,
@@ -159,6 +213,8 @@ pub struct Given {
     pub lists: BTreeMap<String, Listed>,
     /// Something made up, to show whoever builds a list what one of it looks like while there's nothing in it.
     pub example: Option<Values>,
+    /// A row, to show something by itself that is in the rows of a list otherwise, such as while it's dragged.
+    pub row: Option<Values>,
 }
 
 /// Nothing.
@@ -168,6 +224,7 @@ pub(super) static NOTHING: Given = Given {
     languages: Vec::new(),
     lists: BTreeMap::new(),
     example: None,
+    row: None,
 };
 
 impl Given {
@@ -211,6 +268,7 @@ impl Given {
                 })
                 .collect(),
             lists: lists.map(|(key, one)| (key.clone(), Listed::from_json(one))).collect(),
+            row: None,
         }
     }
 }
@@ -238,17 +296,18 @@ fn pieces(pattern: &str) -> Vec<Piece<'_>> {
 }
 
 impl Page {
-    /// The names of the values that it shows, such as `entry.title`.
+    /// The names of the values that it shows, such as `entry.title`. What is in a row comes with its list.
     #[must_use]
     pub fn values(&self) -> BTreeSet<&str> {
-        let known = self.elements().filter(|element| element.is_known());
-        let patterns = known.filter_map(|element| element.style.get(FROM)?.as_object());
+        let known = || self.elements().filter(|element| element.is_known());
+        let shown = known().filter_map(|element| element.whole_field().map(|(name, _)| name));
+        let patterns = known().filter_map(|element| element.style.get(FROM)?.as_object());
         let patterns = patterns.flat_map(Map::values).filter_map(Json::as_str);
         let names = patterns.flat_map(pieces).filter_map(|piece| match piece {
             Piece::Name(name) => Some(name),
             Piece::Text(_) => None,
         });
-        names.collect()
+        names.chain(shown).collect()
     }
 }
 
@@ -262,14 +321,52 @@ pub(super) fn names_for(kind: &Kind) -> Option<&'static [&'static str]> {
     }
 }
 
-fn is_field(name: &str) -> bool {
-    name.strip_prefix(FIELD).is_some_and(|field| {
-        !field.is_empty()
-            && field.len() <= 64
-            && field
+/// Whether it's the name of something in a field, or in a row of one.
+pub(super) fn is_field(name: &str) -> bool {
+    let is_name = |part: &str| {
+        !part.is_empty()
+            && part.len() <= 64
+            && part
                 .bytes()
-                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
-    })
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"_-".contains(&byte))
+    };
+    let path = name.strip_prefix(FIELD).or_else(|| name.strip_prefix(ROW));
+    path.is_some_and(|path| path.split('.').count() <= DEEPEST && path.split('.').all(is_name))
+}
+
+/// Whose values are shown: those of an entry, and of a row in one of its lists.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Scope<'a> {
+    pub entry: Option<&'a Values>,
+    pub row: Option<&'a Values>,
+}
+
+impl<'a> Scope<'a> {
+    pub fn get(self, name: &str) -> Option<&'a Value> {
+        let values = if name.starts_with(ROW) { self.row } else { self.entry };
+        values?.0.get(name)
+    }
+
+    fn text(self, name: &str) -> Option<&'a str> {
+        let values = if name.starts_with(ROW) { self.row } else { self.entry };
+        values?.text(name)
+    }
+
+    /// The rows of a list. None when it's something else.
+    pub fn rows(self, name: &str) -> &'a [Values] {
+        match self.get(name) {
+            Some(Value::Rows(rows)) => rows,
+            _ => &[],
+        }
+    }
+
+    /// A text with formatting, when it says anything.
+    pub fn formatted(self, name: &str) -> Option<&'a Page> {
+        match self.get(name) {
+            Some(Value::Formatted(page)) if !page.is_empty() => Some(page),
+            _ => None,
+        }
+    }
 }
 
 /// The pattern for the setting `name`, in the form to store.
@@ -293,7 +390,12 @@ pub(super) fn check(definition: &Definition, name: &str, value: &Json) -> Result
             )
         });
     };
-    let can = || format!("It can have `{{{}}}`, or a field of the entry", names.join("}`, `{"));
+    let can = || {
+        format!(
+            "It can have `{{{}}}`, or a field of the entry, such as `{{field.price}}`",
+            names.join("}`, `{")
+        )
+    };
     let Some(pattern) = value.as_str().map(|text| super::one_line(text).trim().to_owned()) else {
         return wrong(format!("`from.{name}` must be text, not {}", describe(value)));
     };
@@ -337,7 +439,10 @@ impl Element {
     #[must_use]
     pub fn settings_with(&self, entry: Option<&Values>, site: &Site) -> Map<String, Json> {
         match self.definition() {
-            Some(definition) => self.filled(definition, entry, site).props.into_owned(),
+            Some(definition) => {
+                let scope = Scope { entry, row: None };
+                self.filled(definition, scope, site).props.into_owned()
+            }
             None => self.props.clone(),
         }
     }
@@ -345,6 +450,20 @@ impl Element {
     /// The pattern for one of its settings.
     pub(super) fn from(&self, setting: &str) -> Option<&str> {
         self.style.get(FROM)?.get(setting)?.as_str()
+    }
+
+    /// The field that it shows all of, with whether that is its rows and not a text. `None` for every other element.
+    pub(super) fn whole_field(&self) -> Option<(&str, bool)> {
+        let definition = self.definition()?;
+        definition.settings.iter().find_map(|setting| match setting.kind {
+            Kind::EntryField { has_rows } => Some((self.props.get(&setting.name)?.as_str()?, has_rows)),
+            _ => None,
+        })
+    }
+
+    /// Whether it shows what the row that it's in stands for.
+    pub(super) fn shows_row_title(&self) -> bool {
+        self.from("text").is_some_and(|pattern| pattern.contains("{row.title}"))
     }
 
     /// Whether its text comes from the entry or the site.
@@ -359,7 +478,7 @@ impl Element {
             .is_some_and(|pattern| pattern.contains("{entry.title}"))
     }
 
-    pub(super) fn filled<'a>(&'a self, definition: &Definition, entry: Option<&Values>, site: &Site) -> Filled<'a> {
+    pub(super) fn filled<'a>(&'a self, definition: &Definition, scope: Scope<'_>, site: &Site) -> Filled<'a> {
         let mut filled = Filled {
             props: Cow::Borrowed(&self.props),
             is_empty: false,
@@ -367,22 +486,24 @@ impl Element {
         let Some(from) = self.style.get(FROM).and_then(Json::as_object) else {
             return filled;
         };
+        let (mut leads_nowhere, mut says_own) = (false, true);
         for (name, pattern) in from {
             let (Some(setting), Some(pattern)) = (definition.setting(name), pattern.as_str()) else {
                 continue;
             };
             match &setting.kind {
                 Kind::RichText | Kind::Text { .. } => {
-                    if let Some(text) = text_of(pattern, entry, site) {
+                    if let Some(text) = text_of(pattern, scope, site) {
                         let props = filled.props.to_mut();
                         props.insert(name.clone(), text.into());
                         if name == "text" {
+                            says_own = false;
                             props.remove("marks");
                         }
                     }
                 }
                 Kind::Image => {
-                    if let Some(Value::Picture(id, description)) = one_of(pattern, entry) {
+                    if let Some(Value::Picture(id, description)) = one_of(pattern, scope) {
                         let props = filled.props.to_mut();
                         props.insert(name.clone(), id.to_string().into());
                         props.insert("description".into(), description.as_str().into());
@@ -394,12 +515,14 @@ impl Element {
                     }
                 }
                 Kind::Link => {
-                    let link = match one_of(pattern, entry) {
+                    let link = match one_of(pattern, scope) {
                         Some(Value::Link(link)) => Some(link.as_str()),
                         _ => (pattern == "{site.home}").then(|| site.home()),
                     };
                     if let Some(link) = link {
                         filled.props.to_mut().insert(name.clone(), link.into());
+                    } else if self.props.get(name).and_then(Json::as_str).is_none_or(str::is_empty) {
+                        leads_nowhere = true;
                     }
                 }
                 _ => {}
@@ -414,23 +537,24 @@ impl Element {
             "picture" => Placed::read(&filled.props).is_none(),
             _ => false,
         };
-        filled.is_empty = from.keys().any(is_nothing);
+        // A button to nowhere is nothing to press. What an entry is called can be read all the same.
+        filled.is_empty = from.keys().any(is_nothing) || (leads_nowhere && says_own);
         filled
     }
 }
 
-fn one_of<'a>(pattern: &str, entry: Option<&'a Values>) -> Option<&'a Value> {
-    entry?.0.get(pattern.strip_prefix('{')?.strip_suffix('}')?.trim())
+fn one_of<'a>(pattern: &str, scope: Scope<'a>) -> Option<&'a Value> {
+    scope.get(pattern.strip_prefix('{')?.strip_suffix('}')?.trim())
 }
 
 /// The text of a pattern. `None` when one of its values isn't there: half a sentence is worse than none.
-fn text_of(pattern: &str, entry: Option<&Values>, site: &Site) -> Option<String> {
+fn text_of(pattern: &str, scope: Scope<'_>, site: &Site) -> Option<String> {
     let mut text = String::new();
     for piece in pieces(pattern) {
         text.push_str(match piece {
             Piece::Text(own) => own,
             Piece::Name("site.name") => Some(site.name.as_str()).filter(|name| !name.is_empty())?,
-            Piece::Name(name) => entry?.text(name)?,
+            Piece::Name(name) => scope.text(name)?,
         });
     }
     Some(text)
@@ -634,6 +758,109 @@ mod tests {
         assert!(text.contains(" hide-section"), "{text}");
         let read = Page::from_new_text(&text, &crate::page::Elements::built_in(), &Dice::new(1)).unwrap();
         assert_eq!(read.to_text(false), text);
+    }
+
+    fn values(all: Json) -> Values {
+        Values::from_json(&all)
+    }
+
+    fn whole(ty: &str, field: &str, props: Json, inside: Json) -> Json {
+        let mut element = json!({ "type": ty, "props": props });
+        element["props"]["field"] = field.into();
+        if inside.is_array() {
+            element["slots"]["default"] = inside;
+        }
+        element
+    }
+
+    #[test]
+    fn the_rows_of_a_field_are_there_one_by_one() {
+        let given = Given {
+            entry: Some(values(json!({ "field.stops": { "rows": [
+                { "row.day": "Monday", "row.tips": { "rows": [{ "row.tip": "Coat" }, { "row.tip": "Boots" }] } },
+                { "row.day": "Tuesday <b>" },
+            ] } }))),
+            ..Given::default()
+        };
+        let tips = whole("core/rows", "row.tips", json!({}), json!([heading("{row.tip}", "", 3)]));
+        let rows = |field: &str, look: &str| {
+            let inside = json!([heading("{row.day}", "", 2), tips]);
+            json!([whole("core/rows", field, json!({ "look": look }), inside)])
+        };
+        let seen = html(rows("field.stops", "numbers"), &given, false);
+        assert!(
+            seen.contains("<ol><li><h2>Monday</h2>") && seen.contains("<li><h3>Coat</h3></li><li><h3>Boots</h3></li>"),
+            "{seen}"
+        );
+        // The second has no tips, so there's no list in it.
+        assert!(seen.contains("<li><h2>Tuesday &lt;b&gt;</h2></li></ol>"), "{seen}");
+        assert!(html(rows("field.stops", "plain"), &given, false).contains("<ul><li>"));
+        // Whoever builds changes the first, also in the list inside it. The others are as visitors see them.
+        let built = html(rows("field.stops", "plain"), &given, true);
+        assert_eq!(built.matches("data-block").count(), 4, "{built}");
+        assert_eq!(built.matches("class=\"inside\"").count(), 2, "{built}");
+
+        // Without rows there's nothing for visitors. Whoever builds sees an example, and why.
+        let example = Given {
+            example: given.entry.clone(),
+            ..Given::default()
+        };
+        assert_eq!(html(rows("field.stops", "plain"), &example, false), "");
+        let built = html(rows("field.stops", "plain"), &example, true);
+        assert!(
+            built.contains("Monday") && built.contains("Visitors don’t see this"),
+            "{built}"
+        );
+        let built = html(rows("", "plain"), &example, true);
+        assert!(built.ends_with("Choose which list to show.</p></div>"), "{built}");
+    }
+
+    #[test]
+    fn a_mixed_list_shows_what_each_kind_has() {
+        let given = Given {
+            entry: Some(values(json!({ "field.parts": { "rows": [
+                { "row.kind": "Quote", "row.quote.words": "Lovely" },
+                { "row.kind": "Tip", "row.tip.words": "Bring a coat" },
+            ] } }))),
+            ..Given::default()
+        };
+        let inside = json!([
+            heading("{row.quote.words}", "", 2),
+            heading("Tip: {row.tip.words}", "", 3)
+        ]);
+        let seen = html(
+            json!([whole("core/rows", "field.parts", json!({}), inside)]),
+            &given,
+            false,
+        );
+        assert!(
+            seen.contains("<li><h2>Lovely</h2></li><li><h3>Tip: Bring a coat</h3></li>"),
+            "{seen}"
+        );
+    }
+
+    #[test]
+    fn a_section_goes_with_the_field_in_it() {
+        let text = "<paragraph>By <b>boat</b></paragraph>";
+        let text = Page::from_new_text(text, &Elements::of_text(), &Dice::new(1)).unwrap();
+        let text = json!({ "formatted": text.to_json() });
+        let given = Given {
+            entry: Some(values(json!({ "field.story": text }))),
+            ..Given::default()
+        };
+        for ty in ["core/rows", "core/formatted"] {
+            let shown = whole(ty, "field.gone", json!({ "hide-section": true }), Json::Null);
+            let title = json!({ "type": "core/heading", "props": { "level": 2, "text": "Story" } });
+            let root = json!([{ "type": "core/section", "slots": { "default": [title, shown] } }]);
+            assert_eq!(html(root.clone(), &given, false), "", "{ty}");
+            let built = html(root, &given, true);
+            assert!(built.contains("Visitors don’t see this section now"), "{built}");
+        }
+        let shown = json!([whole("core/formatted", "field.story", json!({}), Json::Null)]);
+        let seen = html(shown.clone(), &given, false);
+        assert!(seen.contains("<p>By <strong>boat</strong></p>"), "{seen}");
+        // It's written with the entry, so what is in it can't be chosen here.
+        assert_eq!(html(shown, &given, true).matches("data-block").count(), 1);
     }
 
     #[test]

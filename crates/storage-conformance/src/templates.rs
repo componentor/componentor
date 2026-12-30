@@ -251,6 +251,7 @@ async fn listed<S: Storage>(
             day: &|at| Some(at.unix_millis().to_string()),
             date: &|date| Some(date.to_owned()),
             number: &|number| number.to_string(),
+            yes: &|yes| yes.to_string(),
             link: &str::to_owned,
         },
     };

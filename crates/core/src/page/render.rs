@@ -13,12 +13,14 @@ use super::element::{About, Definition, HEADING, Kind, LIST_ITEM, LOGO, SECTION,
 use super::site::{self, MenuWords};
 use super::style::{self, Sheet};
 use super::text::{Mark, MarkKind, Text};
-use super::value::Values;
+use super::value::{Scope, Values};
 use super::{BlockId, Element, Fetch, Look, Page, Placed, picture_html};
 use crate::icons::{self, Icon};
 
 /// The most characters of a text in an outline.
 const OUTLINE_CHARS: usize = 80;
+/// More than a list in a field has rows.
+const MOST_ROWS: usize = 1_001;
 
 /// What visitors get of a page.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -245,10 +247,14 @@ struct Writing<'a> {
     sheet: Sheet<'a>,
     outside: BTreeSet<&'a str>,
     look: Look<'a>,
-    /// Whose values are shown: those of the entry that the page is about, or of one in a list.
-    entry: Option<&'a Values>,
-    /// How many entries of a list came before the one that is shown. `None` outside of a list.
+    /// Whose values are shown: those of the entry that the page is about, or of one in a list, and of a row in one of its fields.
+    scope: Scope<'a>,
+    /// How many entries of a list, or rows of a field, came before the one that is shown. `None` outside of both.
     turn: Option<usize>,
+    /// Whether the entry is one in a list.
+    is_listed: bool,
+    /// Whether it's a text in a field that is being written. Nobody changes that where the page is built.
+    is_from_field: bool,
     /// Whether visitors don't get the section that is being written, where a page is built.
     is_section_hidden: bool,
     /// Which of the languages of the elements is closest to the page's.
@@ -302,8 +308,13 @@ impl<'a> Writing<'a> {
             html: String::new(),
             sheet: Sheet::default(),
             outside: BTreeSet::new(),
-            entry: look.given.entry.as_ref(),
+            scope: Scope {
+                entry: look.given.entry.as_ref(),
+                row: look.given.row.as_ref(),
+            },
             turn: None,
+            is_listed: false,
+            is_from_field: false,
             is_section_hidden: false,
             look,
             language: closest(look.language),
@@ -334,7 +345,7 @@ impl<'a> Writing<'a> {
         definition: &'a Definition,
         props: &Map<String, Json>,
     ) -> Option<&'a Json> {
-        let listed = self.turn.and(self.entry).and_then(Values::listed);
+        let listed = self.listed().and_then(Values::listed);
         let about = match listed {
             Some(entry) => About::Listed(entry),
             None if self.look.of_site => About::Site,
@@ -347,13 +358,20 @@ impl<'a> Writing<'a> {
         given
     }
 
+    /// The one of a list whose values are shown.
+    fn listed(&self) -> Option<&'a Values> {
+        self.scope.entry.filter(|_| self.is_listed)
+    }
+
     /// Whether visitors don't get a section, because each list in it that can hide it is empty.
     fn is_hidden_section(&self, section: &Element) -> bool {
         let lists = section.hiding_lists();
         !lists.is_empty()
-            && lists
-                .into_iter()
-                .all(|list| self.turn.is_some() || self.entries_of(list).is_empty())
+            && lists.into_iter().all(|list| match list.whole_field() {
+                Some((field, true)) => self.scope.rows(field).is_empty(),
+                Some((field, false)) => self.scope.formatted(field).is_none(),
+                None => self.turn.is_some() || self.entries_of(list).is_empty(),
+            })
     }
 
     /// What a list shows.
@@ -366,7 +384,7 @@ impl<'a> Writing<'a> {
         match element.definition() {
             Some(definition) if definition.is_dead() => self.inside(element),
             Some(definition) => {
-                let filled = element.filled(definition, self.entry, self.look.site);
+                let filled = element.filled(definition, self.scope, self.look.site);
                 if !self.look.ids && (filled.is_empty || self.says_title_again(element)) {
                     return;
                 }
@@ -410,7 +428,7 @@ impl<'a> Writing<'a> {
 
     /// Whether somebody can choose what is being written, where a page is built. Of a list that is the first entry.
     const fn is_chosen_here(&self) -> bool {
-        self.look.ids && matches!(self.turn, None | Some(0))
+        self.look.ids && !self.is_from_field && matches!(self.turn, None | Some(0))
     }
 
     /// A name that nothing else on the page has.
@@ -432,21 +450,19 @@ impl<'a> Writing<'a> {
         let entries = listed.map(|listed| listed.entries.as_slice()).unwrap_or_default();
         let empty = subject.words("empty");
         let hides = element.hides_section();
-        // Whoever builds is told why visitors don't see what is here.
-        let says = match (
-            self.look.ids && (hides || empty.is_empty()),
-            hides && self.is_section_hidden,
-        ) {
-            (true, true) => self.own_words("list-section-hidden", subject),
-            (true, false) => self.own_words("list-hidden", subject),
-            (false, _) => empty,
+        let says = if self.look.ids && (hides || empty.is_empty()) {
+            self.why_hidden(subject)
+        } else {
+            empty
         };
-        let around = (self.entry, self.look.stop.take());
+        let around = (self.scope, self.look.stop.take());
+        self.is_listed = true;
         if entries.is_empty() {
             // Whoever builds still has to see what is in it.
             if self.look.ids {
                 self.html.push_str("<ul><li class=\"inside\">");
-                (self.entry, self.turn) = (self.look.given.example.as_ref(), Some(0));
+                let entry = self.look.given.example.as_ref();
+                (self.scope, self.turn) = (Scope { entry, row: None }, Some(0));
                 self.inside(element);
                 self.html.push_str("</li></ul>");
             }
@@ -456,7 +472,8 @@ impl<'a> Writing<'a> {
         } else {
             self.html.push_str("<ul>");
             for (turn, entry) in entries.iter().enumerate() {
-                (self.entry, self.turn) = (Some(entry), Some(turn));
+                let entry = Some(entry);
+                (self.scope, self.turn) = (Scope { entry, row: None }, Some(turn));
                 self.html.push_str(if self.is_chosen_here() {
                     "<li class=\"inside\">"
                 } else {
@@ -467,8 +484,94 @@ impl<'a> Writing<'a> {
             }
             self.html.push_str("</ul>");
         }
-        self.turn = None;
-        (self.entry, self.look.stop) = around;
+        (self.turn, self.is_listed) = (None, false);
+        (self.scope, self.look.stop) = around;
+    }
+
+    /// Whoever builds is told why visitors don't see what is here.
+    fn why_hidden<'b>(&self, subject: Subject<'b, '_>) -> &'b str {
+        let hides_section = subject.element.hides_section() && self.is_section_hidden;
+        self.own_words(
+            if hides_section {
+                "list-section-hidden"
+            } else {
+                "list-hidden"
+            },
+            subject,
+        )
+    }
+
+    /// The same where a field is to be shown that has nothing in it, or that nobody has chosen.
+    fn no_field(&mut self, subject: Subject<'a, '_>) {
+        let is_chosen = subject
+            .element
+            .whole_field()
+            .is_some_and(|(field, _)| !field.is_empty());
+        let says = if is_chosen {
+            self.why_hidden(subject)
+        } else {
+            self.own_words("field-unchosen", subject)
+        };
+        self.html.push_str("<p class=\"none\">");
+        escape_all(says, &mut self.html);
+        self.html.push_str("</p>");
+    }
+
+    /// What is inside, once for each row of a list in a field.
+    fn rows(&mut self, subject: Subject<'a, '_>) {
+        let Subject { element, .. } = subject;
+        let field = element.whole_field().map(|(field, _)| field).unwrap_or_default();
+        let rows = self.scope.rows(field);
+        let around = (self.scope, self.turn, self.look.stop);
+        let tag = if subject.words("look") == "numbers" { "ol" } else { "ul" };
+        if rows.is_empty() {
+            // Whoever builds still has to see what is in it.
+            let _ = write!(self.html, "<{tag}><li class=\"inside\">");
+            let example = Scope {
+                entry: self.look.given.example.as_ref(),
+                row: self.scope.row,
+            };
+            self.scope.row = example.rows(field).first();
+            self.turn = Some(self.turn.unwrap_or(0));
+            self.inside(element);
+            let _ = write!(self.html, "</li></{tag}>");
+            (self.scope, self.turn, self.look.stop) = around;
+            return self.no_field(subject);
+        }
+        self.look.stop = None;
+        let _ = write!(self.html, "<{tag}>");
+        for (index, row) in rows.iter().enumerate() {
+            self.scope.row = Some(row);
+            // Each has a number of its own, also in a list that is there several times itself.
+            self.turn = Some(match around.1 {
+                None | Some(0) => index,
+                Some(turn) => turn * MOST_ROWS + index,
+            });
+            self.html.push_str(if self.is_chosen_here() {
+                "<li class=\"inside\">"
+            } else {
+                "<li>"
+            });
+            self.inside(element);
+            self.html.push_str("</li>");
+        }
+        let _ = write!(self.html, "</{tag}>");
+        (self.scope, self.turn, self.look.stop) = around;
+    }
+
+    /// A text with formatting in a field, as the text of a page.
+    fn formatted(&mut self, subject: Subject<'a, '_>) {
+        let field = subject.element.whole_field().map(|(field, _)| field);
+        let Some(page) = field.and_then(|field| self.scope.formatted(field)) else {
+            return self.no_field(subject);
+        };
+        self.html.push_str("<div class=\"text is-written\">");
+        let around = std::mem::replace(&mut self.is_from_field, true);
+        for element in &page.root {
+            self.render(element, None);
+        }
+        self.is_from_field = around;
+        self.html.push_str("</div>");
     }
 
     /// The way to the entries before and after those in a list.
@@ -504,6 +607,8 @@ impl<'a> Writing<'a> {
                 self.entries(subject);
                 self.more(subject);
             }
+            Around::Rows => self.rows(subject),
+            Around::Formatted => self.formatted(subject),
             Around::Content => match &self.look.given.content {
                 Some(content) => {
                     let class = if content.is_built { "text" } else { "text is-written" };
@@ -627,7 +732,7 @@ impl<'a> Writing<'a> {
                 " method=\"post\" action=\"/p/{pack}/{to}\"><input type=\"hidden\" name=\"_from\" value=\""
             );
             escape_all(from, &mut self.html);
-            if let Some(listed) = self.turn.and(self.entry).and_then(Values::listed) {
+            if let Some(listed) = self.listed().and_then(Values::listed) {
                 let _ = write!(self.html, "/{}", listed.id);
             }
             let _ = write!(self.html, "/{}\"", subject.element.id);
@@ -685,9 +790,11 @@ impl<'a> Writing<'a> {
             Put::Setting(name) => match subject.definition.setting(name).map(|setting| &setting.kind) {
                 Some(Kind::RichText) => {
                     if let Ok(text) = Text::from_props(subject.props) {
-                        // The title of an entry in a list leads to it.
-                        let link = self.turn.and_then(|_| self.entry?.link());
-                        let link = link.filter(|_| subject.element.shows_title());
+                        // The title of an entry in a list leads to it, and that of one in a field.
+                        let listed = self.listed().and_then(Values::link);
+                        let listed = listed.filter(|_| subject.element.shows_title());
+                        let row = self.scope.row.and_then(Values::row_link);
+                        let link = listed.or(row.filter(|_| subject.element.shows_row_title()));
                         if let Some(link) = link {
                             self.html.push_str("<a class=\"goes\" href=\"");
                             escape_all(link, &mut self.html);
@@ -772,6 +879,14 @@ impl<'a> Writing<'a> {
             }
             Test::Any(Around::Content) => self.look.ids || self.look.given.content.is_some(),
             Test::Any(Around::Languages) => self.look.ids || !self.look.given.languages.is_empty(),
+            Test::Any(Around::Rows) => {
+                let field = subject.element.whole_field();
+                self.is_chosen_here() || field.is_some_and(|(field, _)| !self.scope.rows(field).is_empty())
+            }
+            Test::Any(Around::Formatted) => {
+                let field = subject.element.whole_field();
+                self.is_chosen_here() || field.is_some_and(|(field, _)| self.scope.formatted(field).is_some())
+            }
             Test::Any(Around::Entries) => {
                 let has_any = !self.entries_of(subject.element).is_empty();
                 let says = !subject.element.hides_section() && !subject.words("empty").is_empty();

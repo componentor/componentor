@@ -1,0 +1,12 @@
+name = Liste fra et felt
+description = Viser en liste som fylles ut der innholdet skrives, for eksempel stoppene på en tur. Det som ligger inni, vises én gang for hver rad.
+setting-field = Hvilken liste
+setting-look = Merker
+choice-look-plain = Ingen
+choice-look-dots = Prikker
+choice-look-numbers = Tall
+setting-hide-section = Skjul seksjonen når listen er tom
+setting-hide-section-help = Med overskriften, til det er noe å vise.
+list-section-hidden = Besøkende ser ikke denne seksjonen nå, fordi listen er tom.
+list-hidden = Besøkende ser ikke denne listen nå, fordi den er tom.
+field-unchosen = Velg hvilken liste som skal vises.

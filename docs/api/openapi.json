@@ -20,7 +20,7 @@
             "name": "type",
             "in": "path",
             "required": true,
-            "description": "The type of the entries, such as `post` or `page`.",
+            "description": "The name of a content type, such as `post` or `page`.",
             "schema": {
               "type": "string"
             }
@@ -193,7 +193,7 @@
             "name": "type",
             "in": "path",
             "required": true,
-            "description": "The type of the entries, such as `post` or `page`.",
+            "description": "The name of a content type, such as `post` or `page`.",
             "schema": {
               "type": "string"
             }
@@ -2159,6 +2159,1184 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Change"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/content-types": {
+      "get": {
+        "operationId": "listContentTypes",
+        "summary": "Every content type that people work with, those that are only drafts included.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentTypeList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createContentType",
+        "summary": "Begin a content type, with fields if there are any. It's a draft: nobody can write entries of it until someone publishes it. Its name is made from the label, and stays.",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "It's made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentType"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Others are changing it right now, and nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "What was sent isn't `application/json`. That is needed even with nothing to send.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "What was sent isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "What was sent is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewContentType"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/content-types/{type}": {
+      "get": {
+        "operationId": "getContentType",
+        "summary": "One content type with the fields of its draft and those that are live.",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "path",
+            "required": true,
+            "description": "The name of a content type, such as `post` or `page`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentType"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteContentType",
+        "summary": "Delete a content type for good. It must have no entries, not in the trash either. AI tools can't.",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "path",
+            "required": true,
+            "description": "The name of a content type, such as `post` or `page`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It's gone."
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Others are changing it right now, and nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "What was sent isn't `application/json`. That is needed even with nothing to send.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "What was sent isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "What was sent is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/content-types/{type}/change": {
+      "post": {
+        "operationId": "changeContentType",
+        "summary": "Change the draft of a content type. The edits are done to the draft as it is now, all of them or none, and are one step in its history.",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "path",
+            "required": true,
+            "description": "The name of a content type, such as `post` or `page`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentType"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else changed the same since, and `clashes` holds both. Or the version is too far behind (`read_again`). Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "What was sent isn't `application/json`. That is needed even with nothing to send.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "What was sent isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "What was sent is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentTypeEdits"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/content-types/{type}/effects": {
+      "get": {
+        "operationId": "contentTypeEffects",
+        "summary": "What publishing the draft would take away from entries that are written already. Look here first.",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "path",
+            "required": true,
+            "description": "The name of a content type, such as `post` or `page`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentTypeEffects"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/content-types/{type}/publish": {
+      "post": {
+        "operationId": "publishContentType",
+        "summary": "Put the draft live, if nobody has changed it since that version. What is written in a field that was taken away is kept, and comes back with the field. AI tools can't.",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "path",
+            "required": true,
+            "description": "The name of a content type, such as `post` or `page`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentType"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else changed the same since, and `clashes` holds both. Or the version is too far behind (`read_again`). Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "What was sent isn't `application/json`. That is needed even with nothing to send.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "What was sent isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "What was sent is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeenContentType"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/content-types/{type}/discard": {
+      "post": {
+        "operationId": "discardContentTypeDraft",
+        "summary": "Throw the draft away, if nobody has changed it since that version. What is live stays. AI tools can't.",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "path",
+            "required": true,
+            "description": "The name of a content type, such as `post` or `page`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentType"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else changed the same since, and `clashes` holds both. Or the version is too far behind (`read_again`). Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "What was sent isn't `application/json`. That is needed even with nothing to send.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "What was sent isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "What was sent is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeenContentType"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/content-types/{type}/history": {
+      "get": {
+        "operationId": "contentTypeHistory",
+        "summary": "What was done to a content type, the last first. The last 100 changes.",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "path",
+            "required": true,
+            "description": "The name of a content type, such as `post` or `page`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentTypeHistory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/content-types/{type}/undo": {
+      "post": {
+        "operationId": "undoContentTypeChange",
+        "summary": "Take back one change of the draft, or the last publishing. What others did to other fields since stays.",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "path",
+            "required": true,
+            "description": "The name of a content type, such as `post` or `page`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentType"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else changed the same since, and `clashes` holds both. Or the version is too far behind (`read_again`). Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "What was sent isn't `application/json`. That is needed even with nothing to send.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "What was sent isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "What was sent is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Change"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pointable": {
+      "get": {
+        "operationId": "findPointable",
+        "summary": "What a field of the type `relation` can point at, by what it's called. Only what the caller may know of: entries that they may read, terms, and the people who write here.",
+        "parameters": [
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "description": "The `to` of the field.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "posts",
+                "terms",
+                "users"
+              ]
+            }
+          },
+          {
+            "name": "only",
+            "in": "query",
+            "required": false,
+            "description": "The `only` of the field: names of content types or taxonomies, with commas between them.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Only what has this in its name or title.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "description": "Only what is in this language, such as `nb`. People have none.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many, 1 to 100. Of entries, how many of each type. Otherwise 20.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ids",
+            "in": "query",
+            "required": false,
+            "description": "Instead of searching: what the ones with these ids are called, with commas between them, 100 at most. Those that are gone aren't in the answer.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pointable"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
               }
             }
           }
@@ -8467,6 +9645,106 @@
           },
           {
             "type": "object",
+            "description": "Shows a list that is filled in where the entry is written, such as the stops of a trip. What is inside is shown once for each row.",
+            "properties": {
+              "type": {
+                "const": "core/rows"
+              },
+              "id": {
+                "type": "string",
+                "description": "Leave it out for a new one."
+              },
+              "version": {
+                "type": "integer",
+                "description": "Can be left out."
+              },
+              "props": {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "description": "A field of the entry with a list in it, such as `field.stops`. In a row it can be `row.days`."
+                  },
+                  "look": {
+                    "enum": [
+                      "plain",
+                      "dots",
+                      "numbers"
+                    ]
+                  },
+                  "hide-section": {
+                    "type": "boolean",
+                    "description": "With its heading, until there’s something to show."
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `columns`, `columnWidth`, `gap`, `align`, `justify`, `alignSelf`, `grow`, `span`, `hidden`."
+              },
+              "slots": {
+                "type": "object",
+                "description": "Holds any element that can be on a page.",
+                "properties": {
+                  "default": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/NewElement"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "description": "Shows a text with formatting that is filled in where the entry is written, with its headings, lists and links.",
+            "properties": {
+              "type": {
+                "const": "core/formatted"
+              },
+              "id": {
+                "type": "string",
+                "description": "Leave it out for a new one."
+              },
+              "version": {
+                "type": "integer",
+                "description": "Can be left out."
+              },
+              "props": {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "description": "A field of the entry with a formatted text in it, such as `field.story`, or `row.story` in a row."
+                  },
+                  "hide-section": {
+                    "type": "boolean",
+                    "description": "With its heading, until there’s something to show."
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `hidden`."
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
             "description": "Where the text of the post or the page goes. Everything around it is the same on all of them.",
             "properties": {
               "type": {
@@ -8619,6 +9897,59 @@
             "additionalProperties": false
           }
         ]
+      },
+      "RowPlace": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "after": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "after"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "before": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "before"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "start_of": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "start_of"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "end_of": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "end_of"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "description": "`after` or `before` the place of a row, or the start or end of a list, such as `steps`. A row can move to another list of the same field that has the same fields."
       },
       "Edits": {
         "type": "object",
@@ -8952,7 +10283,8 @@
                 "const": "set_field"
               },
               "field": {
-                "type": "string"
+                "type": "string",
+                "description": "Its name, or its place inside others: `address.street`, or `steps.#k3v9x2m7qa.text` with the `_id` of a row."
               },
               "value": {
                 "description": "What the field takes. `null` empties it."
@@ -8962,6 +10294,86 @@
               "do",
               "field",
               "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "do": {
+                "const": "add_row"
+              },
+              "row": {
+                "type": "object",
+                "description": "The fields of the new row, with `layout` in flexible content and `picture` in a gallery."
+              },
+              "at": {
+                "$ref": "#/components/schemas/RowPlace"
+              }
+            },
+            "required": [
+              "do",
+              "row",
+              "at"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "do": {
+                "const": "move_row"
+              },
+              "row": {
+                "type": "string",
+                "description": "The place of a row, such as `steps.#k3v9x2m7qa`."
+              },
+              "at": {
+                "$ref": "#/components/schemas/RowPlace"
+              }
+            },
+            "required": [
+              "do",
+              "row",
+              "at"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "do": {
+                "const": "duplicate_row"
+              },
+              "row": {
+                "type": "string",
+                "description": "The place of a row, such as `steps.#k3v9x2m7qa`."
+              },
+              "at": {
+                "$ref": "#/components/schemas/RowPlace",
+                "description": "Else right after it."
+              }
+            },
+            "required": [
+              "do",
+              "row"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "do": {
+                "const": "remove_row"
+              },
+              "row": {
+                "type": "string",
+                "description": "The place of a row, such as `steps.#k3v9x2m7qa`."
+              }
+            },
+            "required": [
+              "do",
+              "row"
             ],
             "additionalProperties": false
           }
@@ -9006,6 +10418,13 @@
             },
             "description": "The ids of the new elements, one for each `insert`, `duplicate` and `wrap`."
           },
+          "inserted_rows": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The places of the new rows, one for each `add_row` and `duplicate_row`."
+          },
           "overwritten": {
             "type": "array",
             "items": {
@@ -9026,11 +10445,13 @@
                     "slug",
                     "parent",
                     "field",
+                    "order",
                     "block"
                   ]
                 },
                 "field": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "The place of the field or the row. With `order`, of what has the rows."
                 },
                 "block": {
                   "type": "string"
@@ -9051,6 +10472,7 @@
         "required": [
           "entry",
           "inserted",
+          "inserted_rows",
           "overwritten",
           "changed_by_others"
         ],
@@ -9067,11 +10489,13 @@
               "slug",
               "parent",
               "field",
+              "order",
               "block"
             ]
           },
           "field": {
-            "type": "string"
+            "type": "string",
+            "description": "The place of the field or the row. With `order`, of what has the rows."
           },
           "block": {
             "type": "string"
@@ -9285,11 +10709,13 @@
                     "slug",
                     "parent",
                     "field",
+                    "order",
                     "block"
                   ]
                 },
                 "field": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "The place of the field or the row. With `order`, of what has the rows."
                 },
                 "block": {
                   "type": "string"
@@ -11712,6 +13138,773 @@
         },
         "required": [
           "changes"
+        ],
+        "additionalProperties": false
+      },
+      "ContentType": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its name in addresses and code, which stays."
+          },
+          "label": {
+            "type": "string",
+            "description": "What people call its entries. Empty for posts and pages, which every site has."
+          },
+          "hierarchical": {
+            "type": "boolean",
+            "description": "Whether its entries can be under each other."
+          },
+          "only_inside": {
+            "type": "boolean",
+            "description": "Whether its entries are only shown inside other pages, and have no address of their own."
+          },
+          "is_new": {
+            "type": "boolean",
+            "description": "Whether it was never published. Then nobody can write entries of it yet."
+          },
+          "has_changes": {
+            "type": "boolean",
+            "description": "Whether the draft says something else than what is live."
+          },
+          "version": {
+            "type": "integer",
+            "description": "Goes up by one with every change."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewField"
+            },
+            "description": "Those of the draft."
+          },
+          "live": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewField"
+            },
+            "description": "Those that entries have now."
+          },
+          "from_plugins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewField"
+            },
+            "description": "Those that entries have from a plugin, which are changed there."
+          },
+          "taken_away": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Fields that entries still have something in. `bring_back` puts one back with all of it."
+          },
+          "lacks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "description": "The names on the way to it, such as `days.title`."
+                },
+                "needs": {
+                  "type": "string",
+                  "description": "Such as `label`, or `choices` for a choice that has none."
+                }
+              },
+              "required": [
+                "field",
+                "needs"
+              ],
+              "additionalProperties": false
+            },
+            "description": "What is missing before it can be published."
+          },
+          "allowed": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "create_type",
+                "change_type",
+                "discard_type",
+                "publish_type",
+                "delete_type"
+              ]
+            },
+            "description": "What the caller may do here."
+          },
+          "change": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "After a change: its id, to undo it by. `null` when nothing changed."
+          },
+          "made": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "After a change: the fields that came."
+          },
+          "overwritten": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "setting": {
+                  "type": "string"
+                },
+                "was": {
+                  "description": "What somebody else had written there."
+                }
+              },
+              "required": [
+                "field",
+                "setting",
+                "was"
+              ],
+              "additionalProperties": false
+            },
+            "description": "After a change with `seen`: what it wrote over."
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "hierarchical",
+          "only_inside",
+          "is_new",
+          "has_changes",
+          "version",
+          "fields",
+          "live",
+          "from_plugins",
+          "taken_away",
+          "lacks",
+          "allowed"
+        ],
+        "additionalProperties": false
+      },
+      "ContentTypeList": {
+        "type": "object",
+        "properties": {
+          "types": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Its name in addresses and code, which stays."
+                },
+                "label": {
+                  "type": "string",
+                  "description": "What people call its entries. Empty for posts and pages, which every site has."
+                },
+                "is_new": {
+                  "type": "boolean",
+                  "description": "Whether it was never published. Then nobody can write entries of it yet."
+                },
+                "has_changes": {
+                  "type": "boolean",
+                  "description": "Whether the draft says something else than what is live."
+                }
+              },
+              "required": [
+                "name",
+                "label",
+                "is_new",
+                "has_changes"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "types"
+        ],
+        "additionalProperties": false
+      },
+      "NewContentType": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "What people call its entries, such as `Recipes`."
+          },
+          "edits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContentTypeEdit"
+            }
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "additionalProperties": false
+      },
+      "ContentTypeEdits": {
+        "type": "object",
+        "properties": {
+          "edits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContentTypeEdit"
+            }
+          }
+        },
+        "required": [
+          "edits"
+        ],
+        "additionalProperties": false
+      },
+      "ContentTypeEdit": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "do": {
+                "const": "add_field"
+              },
+              "field": {
+                "$ref": "#/components/schemas/NewField"
+              },
+              "at": {
+                "$ref": "#/components/schemas/FieldPlace"
+              }
+            },
+            "required": [
+              "do",
+              "field"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "do": {
+                "const": "change_field"
+              },
+              "field": {
+                "type": "string",
+                "description": "Its name, with those on the way to it: `days.title`."
+              },
+              "set": {
+                "type": "object",
+                "description": "Settings as in a new field. `null` takes one away."
+              },
+              "seen": {
+                "type": "object",
+                "description": "What they were, to be told if somebody else wrote there."
+              }
+            },
+            "required": [
+              "do",
+              "field",
+              "set"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "do": {
+                "const": "move_field"
+              },
+              "field": {
+                "type": "string",
+                "description": "Its name, with those on the way to it: `days.title`."
+              },
+              "at": {
+                "$ref": "#/components/schemas/FieldPlace"
+              }
+            },
+            "required": [
+              "do",
+              "field",
+              "at"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "do": {
+                "const": "duplicate_field"
+              },
+              "field": {
+                "type": "string",
+                "description": "Its name, with those on the way to it: `days.title`."
+              },
+              "at": {
+                "$ref": "#/components/schemas/FieldPlace"
+              }
+            },
+            "required": [
+              "do",
+              "field"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "do": {
+                "const": "remove_field"
+              },
+              "field": {
+                "type": "string",
+                "description": "Its name, with those on the way to it: `days.title`."
+              }
+            },
+            "required": [
+              "do",
+              "field"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "do": {
+                "const": "bring_back"
+              },
+              "field": {
+                "type": "string",
+                "description": "One of `taken_away`."
+              }
+            },
+            "required": [
+              "do",
+              "field"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "do": {
+                "const": "set_type"
+              },
+              "label": {
+                "type": "string"
+              },
+              "hierarchical": {
+                "type": "boolean"
+              },
+              "only_inside": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "do"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "FieldPlace": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "before": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "before"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "after": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "after"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "start_of": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "start_of"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "end_of": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "end_of"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "description": "By a field. `start_of` and `end_of` are inside a group, list or kind of row, and `null` is the form itself."
+      },
+      "NewField": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Lowercase letters, digits and underscores, starting with a letter. In a draft it can be left out, and follows the label."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "rich_text",
+              "number",
+              "date",
+              "select",
+              "true_false",
+              "image",
+              "gallery",
+              "file",
+              "link",
+              "color",
+              "relation",
+              "group",
+              "repeater",
+              "flexible_content"
+            ],
+            "description": "Needed, except for a kind of row in `flexible_content`."
+          },
+          "label": {
+            "type": "string",
+            "description": "What people see."
+          },
+          "help": {
+            "type": "string",
+            "description": "What to fill in."
+          },
+          "required": {
+            "type": "boolean",
+            "description": "Whether an entry needs it before it's published."
+          },
+          "default": {
+            "description": "The value of a new entry, for a simple type."
+          },
+          "same_in_every_language": {
+            "type": "boolean",
+            "description": "Such as a price."
+          },
+          "show_when": {
+            "type": "object",
+            "properties": {
+              "field": {
+                "type": "string",
+                "description": "Another field next to it."
+              },
+              "is": {
+                "type": "array",
+                "description": "The values that show this one."
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ],
+            "additionalProperties": false
+          },
+          "multiline": {
+            "type": "boolean",
+            "description": "For `text`."
+          },
+          "max_length": {
+            "type": "integer",
+            "description": "For `text`."
+          },
+          "whole": {
+            "type": "boolean",
+            "description": "For `number`: no decimals."
+          },
+          "min": {
+            "type": "number",
+            "description": "For `number`, and the fewest rows of `repeater` and `flexible_content`."
+          },
+          "max": {
+            "type": "number",
+            "description": "The same, for the most. Also for `relation`."
+          },
+          "time": {
+            "type": "boolean",
+            "description": "For `date`: with a time."
+          },
+          "multiple": {
+            "type": "boolean",
+            "description": "For `select` and `relation`."
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "description": "For `select`, which needs it."
+          },
+          "to": {
+            "type": "string",
+            "enum": [
+              "posts",
+              "terms",
+              "users"
+            ],
+            "description": "For `relation`, which needs it."
+          },
+          "only": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "For `relation`: the content types or taxonomies it can lead to."
+          },
+          "add_label": {
+            "type": "string",
+            "description": "For `repeater` and `flexible_content`: what the button for a new row says, such as `Add a stop`."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewField"
+            },
+            "description": "For `group`, `repeater` and a kind of row, which need it."
+          },
+          "layouts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewField"
+            },
+            "description": "For `flexible_content`, which needs it: the kinds of rows."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "SeenContentType": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "description": "The version of the content type that the caller looked at."
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "ContentTypeEffects": {
+        "type": "object",
+        "properties": {
+          "effects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "description": "The names on the way to a field that is live."
+                },
+                "label": {
+                  "type": "string"
+                },
+                "choice": {
+                  "type": "string",
+                  "description": "Only this choice goes, by its value."
+                },
+                "moved_to": {
+                  "type": "string",
+                  "description": "Where the field is in the draft. What is written in it doesn't move along."
+                },
+                "entries": {
+                  "type": "integer",
+                  "description": "How many entries have something there, those in the trash included."
+                },
+                "or_more": {
+                  "type": "boolean",
+                  "description": "Whether there are more, which weren't counted."
+                }
+              },
+              "required": [
+                "field",
+                "label",
+                "entries",
+                "or_more"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "effects"
+        ],
+        "additionalProperties": false
+      },
+      "ContentTypeHistory": {
+        "type": "object",
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "change": {
+                  "type": "string",
+                  "description": "The id to undo it by."
+                },
+                "action": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "by": {
+                  "$ref": "#/components/schemas/Actor"
+                },
+                "at": {
+                  "type": "integer",
+                  "description": "Milliseconds since 1970."
+                },
+                "version": {
+                  "type": "integer",
+                  "description": "The version it led to."
+                },
+                "did": {
+                  "type": "object",
+                  "properties": {
+                    "added": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "removed": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "changed": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "added",
+                    "removed",
+                    "changed"
+                  ],
+                  "additionalProperties": false,
+                  "description": "The labels of the fields of the draft."
+                }
+              },
+              "required": [
+                "change",
+                "action",
+                "by",
+                "at",
+                "version",
+                "did"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "changes"
+        ],
+        "additionalProperties": false
+      },
+      "Pointable": {
+        "type": "object",
+        "properties": {
+          "found": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "What the field keeps."
+                },
+                "name": {
+                  "type": "string",
+                  "description": "Its name or title. An entry can be without one."
+                },
+                "type": {
+                  "type": "string",
+                  "description": "The type of an entry."
+                },
+                "status": {
+                  "type": "string",
+                  "description": "The status of an entry."
+                },
+                "taxonomy": {
+                  "type": "string",
+                  "description": "The taxonomy of a term."
+                },
+                "language": {
+                  "type": "string"
+                },
+                "hidden": {
+                  "const": true,
+                  "description": "It's there, but the caller may not know what it's called."
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "more": {
+            "type": "boolean",
+            "description": "Whether there is more. Search for more of the name to find it."
+          }
+        },
+        "required": [
+          "found",
+          "more"
         ],
         "additionalProperties": false
       },

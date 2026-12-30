@@ -1,0 +1,3 @@
+{# What a field can be: beside the form, to drag or to press, and in a window for an exact place. `drags` says which. #}
+{% from "server::dashboard.parts" import icon %}
+{% for group in page.kinds %}<section aria-label="{{ group.name }}"><h3>{{ group.name }}</h3>{% for kind in group.kinds if kind.is_offered %}<button class="kind" type="button" data-new="{{ kind.new }}" data-name="{{ kind.name }}"{% if drags %} data-drags{% endif %}{% if kind.help %} aria-describedby="{{ prefix }}{{ kind.id }}"{% endif %}>{{ icon(kind.icon) }}<span><b>{{ kind.name }}</b>{% if kind.help %}<small id="{{ prefix }}{{ kind.id }}">{{ kind.help }}</small>{% endif %}</span></button>{% endfor %}</section>{% endfor %}

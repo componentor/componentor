@@ -2,7 +2,7 @@
 // and what happens on the page is written here. What is only half written never disturbs the page: that stays as it was, and the
 // line says what is wrong with it. And the page never disturbs that: what is half written stays, whatever happens on the page, until
 // it's whole or somebody takes it away. The core compares it with the page that it was begun from.
-import { carry } from '../editor/text.js';
+import { carryPart } from '../editor/text.js';
 import { complete } from './complete.js';
 import { make } from './controls.js';
 import { linesOf } from './highlight.js';
@@ -120,7 +120,7 @@ export class Code {
     const { input } = this;
     if (input.value !== text) {
       // The cursor stays at the same words.
-      const [from, to] = [input.selectionStart, input.selectionEnd].map((at) => carry(input.value, text, at));
+      const [from, to] = carryPart(input.value, text, input.selectionStart, input.selectionEnd);
       input.value = text;
       input.setSelectionRange(from, to);
     }

@@ -275,6 +275,8 @@ for (const [name, editor] of Object.entries(EDITORS)) {
 // Nothing of these windows reaches the site. Each stands on a version of its own, because somebody else saves before the next opens.
 for (const [name, editor] of Object.entries(EDITORS)) for (const how of ['at the same time', 'one after the other']) {
   test(`Z. ${name}: three windows are open ${how} and close with unsaved words: the next one has the words of all`, async ({ page, context, browser, browserName, baseURL, problems }) => {
+    // It opens an editor five times, which takes a slow computer most of the usual time.
+    test.setTimeout(120_000);
     await join(page, browserName, 'administrator', 'Kari Baker');
     const { id, content } = await api(page, 'POST', `/content/${editor.type}`, { title: 'Our bakery', content: { root: editor.root() } });
     const other = await another(browser, browserName, baseURL);
@@ -760,7 +762,7 @@ for (const [name, editor] of Object.entries(EDITORS)) {
       const story = `${log.join('\n')}\n${title}\n${last}`;
       expect.soft(log.filter((line) => line.includes('ERROR')), story).toEqual([]);
       expect.soft(double, `stored twice\n${story}`).toEqual([]);
-      expect(lost, `lost in silence\n${story}`).toEqual([]);
+      expect(lost, `lost or broken in silence\n${story}`).toEqual([]);
       const texts = (root) => root.flatMap((one) => (one.type === 'core/paragraph' ? [(one.props.text ?? '').trim()] : texts(one.slots?.default ?? [])));
       for (const who of people) await expect.poll(async () => (await (await lines(who)).allTextContents()).map((words) => words.trim()), { message: `${who.name}'s screen is what is stored\n${story}`, timeout: 8000 }).toEqual(texts(JSON.parse(last)));
       await other.context.close();

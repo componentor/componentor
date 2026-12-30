@@ -17,7 +17,6 @@ use laravel::config::filesystems::DiskConfig;
 use laravel::container::Registrar;
 use laravel::db;
 use laravel::foundation::ServiceProvider;
-use laravel::time::ToSpan;
 
 use crate::backup::place;
 use lasting::Lasting;
@@ -28,12 +27,6 @@ pub struct StartServiceProvider;
 impl ServiceProvider for StartServiceProvider {
     fn register(&self, app: &mut Registrar) {
         app.commands().add::<serve::Serve>();
-        // Ticks begin when the server listens, and never when it couldn't.
-        app.ticks()
-            .every(20.hours(), folder::remember_port)
-            .name("start:remember-port")
-            .immediately()
-            .when(|host| host.is_server());
         app.singleton(async |_| Ok(Lasting::of(&folders()?)));
     }
 }

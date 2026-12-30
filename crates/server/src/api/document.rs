@@ -4,7 +4,7 @@
 use componentor_core::page::Elements;
 use serde_json::{Map, Value as Json, json};
 
-use super::endpoints::{ENDPOINTS, Endpoint, Method, OnIcons, OnMenus, OnPictures, Operation};
+use super::endpoints::{ENDPOINTS, Endpoint, Method, OnIcons, OnMenus, OnPictures, OnTypes, Operation};
 use super::schemas::schemas;
 
 /// The whole document.
@@ -37,7 +37,7 @@ fn refer(schema: &str) -> Json {
 fn describe(endpoint: &Endpoint) -> Json {
     let mut parameters = Vec::new();
     for (name, about) in [
-        ("type", "The type of the entries, such as `post` or `page`."),
+        ("type", "The name of a content type, such as `post` or `page`."),
         (
             "id",
             match endpoint.operation {
@@ -73,10 +73,12 @@ fn describe(endpoint: &Endpoint) -> Json {
     let mut responses = Map::new();
     let (status, about) = match endpoint.operation {
         Operation::Create
+        | Operation::Types(OnTypes::Create)
         | Operation::Pictures(OnPictures::Upload)
         | Operation::Menus(OnMenus::Create)
         | Operation::Icons(OnIcons::Add) => ("201", "It's made."),
         Operation::Delete
+        | Operation::Types(OnTypes::Delete)
         | Operation::Pictures(OnPictures::Delete)
         | Operation::Menus(OnMenus::Delete)
         | Operation::Icons(OnIcons::Delete) => ("204", "It's gone."),

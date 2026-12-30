@@ -8,8 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use serde_json::Value as Json;
-
+use super::fields::{Pointed, Saying, Wanted as Points};
 use super::{Spot, Visitors, main_picture, published, start_of};
 use crate::content::fields::CONTENT;
 use crate::content::{Post, fields, media};
@@ -30,6 +29,8 @@ pub struct Wording<'a> {
     pub date: &'a (dyn Fn(&str) -> Option<String> + Sync),
     /// A number.
     pub number: &'a (dyn Fn(f64) -> String + Sync),
+    /// Yes, or no.
+    pub yes: &'a (dyn Fn(bool) -> String + Sync),
     /// An address in a link.
     pub link: &'a (dyn Fn(&str) -> String + Sync),
 }
@@ -69,6 +70,7 @@ struct Known {
     all: bool,
     authors: BTreeMap<Id, String>,
     fields: BTreeMap<String, Fields>,
+    pointed: Pointed,
 }
 
 impl Known {
@@ -78,6 +80,26 @@ impl Known {
 
     fn wants_fields(&self) -> bool {
         self.all || self.names.iter().any(|name| name.starts_with("field."))
+    }
+
+    /// Whether anything of this field is shown: all of it, or something in it.
+    fn wants_field(&self, field: &str) -> bool {
+        let of_field = |name: &String| {
+            let rest = name.strip_prefix("field.").and_then(|name| name.strip_prefix(field));
+            rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+        };
+        self.all || self.names.iter().any(of_field)
+    }
+
+    /// The fields of an entry that are shown, each with the others of its type.
+    fn shown_of(&self, ty: &str) -> impl Iterator<Item = (&Field, &[Field])> {
+        let fields = self
+            .fields
+            .get(ty)
+            .map(|fields| fields.0.as_slice())
+            .unwrap_or_default();
+        let shown = fields.iter().filter(|field| self.wants_field(&field.name));
+        shown.map(move |field| (field, fields))
     }
 }
 
@@ -110,6 +132,7 @@ impl<S: Storage> Visitors<'_, S> {
             all: wanted.all,
             authors: BTreeMap::new(),
             fields: BTreeMap::new(),
+            pointed: Pointed::default(),
         };
         if lists.is_empty() && (wanted.about.is_none() || (!known.all && known.names.is_empty())) {
             return Ok((Given::default(), Pictures::default()));
@@ -133,6 +156,17 @@ impl<S: Storage> Visitors<'_, S> {
             let ids: BTreeSet<Id> = everyone().filter_map(|post| post.author_id).collect();
             known.authors = self.names_of(ids).await?;
         }
+        if known.wants_fields() {
+            let mut points = Points::default();
+            for post in everyone() {
+                for (field, _) in known.shown_of(&post.post_type) {
+                    if let Some(value) = post.fields.get(&field.name) {
+                        points.take(field, value);
+                    }
+                }
+            }
+            known.pointed = self.pointed(points, &wanted.wording).await?;
+        }
         let spots = found.iter().flat_map(|(_, posts, _)| posts).map(Spot::from).collect();
         let mut addresses = self.addresses(spots).await?.into_iter();
         let mut given = Given {
@@ -144,9 +178,12 @@ impl<S: Storage> Visitors<'_, S> {
         for (list, posts, older) in &found {
             let after = wanted.after.filter(|_| list.has_more);
             let entries = posts.iter().zip(addresses.by_ref());
+            // Those that are only shown here have no address, and are there without a link.
+            let is_inside = self.types.iter().any(|ty| ty.name == list.ty && ty.only_inside);
             let listed = Listed {
                 entries: entries
-                    .filter_map(|(post, address)| Some(self.values_of(post, Some(&address?), wanted, &known)))
+                    .filter(|(_, address)| is_inside || address.is_some())
+                    .map(|(post, address)| self.values_of(post, address.as_deref(), wanted, &known))
                     .collect(),
                 newest: after.map(|_| wanted.here.to_owned()),
                 older: older.as_ref().map(|older| format!("{}?older={older}", wanted.here)),
@@ -219,7 +256,7 @@ impl<S: Storage> Visitors<'_, S> {
     }
 
     /// What people are called. An address of an email is nobody's name.
-    async fn names_of(&self, ids: BTreeSet<Id>) -> Result<BTreeMap<Id, String>> {
+    pub(super) async fn names_of(&self, ids: BTreeSet<Id>) -> Result<BTreeMap<Id, String>> {
         let ids: Vec<Scalar> = ids.into_iter().map(Scalar::Id).collect();
         let mut names = BTreeMap::new();
         for some in ids.chunks(MAX_LIMIT as usize) {
@@ -266,15 +303,14 @@ impl<S: Storage> Visitors<'_, S> {
         if known.wants("entry.picture") {
             put("entry.picture", main_picture(&post.fields).map(picture));
         }
-        if known.wants_fields()
-            && let Some(fields) = known.fields.get(&post.post_type)
-        {
-            for field in &fields.0 {
-                let name = format!("field.{}", field.name);
-                if known.wants(&name) {
-                    let value = post.fields.get(&field.name);
-                    put(&name, value.and_then(|value| value_of(field, value, &wanted.wording)));
-                }
+        if known.wants_fields() {
+            let saying = Saying {
+                wording: &wanted.wording,
+                pointed: &known.pointed,
+                sent_on: &|link| self.sent_on(link),
+            };
+            for (field, beside) in known.shown_of(&post.post_type) {
+                saying.put(field, (beside, &post.fields), "field.", &mut values);
             }
         }
         Values(values)
@@ -296,47 +332,8 @@ pub fn is_place(after: &str) -> bool {
     place(after).is_ok()
 }
 
-fn picture(placed: Placed<'_>) -> Value {
+pub(super) fn picture(placed: Placed<'_>) -> Value {
     Value::Picture(placed.id, placed.description.to_owned())
-}
-
-/// Whether a field of this type has a value that can be shown somewhere by itself, and what kind of place takes it.
-#[must_use]
-pub fn shown_as(ty: &FieldType) -> Option<&'static str> {
-    match ty {
-        FieldType::Text { .. } | FieldType::Number { .. } | FieldType::Date { .. } | FieldType::Select { .. } => {
-            Some("text")
-        }
-        FieldType::Link => Some("link"),
-        FieldType::Image => Some("picture"),
-        _ => None,
-    }
-}
-
-fn value_of(field: &Field, value: &Json, wording: &Wording<'_>) -> Option<Value> {
-    let text = match &field.ty {
-        FieldType::Text { .. } => value.as_str()?.to_owned(),
-        FieldType::Number { .. } => (wording.number)(value.as_f64()?),
-        FieldType::Date { .. } => (wording.date)(value.as_str()?)?,
-        FieldType::Select { choices, .. } => {
-            let label = |value: &Json| {
-                let value = value.as_str()?;
-                let choice = choices.iter().find(|choice| choice.value == value);
-                Some(choice.map_or(value, |choice| choice.label.as_str()).to_owned())
-            };
-            match value {
-                Json::Array(all) => all.iter().filter_map(label).collect::<Vec<_>>().join(", "),
-                one => label(one)?,
-            }
-        }
-        FieldType::Link => {
-            let link = value.get("url").and_then(Json::as_str)?;
-            return Some(Value::Link(link.to_owned()));
-        }
-        FieldType::Image => return value.as_object().and_then(Placed::read).map(picture),
-        _ => return None,
-    };
-    Some(Value::Text(text))
 }
 
 /// What somebody has written as the value of a field, as it's stored. `None` when no entry can have that.
@@ -384,7 +381,7 @@ mod tests {
 
     #[test]
     fn the_beginning_of_a_text_has_sentences_and_no_headings() {
-        let page = |root: Json| {
+        let page = |root: serde_json::Value| {
             Page::from_json(&serde_json::json!({ "format": 1, "root": root }), &Elements::built_in()).unwrap()
         };
         let part = |id: &str, ty: &str, text: &str| serde_json::json!({ "id": id, "type": ty, "version": 1, "props": { "text": text, "level": 2 } });

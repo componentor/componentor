@@ -84,6 +84,7 @@ async fn a_page_offers_what_belongs_there_and_what_the_person_may(app: Applicati
         assert!(!has(&names, name), "{name}");
     }
     assert!(has(&page.names("on=menus").await, "save_menu"));
+    assert!(has(&page.names("on=types").await, "change_content_type"));
     assert!(has(&page.names("on=media").await, "trash_picture"));
 
     let mut page = Page::new(&mut per, "per@example.com").await;
@@ -94,6 +95,7 @@ async fn a_page_offers_what_belongs_there_and_what_the_person_may(app: Applicati
     );
     assert!(!has(&page.names(&at).await, "edit_content"));
     assert!(page.names("on=menus").await.iter().all(|name| name != "save_menu"));
+    assert!(page.names("on=types").await.is_empty());
     // What isn't offered is refused too.
     let version = &entry["version"];
     let edits = json!([{ "do": "set_title", "title": "Mine" }]);

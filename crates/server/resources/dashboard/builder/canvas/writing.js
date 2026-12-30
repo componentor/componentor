@@ -49,7 +49,8 @@ function open(element) {
     host.append(...own);
   }
   const { text, label, hint: words } = kindOf(element);
-  writing = { element, host, rich: text === 'rich', last: storedFrom(runsIn(host)) };
+  /** `part` is what is chosen in the text while something new is shown, and `isHere` whether the keyboard is in it. */
+  writing = { element, host, rich: text === 'rich', last: storedFrom(runsIn(host)), part: null, isHere: false };
   host.contentEditable = 'true';
   host.spellcheck = true;
   host.setAttribute('role', 'textbox');
@@ -95,23 +96,41 @@ function restOf(element) {
   return bare(element) + inIt.join('');
 }
 
-/** Another text in the same place, with the cursor at the same words. */
-function rewrite(runs) {
-  const { host } = writing;
-  const [was, now] = [runsIn(host), runs].map((all) => all.map(({ text }) => text).join(''));
-  const part = chosenPart() ?? [now.length, now.length];
-  write(host, runs);
-  if (host.lastChild?.nodeName === 'BR') host.append(document.createElement('br'));
+const textOf = (runs) => runs.map(({ text }) => text).join('');
+
+/** The text that somebody writes in was `was` and is `now`: what was chosen in it is at the same words. A cursor at the end of a word
+ * that somebody else is still writing stays at the end of it, so that nobody's words come in the middle of it. `editor/text.js` has
+ * the same for everything that isn't in this frame. */
+function stay(was, now) {
+  const { part } = writing;
+  if (!part) return;
+  const isCaret = part[0] === part[1];
   let start = 0;
   while (start < Math.min(was.length, now.length) && was[start] === now[start]) start += 1;
   let end = 0;
   while (end < Math.min(was.length, now.length) - start && was.at(-1 - end) === now.at(-1 - end)) end += 1;
-  const carry = (at) => (at <= start ? at : at >= was.length - end ? at + now.length - was.length : now.length - end);
+  const isIn = (text, at) => IN_WORD.test(text[at] ?? '');
+  const carry = (before) => {
+    let at = before <= start ? before : before >= was.length - end ? before + now.length - was.length : now.length - end;
+    if (isCaret && isIn(was, before - 1) && !isIn(was, before) && isIn(now, at - 1)) while (isIn(now, at)) at += 1;
+    return at;
+  };
   const [from, to] = part.map(carry);
-  if (document.activeElement === host) choosePart(from, to);
-  const isAfterMine = part[0] === writing.beside || (part[0] === was.length && !IN_WORD.test(was.at(-1) ?? ''));
+  const isAfterMine = part[0] === writing.beside || (part[0] === was.length && !isIn(was, was.length - 1));
   /** Where the word after the cursor is somebody else's, and came while the cursor stood there. */
-  writing.beside = from === to && isAfterMine && !IN_WORD.test(now[from - 1] ?? '') && IN_WORD.test(now[from] ?? '') ? from : null;
+  writing.beside = isCaret && isAfterMine && !isIn(now, from - 1) && isIn(now, from) ? from : null;
+  writing.part = [from, to];
+}
+
+/** Another text in the same place, with the cursor at the same words. */
+function rewrite(runs) {
+  const { host } = writing;
+  const was = textOf(runsIn(host));
+  writing.part ??= [was.length, was.length];
+  write(host, runs);
+  if (host.lastChild?.nodeName === 'BR') host.append(document.createElement('br'));
+  stay(was, textOf(runs));
+  if (document.activeElement === host) choosePart(...writing.part);
   writing.last = storedFrom(runs);
   steps += 1;
   showStyle();
@@ -134,32 +153,33 @@ function keepWriting(was, now) {
     return was;
   }
   // It's another element for the browser, such as a smaller heading, or has something new in it.
-  const part = chosenPart();
   was.replaceWith(now);
-  goOnIn(now, part, isNew ? words : runsIn(host));
+  goOnIn(now, isNew ? words : runsIn(host));
   return now;
 }
 
-/** Go on writing in `now`, which is the same element for whoever writes, with the cursor where it was. */
-function goOnIn(now, part, runs = isWaitingFor(writing.element) ? runsIn(writing.host) : runsIn(hostOf(now))) {
-  const { element, isHere } = writing;
+/** Go on writing in `now`, which is the same element for whoever writes, with the cursor at the same words. */
+function goOnIn(now, runs = isWaitingFor(writing.element) ? runsIn(writing.host) : runsIn(hostOf(now))) {
+  const { element, host, isHere, part, beside } = writing;
+  const was = textOf(runsIn(host));
   writing = null;
   if (wrote.element === element) wrote.element = now;
   write(open(now), runs);
-  writing.last = storedFrom(runs);
+  Object.assign(writing, { last: storedFrom(runs), isHere, part, beside });
+  stay(was, textOf(runs));
   if (isHere) writing.host.focus({ preventScroll: true });
-  if (isHere && part) choosePart(...part.map((at) => Math.min(at, lengthOf(runs))));
+  if (isHere && writing.part) choosePart(...writing.part);
   toolsFor = null;
 }
 
 /** The element is gone, and somebody writes in it. Their words go to the page around this one, which knows what to do. */
 function stray(isMine) {
-  const { element, host, at = null } = writing;
+  const { element, host, part } = writing;
   const words = storedFrom(runsIn(host));
   const isHere = document.hasFocus();
   writing = null;
   tell('writing', { id: null });
-  if (!isMine) tell('stray', { id: idOf(element), ...words, at, isHere });
+  if (!isMine) tell('stray', { id: idOf(element), ...words, at: part?.[1] ?? null, isHere });
 }
 
 const select = (range) => {

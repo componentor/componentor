@@ -9,7 +9,7 @@ use laravel::container::Inject;
 #[cfg(unix)]
 use laravel::foundation::Handover;
 
-use super::folder::PORT;
+use super::folder::{PORT, remember_port};
 use super::lasting::Lasting;
 use crate::updates::Listens;
 #[cfg(unix)]
@@ -89,10 +89,10 @@ impl Serve {
             if is_handed_over {
                 hand_over(app, &listens, &host, port).await
             } else {
-                app.clone().serve((host.as_str(), port)).await
+                serve(app, &host, port).await
             }
             #[cfg(not(unix))]
-            app.clone().serve((host.as_str(), port)).await
+            serve(app, &host, port).await
         };
         match served {
             Ok(()) => Ok(0),
@@ -120,11 +120,16 @@ impl Serve {
     }
 }
 
+async fn serve(app: &Application, host: &str, port: u16) -> std::io::Result<()> {
+    app.clone().serve_when_bound((host, port), |_| remember_port()).await
+}
+
 /// Serve on the socket that the starter keeps. It asks this server for pages first, where nobody else comes.
 #[cfg(unix)]
 async fn hand_over(app: &Application, listens: &Listens, host: &str, port: u16) -> std::io::Result<()> {
     let addresses: Vec<_> = tokio::net::lookup_host((host, port)).await?.collect();
     let listener = link::listen_on(addresses)?;
+    remember_port();
     let address = listener.local_addr()?;
     listens.set(&address.ip().to_string(), address.port());
     let private =

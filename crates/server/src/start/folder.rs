@@ -186,10 +186,13 @@ pub fn settings_for(called: &Called) -> Result<Option<BTreeMap<String, String>>,
     Ok(Some(all))
 }
 
-/// Remember the port that this program was started with, or a link from `login` would lead to another one. It's called
-/// when the site can be reached there: a port that another program has is no use the next time either.
-pub async fn remember_port() -> laravel::Result<()> {
-    remember_port_of(&Called::now()).map_err(laravel::Error::msg)
+/// Remember the port that this program was started with, or a link from `login` would lead to another one. It's called when the
+/// port is the site's, because one that another program has is no use the next time either. And it's called before the
+/// first answer, so that whoever gets one can ask for a link. The site runs without it, too.
+pub fn remember_port() {
+    if let Err(error) = remember_port_of(&Called::now()) {
+        tracing::error!("The port isn't remembered: {error}");
+    }
 }
 
 /// # Errors

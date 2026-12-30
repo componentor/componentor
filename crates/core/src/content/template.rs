@@ -87,6 +87,7 @@ pub fn post_type() -> PostType {
         name: TYPE.to_owned(),
         label: String::new(),
         hierarchical: false,
+        only_inside: false,
         hidden: true,
         editor: Editor::Builds,
     }

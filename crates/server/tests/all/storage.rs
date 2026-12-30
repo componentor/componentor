@@ -13,8 +13,8 @@ use componentor_storage_conformance::{
     World, access, addresses, ai_tools, cases, fields, for_each_access_case, for_each_address_case,
     for_each_ai_tool_case, for_each_case, for_each_field_case, for_each_language_case, for_each_library_case,
     for_each_mark_case, for_each_menu_case, for_each_operation_case, for_each_picture_case, for_each_picture_tool_case,
-    for_each_save_case, for_each_template_case, for_each_term_case, languages, library, marks, menus, operations,
-    picture_tools, pictures, saves, templates, terms,
+    for_each_row_case, for_each_save_case, for_each_template_case, for_each_term_case, for_each_type_case, languages,
+    library, marks, menus, operations, picture_tools, pictures, rows, saves, templates, terms, types,
 };
 use componentor_store_laravel::LaravelStore;
 use futures_util::future::join_all;
@@ -120,6 +120,28 @@ macro_rules! save_conformance {
 }
 
 for_each_save_case!(save_conformance);
+
+macro_rules! row_conformance {
+    ($case:ident) => {
+        #[laravel::test]
+        async fn $case(_app: Application) {
+            rows::$case(&LaravelStore::new()).await;
+        }
+    };
+}
+
+for_each_row_case!(row_conformance);
+
+macro_rules! type_conformance {
+    ($case:ident) => {
+        #[laravel::test]
+        async fn $case(_app: Application) {
+            types::$case(&LaravelStore::new()).await;
+        }
+    };
+}
+
+for_each_type_case!(type_conformance);
 
 /// A slow connection and a second try can come to the site together.
 #[laravel::test]

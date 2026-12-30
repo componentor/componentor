@@ -5,6 +5,8 @@
 //! - A [`Location`] says which entries a field group is for.
 //! - [`Fields`] holds all fields of one entry, and [checks](Fields::check) its values.
 //!
+//! [`rows`] is about the values inside others: where each one is, and what differs between two versions of them.
+//!
 //! Nothing here reads or writes storage. [`content`](crate::content) does, and calls this.
 
 mod check;
@@ -12,15 +14,25 @@ mod check;
 mod check_tests;
 mod date;
 mod definition;
+pub mod form;
+#[cfg(test)]
+mod form_tests;
 mod location;
+pub(crate) mod rich_text;
+pub(crate) mod rows;
+#[cfg(test)]
+mod rows_tests;
 
-pub(crate) use check::MAX_PROBLEMS;
 pub use check::{Checked, Moment, Pointer, Problem};
+pub(crate) use check::{MAX_PROBLEMS, shown as is_asked};
+pub(crate) use definition::LAYOUT;
 pub use definition::{
     CONTENT, Choice, Field, FieldType, Layout, MAIN_PICTURE, SEARCH_DESCRIPTION, SEARCH_HIDDEN, SEARCH_PICTURE,
     SEARCH_TITLE, ShowWhen, TYPES, Target,
 };
 pub use location::Location;
+pub use rich_text::plain;
+pub use rows::ROW_ID;
 
 /// The fields that one entry has, from every field group that applies to it.
 #[derive(Debug, Clone, PartialEq, Default)]

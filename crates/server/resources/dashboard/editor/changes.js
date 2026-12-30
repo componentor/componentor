@@ -4,22 +4,8 @@ import { editsOf, textsIn } from './built.js';
 import {
   changedSettings, finished, fromStoredPage, isEmpty, isText, sameKind, sameLine, sameMarks, samePage, samePlace, sameSettings, sameText, tidy, toStoredElement, treeOf,
 } from './page.js';
+import { growing } from './rows.js';
 import { together, toStored } from './text.js';
-
-/** The places in `list` that form the longest run of growing numbers: what can stay where it is. */
-function growing(list) {
-  const ends = [];
-  const before = [];
-  list.forEach((number, index) => {
-    let at = ends.findIndex((end) => list[end] >= number);
-    if (at < 0) at = ends.length;
-    before[index] = ends[at - 1];
-    ends[at] = index;
-  });
-  const found = new Set();
-  for (let index = ends.at(-1); index !== undefined; index = before[index]) found.add(index);
-  return found;
-}
 
 /** The edits that turn `from` into `to`, for the API. Each step leaves a page that is right, and what stays keeps its
  * ID. Edits that belong together are in one group. */
@@ -211,6 +197,27 @@ export function merge(base, mine, theirs) {
   const ordered = { ...base.ordered, ...theirs.ordered };
   for (const [id, value] of Object.entries(mine.ordered)) if (value !== base.ordered[id]) ordered[id] = value;
   return tidy({ lines, ordered });
+}
+
+/** What somebody had seen of a page that they have changed from `base` to `mine`. Of what they changed, that is what `seen` says. All the
+ * rest is as in `base`: it's theirs as little as before, also when others changed it after it was `seen`. */
+export function standsOn(seen, base, mine) {
+  const [had, my] = [byId(seen), byId(mine)];
+  const lines = base.lines.map((line) => {
+    const [old, here] = [had.get(line.id), my.get(line.id)];
+    if (!old || (here && sameLine(here, line))) return line;
+    if (!here) return old;
+    const pick = (same) => (same(here, line) ? line : old);
+    const [kind, place, text] = [pick(sameKind), pick(samePlace), pick(sameText)];
+    return { ...kind, type: typeIn(kind, place), quote: place.quote, lists: place.lists, text: text.text, marks: text.marks };
+  });
+  // Somebody else has taken it away, and it's still here because it was changed.
+  seen.lines.forEach((line, index) => {
+    if (!my.has(line.id) || lines.some(({ id }) => id === line.id)) return;
+    const before = seen.lines.slice(0, index).findLast(({ id }) => lines.some((one) => one.id === id));
+    lines.splice(before ? lines.findIndex(({ id }) => id === before.id) + 1 : 0, 0, line);
+  });
+  return tidy({ lines, ordered: { ...seen.ordered, ...base.ordered } });
 }
 
 /** The page `now` without the step that made `before` into `after`, which others can have changed since. In a text, only the words of

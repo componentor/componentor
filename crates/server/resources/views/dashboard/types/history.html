@@ -1,0 +1,9 @@
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.parts" import icon, by, when %}
+{% set here = page.list %}{% set trail = [(t("menu-types"), page.list), (page.name, page.page), (t("history"), page.base)] %}
+{% block title %}{{ t("history") }}: {{ page.name }}{% endblock %}
+{% block scripts %}<link rel="stylesheet" href="/dashboard/menus.css">{% endblock %}
+{% block content %}<div class="page"><h1>{{ t("history") }}</h1><p>{{ page.name }}</p>
+<ol class="card things menu-history">{% for line in page.lines %}<li data-key="{{ line.change }}">{{ by(line.who.mark, line.who.name) }}<div><b>{{ line.did }}</b><small>{% if line.who.name and line.who.mark != "you" %}{{ line.who.name }} · {% endif %}{{ when(line.when) }}</small></div>
+  {% if line.may_undo %}<form method="post" action="{{ page.page }}/undo"><input type="hidden" name="change" value="{{ line.change }}"><button class="button button-line button-small">{{ icon("undo") }}{{ t("undo") }}<span class="hide">: {{ line.did }}, {{ line.when.moment }}</span></button></form>{% endif %}</li>{% endfor %}</ol>
+</div>{% endblock %}

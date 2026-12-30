@@ -115,7 +115,7 @@ impl Elements {
                 "section" styled, "container" styled, "grid" styled, "spacer" styled, "divider" styled,
                 "heading" plain, "paragraph" plain, "list" plain, "list-item" plain, "quote" plain,
                 "button" styled, "link" styled, "icon" styled, "picture" plain, "video" styled, "logo" styled, "menu" styled,
-                "entries" styled, "content" styled, "languages" styled,
+                "entries" styled, "rows" styled, "formatted" styled, "content" styled, "languages" styled,
             };
             // The files are built in, so a mistake in one is found by the first test.
             Elements::none()
@@ -162,12 +162,25 @@ impl Elements {
         Ok(Self(Arc::new(set)))
     }
 
+    /// The elements that a text with formatting in a field can have: only those of ours that hold text.
+    #[must_use]
+    pub fn of_text() -> Self {
+        static OF_TEXT: LazyLock<Elements> = LazyLock::new(|| {
+            let names = ["paragraph", "heading", "list", "list-item", "quote"];
+            Elements::built_in().only(|name| name.strip_prefix("core/").is_some_and(|name| names.contains(&name)))
+        });
+        OF_TEXT.clone()
+    }
+
     /// Another set, without the elements whose names start with `pack/`, as when a plugin is turned off.
     #[must_use]
     pub fn without(&self, pack: &str) -> Self {
-        let is_of = |name: &str| name.split_once('/').is_some_and(|(of, _)| of == pack);
-        let all = self.0.all.iter().filter(|one| !is_of(&one.name)).cloned();
-        let by_name = self.0.by_name.iter().filter(|(name, _)| !is_of(name));
+        self.only(|name| name.split_once('/').is_none_or(|(of, _)| of != pack))
+    }
+
+    fn only(&self, stays: impl Fn(&str) -> bool) -> Self {
+        let all = self.0.all.iter().filter(|one| stays(&one.name)).cloned();
+        let by_name = self.0.by_name.iter().filter(|(name, _)| stays(name));
         Self(Arc::new(Set {
             all: all.collect(),
             by_name: by_name.map(|(name, all)| (name.clone(), all.clone())).collect(),

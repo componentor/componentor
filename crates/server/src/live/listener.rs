@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use componentor_accounts::session::Ongoing;
 use componentor_core::access::{Caller, Through};
-use componentor_core::operations::{Content, Designs, FrontPages, Icons, Library, Menus};
+use componentor_core::operations::{Content, Designs, FrontPages, Icons, Library, Menus, Types};
 use componentor_core::ports::{Seq, Storage as _, StoredChange};
 use componentor_core::{Error, Id};
 use componentor_store_laravel::{LaravelStore, written};
@@ -210,6 +210,8 @@ impl Listener {
         news.extend(pictures.iter().map(|one| (one.seq, one.to_json())));
         let menus = Menus::new(&storage, &*self.host).news(&caller, new).await?;
         news.extend(menus.iter().map(|one| (one.seq, one.to_json())));
+        let types = Types::new(&storage, &*self.host).news(&caller, new).await?;
+        news.extend(types.iter().map(|one| (one.seq, one.to_json())));
         let designs = Designs::new(&storage, &*self.host).news(&caller, new).await?;
         news.extend(designs.iter().map(|one| (one.seq, one.to_json())));
         let fronts = FrontPages::new(&storage, &*self.host).news(&caller, new).await?;

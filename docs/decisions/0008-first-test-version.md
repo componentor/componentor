@@ -133,7 +133,7 @@ Steps 1 and 2 can be done at the same time, and so can 5 and 6. None of them sta
     - **Everything is in `storage/` there:** the database, the pictures, and `settings.env` with the site's key, which only its owner can read. So one volume is enough for a container. Environment variables count for more than that file.
     - **It brings its own database up to date when it starts,** after the copy that Decision 14 asks for. *Why:* whoever downloads a new version starts it, and shouldn't need to know a second command. With another kind of database it stops and asks for the copy first.
     - **It's reachable only from the same computer** until somebody sets `SERVER_HOST`.
-    - **`--port` is remembered** once the site can be reached there, or links from `login` would lead to the wrong port.
+    - **`--port` is remembered** once the port is the site's and before the first request is answered, or links from `login` would lead to the wrong port. One that another program has is never remembered. *(Until 0.7.0 it was remembered a moment after the first answer.)*
     - **`--help` shows Componentor and the commands that people need.** `list` has all of them, also the framework's own for developers.
     - **A lost key is never replaced by itself.** The program says which file it belongs in.
     - **None of this happens when `DATABASE_URL` is in the environment.** Then the server is set up as before, and nothing changes for those that run already. Settings in a `.env` where somebody happens to stand are never read otherwise, because the file could belong to another project.

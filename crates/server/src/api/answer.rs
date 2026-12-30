@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use serde_json::{Value as Json, json};
 
 use super::callers::Callers;
-use super::endpoints::{Endpoint, Method, OnIcons, OnMenus, Operation};
+use super::endpoints::{Endpoint, Method, OnIcons, OnMenus, OnTypes, Operation};
 use super::host::ServerHost;
 use super::perform::{Asked, perform};
 use super::pictures;
@@ -80,7 +80,10 @@ pub(super) async fn to(
         Ok(Some(json))
             if matches!(
                 endpoint.operation,
-                Operation::Create | Operation::Menus(OnMenus::Create) | Operation::Icons(OnIcons::Add)
+                Operation::Create
+                    | Operation::Types(OnTypes::Create)
+                    | Operation::Menus(OnMenus::Create)
+                    | Operation::Icons(OnIcons::Add)
             ) =>
         {
             respond(StatusCode::CREATED, Some(&json))

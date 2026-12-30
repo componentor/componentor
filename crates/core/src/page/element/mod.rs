@@ -53,6 +53,10 @@ pub(super) const HEADING: &str = "core/heading";
 pub(super) const LOGO: &str = "core/logo";
 /// The one that shows other entries.
 pub(super) const ENTRIES: &str = "core/entries";
+/// The element that shows each row of a list in a field.
+pub(super) const ROWS: &str = "core/rows";
+/// The element that shows a text with formatting in a field.
+pub(super) const FORMATTED: &str = "core/formatted";
 /// The one that goes from edge to edge.
 pub(super) const SECTION: &str = "core/section";
 
@@ -79,6 +83,9 @@ const LIST_WORDS: [&str; 5] = [
     "list-newest",
     "list-older",
 ];
+
+/// What an element says that shows all of a field, where there's nothing in it.
+const FIELD_WORDS: [&str; 3] = ["list-section-hidden", "list-hidden", "field-unchosen"];
 
 /// The slot for what is inside an element that has one place for it.
 pub(super) const DEFAULT_SLOT: &str = "default";
@@ -108,6 +115,9 @@ pub(super) enum Kind {
     Menu,
     /// The name of a type of entries, such as `post`.
     EntryType,
+    /// The whole name of a field of the entry, such as `field.stops`: a list, or a text with formatting. Empty when nobody has
+    /// said.
+    EntryField { has_rows: bool },
 }
 
 #[derive(Debug)]
@@ -321,15 +331,17 @@ impl Definition {
         let puts = definition.template.puts();
         if !definition.name.starts_with("core/") && puts.iter().any(|put| matches!(put, Put::Around(_))) {
             return Err(
-                "its template can only show its own settings and what it's given, not `entries`, `content` or \
-                        `languages`"
+                "its template can only show its own settings and what it's given, not `entries`, `rows`, \
+                        `formatted`, `content` or `languages`"
                     .into(),
             );
         }
         let own = definition.settings.iter();
-        let own = own.filter(|setting| matches!(setting.kind, Kind::Menu | Kind::EntryType));
+        let own = own.filter(|setting| matches!(setting.kind, Kind::Menu | Kind::EntryType | Kind::EntryField { .. }));
         if !definition.name.starts_with("core/") && own.count() > 0 {
-            return Err("only the site's own elements have a setting for a menu or a type of entries".into());
+            return Err(
+                "only the site's own elements have a setting for a menu, a type of entries or a whole field".into(),
+            );
         }
         if let Some(name) = definition
             .named_by
@@ -386,6 +398,7 @@ impl Definition {
         for put in self.template.puts() {
             match put {
                 Put::Around(Around::Entries) => names.extend(LIST_WORDS.map(str::to_owned)),
+                Put::Around(Around::Rows | Around::Formatted) => names.extend(FIELD_WORDS.map(str::to_owned)),
                 Put::Around(Around::Content) => names.push("content-here".to_owned()),
                 _ => {}
             }
@@ -464,6 +477,8 @@ impl Setting {
             "menu" if name == "menu" => Kind::Menu,
             "menu" => return Err("a menu is always called `menu`".into()),
             "entry_type" => Kind::EntryType,
+            "entry_rows" => Kind::EntryField { has_rows: true },
+            "entry_text" => Kind::EntryField { has_rows: false },
             other => return Err(format!("`{name}` has no type that anyone knows: {other:?}")),
         };
         Ok(Self {

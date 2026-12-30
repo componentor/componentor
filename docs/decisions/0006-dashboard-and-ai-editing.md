@@ -85,6 +85,8 @@
     | `get_preview` | a private link that lasts 15 minutes |
     | `publish_content` | needs its own permission |
     | `create_content_type` | needs its own permission |
+    | `get_content_type`, `change_content_type` | the draft of a content type, with the same permission. A person publishes it (0015, decision 45) |
+    | `find_for_field` | what a field can point at: entries, terms and people (0015, decision 46) |
     | `find_pictures`, `get_picture`, `change_picture` | search the library, look at a small copy, and describe (0009, Decision 21) |
     | `upload_picture`, `get_upload_address` | need their own permission (0009, Decision 22) |
     | `trash_picture` | needs the permission to move to the trash. Restores too |

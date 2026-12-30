@@ -187,6 +187,12 @@ export function toStoredPage(page) {
   return { format: 1, root: tree.get(null).inside.map(build) };
 }
 
+/** What holds the elements of a text with formatting in a field. No field can be called that. */
+export const TEXT = '_text';
+export const fromStoredText = (value) => fromStoredPage({ root: value?.[TEXT] });
+/** The value of a field with this text, or null when nothing is in it. */
+export const toStoredText = (page) => (page.lines.length ? { [TEXT]: toStoredPage(page).root } : null);
+
 /** Whether the page is more than the site takes. */
 export function isTooLong(page) {
   return treeOf(page).size - 1 > MOST.elements

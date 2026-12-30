@@ -482,6 +482,46 @@ async fn they_know_where_they_are_in_templates_and_lists(app: Application) {
     app.get("/bread").await.assert_ok();
 }
 
+/// The fields of a content type reach them too, one row at a time.
+#[laravel::test]
+async fn they_get_what_is_in_the_fields_of_a_type(app: Application) {
+    let world = World::new();
+    app.swap(world.plugins("one"));
+    let mut plugin = garden("1.0.0");
+    plugin.as_object_mut().unwrap().remove("tables");
+    install(&app, &world.with_elements(&plugin, &elements())).await.unwrap();
+    let mut ann = ann(&app).await;
+    let stops = json!({ "type": "repeater", "label": "Stops", "fields": [{ "type": "text", "label": "Stop" }] });
+    let edits = [json!({ "type": "text", "label": "Place" }), stops];
+    let edits: Vec<_> = edits
+        .iter()
+        .map(|field| json!({ "do": "add_field", "field": field }))
+        .collect();
+    let made = ann
+        .api("/content-types", json!({ "label": "Trips", "edits": edits }))
+        .await;
+    ann.api("/content-types/trips/publish", json!({ "version": made["version"] }))
+        .await;
+    let fields = json!({ "place": "Voss", "stops": [{ "stop": "Falls" }, { "stop": "Bridge" }] });
+    let trip = ann
+        .api("/content/trips", json!({ "title": "One", "fields": fields }))
+        .await;
+    ann.act(&trip, "publish").await;
+    let shows = |question: &str| json!({ "type": "garden/shows", "style": { "from": { "question": question } } });
+    let rows = json!({ "type": "core/rows", "props": { "field": "field.stops" }, "slots": { "default": [shows("about {row.stop}")] } });
+    let root = json!([{ "type": "core/section", "slots": { "default": [shows("about {field.place}"), rows] } }]);
+    let fields = json!({ "part": "single", "where": [{ "does": "show", "what": "type", "of": "trips" }] });
+    let entry = json!({ "title": "Ours", "fields": fields, "content": { "root": root } });
+    let entry = ann.api("/content/_template", entry).await;
+    ann.act(&entry, "publish").await;
+    let html = app.get("/trips/one").await.text();
+    assert_eq!(
+        all_said(&html),
+        ["Voss at /trips/one", "Falls at /trips/one", "Bridge at /trips/one"],
+        "{html}"
+    );
+}
+
 #[laravel::test]
 async fn the_builder_shows_what_they_really_get(app: Application) {
     let world = World::new();

@@ -138,3 +138,12 @@ They let a new version of the app take over while the old one still answers. Dec
 - **Tests:** `who_sees_an_item_is_decided_for_each_visitor` in `crates/server/tests/all/menus.rs`.
 - **What stops working:** nothing.
 - **Offered upstream:** not yet.
+
+### 7. A server can say that it has its address, before it answers
+
+- **Change:** `Application::serve_when_bound` calls a function once the address is the server's own, and answers the first request after that.
+- **Why:** a site remembers the port that it got, for the links that its other commands give. A tick does that at some moment after the first answer, and a port that is remembered before it's bound may be another program's.
+- **Files:** `src/foundation/console.rs`.
+- **Tests:** `a_site_that_answers_has_remembered_its_port` in `crates/server/tests/all/start.rs`.
+- **What stops working:** nothing.
+- **Offered upstream:** not yet.

@@ -1,0 +1,12 @@
+{
+  "type": "core/formatted",
+  "version": 1,
+  "group": "site",
+  "icon": "M4 5h16M4 9h16M4 13h9M4 17h6M15 19l4.500-4.500M17 12.500h3.500V16",
+  "settings": [
+    { "name": "field", "type": "entry_text" },
+    { "name": "hide-section", "type": "true_false" }
+  ],
+  "styles": ["margin", "typography", "size", "place"],
+  "example": {}
+}

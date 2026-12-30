@@ -112,6 +112,12 @@ export class Pictures {
     addEventListener('beforeunload', (event) => this.onTheirWay().length && event.preventDefault());
   }
 
+  /** What the fields with pictures in rows use of it. */
+  forFields() {
+    const isThere = (id) => this.known.get(id)?.copies && this.known.get(id).state !== 'gone';
+    return { shot: (id) => (isThere(id) ? this.image(this.known.get(id), { width: 480 }) : null), nameOf: (id) => this.known.get(id)?.name, learn: (picture) => this.know(picture), picker: this.picker, files: this.files };
+  }
+
   get surface() {
     return this.editor.surface;
   }
@@ -438,7 +444,7 @@ export class Pictures {
 
   moveBy(place, down) {
     this.surface.selection = { anchor: { id: place.id, offset: 0 }, focus: { id: place.id, offset: 0 } };
-    this.editor.move(down);
+    this.editor.tools.move(down);
   }
 
   /** Where it was let go: before a line, or last. */

@@ -470,7 +470,11 @@ async fn a_type_of_the_site_itself_has_the_same_screens(app: Application) {
         { "name": "minutes", "type": "number", "label": "Minutes", "min": 1, "whole": true, "help": "From start to finish" },
         { "name": "kind", "type": "select", "label": "Kind", "choices": [{ "value": "cake", "label": "Cake" }] },
         { "name": "photo", "type": "image", "label": "Photo" },
-        { "name": "steps", "type": "gallery", "label": "Steps" },
+        { "name": "steps", "type": "repeater", "label": "Steps", "fields": [
+            { "name": "what", "type": "text", "label": "What to do" },
+        ]},
+        { "name": "shots", "type": "gallery", "label": "More photos" },
+        { "name": "notes", "type": "rich_text", "label": "Notes" },
     ]))
     .unwrap();
     let mut builder = changes::by(Actor::system()).unwrap();
@@ -491,7 +495,10 @@ async fn a_type_of_the_site_itself_has_the_same_screens(app: Application) {
         .assert_see("type=\"number\" step=\"1\" min=\"1")
         .assert_see("<option value=\"cake\">Cake</option>")
         .assert_see("aria-label=\"Photo\"")
-        .assert_see("Can’t be filled in here yet: Steps");
+        .assert_see("Add to Steps")
+        .assert_see("What to do")
+        .assert_see("data-label=\"More photos\"")
+        .assert_see("role=\"textbox\" aria-multiline=\"true\"");
 }
 
 #[laravel::test]
@@ -540,4 +547,43 @@ async fn own_type(storage: &LaravelStore, name: &str, labels: Value, settings: V
     builder.insert(record).unwrap();
     roles::add_type(storage, &mut builder, name).await.unwrap();
     storage.apply(&builder.build()).await.unwrap();
+}
+
+/// What a field points at is found by its name, but nobody finds an entry or a person that they may not know of.
+#[laravel::test]
+async fn what_a_field_points_at_is_found_by_name(app: Application) {
+    let mut ann = ann(&app).await;
+    let mut wim = invited(&mut ann, ("Wim Writes", "wim@example.com"), "contributor").await;
+    invited(&mut ann, ("Sue Reads", "sue@example.com"), "subscriber").await;
+    let draft = ann.write("post", "Secret bread", "Not yet").await;
+    let live = ann.write("post", "Open bread", "Now").await;
+    ann.act(&live, "publish").await;
+    let sue = id_of(&app, "sue@example.com").await.to_string();
+    let asked = async |who: &mut Browser<'_>, query: &str| -> Vec<String> {
+        let answer = who.get(&format!("/dashboard/leads?{query}")).await;
+        answer.assert_ok();
+        let json: Value = serde_json::from_str(&answer.text()).unwrap();
+        let names = json["found"].as_array().unwrap().iter();
+        names.map(|one| one["name"].as_str().unwrap().to_owned()).collect()
+    };
+    let (bread, users) = ("to=posts&only=post&find=bread", "to=users&find=s");
+    assert_eq!(asked(&mut ann, bread).await, ["Open bread", "Secret bread"]);
+    assert_eq!(asked(&mut wim, bread).await, ["Open bread"]);
+    ann.get("/dashboard/leads?to=pages").await.assert_status(422);
+    assert_eq!(asked(&mut ann, users).await, ["Sue Reads", "Wim Writes"]);
+    assert_eq!(asked(&mut wim, users).await, ["Wim Writes"]);
+    // What is pointed at already is said to be there, and no more than that.
+    for (to, one, name) in [
+        ("posts", id(&draft), "Secret bread"),
+        ("users", sue.as_str(), "Sue Reads"),
+    ] {
+        let query = format!("to={to}&ids={one}");
+        assert_eq!(asked(&mut ann, &query).await, [name]);
+        assert_eq!(asked(&mut wim, &query).await, ["Something you can’t see"]);
+    }
+    Browser::new(&app)
+        .await
+        .get("/dashboard/leads?to=users")
+        .await
+        .assert_status(401);
 }

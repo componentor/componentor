@@ -15,6 +15,7 @@ use serde_json::{Value as Json, json};
 
 use super::super::visit::{Visit, go};
 use super::edit::{Opened, open};
+use super::values::{Pointed, Way, said};
 use super::view::{When, Who, user_of};
 use super::{Desk, Names, caller, label_of, list_of, name_of, no, page_of, sent, value};
 use crate::address::{self, Shown};
@@ -134,7 +135,24 @@ async fn page(
     let people = people.chain(clashes.iter().filter_map(|clash| clash.by.as_ref()));
     let names = Names::of(people.filter_map(user_of)).await?;
     let said: Vec<&Json> = clashes.iter().flat_map(|clash| [&clash.theirs, &clash.yours]).collect();
+    let in_fields: Vec<(Json, &Json)> = clashes
+        .iter()
+        .flat_map(|clash| {
+            [
+                (clash.part.to_json(), &clash.theirs),
+                (clash.part.to_json(), &clash.yours),
+            ]
+        })
+        .collect();
     let labels = Labels::of(desk, ty).await?.with_pictures(desk, said).await?;
+    let labels = labels
+        .with_names(
+            visit,
+            person,
+            desk,
+            in_fields.iter().map(|(part, value)| (part, *value)),
+        )
+        .await?;
 
     let mut lines = Vec::new();
     for (index, item) in items.iter().enumerate().skip(skip).take(A_PAGE) {
@@ -215,6 +233,15 @@ async fn changed(
 ) -> laravel::Result<Vec<Changed>> {
     let found = desk.content().compare(&caller(person), entry, from, to).await?;
     let labels = labels.with_pictures(desk, vec![&found]).await?;
+    let in_fields = found["parts"].as_array().into_iter().flatten();
+    let labels = labels
+        .with_names(
+            visit,
+            person,
+            desk,
+            in_fields.flat_map(|part| [(part, &part["was"]), (part, &part["now"])]),
+        )
+        .await?;
     let mut parts = Vec::new();
     let status = &found["status"];
     if status["was"] != status["now"] {
@@ -233,8 +260,39 @@ async fn changed(
         });
     }
     for part in found["parts"].as_array().into_iter().flatten() {
-        let name = labels.named(visit, part["part"].as_str().unwrap_or_default(), part["field"].as_str())?;
-        let (was, now) = (labels.value(visit, &part["was"])?, labels.value(visit, &part["now"])?);
+        let name = labels.named(visit, part)?;
+        // Only that they stand in another order. The ids of rows say nothing to people.
+        if part["part"] == "order" {
+            parts.push(Changed {
+                name,
+                did: Some(visit.text("part-order")?),
+                words: Vec::new(),
+                was: None,
+                now: None,
+                links: Vec::new(),
+            });
+            continue;
+        }
+        let (was, now) = (
+            labels.value_of(visit, part, &part["was"])?,
+            labels.value_of(visit, part, &part["now"])?,
+        );
+        let place = part["field"].as_str().unwrap_or_default();
+        if Way::to(&labels.fields.0, place).is_row && (part["was"].is_null() || part["now"].is_null()) {
+            let (did, what, text) = match part["was"].is_null() {
+                true => ("part-added", "added", now),
+                false => ("part-removed", "removed", was),
+            };
+            parts.push(Changed {
+                name,
+                did: Some(visit.text(did)?),
+                words: vec![(what.into(), text)],
+                was: None,
+                now: None,
+                links: Vec::new(),
+            });
+            continue;
+        }
         parts.push(Changed {
             name,
             did: None,
@@ -257,6 +315,8 @@ struct Labels {
     fields: Fields,
     elements: Elements,
     pictures: BTreeMap<String, String>,
+    /// What fields point at, by its id.
+    names: BTreeMap<String, String>,
 }
 
 impl Labels {
@@ -267,6 +327,7 @@ impl Labels {
             fields,
             elements: desk.elements().clone(),
             pictures: BTreeMap::new(),
+            names: BTreeMap::new(),
         })
     }
 
@@ -347,24 +408,75 @@ impl Labels {
         }))
     }
 
-    fn named(&self, visit: &Visit, part: &str, field: Option<&str>) -> laravel::Result<String> {
-        Ok(match (part, field) {
-            ("field", Some(name)) => match self.fields.get(name) {
-                Some(field) => label_of(visit, &self.ty, field)?,
-                None => name.to_owned(),
+    /// It also knows what the fields in these parts point at.
+    async fn with_names(
+        mut self,
+        visit: &Visit,
+        person: &Person,
+        desk: &Desk,
+        values: impl Iterator<Item = (&Json, &Json)>,
+    ) -> laravel::Result<Self> {
+        let mut pointed = Pointed::default();
+        for (part, value) in values.filter(|(part, _)| part["part"] == "field") {
+            let way = Way::to(&self.fields.0, part["field"].as_str().unwrap_or_default());
+            if let Some(field) = way.field().filter(|_| way.in_picture.is_none()) {
+                pointed.look(field, value, way.is_row);
+            }
+        }
+        let files = media::with_ids(&desk.storage, pointed.files.iter().copied()).await?;
+        let named = pointed
+            .files
+            .iter()
+            .filter_map(|id| Some((id.to_string(), files.get(*id)?.name.clone())));
+        self.names.extend(named);
+        self.names.extend(pointed.names(visit, person, desk).await?);
+        Ok(self)
+    }
+
+    /// What a part is called, given as in the API. One inside others has what it's in before it.
+    fn named(&self, visit: &Visit, part: &Json) -> laravel::Result<String> {
+        Ok(
+            match (part["part"].as_str().unwrap_or_default(), part["field"].as_str()) {
+                ("field" | "order", Some(place)) => {
+                    let name = place.split('.').next().unwrap_or_default();
+                    let mut names = vec![match self.fields.get(name) {
+                        Some(field) => label_of(visit, &self.ty, field)?,
+                        None => name.to_owned(),
+                    }];
+                    let way = Way::to(&self.fields.0, place);
+                    names.extend(way.labels().map(str::to_owned));
+                    match way.in_picture {
+                        Some("description") => names.push(visit.text("description")?),
+                        Some("decorative") => names.push(visit.text("only-decoration")?),
+                        _ => {}
+                    }
+                    names.join(", ")
+                }
+                ("title", _) => visit.text("column-title")?,
+                ("slug", _) => visit.text("address")?,
+                ("parent", _) => visit.text("parent-page")?,
+                _ => visit.text("column-status")?,
             },
-            ("title", _) => visit.text("column-title")?,
-            ("slug", _) => visit.text("address")?,
-            ("parent", _) => visit.text("parent-page")?,
-            _ => visit.text("column-status")?,
-        })
+        )
     }
 
     fn part(&self, visit: &Visit, part: &Part) -> laravel::Result<String> {
-        let json = part.to_json();
         match part {
             Part::Block(..) => visit.text("part-block"),
-            _ => self.named(visit, json["part"].as_str().unwrap_or_default(), json["field"].as_str()),
+            _ => self.named(visit, &part.to_json()),
+        }
+    }
+
+    /// What a value of this part says.
+    fn value_of(&self, visit: &Visit, part: &Json, value: &Json) -> laravel::Result<String> {
+        let way = Way::to(&self.fields.0, part["field"].as_str().unwrap_or_default());
+        let simple = |value: &Json| self.value(visit, value);
+        match way
+            .field()
+            .filter(|_| part["part"] == "field" && way.in_picture.is_none())
+        {
+            Some(field) => said(visit, &self.names, &simple, field, value, way.is_row),
+            None => simple(value),
         }
     }
 
@@ -381,7 +493,8 @@ impl Labels {
                 }
             }
             Part::Block(..) if value.is_null() => visit.text("value-not-there"),
-            _ => self.value(visit, value),
+            Part::Order(_) => visit.text("part-order"),
+            _ => self.value_of(visit, &part.to_json(), value),
         }
     }
 

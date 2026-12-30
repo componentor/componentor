@@ -174,6 +174,21 @@ fn program(folder: &std::path::Path, arguments: &[&str]) -> Command {
     command
 }
 
+/// Such as when somebody pastes both lines at once.
+#[tokio::test]
+async fn a_link_to_a_site_that_has_not_started_is_not_given_and_says_why() {
+    let folder = tempfile::tempdir().unwrap();
+    let done = run_program(&mut program(folder.path(), &["setup"])).await;
+    let said = [done.stdout, done.stderr]
+        .map(|text| String::from_utf8(text).unwrap())
+        .concat();
+    assert_eq!(done.status.code(), Some(1), "{said}");
+    assert!(said.contains("The site hasn't started yet"), "{said}");
+    for not in ["no such table", "SQL", "http"] {
+        assert!(!said.contains(not), "{not}: {said}");
+    }
+}
+
 #[tokio::test]
 async fn help_is_about_componentor_and_begins_with_what_people_need() {
     let folder = tempfile::tempdir().unwrap();
@@ -232,6 +247,70 @@ async fn only_a_port_that_the_site_got_is_remembered() {
         assert!(server.try_wait().unwrap().is_none(), "it ended by itself");
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
+    server.kill().unwrap();
+    server.wait().unwrap();
+}
+
+/// Whoever has got an answer can ask for a link at once. Here, whatever reads the settings waits until this lets it.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_site_that_answers_has_remembered_its_port() {
+    use std::io::{Read as _, Write as _};
+    use std::os::unix::fs::OpenOptionsExt as _;
+    use std::time::Duration;
+
+    if crate::backup::is_another_database() {
+        return;
+    }
+    let folder = tempfile::tempdir().unwrap();
+    let (settings, slow) = (folder.path().join("storage/settings.env"), folder.path().join("slow"));
+    assert!(Command::new("mkfifo").arg(&slow).status().unwrap().success());
+    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = free.local_addr().unwrap();
+    drop(free);
+    let answers = || {
+        let Ok(mut site) = std::net::TcpStream::connect(address) else {
+            return false;
+        };
+        site.set_read_timeout(Some(Duration::from_millis(500))).unwrap();
+        let _ = write!(site, "GET /up HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+        matches!(site.read(&mut [0; 64]), Ok(1..))
+    };
+
+    let port = address.port().to_string();
+    let mut serve = program(folder.path(), &["--port", &port]);
+    serve.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    let mut server = start_program(&mut serve).await;
+    // Its settings have been read when it makes the database.
+    let database = folder.path().join("storage/app/database.sqlite");
+    while !database.exists() {
+        assert!(server.try_wait().unwrap().is_none(), "it ended by itself");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let text = std::fs::read_to_string(&settings).unwrap();
+    std::fs::rename(&slow, &settings).unwrap();
+    let mut reads = loop {
+        assert!(!answers(), "it answers, and has not remembered its port");
+        let mut open = std::fs::OpenOptions::new();
+        // Only once somebody reads it.
+        match open
+            .write(true)
+            .custom_flags(rustix::fs::OFlags::NONBLOCK.bits().cast_signed())
+            .open(&settings)
+        {
+            Ok(file) => break file,
+            Err(_) => tokio::time::sleep(Duration::from_millis(5)).await,
+        }
+    };
+    assert!(!answers(), "it answers before it has remembered its port");
+    reads.write_all(text.as_bytes()).unwrap();
+    drop(reads);
+    while !answers() {
+        assert!(server.try_wait().unwrap().is_none(), "it ended by itself");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let text = std::fs::read_to_string(&settings).unwrap();
+    assert!(text.contains(&format!("SERVER_PORT={port}\n")), "it's remembered");
     server.kill().unwrap();
     server.wait().unwrap();
 }

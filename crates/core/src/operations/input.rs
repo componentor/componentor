@@ -6,6 +6,7 @@ use serde_json::{Map, Value as Json};
 use crate::content::fields::CONTENT;
 use crate::page::{Edit, numbered, read_list};
 use crate::schema::Field;
+use crate::schema::rows::{self, RowPlace};
 use crate::{Error, Id, LanguageTag, Result};
 
 /// An entry to make.
@@ -79,13 +80,51 @@ pub enum EntryEdit {
     Slug(String),
     /// Another parent, or none.
     Parent(Option<Id>),
-    /// Another value of a field. `null` empties it.
+    /// Another value at a place in the fields, such as `price` or `ingredients.#k3v9x2m7qa.grams`. `null` empties it.
     Field(String, Json),
+    /// A row that comes, goes or moves.
+    Row(RowEdit),
     /// A change to the page.
     Page(Edit),
 }
 
-fn only(json: &Map<String, Json>, known: &[&str], what: &str) -> Result<()> {
+/// One change to the rows of a repeater, flexible content or a gallery. Rows are named by their places.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RowEdit {
+    /// A new row with these values.
+    Add(Map<String, Json>, RowPlace),
+    /// Another place for a row, with everything in it.
+    Move(String, RowPlace),
+    /// Take a row away.
+    Remove(String),
+    /// A copy of a row, right after it if nobody says where.
+    Duplicate(String, Option<RowPlace>),
+}
+
+/// Read where a row goes.
+fn row_place(json: &Json) -> Result<RowPlace> {
+    let says = || {
+        Error::Invalid(
+            "`at` must be one of `{\"before\": row}`, `{\"after\": row}`, `{\"start_of\": field}` and `{\"end_of\": field}`"
+                .into(),
+        )
+    };
+    let at = json.as_object().filter(|at| at.len() == 1).ok_or_else(says)?;
+    let (how, place) = at.iter().next().ok_or_else(says)?;
+    let place = place.as_str().ok_or_else(says)?.to_owned();
+    if rows::field_of(&place) == CONTENT {
+        return Err(not_a_field());
+    }
+    match how.as_str() {
+        "before" => Ok(RowPlace::Before(place)),
+        "after" => Ok(RowPlace::After(place)),
+        "start_of" => Ok(RowPlace::StartOf(place)),
+        "end_of" => Ok(RowPlace::EndOf(place)),
+        _ => Err(says()),
+    }
+}
+
+pub(super) fn only(json: &Map<String, Json>, known: &[&str], what: &str) -> Result<()> {
     match json.keys().find(|key| !known.contains(&key.as_str())) {
         None => Ok(()),
         Some(key) => Err(Error::Invalid(format!(
@@ -96,7 +135,7 @@ fn only(json: &Map<String, Json>, known: &[&str], what: &str) -> Result<()> {
     }
 }
 
-fn text(json: &Map<String, Json>, key: &str) -> Result<Option<String>> {
+pub(super) fn text(json: &Map<String, Json>, key: &str) -> Result<Option<String>> {
     match json.get(key) {
         None | Some(Json::Null) => Ok(None),
         Some(Json::String(text)) => Ok(Some(text.clone())),
@@ -154,7 +193,16 @@ fn not_a_field() -> Error {
 
 impl EntryEdit {
     /// The names of the edits besides the ones of a page.
-    pub const NAMES: [&'static str; 4] = ["set_title", "set_slug", "set_parent", "set_field"];
+    pub const NAMES: [&'static str; 8] = [
+        "set_title",
+        "set_slug",
+        "set_parent",
+        "set_field",
+        "add_row",
+        "move_row",
+        "remove_row",
+        "duplicate_row",
+    ];
 
     /// Read a list of edits.
     ///
@@ -177,6 +225,8 @@ impl EntryEdit {
         let name = json.get("do").and_then(Json::as_str).unwrap_or_default();
         let needs = |key: &str| Error::Invalid(format!("the edit `{name}` needs `{key}`"));
         let what = format!("the edit `{name}`");
+        let row = || text(json, "row")?.ok_or_else(|| needs("row"));
+        let at = || json.get("at").filter(|at| !at.is_null()).map(row_place).transpose();
         match name {
             "set_title" => {
                 only(json, &["do", "title"], &what)?;
@@ -196,11 +246,28 @@ impl EntryEdit {
             "set_field" => {
                 only(json, &["do", "field", "value"], &what)?;
                 let field = text(json, "field")?.ok_or_else(|| needs("field"))?;
-                if field == CONTENT {
+                if rows::field_of(&field) == CONTENT {
                     return Err(not_a_field());
                 }
                 let value = json.get("value").ok_or_else(|| needs("value"))?;
                 Ok(Self::Field(field, value.clone()))
+            }
+            "add_row" => {
+                only(json, &["do", "row", "at"], &what)?;
+                let row = json.get("row").and_then(Json::as_object).ok_or_else(|| needs("row"))?;
+                Ok(Self::Row(RowEdit::Add(row.clone(), at()?.ok_or_else(|| needs("at"))?)))
+            }
+            "move_row" => {
+                only(json, &["do", "row", "at"], &what)?;
+                Ok(Self::Row(RowEdit::Move(row()?, at()?.ok_or_else(|| needs("at"))?)))
+            }
+            "remove_row" => {
+                only(json, &["do", "row"], &what)?;
+                Ok(Self::Row(RowEdit::Remove(row()?)))
+            }
+            "duplicate_row" => {
+                only(json, &["do", "row", "at"], &what)?;
+                Ok(Self::Row(RowEdit::Duplicate(row()?, at()?)))
             }
             _ => Err(Error::Invalid(format!(
                 "{:?} isn't an edit. `do` is one of `{}`, `{}`",

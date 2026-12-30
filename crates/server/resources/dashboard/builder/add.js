@@ -44,8 +44,8 @@ export function sectionTile(section, { sample, look, isPart }) {
 export class Add {
   /** `root` has the field to search in, and a place for the rest. `chosen` hears what somebody pressed:
    * `{ type }` or `{ section }`. */
-  constructor(root, { catalog, sample, look, chosen, say, isPart, part }) {
-    Object.assign(this, { root, catalog, sample, look, say, isPart, part });
+  constructor(root, { catalog, sample, look, chosen, say, isPart, part, values }) {
+    Object.assign(this, { root, catalog, sample, look, say, isPart, part, fields: values });
     this.search = root.querySelector('[type="search"]');
     this.place = root.querySelector('[data-all]');
     this.none = root.querySelector('[data-none]');
@@ -96,6 +96,24 @@ export class Add {
     });
     this.values = this.group(this.say('from-tiles'), make('div', 'build-tiles', ...values));
     this.place.replaceChildren(this.values, ...groups, this.group(this.say('ready-made'), make('div', 'build-sections', ...sections)));
+    this.fieldsAt(null);
+  }
+
+  /** The fields that there are inside `holder`, each filled in by itself. They come right after the title and the date. */
+  fieldsAt(holder) {
+    const groups = this.fields.tilesIn(holder);
+    const key = JSON.stringify(groups);
+    if (this.shownFields === key) return;
+    this.shownFields = key;
+    for (const group of this.fieldGroups ?? []) group.remove();
+    this.fieldGroups = groups.map(([label, tiles]) => this.group(label, make('div', 'build-tiles', ...tiles.map(({ value, label: words, icon, type }) => {
+      const tile = make('button', 'build-tile is-value', drawing(icon), make('span', '', words));
+      tile.type = 'button';
+      Object.assign(tile.dataset, { type, value, words: words.toLocaleLowerCase() });
+      return tile;
+    }))));
+    this.values.after(...this.fieldGroups);
+    this.filter();
   }
 
   group(label, tiles) {
@@ -103,7 +121,8 @@ export class Add {
   }
 
   /** Only what can be at this place: `holder` is the type of what it's in, or null for the page. */
-  only(holder, isInList = false) {
+  only(holder, isInList = false, id = null) {
+    this.fieldsAt(id);
     this.isInList = isInList;
     this.allowed = (type) => this.catalog.takes(holder, type) || (holder === null && !this.catalog.kind(type).only_in);
     this.filter();

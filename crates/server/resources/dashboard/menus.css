@@ -31,8 +31,6 @@
 .tree-text > span:not(.hide) { display: flex; flex-wrap: wrap; gap: 0 .75rem; } .tree-text > span > small { max-width: 100%; } .tree-marks { display: flex; flex-wrap: wrap; gap: 0 .75rem; } .tree-marks span { display: inline-flex; align-items: center; gap: .25rem; } .tree-marks .icon { width: 1rem; height: 1rem; }
 .is-heading:not(.is-left-out) b { font-weight: 650; }
 .is-left-out b { color: var(--soft); font-weight: 500; }
-.grip { display: grid; flex: none; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: var(--round); color: var(--soft); cursor: grab; touch-action: none; -webkit-touch-callout: none; }
-.grip:hover { background: var(--block); color: var(--text); }
 .tree.is-sorting { --step: 2rem; }
 /* Something new shows itself for a moment, and stands still for whoever wants less motion. */
 .tree-item.is-new { border-radius: var(--round); animation: is-new 3s steps(1); outline-offset: -2px; }
@@ -40,7 +38,6 @@
 .tree-item.is-moving { opacity: .35; } .tree-item.is-parent { border-radius: var(--round); background: var(--you-tint); outline: 2px solid var(--you); outline-offset: -2px; }
 /* Only the place where it lands stands out while something is dragged. */
 .is-dragging .tree-card :focus-visible { outline-color: transparent; }
-.is-dragging, .is-dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
 @media (scripting: none) { .tree-item { padding-left: .5rem; } }
 .tree-add { display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 3rem; padding: .25rem 1rem; font-weight: 550; text-decoration: none; }
 .tree-add:hover { background: var(--raised); } .tree-add:focus-visible { border-radius: var(--round-panel); outline-offset: -3px; }
@@ -48,12 +45,6 @@
 .tree-empty:hover { border-color: var(--text); background: var(--panel); } .tree-empty b { color: var(--text); font-size: var(--size-heading); }
 .tree-plus { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; margin-bottom: .75rem; border-radius: 50%; background: var(--solid); color: var(--solid-text); } .tree-plus .icon { width: 1.5rem; height: 1.5rem; }
 .menu-last { display: flex; align-items: center; gap: .625rem; margin-top: var(--space-3); padding-inline: .25rem; } .menu-last p { flex: 1; min-width: 0; } .menu-last small { color: var(--faint); }
-
-/* What is dragged follows the pointer and says what it lands under, and a line shows where and how far in. */
-.ghost { position: fixed; z-index: 40; top: 0; left: 0; max-width: 17rem; padding: .5rem .875rem; border-radius: 10px; background: var(--panel); box-shadow: 0 0 0 2px var(--you), var(--shadow-window); pointer-events: none; }
-.ghost > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ghost small { color: var(--soft); }
-.drop-line { position: fixed; z-index: 30; height: 3px; margin-top: -1.5px; border-radius: 3px; background: var(--you); pointer-events: none; }
-.drop-line::before { content: ""; position: absolute; top: 50%; left: -.375rem; width: .625rem; height: .625rem; border: 3px solid var(--you); border-radius: 50%; background: var(--panel); translate: 0 -50%; }
 
 /* The name of an item: the title that it follows, or one of its own with a way back. Without scripts it's always a field. */
 @media (scripting: none) { .follows, .follow-again { display: none !important; } }
@@ -105,4 +96,4 @@ button.pick-row:hover { background: var(--raised); } button.pick-row:focus-visib
   /* As wide as the window, whose edges are nearer here. */
   .dialog:has(.item-more) .dialog-end { margin: 0 calc(-1 * var(--space-5)) calc(-1 * max(var(--space-5), env(safe-area-inset-bottom))); padding: var(--space-3) var(--space-5) max(var(--space-3), env(safe-area-inset-bottom)); }
 }
-@media (prefers-reduced-motion: no-preference) { .tree-item.is-new { animation-timing-function: cubic-bezier(.8, 0, 1, 1); } .tree-item { transition: margin-left var(--change) var(--glide); } .ghost { animation: lift var(--change) var(--glide); } @keyframes lift { from { scale: 1.08; opacity: 0; } } }
+@media (prefers-reduced-motion: no-preference) { .tree-item.is-new { animation-timing-function: cubic-bezier(.8, 0, 1, 1); } .tree-item { transition: margin-left var(--change) var(--glide); } }

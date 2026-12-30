@@ -103,6 +103,9 @@ test.describe('the whole site', () => {
   // It counts for every page, so it's a site that no other test looks for pages on.
   test.use({ baseURL: async ({}, use, info) => use(`http://localhost:${designPort(info)}`) });
 
+  // The tests of plugins give this site Norwegian pages too, before this one or after it. Then each language has its own.
+  const about = /^What the site is about(, in English)?$/;
+
   test('says what it is about, and can wait until it is ready, also without scripts', async ({ page, browser, browserName, baseURL }, info) => {
     await join(page, browserName, 'administrator', 'Kari Baker', designPort(info));
     // A site with nothing on it has another front page.
@@ -111,7 +114,7 @@ test.describe('the whole site', () => {
     await page.goto('/dashboard/settings');
     await page.getByRole('link', { name: 'Search engines' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Search engines');
-    await page.getByLabel('What the site is about').fill('Rye bread and cakes, baked in Bergen every morning.');
+    await page.getByLabel(about).fill('Rye bread and cakes, baked in Bergen every morning.');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.locator('[data-found-text]')).toHaveText('Rye bread and cakes, baked in Bergen every morning.');
     await check(page, 'search-site');
@@ -126,7 +129,7 @@ test.describe('the whole site', () => {
     await expect(quiet.getByLabel('Keep the whole site out of search engines')).toBeChecked();
     expect((await headOf(page, '/')).robots).toBe('noindex');
     await quiet.getByLabel('Keep the whole site out of search engines').uncheck();
-    await quiet.getByLabel('What the site is about').fill('');
+    await quiet.getByLabel(about).fill('');
     await quiet.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(quiet.getByText('The site is kept out of search engines')).toHaveCount(0);
     expect((await headOf(page, '/')).robots).toBe(null);

@@ -12,9 +12,9 @@ fn manifest() -> Value {
 #[test]
 fn it_has_every_setting_and_may_reach_every_host_of_its_suppliers() {
     let manifest = manifest();
-    for version in ["version", "componentor"] {
-        assert_eq!(manifest[version], env!("CARGO_PKG_VERSION"));
-    }
+    assert_eq!(manifest["version"], env!("CARGO_PKG_VERSION"));
+    // The oldest version it runs in. It uses nothing newer, so it goes on when a site goes back to that one.
+    assert_eq!(manifest["componentor"], "0.6.0");
     let settings = manifest["settings"].as_array().unwrap();
     let setting = |key: &str| settings.iter().find(|one| one["key"] == *key);
     let suppliers = Suppliers::ours();

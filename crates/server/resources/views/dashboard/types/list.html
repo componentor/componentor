@@ -1,0 +1,16 @@
+{# Every content type, and making another one. #}
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.parts" import status, empty %}
+{% set here = page.base %}{% set trail = [(t("menu-types"), page.base)] %}
+{% block title %}{{ t("menu-types") }}{% endblock %}
+{% block scripts %}<link rel="stylesheet" href="/dashboard/menus.css">{% endblock %}
+{% macro make() %}<form class="form" method="post" action="{{ page.base }}"><div class="field"><label for="label">{{ t("type-ask-name") }}</label><input class="input" id="label" name="label" maxlength="100" autocomplete="off" aria-describedby="label-help" required><p class="help" id="label-help">{{ t("type-ask-name-help") }}</p></div>
+  <div class="form-end"><button class="button button-solid">{{ t("type-make") }}</button></div></form>{% endmacro %}
+{% macro rows(types) %}<ul class="card things">{% for row in types %}<li data-key="{{ row.name }}"><div><b><a class="link" href="{{ page.base }}/{{ row.name }}">{{ row.label }}</a></b></div>{{ status(row.state) }}</li>{% endfor %}</ul>{% endmacro %}
+{# It stays the same form when somebody else makes the first one, so what is typed in it stays too. #}
+{% block content %}<div class="page"><h1 tabindex="-1">{{ t("menu-types") }}</h1><p>{{ t("types-text") }}</p>
+{% if page.own %}<section class="group" aria-labelledby="own"><h2 id="own">{{ t("types-own") }}</h2>{{ rows(page.own) }}</section>
+<section class="group" aria-labelledby="new" data-key="new"><div><h2 id="new">{{ t("type-new") }}</h2>{{ make() }}</div></section>
+{% else %}<section data-key="new">{% call empty(t("types-none"), t("types-none-text")) %}{{ make() }}{% endcall %}</section>{% endif %}
+<section class="group" aria-labelledby="every"><h2 id="every">{{ t("types-every-site") }}</h2><p>{{ t("types-every-site-text") }}</p>{{ rows(page.built_in) }}</section>
+</div>{% endblock %}

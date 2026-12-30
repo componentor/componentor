@@ -3,7 +3,7 @@
 
 use serde_json::{Value as Json, json};
 
-use super::{Reader, field_group};
+use super::{Reader, all, field_group};
 use crate::changeset::conflict;
 use crate::ports::{Clock, Rng, Storage};
 use crate::record::{Kind, Record, Scalar};
@@ -102,6 +102,16 @@ impl Taxonomy {
         }
         Ok(())
     }
+}
+
+/// Every taxonomy of the site, by name.
+///
+/// # Errors
+///
+/// Returns an error when storage fails or a stored row isn't valid.
+pub async fn list<S: Storage>(storage: &S) -> Result<Vec<Taxonomy>> {
+    let records = all(storage, Query::new(Kind::Taxonomy).order_by("name", false)).await?;
+    records.iter().map(Taxonomy::from_record).collect()
 }
 
 /// The taxonomy called `name` with its record, or `None`.

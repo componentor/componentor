@@ -22,7 +22,8 @@ import { merge, plan, worthSaving } from './changes.js';
 import { hereFirst, isKeptIn, joined, mergeEntries, same, withPart } from './joined.js';
 import { Kept } from './kept.js';
 import { finished, fromStoredPage, isTooLong, samePage, toStoredPage } from './page.js';
-import { partOf, partsOf, Stood } from './stood.js';
+import { editsOf } from './rows.js';
+import { changedParts, partOf, Stood, takingPart } from './stood.js';
 
 /** How many bytes browsers finish sending when a page is closed: 64 KiB, for all its requests together. Some is left for others. */
 const KEEPALIVE = 60_000;
@@ -34,10 +35,10 @@ export const LINES = { from: fromStoredPage, same: samePage, merge, plan, worthS
 
 export const entryFrom = ({ title, slug, parent, fields, content }, model = LINES) => ({ title, slug, parent, fields, page: model.from(content) });
 
-/** The edit that makes `part` of an entry, which isn't its title or its page, into `value`. */
-const editOf = (part, value) => (part === 'slug' ? { do: 'set_slug', slug: value }
-  : part === 'parent' ? { do: 'set_parent', parent: value }
-    : { do: 'set_field', field: part.slice(6), value: value ?? null });
+/** The edits that make a part of `base`, which isn't its title or its page, what it is in `goal`. */
+const editsFor = (base, { name, value, one }, goal) => (name === 'slug' ? [{ do: 'set_slug', slug: value }]
+  : name === 'parent' ? [{ do: 'set_parent', parent: value }]
+    : editsOf(base.fields, one, goal.fields));
 
 /** Whether the site knows a save and has not done it. Another version of the program, which can answer while a site is updated or goes
  * back, refuses what it doesn't know in the same way, but doesn't say that it was a save. Then it's sent again later. */
@@ -190,9 +191,10 @@ export class Saver {
       goal.page = planned.page;
     }
     if (edits.length) return { part: 'page', edits, goal };
-    for (const [part, value] of partsOf(now)) {
-      if (!differs(part)) continue;
-      return { part, edits: [editOf(part, value)], goal: withPart(this.base, part, value) };
+    for (const change of changedParts(this.base, now)) {
+      const part = change.name;
+      if (part === 'title' || (part in this.wrong && same(this.wrong[part], change.value))) continue;
+      return { part, edits: editsFor(this.base, change, now), goal: takingPart(this.base, change, now) };
     }
     return null;
   }
@@ -317,7 +319,7 @@ export class Saver {
   }
 
   requestFor(edits, isByTool = false) {
-    const save = { window: this.window, number: this.number, seen: this.stood.under(edits, this.base.page), ...(isByTool && { by_ai: true }) };
+    const save = { window: this.window, number: this.number, seen: this.stood.under(edits, this.base.page, this.base.fields), ...(isByTool && { by_ai: true }) };
     return { version: this.stood.version, edits, save };
   }
 
@@ -338,11 +340,12 @@ export class Saver {
     this.toolRefused = null;
     const goal = entryFrom(entry, this.model);
     const planned = this.model.plan(base.page, goal.page, AT_ONCE);
-    const edits = [
-      ...(goal.title === base.title ? [] : [{ do: 'set_title', title: goal.title }]),
-      ...planned.edits,
-      ...partsOf(goal).filter(([name, value]) => name !== 'title' && !same(value, partOf(base, name))).map(([name, value]) => editOf(name, value)),
-    ];
+    const edits = [...(goal.title === base.title ? [] : [{ do: 'set_title', title: goal.title }]), ...planned.edits];
+    let made = base;
+    for (const change of changedParts(base, goal).filter(({ name }) => name !== 'title')) {
+      edits.push(...editsFor(made, change, goal));
+      made = takingPart(made, change, goal);
+    }
     if (edits.length > AT_ONCE || !same(this.model.stored(planned.page), this.model.stored(goal.page))) return 'large';
     if (edits.length) {
       this.number += 1;
@@ -424,8 +427,8 @@ export class Saver {
   waiting() {
     const [now, { base }] = [this.written(), this];
     const { edits } = this.model.plan(base.page, this.model.worthSaving(now.page, base.page), Number.MAX_SAFE_INTEGER);
-    const others = partsOf(now).filter(([name, value]) => !same(value, partOf(base, name))).map(([name]) => name);
-    return { edits, parts: others, held: this.aside.holds(), isMore: !this.aside.isEmpty, base: base.page };
+    const others = changedParts(base, now).map(({ name }) => name);
+    return { edits, parts: others, fields: now.fields, held: this.aside.holds(), isMore: !this.aside.isEmpty, base: base.page };
   }
 
   /** Somebody changed these elements as they saw them, and others have changed them since. */
@@ -618,7 +621,7 @@ export class Saver {
       const began = isDone ? sent.goal : unsure && this.stood.isIn(base, unsure, this.base) ? unsure : start;
       this.show([{ base: began, from: start, mine }, first, { base: was, mine: here }]);
       if (status === 200) this.tellOver(body.overwritten.filter((clash) => !isKeptIn(clash, this.now(), this.model)), base.page);
-      this.isBack ||= !this.model.same(before.page, this.now().page) || partsOf(this.now()).some(([name, value]) => !same(value, partOf(before, name)));
+      this.isBack ||= !this.model.same(before.page, this.now().page) || changedParts(before, this.now()).length > 0;
     }
     for (const [clash, page] of unread?.all ?? []) this.tellOver([clash], unread.pages[page]);
     const homeless = aside.length ? this.aside.bring(aside) : [];

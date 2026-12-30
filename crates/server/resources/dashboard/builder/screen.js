@@ -4,7 +4,7 @@ import { Details } from '../editor/details.js';
 import { Leaving } from '../editor/leaving.js';
 import { notice } from '../editor/notices.js';
 import { entryFrom, Saver } from '../editor/saver.js';
-import { carry, clean, toAddress } from '../editor/text.js';
+import { carryPart, clean, toAddress } from '../editor/text.js';
 import { api, asMe } from '../media/api.js';
 import { $, $$, toast } from '../media/common.js';
 import { Leads } from '../leads.js';
@@ -78,7 +78,12 @@ class Builder extends HTMLElement {
     this.icons = new OwnIcons(ask, { template: $('[data-bring-icons]', this) });
     this.icons.learn(data.entry.icons);
     this.catalog = new Catalog(ask({ do: 'elements', language: data.language, part: data.part }), { menus: data.menus, types: data.types, hints, design: this.design, own: this.icons, says: (word) => this.say(`code-${word}`) });
-    this.values = new Values({ book: this.book, catalog: this.catalog, say: this.say, part: data.part, type: data.entry.type });
+    this.values = new Values({ book: this.book, catalog: this.catalog, say: this.say, part: data.part, type: data.entry.type, where: data.entry.fields?.where });
+    // Around a type with fields of its own, one begins best with all of them.
+    if (data.part === 'single') {
+      const ready = this.values.typesAt([]).filter(({ design }) => design);
+      this.catalog.sections.unshift(...ready.map(({ value, label, design }) => ({ name: `fields-${value}`, label: this.say('with-fields', { kind: label }), text: design, is_ready: true })));
+    }
     this.catalog.wordsOf = (pattern) => this.values.words(pattern);
     this.lists = data.lists;
     this.sample = (what) => ask({ do: 'sample', ...what });
@@ -104,6 +109,7 @@ class Builder extends HTMLElement {
         this.share();
         this.saver.changed();
       } }),
+      media: this.library.forFields(),
     });
 
     this.frame = new Frame($('iframe', this), { heard: this.hears() });
@@ -231,7 +237,7 @@ class Builder extends HTMLElement {
     const { book, catalog, say, sample } = this;
     const isPart = 'part' in this.dataset;
     const { part } = this.dataset;
-    const common = { book, catalog, say, sample, look, isPart, part };
+    const common = { book, catalog, say, sample, look, isPart, part, values: this.values };
     this.tree = new Tree($('.build-tree', this), { ...common, choose: (id) => this.choose(id, 'tree'), act: (what, id) => this.act(what, id), near: (id) => this.frame.tell('near', { id }), name: (id, name) => this.name(id, name) });
     this.dragging = new Dragging({
       frame: this.frame,
@@ -264,7 +270,7 @@ class Builder extends HTMLElement {
     });
     const taken = (tile) => {
       const { type, section, value } = tile.dataset;
-      if (value) return { type, value, blocks: [readyIn(value)] };
+      if (value) return { type, value, within: this.values.holdersOf(value), blocks: [this.values.elementFor(value) ?? readyIn(value)] };
       if (type) return { type, blocks: [catalog.needs(type) || !catalog.textOf(type) ? catalog.example(type) : catalog.example(type)] };
       return { type: SECTION, section, blocks: this.blocksOf(catalog.sections.find(({ name }) => name === section)) };
     };
@@ -410,6 +416,7 @@ class Builder extends HTMLElement {
     }
     this.tree.show(this.chosen);
     this.panel.open(this.chosen);
+    this.offerFields();
     this.marks?.place(this.chosen);
     this.code.changed(by);
     for (const [name, can] of [['undo', book.undoes], ['redo', book.redoes]]) for (const button of $$(`[data-do="${name}"]`, this)) button.disabled = !can;
@@ -428,10 +435,16 @@ class Builder extends HTMLElement {
     this.dataset.chosen = id ?? '';
     if (by !== 'frame') this.frame.tell('choose', { id, scroll: by !== 'drag' });
     if (by === 'gone') return;
+    this.offerFields();
     this.tree.show(id);
     this.panel.open(id);
     this.marks?.place(id);
     this.code.choose(id);
+  }
+
+  /** The fields that can be put where something new goes now. */
+  offerFields() {
+    this.add.fieldsAt(this.chosen && this.book.find(this.chosen) ? this.holderOf(this.placeToAdd()) : null);
   }
 
   /** On a phone, what is at the sides on a computer comes from below. */
@@ -741,6 +754,11 @@ class Builder extends HTMLElement {
       const at = this.placeFor(type, wanted);
       if (!at) return this.announce('not-possible');
       const holder = this.holderOf(at);
+      if (/^(field|row)\./.test(value)) {
+        const element = this.values.elementFor(value, holder);
+        // What is in a row is only there, where each of them is shown.
+        return element ? this.insert([structuredClone(element)], at) : this.announce('not-possible');
+      }
       const isInList = holder !== null && [holder, ...this.book.above(holder)].some((id) => this.book.find(id).type === 'core/entries');
       return this.insert([readyIn(value, isInList ? 'core/entries' : null)], at);
     }
@@ -1163,7 +1181,7 @@ class Builder extends HTMLElement {
     this.addAt = at;
     const holder = this.holderOf(at);
     this.more.begin();
-    this.more.only(holder && this.book.find(holder).type, [holder, ...(holder ? this.book.above(holder) : [])].some((id) => id && this.book.find(id).type === 'core/entries'));
+    this.more.only(holder && this.book.find(holder).type, [holder, ...(holder ? this.book.above(holder) : [])].some((id) => id && this.book.find(id).type === 'core/entries'), holder);
     const { adder } = this;
     this.isAdded = false;
     adder.showPopover();
@@ -1282,7 +1300,7 @@ class Builder extends HTMLElement {
       const { target, key, shiftKey, altKey } = event;
       if (event.defaultPrevented || document.querySelector('dialog[open]')) return;
       const mod = isMac ? event.metaKey : event.ctrlKey;
-      const isField = target.matches?.('input:not([type="checkbox"], [type="color"]), textarea, select');
+      const isField = target.isContentEditable || target.matches?.('input:not([type="checkbox"], [type="color"]), textarea, select');
       const isCode = target.closest?.('.build-code');
       const letter = key.toLowerCase();
       // In a field, its own keys come first. In the code, undo is that of the page as soon as the code is whole: both are the same.
@@ -1441,7 +1459,7 @@ class Builder extends HTMLElement {
     const { headline: field } = this;
     const { value } = field;
     if (this.isComposing || oneLine(value).trim() === title.trim()) return;
-    const [from, to] = [field.selectionStart, field.selectionEnd].map((at) => carry(value, title, at));
+    const [from, to] = carryPart(value, title, field.selectionStart, field.selectionEnd);
     field.value = title;
     if (document.activeElement === field) field.setSelectionRange(from, to);
   }

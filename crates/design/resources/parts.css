@@ -353,7 +353,10 @@ a.side-site { border-radius: var(--round); } .side-site .side-wordmark { width: 
   .topbar .crumbs li:not(:nth-last-child(2), :only-child) { display: none; }
   .topbar .crumbs li::before { display: none; }
   .topbar .crumbs li { color: var(--text); font-weight: 550; }
-  .topbar .crumbs a .icon { display: block; margin: 0 .125rem 0 -.25rem; color: var(--soft); }
+  /* The whole name or only the arrow: a name that doesn't fit is on a second line, which nobody sees. */
+  .topbar .crumbs a { flex-wrap: wrap; height: var(--control); overflow: hidden; }
+  .topbar .crumbs a .icon { display: block; height: var(--control); margin: 0 .125rem 0 -.25rem; color: var(--soft); }
+  .topbar .crumbs a span { flex: none; line-height: var(--control); }
   .app-content { padding: var(--space-5) var(--space-4) var(--space-8); }
   .app-end { padding: 0 var(--space-4) var(--space-2); }
 }

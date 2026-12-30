@@ -4,14 +4,15 @@
 //! gone or has become another type since. So changing a definition never loses a value, and never stands
 //! in the way of an edit of something else.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use serde_json::{Map, Value as Json};
+use serde_json::{Map, Value as Json, json};
 
 use super::definition::{LAYOUT, MAX_ROWS};
-use super::{Field, FieldType, Fields, Target, date, describe};
-use crate::page::{Elements, MAX_WORDS, Page, ids_in, one_line};
+use super::rows::{ROW_ID, row_id};
+use super::{Field, FieldType, Fields, Target, date, describe, rich_text};
+use crate::page::{BlockId, Elements, MAX_WORDS, Page, ids_in, one_line};
 use crate::record::Kind;
 use crate::{Error, Id, Result};
 
@@ -126,7 +127,7 @@ impl Fields {
                         most: MAX_PROBLEMS - check.problems.len(),
                         ..Check::new(true)
                     };
-                    inside.enter(field, |inside| inside.value(field, value));
+                    inside.enter(field, |inside| inside.value(field, value, None));
                     check.problems.append(&mut inside.problems);
                 }
                 values.insert(name.clone(), value.clone());
@@ -135,7 +136,7 @@ impl Fields {
             changed = true;
             match field {
                 Some(field) => {
-                    if let Some(value) = check.enter(field, |check| check.value(field, value)) {
+                    if let Some(value) = check.enter(field, |check| check.value(field, value, was.get(name))) {
                         values.insert(name.clone(), value);
                     }
                 }
@@ -203,7 +204,7 @@ impl Fields {
         let fits = |name: &str, value: &Json| {
             self.get(name).is_some_and(|field| {
                 let mut check = Check::for_one();
-                check.enter(field, |check| check.value(field, value));
+                check.enter(field, |check| check.value(field, value, None));
                 check.problems.is_empty() && !matches!(field.ty, FieldType::Newer(_))
             })
         };
@@ -218,7 +219,7 @@ impl Fields {
 /// The default of `field` in the form to store, or what is wrong with it.
 pub(super) fn check_default(field: &Field, default: &Json) -> std::result::Result<Option<Json>, String> {
     let mut check = Check::for_one();
-    let value = check.enter(field, |check| check.value(field, default));
+    let value = check.enter(field, |check| check.value(field, default, None));
     match check.problems.first() {
         Some(problem) => Err(format!("it {}", problem.message)),
         None => Ok(value),
@@ -257,7 +258,7 @@ pub(super) fn number(number: f64) -> Json {
 }
 
 /// Whether people see `field`, given the values next to it.
-fn shown(field: &Field, fields: &[Field], values: &Map<String, Json>) -> bool {
+pub(crate) fn shown(field: &Field, fields: &[Field], values: &Map<String, Json>) -> bool {
     let Some(when) = &field.show_when else {
         return true;
     };
@@ -326,6 +327,13 @@ fn collect(fields: &[Field], values: &Map<String, Json>, place: &mut Place, foun
             FieldType::Image => {
                 let picture = value.get("picture").and_then(id);
                 point(found, place, Kind::Media, &[], picture);
+            }
+            FieldType::File => point(found, place, Kind::Media, &[], id(value)),
+            FieldType::Gallery => {
+                for (index, row) in rows(value) {
+                    let picture = row.get("picture").and_then(id);
+                    place.row(index, |place| point(found, place, Kind::Media, &[], picture));
+                }
             }
             FieldType::Page => {
                 let [pictures, icons] = ids_in(value);
@@ -441,6 +449,12 @@ impl Check {
         result
     }
 
+    /// Whether the values that are looked at are the ones of a row.
+    fn is_in_row(&self) -> bool {
+        let last = self.place.path.last();
+        last.is_some_and(|name| name.bytes().all(|byte| byte.is_ascii_digit()))
+    }
+
     fn wrong(&mut self, message: impl Into<String>) {
         self.found(message.into(), false);
     }
@@ -464,7 +478,7 @@ impl Check {
         }
         self.enter(field, |check| match &field.ty {
             _ if field.required => check.found("is required".into(), true),
-            FieldType::Group(fields) => drop(check.inside(fields, &Map::new(), None)),
+            FieldType::Group(fields) => drop(check.inside(fields, &Map::new(), None, None)),
             _ => {}
         });
     }
@@ -494,14 +508,21 @@ impl Check {
         self.place.labels.pop();
     }
 
-    /// `value` in the form to store. `None` when it's empty or wrong.
-    fn value(&mut self, field: &Field, value: &Json) -> Option<Json> {
+    /// `value` in the form to store. `None` when it's empty or wrong. What is inside it and is the same as in `was`, the value
+    /// from before, is kept as it is, just like the values of the entry itself.
+    fn value(&mut self, field: &Field, value: &Json, was: Option<&Json>) -> Option<Json> {
         if value.is_null() {
             return None;
         }
         match &field.ty {
             FieldType::Text { multiline, max_length } => self.text(value, *multiline, *max_length),
-            FieldType::RichText => self.text(value, true, None),
+            FieldType::RichText => match rich_text::read(value, was) {
+                Ok(text) => text,
+                Err(wrong) => {
+                    self.wrong(wrong);
+                    None
+                }
+            },
             // Only its form. Whether its elements are right is known by those who have the set of the site, and they have
             // looked: what comes here is stored the way they made it.
             FieldType::Page => match Page::from_json(value, &Elements::none()) {
@@ -546,12 +567,36 @@ impl Check {
                 format!("must be true or false, not {}", describe(value))
             }),
             FieldType::Image => self.image(value),
-            FieldType::Gallery | FieldType::File => {
+            // The ids alone will do.
+            FieldType::Gallery if value.as_array().is_some_and(|list| list.iter().any(Json::is_string)) => {
+                let list = value.as_array().into_iter().flatten();
+                let list = list.map(|one| {
+                    if one.is_string() {
+                        json!({ "picture": one })
+                    } else {
+                        one.clone()
+                    }
+                });
+                self.value(field, &list.collect(), was)
+            }
+            FieldType::Gallery => self.rows(value, was, (None, None), |check, row, _| {
+                let mut picture = row.clone();
+                picture.remove(ROW_ID);
+                let wrongs = check.wrongs;
+                let picture = check.image(&Json::Object(picture));
+                if picture.is_none() && check.wrongs == wrongs {
+                    check.wrong("needs a `picture`");
+                }
+                picture?.as_object().cloned()
+            }),
+            FieldType::File => {
                 if is_empty(value) {
                     return None;
                 }
-                self.wrong("can't hold anything yet");
-                None
+                let file = id(value).map(|id| Json::String(id.to_string()));
+                self.or_wrong(file, || {
+                    format!("must be the id of a file in the media library, not {}", describe(value))
+                })
             }
             FieldType::Link => self.link(value),
             FieldType::Color => {
@@ -573,21 +618,24 @@ impl Check {
                     self.wrong(format!("must be an object with its fields, not {}", describe(value)));
                     return None;
                 };
-                let values = self.inside(fields, values, None);
+                let was = was.and_then(Json::as_object);
+                let values = self.inside(fields, values, was, None);
                 (!values.is_empty()).then_some(Json::Object(values))
             }
-            FieldType::Repeater { fields, min, max } => {
-                self.rows(value, *min, *max, |check, row| Some(check.inside(fields, row, None)))
-            }
-            FieldType::FlexibleContent { layouts, min, max } => self.rows(value, *min, *max, |check, row| {
-                let name = row.get(LAYOUT).and_then(Json::as_str);
-                let Some(layout) = layouts.iter().find(|layout| Some(layout.name.as_str()) == name) else {
-                    let names: Vec<_> = layouts.iter().map(|layout| quote(&layout.name)).collect();
-                    check.wrong(format!("needs a `layout` that is one of {}", names.join(", ")));
-                    return None;
-                };
-                Some(check.inside(&layout.fields, row, Some(&layout.name)))
+            FieldType::Repeater { fields, min, max } => self.rows(value, was, (*min, *max), |check, row, was| {
+                Some(check.inside(fields, row, was, None))
             }),
+            FieldType::FlexibleContent { layouts, min, max } => {
+                self.rows(value, was, (*min, *max), |check, row, was| {
+                    let name = row.get(LAYOUT).and_then(Json::as_str);
+                    let Some(layout) = layouts.iter().find(|layout| Some(layout.name.as_str()) == name) else {
+                        let names: Vec<_> = layouts.iter().map(|layout| quote(&layout.name)).collect();
+                        check.wrong(format!("needs a `layout` that is one of {}", names.join(", ")));
+                        return None;
+                    };
+                    Some(check.inside(&layout.fields, row, was, Some(&layout.name)))
+                })
+            }
             FieldType::Newer(name) => {
                 self.wrong(format!(
                     "has the type `{name}`, which this version doesn't know. Upgrade to change it"
@@ -794,9 +842,9 @@ impl Check {
     fn rows(
         &mut self,
         value: &Json,
-        min: Option<u64>,
-        max: Option<u64>,
-        one: impl Fn(&mut Self, &Map<String, Json>) -> Option<Map<String, Json>>,
+        was: Option<&Json>,
+        (min, max): (Option<u64>, Option<u64>),
+        one: impl Fn(&mut Self, &Map<String, Json>, Option<&Map<String, Json>>) -> Option<Map<String, Json>>,
     ) -> Option<Json> {
         let Some(list) = value.as_array() else {
             self.wrong(format!("must be a list of rows, not {}", describe(value)));
@@ -813,13 +861,37 @@ impl Check {
         if let Some(min) = min.filter(|min| self.complete && count < *min) {
             self.found(format!("needs at least {min} rows, and has {count}"), true);
         }
+        let before: BTreeMap<&str, &Json> = was
+            .and_then(Json::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|row| Some((row_id(row)?, row)))
+            .collect();
+        let mut known = BTreeSet::new();
         let mut rows = Vec::with_capacity(list.len());
         for (index, row) in list.iter().enumerate() {
             if self.is_full() {
                 return None;
             }
             let row = self.row(index, |check| match row.as_object() {
-                Some(row) => one(check, row),
+                Some(values) => {
+                    let own = values.get(ROW_ID);
+                    let id = own.and_then(Json::as_str).filter(|id| id.parse::<BlockId>().is_ok());
+                    if own.is_some() && !id.is_some_and(|id| known.insert(id.to_owned())) {
+                        check
+                            .wrong("needs an `_id` of ten lowercase letters and digits that no other row has, or none");
+                        return None;
+                    }
+                    let was = id.and_then(|id| before.get(id));
+                    if was == Some(&row) {
+                        return check.kept(values, |check| drop(one(check, values, None)));
+                    }
+                    let mut out = one(check, values, was.and_then(|was| was.as_object()))?;
+                    if let Some(id) = id {
+                        out.insert(ROW_ID.into(), id.into());
+                    }
+                    Some(out)
+                }
                 None => {
                     check.wrong(format!("must be an object with its fields, not {}", describe(row)));
                     None
@@ -830,8 +902,25 @@ impl Check {
         Some(Json::Array(rows))
     }
 
+    /// Something that is as it was. It isn't checked again, but what is required in it matters when the entry must be complete.
+    fn kept<T: Clone>(&mut self, value: &T, check: impl FnOnce(&mut Self)) -> Option<T> {
+        if self.complete {
+            let before = std::mem::replace(&mut self.only_missing, true);
+            let wrongs = self.wrongs;
+            check(self);
+            (self.only_missing, self.wrongs) = (before, wrongs);
+        }
+        Some(value.clone())
+    }
+
     /// The values of a group or row.
-    fn inside(&mut self, fields: &[Field], values: &Map<String, Json>, layout: Option<&str>) -> Map<String, Json> {
+    fn inside(
+        &mut self,
+        fields: &[Field],
+        values: &Map<String, Json>,
+        was: Option<&Map<String, Json>>,
+        layout: Option<&str>,
+    ) -> Map<String, Json> {
         let mut out = Map::new();
         let mut broken = BTreeSet::new();
         if let Some(layout) = layout {
@@ -849,13 +938,24 @@ impl Check {
             if self.is_full() {
                 break;
             }
-            if layout.is_some() && name == LAYOUT {
+            if (layout.is_some() && name == LAYOUT) || (self.is_in_row() && name == ROW_ID) {
+                continue;
+            }
+            let before = was.and_then(|was| was.get(name));
+            if before == Some(value) {
+                let field = fields.iter().find(|field| field.name == *name);
+                self.kept(value, |check| {
+                    if let Some(field) = field {
+                        check.enter(field, |check| drop(check.value(field, value, None)));
+                    }
+                });
+                out.insert(name.clone(), value.clone());
                 continue;
             }
             match fields.iter().find(|field| field.name == *name) {
                 Some(field) => {
                     let wrongs = self.wrongs;
-                    if let Some(value) = self.enter(field, |check| check.value(field, value)) {
+                    if let Some(value) = self.enter(field, |check| check.value(field, value, before)) {
                         out.insert(name.clone(), value);
                     } else if self.wrongs > wrongs {
                         broken.insert(name.as_str());
@@ -925,6 +1025,6 @@ pub(super) fn color(text: &str) -> Option<String> {
 #[cfg(test)]
 pub(super) fn how_many_wrong(field: &Field, value: &Json) -> usize {
     let mut check = Check::new(false);
-    check.enter(field, |check| check.value(field, value));
+    check.enter(field, |check| check.value(field, value, None));
     check.wrongs
 }

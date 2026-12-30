@@ -4,7 +4,6 @@ use std::collections::BTreeSet;
 
 use componentor_core::content::PostStatus;
 use componentor_core::page::Elements;
-use componentor_core::schema::TYPES;
 use serde_json::{Map, Value as Json, json};
 
 use crate::api;
@@ -19,7 +18,6 @@ pub fn input(elements: &Elements, members: &[(&str, Json)]) -> Json {
         schema.as_object_mut().map(|schema| schema.remove("required"));
     }
     let mut parts = api::schemas(elements);
-    parts["NewField"] = field();
     // There are many, so their names are asked for.
     parts["Icon"] = text("From get_icons: the name of a built-in one, or an id.");
     parts["MenuItemEdit"]["properties"]["icon"] =
@@ -41,7 +39,26 @@ pub fn input(elements: &Elements, members: &[(&str, Json)]) -> Json {
     if !found.is_empty() {
         schema["$defs"] = found.into();
     }
+    say_once(&mut schema, "", &mut BTreeSet::new());
     schema
+}
+
+/// What members with the same name have alike is only said at the first of them.
+fn say_once(schema: &mut Json, name: &str, said: &mut BTreeSet<String>) {
+    match schema {
+        Json::Object(object) => {
+            if let Some(Json::String(says)) = object.get("description")
+                && !said.insert(format!("{name}: {says}"))
+            {
+                object.remove("description");
+            }
+            for (key, value) in object {
+                say_once(value, key, said);
+            }
+        }
+        Json::Array(list) => list.iter_mut().for_each(|value| say_once(value, name, said)),
+        _ => {}
+    }
 }
 
 /// What an AI is told about the elements is in front of it in every conversation, so it's only what it can't do without.
@@ -147,7 +164,7 @@ fn shorten(parts: &mut Json) {
     }
 }
 
-/// One of the parts that the API has, or `NewField`.
+/// One of the parts that the API has.
 pub fn part(name: &str) -> Json {
     json!({ "$ref": format!("{THERE}{name}") })
 }
@@ -208,77 +225,28 @@ fn move_refs(schema: &mut Json, found: &mut Vec<String>) {
     }
 }
 
-/// A field of a new content type.
-fn field() -> Json {
-    let types: Vec<_> = TYPES.into_iter().filter(|name| *name != "page").collect();
-    let number = |about: &str| json!({ "type": "number", "description": about });
-    let fields = || json!({ "type": "array", "items": part("NewField") });
-    api::object(&[
-        (
-            "name",
-            text("Lowercase letters, digits and underscores, starting with a letter."),
-        ),
-        ("type", json!({ "type": "string", "enum": types })),
-        ("label?", text("What people see.")),
-        ("help?", text("What to fill in.")),
-        ("required?", yes_no("Whether an entry needs it before it's published.")),
-        (
-            "default?",
-            json!({ "description": "The value of a new entry, for a simple type." }),
-        ),
-        ("same_in_every_language?", yes_no("Such as a price.")),
-        (
-            "show_when?",
-            api::object(&[
-                ("field", text("Another field next to it.")),
-                (
-                    "is",
-                    json!({ "type": "array", "description": "The values that show this one." }),
-                ),
-            ]),
-        ),
-        ("multiline?", yes_no("For `text`.")),
-        (
-            "max_length?",
-            json!({ "type": "integer", "description": "For `text`." }),
-        ),
-        ("whole?", yes_no("For `number`: no decimals.")),
-        (
-            "min?",
-            number("For `number`, and the fewest rows of `repeater` and `flexible_content`."),
-        ),
-        ("max?", number("The same, for the most. Also for `relation`.")),
-        ("time?", yes_no("For `date`: with a time.")),
-        ("multiple?", yes_no("For `select` and `relation`.")),
-        (
-            "choices?",
-            json!({
-                "type": "array", "description": "For `select`, which needs it.",
-                "items": api::object(&[("value", json!({ "type": "string" })), ("label?", json!({ "type": "string" }))]),
-            }),
-        ),
-        (
-            "to?",
-            json!({ "type": "string", "enum": ["posts", "terms", "users"], "description": "For `relation`, which needs it." }),
-        ),
-        (
-            "only?",
-            json!({
-                "type": "array", "items": { "type": "string" },
-                "description": "For `relation`: the content types or taxonomies it can lead to.",
-            }),
-        ),
-        ("fields?", {
-            let mut fields = fields();
-            fields["description"] = "For `group` and `repeater`, which need it.".into();
-            fields
-        }),
-        (
-            "layouts?",
-            json!({
-                "type": "array", "description": "For `flexible_content`, which needs it: the kinds of rows.",
-                "items": api::object(&[("name", json!({ "type": "string" })), ("label?", json!({ "type": "string" })), ("fields?", fields())]),
-            }),
-        ),
-    ])
+/// One edit of a content type. What a field can have is in front of an AI already, in `create_content_type`, and a place is said
+/// in words.
+pub fn type_edit() -> Json {
+    const PLACE: &str = "`before`, `after`, `start_of` or `end_of`, with a field: `{\"after\": \"days\"}`. The last two are inside it, \
+                         and `null` is the form.";
+    let mut edit = api::schemas(&Elements::none())["ContentTypeEdit"].take();
+    for one in edit["oneOf"].as_array_mut().into_iter().flatten() {
+        let properties = &mut one["properties"];
+        if properties["at"].is_object() {
+            properties["at"] = if properties["do"]["const"] == "add_field" {
+                json!({ "type": "object", "description": PLACE })
+            } else {
+                json!({ "type": "object" })
+            };
+        }
+        if properties["only_inside"].is_object() {
+            properties["only_inside"]["description"] = "No address for its entries: lists still show them.".into();
+        }
+        if properties["do"]["const"] == "add_field" {
+            properties["field"] =
+                json!({ "type": "object", "description": "As one of `fields` in create_content_type." });
+        }
+    }
+    edit
 }

@@ -36,6 +36,13 @@ pub async fn set_up(
     no_contact: bool,
     console: &mut Console,
 ) -> laravel::Result<u8> {
+    // The site makes its database when it starts, and only knows its port once it has. A link from before that could
+    // lead to another port.
+    if componentor_migrations::is_behind().await.unwrap_or_default() && !setup::is_done().await.unwrap_or_default() {
+        console.error("The site hasn't started yet. Start it, wait until it says its address, and run this again.");
+        console.info("If your site doesn't change its database by itself, run `migrate` first.");
+        return Ok(1);
+    }
     if setup::is_done().await? {
         console.error("This site is already set up. Use `login` to sign in to it.");
         return Ok(1);

@@ -1,0 +1,12 @@
+/* Rows that are moved by dragging, wherever there are some: the script is dragging.js. */
+.grip { display: grid; flex: none; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: var(--round); color: var(--soft); cursor: grab; touch-action: none; -webkit-touch-callout: none; }
+.grip:hover { background: var(--block); color: var(--text); }
+.is-dragging, .is-dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+
+/* What is dragged follows the pointer and says where it lands, and a line shows the place. Beside pictures there are other
+   ghosts and lines, for those that are dragged. */
+.ghost.ghost-row { position: fixed; z-index: 60; top: 0; left: 0; width: auto; max-width: 17rem; padding: .5rem .875rem; border-radius: 10px; background: var(--panel); box-shadow: 0 0 0 2px var(--you), var(--shadow-window); pointer-events: none; }
+.ghost-row > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ghost-row small { color: var(--soft); }
+.drop-line.is-fixed { position: fixed; z-index: 50; height: 3px; margin-top: -1.5px; border-radius: 3px; background: var(--you); pointer-events: none; }
+.drop-line.is-fixed::before { content: ""; position: absolute; inset: auto; top: 50%; left: -.375rem; width: .625rem; height: .625rem; border: 3px solid var(--you); border-radius: 50%; background: var(--panel); translate: 0 -50%; }
+@media (prefers-reduced-motion: no-preference) { .ghost.ghost-row { animation: lift-row var(--change) var(--glide); } @keyframes lift-row { from { scale: 1.08; opacity: 0; } } }

@@ -27,6 +27,7 @@ pub mod template;
 pub mod term;
 pub mod text;
 pub mod translation;
+pub(crate) mod type_draft;
 pub mod user;
 
 pub use draft::Draft;

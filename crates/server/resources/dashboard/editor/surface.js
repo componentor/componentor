@@ -21,9 +21,10 @@ const idOf = ({ dataset }) => dataset.block ?? dataset.raw ?? dataset.picture;
 export class Surface {
   /** `changed` is called after every change by the person, `looked` when the selection or the page is another, and
    * `clashed` when something can't be undone, and `shown` when the elements on the screen may be others. `pictures` makes the elements of pictures, shows what they
-   * say, and gets the files that are pasted. */
-  constructor(root, { say, pictures, changed, looked, shown, clashed = () => {} }) {
-    Object.assign(this, { root, pictures, changed, looked, shown, clashed });
+   * say, and gets the files that are pasted. With
+   * `isOnlyText` no picture comes in with what is pasted. */
+  constructor(root, { say, pictures, changed, looked, shown, clashed = () => {}, isOnlyText = false }) {
+    Object.assign(this, { root, pictures, changed, looked, shown, clashed, isOnlyText });
     this.built = new Built({
       say,
       write: (id, words, text) => this.describe(id, words, `words ${text}`),
@@ -642,10 +643,16 @@ export class Surface {
     return line ? { anchor: { id: line.id, offset: 0 }, focus: { id: line.id, offset: 1 } } : this.selection;
   }
 
+  /** What somebody brings from somewhere else, as far as it can be here. */
+  pieceOf(transfer) {
+    const piece = fromTransfer(transfer);
+    return this.isOnlyText ? { ...piece, lines: piece.lines.filter(isText) } : piece;
+  }
+
   paste(event) {
     event.preventDefault();
     this.sync();
-    const piece = fromTransfer(event.clipboardData);
+    const piece = this.pieceOf(event.clipboardData);
     // A program that copies text can add a picture of it, which nobody wants. A picture alone is a file.
     const files = [...event.clipboardData.files];
     if (files.length && !(piece.isRich && piece.lines.length)) {
@@ -685,7 +692,7 @@ export class Surface {
     const range = point ? null : document.caretRangeFromPoint?.(event.clientX, event.clientY);
     const to = point ? this.positionOf(point.offsetNode, point.offset) : range && this.positionOf(range.startContainer, range.startOffset);
     if (!to) return;
-    const piece = fromTransfer(event.dataTransfer);
+    const piece = this.pieceOf(event.dataTransfer);
     const { dragged } = this;
     this.dragged = null;
     this.root.focus();

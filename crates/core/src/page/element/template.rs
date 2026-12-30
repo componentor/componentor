@@ -9,6 +9,7 @@
 //! | `{{ text }}` | A setting. What it says is always escaped. |
 //! | `{{ inside }}` | The elements inside this one. |
 //! | `{{ entries }}` | The same, once for each entry that the element lists. |
+//! | `{{ rows }}`, `{{ formatted }}` | The same, once for each row of a list in a field, and a text with formatting in one. |
 //! | `{{ content }}`, `{{ languages }}` | The content that a template is around, and the links to it in other languages. |
 //! | `{{ t.show }}` | One of the element's own texts, in the language of the page. |
 //! | `{{ symbol.play }}` | An icon that always is the same. |
@@ -17,7 +18,7 @@
 //! | `{{ video.cover }}`, `{{ video.site }}` | What is in its frame until somebody presses it, and the site it plays from. |
 //! | `{% if caption %}…{% else %}…{% end %}` | Only when the setting says something. `{% if not … %}` too. |
 //! | `{% if look is quiet %}` | Only with that choice. |
-//! | `{% if content %}` | Only when there is any. The same with `entries` and `languages`. |
+//! | `{% if content %}` | Only when there is any. The same with `entries`, `rows`, `formatted` and `languages`. |
 //! | `{% if picture.file %}` | Only when the picture is there, and not in the trash. |
 //! | `{% if icon.drawn %}` | Only when the icon is there. One of the site's own can be deleted. |
 //! | `{{ given.title }}`, `{% if given.title %}` | What the element is [given](super::given) when somebody opens the page. |
@@ -170,6 +171,10 @@ pub(crate) enum Put {
 pub(crate) enum Around {
     /// The entries of its list.
     Entries,
+    /// What is inside, once for each row of a list in a field.
+    Rows,
+    /// A text with formatting in a field.
+    Formatted,
     /// The content that a template is around.
     Content,
     /// The other languages of the entry.
@@ -180,6 +185,8 @@ impl Around {
     fn find(name: &str) -> Option<Self> {
         Some(match name {
             "entries" => Self::Entries,
+            "rows" => Self::Rows,
+            "formatted" => Self::Formatted,
             "content" => Self::Content,
             "languages" => Self::Languages,
             _ => return None,

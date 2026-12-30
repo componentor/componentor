@@ -12,11 +12,15 @@
 <!-- from 0.4.0 -->
 - A website builder: drag and drop, code and AI tools change the same page
 <!-- always -->
+<!-- before 0.7.0 -->
+- Custom post types and fields, made by asking an AI tool
+<!-- from 0.7.0 -->
+- Custom post types and fields, made by dragging fields into a form or by asking an AI tool. A design with every field in it is made with one button
+<!-- always -->
 <!-- before 0.5.0 -->
-- Custom post types and fields, made by asking an AI tool. Visitors do not see the fields yet
+- Visitors do not see the fields of those yet
 <!-- from 0.5.0 -->
 - Templates for the header, the footer and what is around each post and page, made in the same builder
-- Custom post types and fields, made by asking an AI tool. Fields are shown where a page or a template puts them
 <!-- always -->
 - AI tools connect through MCP (Model Context Protocol). What they change is marked and can be undone. Tested with Claude Code, and not yet with Claude on the web, ChatGPT or Gemini
 - Access for AI tools that lasts 15 minutes at a time, and no token valid for more than 30 days

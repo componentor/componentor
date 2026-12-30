@@ -7,20 +7,23 @@ const RIM = 12;
 /** The middle of what is dragged isn't a place, and neither is anything in it. */
 const isDragged = (element) => Boolean(drag?.element?.contains(element));
 
+/** Whether what is dragged can be in this one. A field is only where there is one: `within` has those places, and null for the page. */
+const fits = (holder, type) => takes(holder, type) && (!drag?.within || drag.within.includes(holder === page ? null : idOf(holder)));
+
 /** The place that is nearest to a point in the window: in the innermost element there that takes this type, before one of
  * those that are in it, or last. `null` when nothing around the point takes it. */
 function placeAt(x, y, type) {
   const under = document.elementsFromPoint(Math.max(0, Math.min(x, innerWidth - 1)), Math.max(0, Math.min(y, innerHeight - 1)));
   let holder = blockOf(under.find((element) => page.contains(element) && element !== page && !isDragged(element))) ?? page;
-  while (holder !== page && (isDragged(holder) || !takes(holder, type) || isAtRim(holder, x, y, type))) holder = holderOf(holder);
-  if (!takes(holder, type)) return null;
+  while (holder !== page && (isDragged(holder) || !fits(holder, type) || isAtRim(holder, x, y, type))) holder = holderOf(holder);
+  if (!fits(holder, type)) return null;
   return { holder, before: nextAt(holder, x, y) };
 }
 
 /** Close to the edge of a container, it's the place beside it: otherwise nobody could put anything between two that touch. */
 function isAtRim(holder, x, y, type) {
   const around = holderOf(holder);
-  if (!takes(around, type) || !inside(holder).some((one) => !isDragged(one))) return false;
+  if (!fits(around, type) || !inside(holder).some((one) => !isDragged(one))) return false;
   const { left, right, top, bottom } = holder.getBoundingClientRect();
   const [size, from, to] = isAcross(around) ? [right - left, x - left, right - x] : [bottom - top, y - top, bottom - y];
   const rim = Math.min(RIM / state.scale, size / 5);
@@ -45,7 +48,7 @@ function placesFor(type) {
   const all = [];
   const walk = (holder) => {
     const here = inside(holder).filter((one) => !isDragged(one));
-    const isOne = takes(holder, type);
+    const isOne = fits(holder, type);
     for (const child of here) {
       if (isOne) all.push({ holder, before: child });
       if (kindOf(child).holds) walk(child);

@@ -33,6 +33,7 @@ mod depth_review;
 mod edit;
 mod effort;
 mod element;
+mod fields;
 mod flat;
 mod gathered;
 mod linked;
@@ -78,6 +79,7 @@ pub(crate) use effort::turn;
 pub(crate) use element::one_line;
 pub(crate) use element::words;
 pub use element::{About, Elements, Folder, FromPlugins, LANGUAGES, MAX_WORDS, Pack, Wanted, style_schemas};
+pub use fields::{Offer, Shows, design_of_all, design_of_one};
 pub(crate) use gathered::Gathered;
 pub use list::{EntryList, Listed, Order, Which};
 pub use markup::Lines;
@@ -166,9 +168,18 @@ impl BlockId {
 
     /// The id of a copy of `inside`, which is in something whose copy has this id. The same two always give the same
     /// one, on the server and in a browser, unless it's `taken`.
-    fn for_copy_of(self, inside: Self, taken: &BTreeSet<Self>) -> Self {
+    pub(crate) fn for_copy_of(self, inside: Self, taken: &BTreeSet<Self>) -> Self {
+        Self::out_of(self.0.iter().chain(&inside.0), taken)
+    }
+
+    /// The id of something that is known by its `place`, always the same one unless it's `taken`.
+    pub(crate) fn for_place(place: &str, taken: &BTreeSet<Self>) -> Self {
+        Self::out_of(place.as_bytes(), taken)
+    }
+
+    fn out_of<'a>(bytes: impl IntoIterator<Item = &'a u8>, taken: &BTreeSet<Self>) -> Self {
         let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-        for byte in self.0.iter().chain(&inside.0) {
+        for byte in bytes {
             hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3);
         }
         loop {
@@ -307,6 +318,12 @@ impl Element {
     #[must_use]
     pub fn named(&self) -> Option<&str> {
         self.style.get(style::NAMED)?.as_str()
+    }
+
+    /// Whether somebody has chosen anything about its look.
+    #[must_use]
+    pub fn has_style(&self) -> bool {
+        !self.style.is_empty()
     }
 
     /// Whether the site has this element. One that it doesn't have is kept, but nobody can change its settings.
