@@ -43,7 +43,9 @@ export default defineConfig({
   // A test that only passes sometimes is a bug, in the parts or in the test. So no second chances.
   retries: 0,
   workers: inCi ? Math.min(availableParallelism(), 4) : '50%',
-  timeout: 60_000,
+  // For a whole test, which can open five windows. What each step may take is below, and is the same everywhere. A machine that others
+  // use too can need twice as long as the day before, and that says nothing about the parts.
+  timeout: inCi ? 180_000 : 60_000,
   expect: { timeout: 15_000 },
   reporter: 'list',
   // Only the tests of the motion ask for it.

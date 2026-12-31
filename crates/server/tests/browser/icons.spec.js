@@ -143,65 +143,69 @@ test('files that are chosen before the page is ready go too', async ({ page, bro
 });
 
 for (const [how, size] of [['wide screen', { width: 1280, height: 800 }], ['phone', PHONE]]) {
-  test(`icons are brought where one is chosen, and shown to visitors, on a ${how}`, async ({ page, browserName }) => {
-    await join(page, browserName, 'editor', 'Ida Icon');
-    await page.setViewportSize(size);
-    const items = [{ address: '/bread', names: { en: 'Bread' } }, { address: '/cart', names: { en: 'Cart' }, icon: 'cart' }];
-    const menu = await api(page, 'POST', '/menus', { name: `Menu ${crypto.randomUUID().slice(0, 8)}`, items });
-    await page.goto(`/dashboard/menus/${menu.id}`);
-    const { dialog, picker } = await choose(page);
-    const name = unique();
-    const files = [zip(`${name}.zip`, [line(), filled(), colors()])];
-    if (size === PHONE) await picker.locator('[data-if-icon] [type=file]').setInputFiles(files);
-    else await drop(page, files);
-    const said = picker.locator('[data-icons-said]');
-    await expect(said).toHaveText(`3 new icons are in “${name}”.`);
-    await expect(said.locator('.error')).toHaveCount(0);
-    const set = picker.getByRole('region', { name });
-    await expect(set.getByRole('button')).toHaveCount(3);
-    await expect(set).toBeInViewport();
-    // Theirs are before the built-in ones.
-    await expect(picker.getByRole('region').last()).toHaveAccessibleName('Built-in');
-    await check(page, 'menu-icons-own', { widths: [size.width] });
-    await picker.getByRole('searchbox').fill('sun flo');
-    await expect(set.getByRole('button')).toHaveCount(1);
-    await set.getByRole('button', { name: 'Sun flower' }).click();
-    await expect(picker).toBeHidden();
-    await expect(dialog.locator('[data-chosen]').filter({ hasText: 'Icon' }).locator('bdi')).toHaveText('Sun flower');
-    await dialog.getByRole('button', { name: 'Save' }).click();
-    await expect(dialog).toBeHidden();
-    await expect(page.locator('.tree-open').first().locator('circle')).toHaveCount(2);
+  test.describe(() => {
+    // The page opens like this. Firefox has waited for ever for a page that got another size right after it opened.
+    test.use({ viewport: size });
 
-    await page.goto(`/dashboard/menus/${menu.id}/preview`);
-    if (size === PHONE) await page.locator('.open-menu').click();
-    const link = page.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: 'Bread' });
-    await expect(link.locator('svg')).toBeVisible();
-    // It has the colors that it came with, because its gradient has one name everywhere it's asked for.
-    expect(await link.locator('svg').evaluate((icon) => {
-      const [painted] = icon.querySelectorAll('circle');
-      const id = getComputedStyle(painted).fill.match(/#([\w-]+)/)[1];
-      return document.querySelectorAll(`[id="${id}"]`).length;
-    })).toBe(1);
-    const box = await link.locator('svg').boundingBox();
-    expect(box.width).toBeGreaterThan(12);
-    expect(Math.abs(box.width - box.height)).toBeLessThan(1);
-    expect(await page.evaluate(() => window.wasRun)).toBeUndefined();
+    test(`icons are brought where one is chosen, and shown to visitors, on a ${how}`, async ({ page, browserName }) => {
+      await join(page, browserName, 'editor', 'Ida Icon');
+      const items = [{ address: '/bread', names: { en: 'Bread' } }, { address: '/cart', names: { en: 'Cart' }, icon: 'cart' }];
+      const menu = await api(page, 'POST', '/menus', { name: `Menu ${crypto.randomUUID().slice(0, 8)}`, items });
+      await page.goto(`/dashboard/menus/${menu.id}`);
+      const { dialog, picker } = await choose(page);
+      const name = unique();
+      const files = [zip(`${name}.zip`, [line(), filled(), colors()])];
+      if (size === PHONE) await picker.locator('[data-if-icon] [type=file]').setInputFiles(files);
+      else await drop(page, files);
+      const said = picker.locator('[data-icons-said]');
+      await expect(said).toHaveText(`3 new icons are in “${name}”.`);
+      await expect(said.locator('.error')).toHaveCount(0);
+      const set = picker.getByRole('region', { name });
+      await expect(set.getByRole('button')).toHaveCount(3);
+      await expect(set).toBeInViewport();
+      // Theirs are before the built-in ones.
+      await expect(picker.getByRole('region').last()).toHaveAccessibleName('Built-in');
+      await check(page, 'menu-icons-own', { widths: [size.width] });
+      await picker.getByRole('searchbox').fill('sun flo');
+      await expect(set.getByRole('button')).toHaveCount(1);
+      await set.getByRole('button', { name: 'Sun flower' }).click();
+      await expect(picker).toBeHidden();
+      await expect(dialog.locator('[data-chosen]').filter({ hasText: 'Icon' }).locator('bdi')).toHaveText('Sun flower');
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      await expect(dialog).toBeHidden();
+      await expect(page.locator('.tree-open').first().locator('circle')).toHaveCount(2);
 
-    // Without the icon, the item is its name.
-    await page.goto('/dashboard/icons');
-    const { sets } = await api(page, 'GET', '/icon-sets');
-    const { id } = sets.find((one) => one.name === name);
-    await page.goto(`/dashboard/icons/${id}/delete`);
-    await expect(page.locator('.used')).toContainText(menu.name);
-    await press(page, 'Delete for good');
-    // Leaving before the answer could break it off.
-    await expect(page).toHaveURL(/\/dashboard\/icons(\?|$)/);
-    await page.goto(`/dashboard/menus/${menu.id}`);
-    await expect(page.locator('.tree-open').first().locator('circle')).toHaveCount(0);
-    await page.goto(`/dashboard/menus/${menu.id}/preview`);
-    if (size === PHONE) await page.locator('.open-menu').click();
-    await expect(link).toHaveText('Bread');
-    await expect(link.locator('svg')).toHaveCount(0);
+      await page.goto(`/dashboard/menus/${menu.id}/preview`);
+      if (size === PHONE) await page.locator('.open-menu').click();
+      const link = page.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: 'Bread' });
+      await expect(link.locator('svg')).toBeVisible();
+      // It has the colors that it came with, because its gradient has one name everywhere it's asked for.
+      expect(await link.locator('svg').evaluate((icon) => {
+        const [painted] = icon.querySelectorAll('circle');
+        const id = getComputedStyle(painted).fill.match(/#([\w-]+)/)[1];
+        return document.querySelectorAll(`[id="${id}"]`).length;
+      })).toBe(1);
+      const box = await link.locator('svg').boundingBox();
+      expect(box.width).toBeGreaterThan(12);
+      expect(Math.abs(box.width - box.height)).toBeLessThan(1);
+      expect(await page.evaluate(() => window.wasRun)).toBeUndefined();
+
+      // Without the icon, the item is its name.
+      await page.goto('/dashboard/icons');
+      const { sets } = await api(page, 'GET', '/icon-sets');
+      const { id } = sets.find((one) => one.name === name);
+      await page.goto(`/dashboard/icons/${id}/delete`);
+      await expect(page.locator('.used')).toContainText(menu.name);
+      await press(page, 'Delete for good');
+      // Leaving before the answer could break it off.
+      await expect(page).toHaveURL(/\/dashboard\/icons(\?|$)/);
+      await page.goto(`/dashboard/menus/${menu.id}`);
+      await expect(page.locator('.tree-open').first().locator('circle')).toHaveCount(0);
+      await page.goto(`/dashboard/menus/${menu.id}/preview`);
+      if (size === PHONE) await page.locator('.open-menu').click();
+      await expect(link).toHaveText('Bread');
+      await expect(link.locator('svg')).toHaveCount(0);
+    });
   });
 }
 
@@ -254,92 +258,95 @@ test('the website builder has the same built-in icons, with a search', async ({ 
 });
 
 for (const [how, size] of [['wide screen', { width: 1440, height: 900 }], ['phone', PHONE]]) {
-  test(`icons are brought and chosen in the website builder, on a ${how}`, async ({ page, browserName }) => {
-    const isPhone = size === PHONE;
-    const root = [element('button', { text: 'Order', link: '/order' }), element('icon', { icon: 'wheat', description: 'Baked today' })];
-    const built = await build(page, browserName, { root });
-    await page.setViewportSize(size);
-    const order = built.canvas.locator('a', { hasText: 'Order' });
-    const openPanel = () => isPhone && page.locator('[data-sheet-for="panel"]').click();
-    await order.click();
-    await openPanel();
-    const field = built.panel.getByLabel('Icon', { exact: true });
-    await expect(field).toHaveText('None');
-    await field.click();
-    const window = page.locator('.build-icons:popover-open');
-    const name = unique();
-    const files = [zip(`${name}.zip`, [line(), filled(), colors(), hostile()])];
-    if (isPhone) await window.locator('[type=file]').setInputFiles(files);
-    else {
-      // In one go, because the pointer of the test isn't dragging anything, and a pointer that moves ends it.
-      const ghost = await window.evaluate((place, [{ name: called, bytes }]) => {
-        const dataTransfer = new DataTransfer();
-        dataTransfer.items.add(new File([Uint8Array.from(atob(bytes), (letter) => letter.charCodeAt(0))], called));
-        const { left, top } = place.getBoundingClientRect();
-        const event = (type) => new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer, clientX: left + 40, clientY: top + 40 });
-        place.dispatchEvent(event('dragover'));
-        const drawn = document.querySelector('.ghost-files');
-        const seen = { isAbove: place.contains(drawn), isSeen: Boolean(drawn?.checkVisibility()) };
-        place.dispatchEvent(event('drop'));
-        return seen;
-      }, files.map(({ name: called, buffer }) => ({ name: called, bytes: buffer.toString('base64') })));
-      // What is dragged is seen, also over this window.
-      expect(ghost).toEqual({ isAbove: true, isSeen: true });
-      await expect(page.locator('.ghost')).toHaveCount(0);
-    }
-    const said = window.locator('[data-icons-said]');
-    await expect(said).toContainText(`3 new icons are in “${name}”.`);
-    await expect(said).toContainText('isn’t safe: free-icon.svg.');
-    await expect(said.locator('.error')).toHaveCount(0);
-    const set = window.getByRole('region', { name });
-    await expect(set.getByRole('button')).toHaveCount(3);
-    await expect(window.getByRole('region').last()).toHaveAccessibleName('Built-in');
-    await check(page, 'build-icons-own', { widths: [size.width] });
-    await window.getByRole('searchbox').fill('sun flo');
-    await expect(set.getByRole('button')).toHaveCount(1);
-    await expect(window.getByRole('region', { name: 'Built-in' })).toBeHidden();
-    await window.getByRole('searchbox').fill('nothing like this');
-    await expect(window).toContainText('Nothing found.');
-    await window.getByRole('searchbox').fill('sun flo');
-    await set.getByRole('button', { name: 'Sun flower' }).click();
-    await expect(window).toBeHidden();
-    await expect(field).toHaveText('Sun flower');
-    await expect(field.locator('circle')).toHaveCount(2);
-    // It's there in the frame before anything is saved, in its own colors.
-    await expect(order.locator('circle')).toHaveCount(2);
-    await built.saved();
+  test.describe(() => {
+    test.use({ viewport: size });
 
-    // Undo and redo know it too.
-    if (!isPhone) {
-      await page.keyboard.press('Escape');
-      await page.getByRole('button', { name: 'Undo', exact: true }).click();
-      await expect(order.locator('svg')).toHaveCount(0);
-      await page.getByRole('button', { name: 'Redo', exact: true }).click();
+    test(`icons are brought and chosen in the website builder, on a ${how}`, async ({ page, browserName }) => {
+      const isPhone = size === PHONE;
+      const root = [element('button', { text: 'Order', link: '/order' }), element('icon', { icon: 'wheat', description: 'Baked today' })];
+      const built = await build(page, browserName, { root });
+      const order = built.canvas.locator('a', { hasText: 'Order' });
+      const openPanel = () => isPhone && page.locator('[data-sheet-for="panel"]').click();
+      await order.click();
+      await openPanel();
+      const field = built.panel.getByLabel('Icon', { exact: true });
+      await expect(field).toHaveText('None');
+      await field.click();
+      const window = page.locator('.build-icons:popover-open');
+      const name = unique();
+      const files = [zip(`${name}.zip`, [line(), filled(), colors(), hostile()])];
+      if (isPhone) await window.locator('[type=file]').setInputFiles(files);
+      else {
+        // In one go, because the pointer of the test isn't dragging anything, and a pointer that moves ends it.
+        const ghost = await window.evaluate((place, [{ name: called, bytes }]) => {
+          const dataTransfer = new DataTransfer();
+          dataTransfer.items.add(new File([Uint8Array.from(atob(bytes), (letter) => letter.charCodeAt(0))], called));
+          const { left, top } = place.getBoundingClientRect();
+          const event = (type) => new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer, clientX: left + 40, clientY: top + 40 });
+          place.dispatchEvent(event('dragover'));
+          const drawn = document.querySelector('.ghost-files');
+          const seen = { isAbove: place.contains(drawn), isSeen: Boolean(drawn?.checkVisibility()) };
+          place.dispatchEvent(event('drop'));
+          return seen;
+        }, files.map(({ name: called, buffer }) => ({ name: called, bytes: buffer.toString('base64') })));
+        // What is dragged is seen, also over this window.
+        expect(ghost).toEqual({ isAbove: true, isSeen: true });
+        await expect(page.locator('.ghost')).toHaveCount(0);
+      }
+      const said = window.locator('[data-icons-said]');
+      await expect(said).toContainText(`3 new icons are in “${name}”.`);
+      await expect(said).toContainText('isn’t safe: free-icon.svg.');
+      await expect(said.locator('.error')).toHaveCount(0);
+      const set = window.getByRole('region', { name });
+      await expect(set.getByRole('button')).toHaveCount(3);
+      await expect(window.getByRole('region').last()).toHaveAccessibleName('Built-in');
+      await check(page, 'build-icons-own', { widths: [size.width] });
+      await window.getByRole('searchbox').fill('sun flo');
+      await expect(set.getByRole('button')).toHaveCount(1);
+      await expect(window.getByRole('region', { name: 'Built-in' })).toBeHidden();
+      await window.getByRole('searchbox').fill('nothing like this');
+      await expect(window).toContainText('Nothing found.');
+      await window.getByRole('searchbox').fill('sun flo');
+      await set.getByRole('button', { name: 'Sun flower' }).click();
+      await expect(window).toBeHidden();
+      await expect(field).toHaveText('Sun flower');
+      await expect(field.locator('circle')).toHaveCount(2);
+      // It's there in the frame before anything is saved, in its own colors.
       await expect(order.locator('circle')).toHaveCount(2);
       await built.saved();
-      // The code names it by its id, and says what it's called.
-      await page.keyboard.press(`${MOD}+e`);
-      await expect(built.code).toHaveValue(/icon="[0-9a-f-]{36}"/);
-    }
 
-    // Opened again, it's known. When it's deleted, the words are left.
-    await page.reload();
-    await expect(page.locator('c-builder[data-ready]')).toBeAttached();
-    await expect(order.locator('circle')).toHaveCount(2);
-    const { sets } = await api(page, 'GET', '/icon-sets');
-    const { id } = sets.find((one) => one.name === name);
-    await page.goto(`/dashboard/icons/${id}/delete`);
-    await expect(page.locator('.used')).toContainText('Our bakery');
-    await press(page, 'Delete for good');
-    // Leaving before the answer could break it off.
-    await expect(page).toHaveURL(/\/dashboard\/icons(\?|$)/);
-    await page.goto(`/dashboard/entries/${built.id}/build`);
-    await expect(page.locator('c-builder[data-ready]')).toBeAttached();
-    await expect(order).toHaveText('Order');
-    await expect(order.locator('svg')).toHaveCount(0);
-    await order.click();
-    await openPanel();
-    await expect(field).toHaveText('The icon is deleted');
+      // Undo and redo know it too.
+      if (!isPhone) {
+        await page.keyboard.press('Escape');
+        await page.getByRole('button', { name: 'Undo', exact: true }).click();
+        await expect(order.locator('svg')).toHaveCount(0);
+        await page.getByRole('button', { name: 'Redo', exact: true }).click();
+        await expect(order.locator('circle')).toHaveCount(2);
+        await built.saved();
+        // The code names it by its id, and says what it's called.
+        await page.keyboard.press(`${MOD}+e`);
+        await expect(built.code).toHaveValue(/icon="[0-9a-f-]{36}"/);
+      }
+
+      // Opened again, it's known. When it's deleted, the words are left.
+      await page.reload();
+      await expect(page.locator('c-builder[data-ready]')).toBeAttached();
+      await expect(order.locator('circle')).toHaveCount(2);
+      const { sets } = await api(page, 'GET', '/icon-sets');
+      const { id } = sets.find((one) => one.name === name);
+      await page.goto(`/dashboard/icons/${id}/delete`);
+      await expect(page.locator('.used')).toContainText('Our bakery');
+      await press(page, 'Delete for good');
+      // Leaving before the answer could break it off.
+      await expect(page).toHaveURL(/\/dashboard\/icons(\?|$)/);
+      await page.goto(`/dashboard/entries/${built.id}/build`);
+      await expect(page.locator('c-builder[data-ready]')).toBeAttached();
+      await expect(order).toHaveText('Order');
+      await expect(order.locator('svg')).toHaveCount(0);
+      await order.click();
+      await openPanel();
+      await expect(field).toHaveText('The icon is deleted');
+    });
   });
 }
 
