@@ -545,6 +545,9 @@ async fn a_server_that_can_not_do_it_says_what_to_do(app: Application) {
         ann.post("/dashboard/profile/look", &[("language", language), ("theme", "")])
             .await;
         for unable in updates::Unable::ALL {
+            if unable == updates::Unable::Host {
+                continue;
+            }
             let mut updates = world.updates();
             updates.programs = Err(unable);
             app.swap(updates);
@@ -561,6 +564,36 @@ async fn a_server_that_can_not_do_it_says_what_to_do(app: Application) {
     }
     assert_eq!(world.place.fetched.load(Ordering::SeqCst), 0);
     ann.get(PAGE).await.assert_see("Raskere.");
+}
+
+fn with_a_host() -> Application {
+    app::testing::configure()
+        .with_env("COMPONENTOR_UPDATES_BY_HOST", "true")
+        .create()
+}
+
+/// Where somebody runs the site for its owner, the page only says so, and the site asks nobody.
+#[laravel::test(app = with_a_host)]
+async fn a_host_does_it_for_the_site(app: Application) {
+    let mut ann = ann(&app).await;
+    ann.sign_in().await;
+    for (language, says) in [
+        ("en", "updates the site for you"),
+        ("nb", "oppdaterer nettstedet for deg"),
+    ] {
+        ann.post("/dashboard/profile/look", &[("language", language), ("theme", "")])
+            .await;
+        let page = ann.get(PAGE).await;
+        page.assert_ok()
+            .assert_see(says)
+            .assert_dont_see("action=\"/dashboard/updates")
+            .assert_dont_see("docker pull");
+    }
+    let updates = app.resolve::<Updates>().await;
+    let status = updates.status().await.unwrap();
+    assert_eq!((status.unable, status.is_offered), (Some(updates::Unable::Host), false));
+    ann.post(PAGE, &[("version", "90.1.0")]).await.assert_redirect_to(PAGE);
+    assert!(updates.status().await.unwrap().now.is_none());
 }
 
 /// Two servers with one folder: when one has written down a switch, the other one stops too.

@@ -6,9 +6,10 @@
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use componentor_hosting_wire::{HOLDS_FOR, Report, Seen, State, Wish, Wished, Wishes};
+use componentor_hosting_wire::{About, HOLDS_FOR, Report, Seen, State, Wish, Wished, Wishes};
 use laravel::db::{self, col, values};
 use laravel::str::Uuid;
+use laravel::time::Timestamp;
 use tokio::sync::watch;
 use tokio::time::{Instant, timeout};
 
@@ -17,6 +18,9 @@ use crate::people;
 
 /// How often a waiting answer looks at the database, for changes that another copy of the app made.
 const LOOKS_AGAIN: Duration = Duration::from_secs(2);
+
+/// As the column has room for.
+const LONGEST_VERSION: usize = 64;
 
 static CHANGES: LazyLock<watch::Sender<()>> = LazyLock::new(|| watch::Sender::new(()));
 
@@ -104,6 +108,9 @@ pub async fn hear(report: &Report) -> laravel::Result<()> {
         if is_new && seen.round >= site.state_round {
             has_changed |= note(site, seen, port).await?;
         }
+        if let Some(about) = &seen.about {
+            note_about(site, about).await?;
+        }
         if site.wish() == Wish::Gone && seen.round == site.round && seen.state == State::Nothing {
             has_changed |= forget(site.id, site.round).await?;
         }
@@ -111,6 +118,24 @@ pub async fn hear(report: &Report) -> laravel::Result<()> {
     if has_changed {
         announce();
     }
+    Ok(())
+}
+
+/// Only staff see this, so nobody waits for it.
+async fn note_about(site: &HostedSite, about: &About) -> laravel::Result<()> {
+    let version = about
+        .version
+        .as_deref()
+        .filter(|version| version.len() <= LONGEST_VERSION);
+    let copied_at = about.copied_at.and_then(|at| Timestamp::from_second(at).ok());
+    let copy_bytes = about.copy_bytes.and_then(|bytes| i64::try_from(bytes).ok());
+    if (version, copied_at, copy_bytes) == (site.version.as_deref(), site.copied_at, site.copy_bytes) {
+        return Ok(());
+    }
+    table()
+        .filter(col("id").eq(site.id))
+        .update(values! { version: version, copied_at: copied_at, copy_bytes: copy_bytes })
+        .await?;
     Ok(())
 }
 

@@ -177,14 +177,14 @@ pub const TOOLS: [Tool; 31] = [
         name: "list_elements",
         title: "See what pages are made of",
         description: "The elements that a page can have, and how a page is written as text. With `element`, such as `button`, \
-                      everything about that one: its settings, what its `style` can say, and an example.",
+                      everything about that one: its settings, what its `style` and `motion` can say, and an example.",
         effect: Effect::Reads,
         does: Does::Elements,
     },
     Tool {
         name: "get_design",
         title: "Look at the design",
-        description: "The design of the site: the tokens for colors, letters, sizes, room and corners, its named styles, and the \
+        description: "The design of the site: the tokens for colors, letters, sizes, room, corners and motion, its named styles, and the \
                       sections that are made already. With `section`, the text of one of those, for write_page. Use these, so \
                       that a page looks like the rest of the site. You can't change the design.",
         effect: Effect::Reads,

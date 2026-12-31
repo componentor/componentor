@@ -6,11 +6,15 @@ import { contrast } from './looks.js';
 
 const AWAY = 'M6.500 6.500l11 11M17.500 6.500l-11 11';
 /** The order that people think of them in. */
-const GROUPS = ['color', 'font', 'radius', 'size', 'space', 'width', 'shadow'];
+const GROUPS = ['color', 'font', 'radius', 'size', 'space', 'width', 'shadow', 'motion'];
+/** What is one thing for people, and a few groups of tokens. */
+const TOGETHER = { motion: ['pages', 'strength', 'speed', 'delay'] };
 const PARTS = ['light', 'dark', 'from', 'to', 'down', 'blur', 'strength'];
 /** What most people change is open from the beginning. */
 const OPEN = ['color', 'font', 'radius'];
-const FONTS = ['sans', 'serif', 'system', 'mono'];
+const CHOICES = { font: ['sans', 'serif', 'system', 'mono'], pages: ['none', 'fade', 'grow'] };
+/** Those that are a whole number: hundredths of what is usual, and milliseconds. */
+const WHOLE = ['strength', 'speed', 'delay'];
 /** Colors that are read on each other, with the least contrast that everybody can read. */
 const READ_ON = [['text', 'page'], ['soft', 'page'], ['faint', 'page'], ['text', 'surface'], ['on-accent', 'accent']];
 const LEAST = 4.5;
@@ -33,8 +37,9 @@ export class Tokens {
   build() {
     this.fields = [];
     const groups = GROUPS.map((group) => {
-      const tokens = this.design.now.tokens[group];
-      const all = make('details', { open: OPEN.includes(group) }, make('summary', {}, this.say(`design-${group}`)), ...(group === 'color' ? [this.columns()] : []), ...tokens.map((token) => this.field(group, token)));
+      const fieldsOf = (one) => this.design.now.tokens[one].map((token) => this.field(one, token));
+      const fields = TOGETHER[group]?.flatMap((one) => [make('div', { className: 'build-token-group' }, make('h3', { className: 'field-label' }, this.say(`design-${one}`)), make('p', { className: 'help' }, this.say(`design-${one}-help`))), ...fieldsOf(one)]) ?? fieldsOf(group);
+      const all = make('details', { open: OPEN.includes(group) }, make('summary', {}, this.say(`design-${group}`)), ...(group === 'color' ? [this.columns()] : []), ...fields);
       all.dataset.group = group;
       return all;
     });
@@ -105,19 +110,19 @@ export class Tokens {
         },
       };
     }
-    if (group === 'font') {
-      const made = select({ id, choices: FONTS.map((value) => ({ value, label: this.say(`design-font-${value}`) })), none: '', changed: send });
+    if (CHOICES[group]) {
+      const made = select({ id, choices: CHOICES[group].map((value) => ({ value, label: this.say(`design-${group}-${value}`) })), none: '', changed: send });
       const input = made.element.querySelector('select');
       input.options[0].remove();
       input.setAttribute('aria-label', says);
       return made;
     }
-    const isShare = part === 'strength';
+    const isWhole = part === 'strength' || WHOLE.includes(group);
     const key = this.keyOf(token, part);
     const made = whole({
       id,
       changed: send,
-      read: (typed) => (isShare ? (/^\d+$/.test(typed) ? Number(typed) : undefined) : isLength(typed.replace(',', '.')) ? typed.replace(',', '.') : undefined),
+      read: (typed) => (isWhole ? (/^\d+$/.test(typed) ? Number(typed) : undefined) : isLength(typed.replace(',', '.')) ? typed.replace(',', '.') : undefined),
       wrong: (typed) => {
         if (typed === null) this.waiting.drop(key);
         else {

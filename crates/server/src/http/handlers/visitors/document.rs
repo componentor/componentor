@@ -3,6 +3,9 @@
 //! **The CSS is in the page, all of it** (record 0005, "As built"). So the HTML and the CSS that somebody gets are always
 //! made at the same time from the same things. There's no moment, and no server beside this one, that can mix a new page
 //! with an old look. A page that has been open for a week, or that a cache has kept, needs nothing more either.
+//!
+//! **Most pages have no script.** One where something waits to be seen has the few lines for that in it too, and its policy
+//! allows those and no others.
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -11,7 +14,7 @@ use std::sync::LazyLock;
 use base64::Engine as _;
 use base64::prelude::BASE64_STANDARD;
 use componentor_core::design::Design;
-use componentor_core::page::Rendered;
+use componentor_core::page::{Rendered, between_pages};
 use laravel::prelude::*;
 use serde::Serialize;
 use sha2::{Digest as _, Sha256};
@@ -33,6 +36,7 @@ fn look(design: &Design, has_more: bool, css: &str) -> String {
     let menus = if has_more { MENUS.as_str() } else { "" };
     let mut all = String::with_capacity(BASE.len() + menus.len() + css.len() + 2_048);
     let _ = write!(all, "{LAYERS}@layer base{{{}{}{menus}}}{css}", design.to_css(), *BASE);
+    all.push_str(&between_pages(design));
     all
 }
 
@@ -60,7 +64,7 @@ fn short(css: &str) -> String {
 #[derive(Debug, Clone)]
 pub struct Document {
     pub html: String,
-    /// Its `Content-Security-Policy`: only this look, and only the websites of the videos that are on it.
+    /// Its `Content-Security-Policy`: only this look and this script, and only the websites of the videos that are on it.
     pub policy: String,
     /// Another visitor can get something else, so nobody keeps it.
     pub is_for_one: bool,
@@ -79,7 +83,10 @@ impl Document {
     ) -> laravel::Result<Self> {
         let look = look(design, has_more, &rendered.css);
         let hash = BASE64_STANDARD.encode(Sha256::digest(&look));
-        let page = view(format!("server::site.{name}"), data! { page => data, look => look });
+        let page = view(
+            format!("server::site.{name}"),
+            data! { page => data, look => look, script => rendered.script },
+        );
         let html = page.with_value("t", language.for_templates()).render()?.into_string();
         let mut policy = format!(
             "default-src 'none'; style-src 'sha256-{hash}'; font-src 'self'; img-src 'self'; base-uri 'none'; \
@@ -87,6 +94,10 @@ impl Document {
             // A form of a plugin comes to this site, and to nobody else.
             if rendered.has_forms { "'self'" } else { "'none'" }
         );
+        if !rendered.script.is_empty() {
+            let hash = BASE64_STANDARD.encode(Sha256::digest(rendered.script));
+            let _ = write!(policy, "; script-src 'sha256-{hash}'");
+        }
         let outside: BTreeSet<&str> = rendered.outside.iter().map(String::as_str).collect();
         if !outside.is_empty() {
             policy.push_str("; frame-src");

@@ -392,7 +392,7 @@ impl Plugins {
 
     /// The elements of a plugin that doesn't run. Without them, its pages are as if it wasn't there.
     async fn only_elements(&self, entry: &Entry) -> laravel::Result<Own> {
-        if entry.signer == store::NOBODY && !self.may_be_unsigned {
+        if self.may_run(&entry.signer).is_err() {
             return Ok(Own::default());
         }
         let package = store::package(entry, self.version).await?;
@@ -450,8 +450,9 @@ impl Plugins {
 
     /// Check a plugin again from the beginning, and start it. With `tries`, it must also answer its own examples.
     async fn start(&self, entry: &Entry, tries: bool) -> laravel::Result<Result<(Running, Own), Why>> {
-        if entry.signer == store::NOBODY && !self.may_be_unsigned {
-            return Ok(Err(Why::new("unsigned", "nobody has signed it")));
+        if let Err(why) = self.may_run(&entry.signer) {
+            let signer = format!("it is signed by {}", entry.signer);
+            return Ok(Err(Why::new(why, signer)));
         }
         let package = match store::package(entry, self.version).await? {
             Ok(package) => package,

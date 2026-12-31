@@ -8,7 +8,7 @@
 //! | Link | `field.shop`, an address, and `field.shop.text` |
 //! | Text with formatting | `field.story`, for the element that shows one |
 //! | One other entry, term or person | `field.baker`, what it's called, and for an entry `field.baker.link` and `field.baker.picture` |
-//! | Group | What is in it: `field.address.street` |
+//! | Group | What is in it: `field.address.street`, and `field.address`, which is the name of the group and only there when something in it is |
 //! | List, gallery, several others | `field.stops`, for the element that shows its rows. In there: `row.day`, `row.picture`, `row.title` |
 //! | Mixed list | The same, with the kind of row in the names: `row.quote.words`. What a row of another kind has isn't there |
 
@@ -49,7 +49,7 @@ pub struct Offer {
     pub label: String,
     /// The groups and kinds of row that it's in, from the outermost.
     pub within: Vec<String>,
-    /// What it is of the field: `link`, `picture`, `text`, `label`, `title` or `kind`. Empty for the field itself.
+    /// What it is of the field: `link`, `picture`, `text`, `label`, `title`, `kind` or `group`. Empty for the field itself.
     pub part: &'static str,
     /// What takes it.
     pub shows: Shows,
@@ -90,6 +90,9 @@ impl Offer {
         json
     }
 }
+
+/// The part of a group that is its name.
+const GROUP: &str = "group";
 
 /// Fields that say something about the entry to others, or that have a place of their own on every page.
 const OTHERS: [&str; 6] = [
@@ -169,6 +172,13 @@ fn offers<'a>(fields: impl IntoIterator<Item = &'a Field>, before: &str, within:
                 put("", Shows::Rows(rows));
             }
             FieldType::Group(fields) => {
+                found.push(Offer {
+                    name: format!("{before}{}", field.name),
+                    label: field.label.clone(),
+                    within: within.to_vec(),
+                    part: GROUP,
+                    shows: words,
+                });
                 let within: Vec<_> = within.iter().chain([&field.label]).cloned().collect();
                 offers(fields, &format!("{before}{}.", field.name), &within, found);
             }
@@ -198,7 +208,11 @@ fn filled(ty: &str, props: Json, from: Json) -> Json {
 
 /// The label in front of a value. A brace in it would begin another value.
 fn label(offer: &Offer) -> String {
-    offer.label.replace(['{', '}'], "").trim().to_owned()
+    plain(&offer.label)
+}
+
+fn plain(name: &str) -> String {
+    name.replace(['{', '}'], "").trim().to_owned()
 }
 
 /// What to put on a page to show one thing. `level` is that of the headings in it. `None` for what goes with something else, or isn't to look at.
@@ -211,6 +225,11 @@ fn element(offer: &Offer, all: &[Offer], is_labelled: bool, level: u8) -> Option
         // The name of a yes or no says it, and only when it's so.
         (Shows::Text { .. }, "") if has("label") => return None,
         (Shows::Text { .. }, "label" | "title") => text(value),
+        (Shows::Text { .. }, GROUP) => filled(
+            "core/heading",
+            json!({ "level": level, "text": "" }),
+            json!({ "text": value }),
+        ),
         (Shows::Text { .. }, "") => {
             let is_long = offer.shows == Shows::Text { is_long: true };
             let says = if is_labelled && !is_long && !label.is_empty() {
@@ -253,18 +272,21 @@ fn rows(offer: &Offer, row: &[Offer], level: u8) -> Json {
         [first, ..] if first.part == "title" && first.label.is_empty() => vec![first.clone()],
         all => all.to_vec(),
     };
-    let is_short = |one: &&Offer| one.shows == Shows::Text { is_long: false } && one.part != "kind";
+    let is_short = |one: &&Offer| one.shows == Shows::Text { is_long: false } && !["kind", GROUP].contains(&one.part);
     let is_mixed = row.first().is_some_and(|first| first.part == "kind");
     let is_long = !is_mixed && !row.iter().all(|one| is_short(&one));
     let title = row
         .first()
         .filter(|first| is_long && first.part.is_empty() && is_short(first));
-    let texts: Vec<_> = row.iter().skip(title.iter().len()).filter(is_short).collect();
+    let all: Vec<&Offer> = row.iter().skip(title.iter().len()).collect();
+    let (in_a_group, alone) = by_group(&all);
+    let (groups, alone): (Vec<&Offer>, Vec<&Offer>) = alone.into_iter().partition(|one| one.part == GROUP);
+    let texts: Vec<_> = alone.iter().copied().filter(is_short).collect();
     let is_labelled = texts.len() > BESIDE;
     let mut inside: Vec<Json> = Vec::new();
     let mut beside: Vec<Json> = Vec::new();
     let is_seen = |one: &&Offer| one.part != "kind" && one.shows != Shows::Color;
-    for one in row.iter().skip(title.iter().len()).filter(is_seen) {
+    for one in alone.into_iter().filter(is_seen) {
         let Some(element) = element(one, &row, is_labelled, (level + 1).min(6)) else {
             continue;
         };
@@ -274,6 +296,11 @@ fn rows(offer: &Offer, row: &[Offer], level: u8) -> Json {
             inside.push(element);
         }
     }
+    let grouped: Vec<&Offer> = groups
+        .into_iter()
+        .chain(in_a_group.into_iter().filter(is_seen))
+        .collect();
+    inside.extend(in_groups(&grouped, &row, true, (level + 1).min(6)));
     let is_only_words = inside.is_empty();
     match beside.len() {
         0 => {}
@@ -301,6 +328,39 @@ fn rows(offer: &Offer, row: &[Offer], level: u8) -> Json {
     })
 }
 
+/// Whether something is in this group.
+fn is_in(one: &Offer, group: &Offer) -> bool {
+    let inside = one.name.strip_prefix(&group.name);
+    group.part == GROUP && inside.is_some_and(|inside| inside.starts_with('.'))
+}
+
+/// What is in a group that is one of these too, and the others: the groups themselves, and what is in none.
+fn by_group<'a>(fields: &[&'a Offer]) -> (Vec<&'a Offer>, Vec<&'a Offer>) {
+    let all = fields.iter().copied();
+    all.partition(|one| fields.iter().any(|group| is_in(one, group)))
+}
+
+/// What is shown of these, one after the other: first what is by itself, and then each group under its name, at this `level`.
+/// Something by itself that came after a group would look like a part of it.
+fn in_groups(fields: &[&Offer], all: &[Offer], is_labelled: bool, level: u8) -> Vec<Json> {
+    let (inside, alone) = by_group(fields);
+    let below = (level + 1).min(6);
+    let mut found: Vec<Json> = alone
+        .iter()
+        .filter(|one| one.part != GROUP)
+        .filter_map(|one| element(one, all, is_labelled, below))
+        .collect();
+    for group in alone.into_iter().filter(|one| one.part == GROUP) {
+        let its: Vec<&Offer> = inside.iter().copied().filter(|one| is_in(one, group)).collect();
+        let shown = in_groups(&its, all, true, below);
+        if !shown.is_empty() {
+            found.extend(element(group, all, is_labelled, level));
+            found.extend(shown);
+        }
+    }
+    found
+}
+
 /// A page around the entries of a type, with each of its fields in it.
 ///
 /// # Errors
@@ -319,7 +379,7 @@ pub fn design_of_one(offers: &[Offer], elements: &Elements, rng: &impl Rng) -> R
     ];
     // A code such as `#c0392b` is for whoever makes the design.
     let together = offers.iter().filter(|one| !is_apart(one) && one.shows != Shows::Color);
-    top.extend(together.filter_map(|one| element(one, offers, true, 3)));
+    top.extend(in_groups(&together.collect::<Vec<_>>(), offers, true, 2));
     let mut root = vec![
         json!({
             "type": "core/section", "props": { "width": "text" }, "slots": { "default": top },
@@ -332,7 +392,10 @@ pub fn design_of_one(offers: &[Offer], elements: &Elements, rng: &impl Rng) -> R
             continue;
         };
         shown["props"]["hide-section"] = true.into();
-        let heading = json!({ "type": "core/heading", "props": { "level": 2, "text": label(one) } });
+        // By itself, the name of a field in a group says too little.
+        let within = one.within.iter().map(|name| plain(name));
+        let name: Vec<String> = within.chain([label(one)]).filter(|name| !name.is_empty()).collect();
+        let heading = json!({ "type": "core/heading", "props": { "level": 2, "text": name.join(": ") } });
         root.push(json!({
             "type": "core/section", "props": { "width": "text" }, "slots": { "default": [heading, shown] },
             "style": { "base": { "gap": "space.4", "paddingBlockStart": "space.10", "paddingBlockEnd": "space.4" } },
@@ -429,11 +492,11 @@ mod tests {
         let all = names(&fields().offers()).join("\n");
         assert_eq!(
             all,
-            "field.price\nfield.story\nfield.sold\nfield.sold.label\nfield.shop\nfield.shop.text\nfield.paint\nfield.where.street\n\
+            "field.price\nfield.story\nfield.sold\nfield.sold.label\nfield.shop\nfield.shop.text\nfield.paint\nfield.where\nfield.where.street\n\
              field.baker\nfield.similar\n  row.title\n  row.link\n  row.picture\nfield.views\n  row.picture\nfield.stops\n  \
              row.day\n  row.map\n  row.tips\n    row.tip\nfield.parts\n  row.kind\n  row.quote.words"
         );
-        let json = fields().offers()[7].to_json();
+        let json = fields().offers()[8].to_json();
         assert_eq!(
             json,
             json!({ "name": "field.where.street", "label": "Where: Street", "as": "text" })
@@ -463,6 +526,11 @@ mod tests {
             "{}",
             page.to_text(false)
         );
+        // Visitors see what a group is called, and only when there's something in it.
+        let text = page.to_text(false);
+        let [sold, group, street] =
+            ["{field.sold.label}", "{field.where}", "Street: {field.where.street}"].map(|one| text.find(one).unwrap());
+        assert!(sold < group && group < street, "{text}");
         assert_eq!(page.reminders(), []);
         // As text it's the same page.
         let again = Page::from_new_text(&page.to_text(true), &elements, &Dice::new(2)).unwrap();

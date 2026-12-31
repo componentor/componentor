@@ -175,6 +175,7 @@ impl What {
             Self::Settings => &[
                 Action::SiteSetUp,
                 Action::SiteRestored,
+                Action::SiteDownloaded,
                 Action::EveryoneSignedOut,
                 Action::OldCopyDeleted,
                 Action::ReplacedSiteDeleted,

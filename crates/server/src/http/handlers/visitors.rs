@@ -433,6 +433,8 @@ struct Around {
     /// The page that forms are sent from: the id of its entry, or the language when it's about none. Where somebody only looks at
     /// it, nothing can be sent.
     sends_from: Option<String>,
+    /// Whether the picture of an entry grows into the one on the next page.
+    grows: bool,
 }
 
 async fn around(
@@ -504,6 +506,7 @@ async fn around(
         more,
         from_plugins: FromPlugins::default(),
         sends_from: None,
+        grows: visitors.design().pictures_grow(),
     })
 }
 
@@ -619,6 +622,18 @@ async fn site_of(
 }
 
 impl Around {
+    /// The class of the picture above the title of an entry, when it grows into the one on another page.
+    fn grows_above(
+        &self,
+        picture: &str,
+        entry: Id,
+        rendered: &mut Rendered,
+        building: Option<Building>,
+    ) -> Option<String> {
+        let is_shown = !picture.is_empty() && !self.frame.has_main && building.is_none();
+        (self.grows && is_shown).then(|| rendered.grow(entry)).flatten()
+    }
+
     /// Whether there's a template between the header and the footer.
     const fn has_main(&self, instead: Instead<'_>) -> bool {
         self.parts.main.is_some() || matches!(instead.part, Some(part) if part.part.is_main())
@@ -696,7 +711,9 @@ impl Around {
         let (header, main, footer) = (chosen(Part::Header), main.and_then(chosen), chosen(Part::Footer));
         let (examples, from_plugins) = (&examples, &self.from_plugins);
         let nothing = Pictures::default();
+        let grows = self.grows && building.is_none();
         let usual = Look {
+            grows,
             sizes: SIZES,
             stop: Some(&stop),
             first_at_once: false,
@@ -729,6 +746,7 @@ impl Around {
                 from_plugins: if own.ids { examples } else { from_plugins },
                 sends_from: self.sends_from.as_deref(),
                 first_at_once: own.first_at_once && main.is_none(),
+                grows,
                 ..*own
             };
             together.add(page, look)
@@ -762,6 +780,10 @@ impl Around {
             .map(|of| together.add(of.page, of.look(&usual, examples, &of_site)));
         let mut rendered = together.finish();
         rendered.html = html.unwrap_or_default();
+        if building.is_some() {
+            // Whoever builds sees all of it, and a button shows how it moves.
+            rendered.script = "";
+        }
         built.stays = match (instead.part, &parts.header) {
             (Some(draft), _) if draft.part == Part::Header => template::stays(draft.fields),
             (_, live) => live.as_ref().is_some_and(|live| template::stays(&live.post.fields)),
@@ -954,10 +976,11 @@ async fn entry_in(
         building.is_none().then_some(stop.as_str()),
     );
     let from = (changed, visitors.elements(), asks);
-    let (rendered, is_for_one) = around
+    let (mut rendered, is_for_one) = around
         .draw(Some((&shown.page, look)), styles, instead, building, from)
         .await?;
     let is_built = around.frame.has_main || shown.page.is_built();
+    let picture_class = around.grows_above(&picture, shown.post.id, &mut rendered, building);
     let mut others = Vec::new();
     for (tag, address) in versions.iter().filter(|_| preview.is_none()) {
         others.push(data! { tag => tag.as_str(), name => visitors.name_of(tag), href => encoded(address) });
@@ -978,7 +1001,7 @@ async fn entry_in(
         frame.has_more,
         &rendered,
         data! {
-            frame, document_title, head, is_hidden, title => shown.post.title, date, edits, html => rendered.html, picture, versions => others,
+            frame, document_title, head, is_hidden, title => shown.post.title, date, edits, html => rendered.html, picture, picture_class, versions => others,
             preview, is_built, has_title => shown.page.has_title(),
         },
     )?;
@@ -1036,9 +1059,10 @@ pub async fn preview(previewed: Previewed<'_>) -> laravel::Result<Document> {
     let changed = Changed::here().await?;
     let mut around = around(Who::Like(&Viewer::Visitor), &visitors, &changed, &scene, instead).await?;
     let from = (&changed, visitors.elements(), Asks::draft(&post));
-    let (rendered, _) = around
+    let (mut rendered, _) = around
         .draw(Some((previewed.page, look)), styles, instead, None, from)
         .await?;
+    let picture_class = around.grows_above(&picture, previewed.post.id, &mut rendered, None);
     let is_built = around.frame.has_main || previewed.page.is_built();
     let frame = around.frame;
     Document::new(
@@ -1048,7 +1072,7 @@ pub async fn preview(previewed: Previewed<'_>) -> laravel::Result<Document> {
         frame.has_more,
         &rendered,
         data! {
-            frame, title => previewed.title, date, html => rendered.html, picture,
+            frame, title => previewed.title, date, html => rendered.html, picture, picture_class,
             is_built => is_built, has_title => previewed.page.has_title(),
             preview => data! {
                 note => previewed.note, language => previewed.language, text => previewed.back.0,
@@ -1340,12 +1364,14 @@ async fn draw_part(
     changed.titles(&mut posts).await;
     let starts = changed.excerpts(&posts).await;
     let from = (&changed, visitors.elements(), Asks::default());
-    let (rendered, _) = around.draw(None, styles, instead, building, from).await?;
+    let (mut rendered, _) = around.draw(None, styles, instead, building, from).await?;
+    let grows = around.grows && building.is_none();
+    let posts = listed(&posts, starts, tag, grows.then_some(&mut rendered));
     let mut frame = around.frame;
     frame.has_more |= says_more;
     let is_built = frame.has_main;
     let has_more = frame.has_more;
-    let data = data! { is_first => true, posts => listed(&posts, starts, tag), edits, is_built, frame, preview };
+    let data = data! { is_first => true, posts, edits, is_built, frame, preview };
     Document::new("front", language, visitors.design(), has_more, &rendered, data)
 }
 
@@ -1504,7 +1530,8 @@ async fn newest(
     };
     let from = (&changed, visitors.elements(), asks);
     let styles = visitors.design().styles();
-    let (rendered, is_for_one) = around.draw(None, styles, instead, None, from).await?;
+    let (mut rendered, is_for_one) = around.draw(None, styles, instead, None, from).await?;
+    let entries = listed(&found.posts, starts, tag, around.grows.then_some(&mut rendered));
     let frame = around.frame;
     let made_for = frame.made_for;
     let words = words(tag);
@@ -1535,7 +1562,7 @@ async fn newest(
         &rendered,
         data! {
             document_title, head, is_hidden, is_first => older.is_none() && !is_list, is_older => older.is_some(), is_list,
-            posts => listed(&found.posts, starts, tag), older => found.older.map(|older| older_at(&posts, &older)),
+            posts => entries, older => found.older.map(|older| older_at(&posts, &older)),
             newest => posts, title, is_built => frame.has_main, frame,
         },
     )?;
@@ -1547,14 +1574,21 @@ async fn newest(
 #[derive(Debug, Serialize)]
 struct Listed<'a> {
     picture: Option<String>,
+    /// What lets it grow into the one on the page of the post.
+    picture_class: Option<String>,
     title: &'a str,
     href: String,
     date: Option<(String, String)>,
     start: String,
 }
 
-/// `starts` has the start of the text of each.
-fn listed<'a>(posts: &'a [Shown], starts: Vec<String>, tag: &LanguageTag) -> Vec<Listed<'a>> {
+/// `starts` has the start of the text of each. With `grows`, their pictures grow into those on their own pages.
+fn listed<'a>(
+    posts: &'a [Shown],
+    starts: Vec<String>,
+    tag: &LanguageTag,
+    mut grows: Option<&mut Rendered>,
+) -> Vec<Listed<'a>> {
     let one = |(index, (shown, start)): (usize, (&'a Shown, String))| {
         // Nothing moves in a list, and the title says where the picture goes.
         let look = Look {
@@ -1566,7 +1600,12 @@ fn listed<'a>(posts: &'a [Shown], starts: Vec<String>, tag: &LanguageTag) -> Vec
             description: "",
             ..main
         });
+        let picture_class = main
+            .as_ref()
+            .and(grows.as_mut())
+            .and_then(|rendered| rendered.grow(shown.post.id));
         Listed {
+            picture_class,
             picture: main
                 .map(|main| picture_html(&main, &look, "", if index == 0 { Fetch::First } else { Fetch::Near })),
             title: &shown.post.title,

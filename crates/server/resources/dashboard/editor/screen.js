@@ -28,6 +28,7 @@ const PROBLEMS = {
   failed: ['not-saved', 'save-failed-text', 'try-again'],
   'too-long': ['not-saved', 'too-long'],
   'too-much': ['not-saved', 'too-much-text', 'try-again'],
+  'disk-full': ['disk-full-title', 'disk-full-kept', 'try-again'],
 };
 
 class Editor extends HTMLElement {

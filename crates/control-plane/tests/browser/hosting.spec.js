@@ -1,7 +1,7 @@
 // Someone makes a site from the account page, stops it, starts it, deletes it and brings it back (record 0011). The
 // program that makes sites is played by the tests here. The folder `hosting` has the real one.
 import { createHash, createHmac, randomBytes } from 'node:crypto';
-import { ACCOUNTS, check, heading, newAccount, PHONE, press, send, unique } from './accounts.js';
+import { ACCOUNTS, appoint, check, comeIn, heading, HOSTING_DATABASE, newAccount, OVERVIEW, PHONE, press, send, signOut, type, unique } from './accounts.js';
 import { expect, test } from './support.js';
 
 const port = Number(process.env.BROWSER_TEST_PORT ?? 18400);
@@ -93,6 +93,14 @@ test('the pages of a site are easy to use on a phone and a desk, in light and da
   test.slow();
   const name = await reserve(page);
   await check(page, 'Your name is reserved');
+  const site = page.url();
+  await page.getByRole('link', { name: 'terms for sites that we host' }).click();
+  await heading(page, 'Terms for sites that we host');
+  await page.getByRole('link', { name: 'Norsk versjon' }).click();
+  await heading(page, 'Vilkår for nettsteder hos oss');
+  await page.goto('/account');
+  await check(page, 'Overview');
+  await page.getByRole('link', { name: 'Make the site' }).click();
   // Longer than a line on a phone.
   await page.getByLabel('What is the site called?').fill('Baker '.repeat(16));
   await press(page, 'Make the site');
@@ -113,6 +121,17 @@ test('the pages of a site are easy to use on a phone and a desk, in light and da
   }
   await news();
   await says(page, 'It’s running');
+  await page.goto('/account');
+  await check(page, 'Overview');
+  await expect(page.getByRole('link', { name: `Open the site ${name}` })).toBeVisible();
+  // A second name, while an account can have one site.
+  await page.goto('/account/names/new');
+  await check(page, 'Reserve a site name');
+  await page.getByLabel('Site name', { exact: true }).fill(unique());
+  await press(page, 'Reserve');
+  await expect(page.getByText('You have a site already:')).toBeVisible();
+  await check(page, 'Your name is reserved');
+  await page.goto(site);
   await page.getByRole('link', { name: 'Delete it' }).click();
   await check(page, 'Delete a site');
   await press(page, 'Delete the site');
@@ -125,6 +144,44 @@ test('the pages of a site are easy to use on a phone and a desk, in light and da
   const challenge = createHash('sha256').update('secret').digest('hex');
   await page.goto(`/account/sites/${id}/sign-in?challenge=${challenge}&state=${'a'.repeat(43)}`);
   await check(page, 'You can’t open that site from here');
+});
+
+test('anybody reports a site, also without scripts, and staff find it and the site', async ({ page, browser }) => {
+  test.slow();
+  const name = await reserve(page);
+  await press(page, 'Make the site');
+  await says(page, 'We’re getting it ready.');
+  await work(page, name);
+
+  const quiet = await browser.newContext({ javaScriptEnabled: false, viewport: PHONE });
+  const visitor = await quiet.newPage();
+  const at = new URL(page.url()).origin;
+  await visitor.goto(`${at}/report`);
+  await visitor.getByLabel('The address of the site').fill('nobody-has-this.componentor.app');
+  await visitor.getByLabel('What is wrong?').fill('It asks for the password of my bank.');
+  await press(visitor, 'Send the report');
+  await expect(visitor.getByText('We don’t host a site with that address.')).toBeVisible();
+  // What was written is still there.
+  await expect(visitor.getByLabel('What is wrong?')).toHaveValue('It asks for the password of my bank.');
+  await visitor.getByLabel('The address of the site').fill(`https://${name}.componentor.app/bank`);
+  await press(visitor, 'Send the report');
+  await expect(visitor.getByText('A person at Componentor reads what you wrote')).toBeVisible();
+  await quiet.close();
+  await page.goto('/report');
+  await check(page, 'Report a site');
+
+  await page.goto('/account');
+  await signOut(page);
+  const { email, codes } = await appoint(page, HOSTING_DATABASE);
+  await comeIn(page, 'Google', email);
+  await page.getByText('Use a recovery code').click();
+  await type(page, /^Recovery code/, codes[0]);
+  await heading(page, OVERVIEW);
+  await page.goto(`/staff/sites?name=${name}`);
+  await expect(page.getByText('Running.')).toBeVisible();
+  await check(page, 'Sites that we host');
+  await page.getByRole('link', { name: `Stop it ${name}` }).click();
+  await expect(page.getByLabel('Site name')).toHaveValue(name);
 });
 
 test('going on to a site takes a code there, and only there', async ({ page }) => {

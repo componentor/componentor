@@ -1,0 +1,9 @@
+/* What comes into view (record 0005, decision 36). Only the script gives something `m-waits`, and only while it's below the
+   window. So without the script nothing is ever hidden, and what is seen first is never waited for. */
+:root { --way: 1; }
+:root:dir(rtl) { --way: -1; }
+@keyframes m-in { from { opacity: 0; translate: var(--m-x) var(--m-y); scale: var(--m-s); } }
+@media screen and (prefers-reduced-motion: no-preference) {
+  .m-waits { opacity: 0; }
+  .m-plays { animation: m-in var(--m-speed) cubic-bezier(.2, .7, .3, 1) calc(var(--m-delay) + var(--n, 0) * var(--m-speed) / 5) backwards; }
+}

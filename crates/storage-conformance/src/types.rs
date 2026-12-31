@@ -3,7 +3,7 @@
 use componentor_core::access::{Action, Caller, Permissions, roles};
 use componentor_core::content::fields;
 use componentor_core::operations::types::{Gone, TypeChanged, TypeDetails, TypeEdit};
-use componentor_core::operations::{EntryView, NewEntry, Pointed, Types, Wanted};
+use componentor_core::operations::{EntryView, Find, FoundEntry, NewEntry, Pointed, Types, Wanted};
 use componentor_core::page::{Elements, Given, Look, design_of_one};
 use componentor_core::ports::Storage;
 use componentor_core::schema::{Location, Target};
@@ -264,6 +264,7 @@ pub async fn changes_to_types_are_undone<S: Storage>(storage: &S) {
     let removed = history.iter().find(|one| Some(one.change) == gone.change).unwrap();
     assert_eq!((removed.removed.len(), removed.added.len()), (1, 0));
     assert_eq!(removed.removed, ["Days"]);
+    assert!(removed.moved.is_empty() && removed.set.is_empty(), "{removed:?}");
     let first = history.last().unwrap();
     assert_eq!(first.action.as_deref(), Some("create_type"));
     assert!(undo(Some(first.change)).await.is_err());
@@ -274,6 +275,110 @@ pub async fn changes_to_types_are_undone<S: Storage>(storage: &S) {
     assert!(!discarded.details.has_changes);
     assert_eq!(paths(&discarded.details).len(), 4);
     assert_eq!(paths(&undo(discarded.change).await.unwrap().details), ["phone_number"]);
+}
+
+/// The history says which fields got another place, and what is different of the type itself.
+pub async fn the_history_of_a_type_says_what_moved<S: Storage>(storage: &S) {
+    let office = Office::open(storage).await;
+    let making = trips(&office).await;
+    let last = async || {
+        let history = making.types().history(&making.by, "trips").await.unwrap();
+        history.into_iter().next().unwrap()
+    };
+    let up = json!([{ "do": "move_field", "field": "phone_number", "at": { "before": "days" } }]);
+    let moved = making.change("trips", up).await.unwrap();
+    let change = last().await;
+    // One of the two moved, and it's enough to name that one.
+    assert_eq!(change.moved.len(), 1, "{change:?}");
+    assert!(change.added.is_empty() && change.removed.is_empty() && change.changed.is_empty());
+    assert_eq!(change.to_json()["did"]["moved"], json!(change.moved));
+    making
+        .types()
+        .undo(&making.by, "trips", moved.change.unwrap())
+        .await
+        .unwrap();
+    assert_eq!(last().await.moved.len(), 1, "taking it back moves it too");
+
+    let named = json!([{ "do": "set_type", "label": "Journeys" }, { "do": "set_type", "only_inside": true }]);
+    making.change("trips", named).await.unwrap();
+    let change = last().await;
+    assert_eq!(change.set, ["label", "only_inside"]);
+    assert!(change.moved.is_empty() && change.changed.is_empty(), "{change:?}");
+
+    // Publishing changes who gets them, and nothing in them.
+    making.publish("trips").await.unwrap();
+    let change = last().await;
+    assert_eq!(change.action.as_deref(), Some("publish_type"));
+    assert!(change.changed.is_empty(), "{change:?}");
+}
+
+/// What changed last in all types is one list, with only what each person may see the history of. The page that lists a type is
+/// found by what is on it.
+pub async fn many_types_are_one_list<S: Storage>(storage: &S) {
+    let office = Office::open(storage).await;
+    let making = trips(&office).await;
+    making.types().begin(&making.by, "Boats", &[]).await.unwrap();
+    making.publish("boats").await.unwrap();
+    let author = office.person("author").await;
+    let post = |ty: &str, title: &str| NewEntry {
+        post_type: ty.into(),
+        title: title.into(),
+        ..NewEntry::default()
+    };
+    let content = office.content();
+    let later = || office.world().pass(1000);
+    for (ty, title) in [("post", "First"), ("trips", "Second"), ("boats", "Third")] {
+        later();
+        content.create(&making.by, &post(ty, title)).await.unwrap();
+    }
+    later();
+    let live = content.create(&making.by, &post("post", "Live")).await.unwrap();
+    content.publish(&making.by, live.id, live.version).await.unwrap();
+    later();
+    content.create(&author, &post("post", "Theirs")).await.unwrap();
+    let titles = |found: &[FoundEntry]| found.iter().map(|one| one.title.clone()).collect::<Vec<_>>();
+    let few = |limit| Find {
+        limit: Some(limit),
+        ..Find::default()
+    };
+    let types = ["post", "trips", "boats"];
+    let all = content.newest(&making.by, &types, &few(20)).await.unwrap();
+    assert_eq!(titles(&all), ["Theirs", "Live", "Third", "Second", "First"]);
+    let last = content.newest(&making.by, &types, &few(2)).await.unwrap();
+    assert_eq!(titles(&last), ["Theirs", "Live"]);
+    let some = content.newest(&making.by, &["post", "boats"], &few(20)).await.unwrap();
+    assert_eq!(titles(&some), ["Theirs", "Live", "Third", "First"]);
+    // Everybody can see what is published, but its history is for those who may change it.
+    let theirs = content.newest(&author, &["post"], &few(20)).await.unwrap();
+    assert_eq!(titles(&theirs), ["Theirs"]);
+    assert!(content.newest(&making.by, &[], &few(20)).await.unwrap().is_empty());
+
+    let list = |ty: &str| {
+        json!({ "root": [{ "type": "core/section", "slots": { "default": [
+            { "type": "core/entries", "props": { "type": ty }, "slots": { "default": [
+                { "type": "core/paragraph", "props": { "text": "One of them" } },
+            ] } },
+        ] } }] })
+    };
+    // A page that says the name of a type has no list of it.
+    let words = json!({ "root": [{ "type": "core/paragraph", "props": { "text": "All about boats" } }] });
+    for (title, page) in [("Our trips", list("trips")), ("Boats", words)] {
+        let page = NewEntry {
+            content: Some(page),
+            ..post("page", title)
+        };
+        content.create(&making.by, &page).await.unwrap();
+    }
+    let lists = async |ty: &str| {
+        let find = Find {
+            post_type: "page".into(),
+            lists: Some(ty.into()),
+            ..Find::default()
+        };
+        titles(&content.list(&making.by, &find).await.unwrap().entries)
+    };
+    assert_eq!(lists("trips").await, ["Our trips"]);
+    assert!(lists("boats").await.is_empty());
 }
 
 /// Two people work on one type, and each keeps what they did. Whoever publishes has seen what they publish.
@@ -565,6 +670,7 @@ pub async fn every_field_is_shown_to_visitors<S: Storage>(storage: &S) {
         field(json!({ "type": "true_false", "label": "Sold out" })),
         field(json!({ "type": "text", "label": "Why", "show_when": { "field": "sold_out", "is": [true] } })),
         field(json!({ "type": "group", "label": "Hotel", "fields": [{ "type": "text", "label": "Street" }] })),
+        field(json!({ "type": "group", "label": "Parking", "fields": [{ "type": "text", "label": "Fee" }] })),
         field(json!({ "type": "rich_text", "label": "Story" })),
         field(json!({ "type": "relation", "label": "Before it", "to": "posts" })),
         field(json!({ "type": "relation", "label": "Similar", "to": "posts", "multiple": true })),
@@ -641,6 +747,7 @@ pub async fn every_field_is_shown_to_visitors<S: Storage>(storage: &S) {
     let (html, address) = shown().await;
     for there in [
         "Place: Bergen",
+        "Hotel</h2>",
         "Street: Bryggen 1",
         "<p>By <strong>boat</strong></p>",
         "Guide: administrator",
@@ -653,7 +760,8 @@ pub async fn every_field_is_shown_to_visitors<S: Storage>(storage: &S) {
         assert!(html.contains(there), "{there} is in {html}");
     }
     // A no says nothing here, and neither does a field that nobody is asked about, or something that isn't published.
-    for gone in ["Sold out", "Nobody sees this", "Before it"] {
+    // The name of a group is there when something in it is.
+    for gone in ["Sold out", "Parking", "Nobody sees this", "Before it"] {
         assert!(!html.contains(gone), "{gone} isn't in {html}");
     }
     assert!(address.is_some());

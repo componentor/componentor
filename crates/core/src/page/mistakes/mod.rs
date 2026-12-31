@@ -295,6 +295,16 @@ mod tests {
             "<section style=\"letterSpacing: wide\"/>",
             "<section style=\"marginBlock: wide\"/>",
             "<paragraph style=\"marginBlock: wide\"/>",
+            "<section motion=\"seen\"/>",
+            "<section motion=\"seen: spin\"/>",
+            "<section motion=\"speed: 3s\"/>",
+            "<section motion=\"each: no\"/>",
+            "<section motion=\"hover: lift\"/>",
+            "<section motion=\"color: color.text\"/>",
+            "<section motion={5}/>",
+            "<section style={{\"motion\": 5}}/>",
+            "<spacer motion=\"seen: fade\"/>",
+            "<section><progress/></section>",
         ] {
             check(text);
         }

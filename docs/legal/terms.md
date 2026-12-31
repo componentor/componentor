@@ -14,7 +14,7 @@ An account on componentor.com lets you sign in, manage how you sign in, reserve 
 
 Componentor is in early alpha. Things will change, and some may not work.
 
-**Not included:** hosting, payments and the marketplace don't exist yet. They will get their own terms, which you can read before you choose to use them. Having an account doesn't commit you to buying anything.
+**Terms of their own:** if we host a site for you, the [terms for sites that we host](hosting.md) apply too. You can read them before you make the site. Payments and the marketplace don't exist yet, and will get their own terms in the same way. Having an account doesn't commit you to buying anything.
 
 ## 2. The software is separate
 
@@ -54,9 +54,9 @@ If you find a security hole, please tell us at post@siglar.no before you tell ot
 
 ## 5. Site names
 
-- **A reservation isn't hosting.** It holds a name for a site you plan to build. It is free. The site can't be opened until hosting is ready, and hosting will cost money.
+- **A reservation isn't hosting.** It holds a name for a site you plan to build. It is free. Hosting is free while we are in alpha, and can cost money later. You never pay without having said yes to it yourself.
 - **No fixed limit, but no hoarding.** Don't collect names to keep others from using them, and don't sell or rent out reservations.
-- **Unused names are released** 90 days after hosting opens, or 90 days after you reserved the name if that is later. We warn you by email 30 days and 7 days before.
+- **Unused names** are not released while we are in alpha. After that, a name that no site uses can be released, at the earliest 90 days after the alpha ends and 90 days after you reserved it. We warn you by email 30 days and 7 days before.
 - **If we think you are hoarding,** we tell you why, and you get 14 days to explain before we release any name. We look for signs automatically, but a person always decides.
 - **Released names** are free for others after 7 days. If you released the name yourself, you can take it back until then.
 - **Some names are refused automatically,** such as technical words, well-known brands and insults. If you think that is wrong, write to us.

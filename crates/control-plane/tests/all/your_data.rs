@@ -697,7 +697,7 @@ async fn every_column_is_in_the_file_or_left_out_on_purpose(_app: Application) -
             "hosted_sites",
             (
                 "id name account_id title language wish state made_at changed_at deleted_at",
-                "site_name_id made_by round state_round port",
+                "site_name_id made_by round state_round port version copied_at copy_bytes",
             ),
         ),
         // These last for a minute.

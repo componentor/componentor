@@ -98,8 +98,10 @@ function bring(now, before, next) {
   });
   const stays = new Set(nodes);
   for (const node of here) if (!stays.has(node) && !lose(node)) node.remove();
-  // A window or a menu that is open closes when it's moved. So the others go around the one that it's in.
-  const still = Math.max(0, nodes.findIndex(hasOpen));
+  // What is moved is taken out of the page for a moment. A window or a menu that is open closes then, and a key or a button of the
+  // mouse that is held down does nothing when it's let go. So the others go around the one that has it, or else around one that is
+  // here already.
+  const still = [...HOLDS, (node) => node.parentNode === now, () => true].map((holds) => nodes.findIndex(holds)).find((index) => index >= 0) ?? 0;
   if (nodes.length && nodes[still].parentNode !== now) now.append(nodes[still]);
   for (let index = still - 1; index >= 0; index -= 1) if (nodes[index].nextSibling !== nodes[index + 1]) nodes[index + 1].before(nodes[index]);
   for (let index = still + 1; index < nodes.length; index += 1) if (nodes[index].previousSibling !== nodes[index - 1]) nodes[index - 1].after(nodes[index]);
@@ -107,6 +109,8 @@ function bring(now, before, next) {
 
 const OPEN = ':is(dialog[open], :popover-open)';
 const hasOpen = (node) => node.nodeType === Node.ELEMENT_NODE && (node.matches(OPEN) || Boolean(node.querySelector(OPEN)));
+/** What must not be moved, the most important first: what is open, what is being pressed, and what has the focus. */
+const HOLDS = [hasOpen, (node) => node.nodeType === Node.ELEMENT_NODE && node.matches(':active'), (node) => node.contains(document.activeElement)];
 
 /** Do something to the page, and keep what the person looks at where it is on the screen. `find` gives the element to
  * hold on to, and gives it again after. */

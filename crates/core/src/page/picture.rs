@@ -170,6 +170,8 @@ pub struct Look<'a> {
     pub from_plugins: &'a FromPlugins,
     /// Whether it's above or below every page, and not about the one that somebody has opened.
     pub of_site: bool,
+    /// Whether the picture of an entry grows into the one on its own page, when somebody goes there.
+    pub grows: bool,
     /// What says which page a form was on. Without it, nothing can be sent.
     pub sends_from: Option<&'a str>,
 }
@@ -191,6 +193,7 @@ impl<'a> Look<'a> {
             given: &super::value::NOTHING,
             from_plugins: &element::given::NOTHING,
             of_site: false,
+            grows: false,
             sends_from: None,
         }
     }

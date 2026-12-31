@@ -130,3 +130,20 @@ export async function bring(page, file) {
   await expect(picker).toBeVisible();
   await picker.locator('input[type="file"]').setInputFiles(file);
 }
+
+/** Put the page on the site, and give its address there. */
+export const publish = async (page, id, folder = '') => {
+  const { version } = await api(page, 'GET', `/entries/${id}`);
+  const { slug } = await api(page, 'POST', `/entries/${id}/publish`, { version });
+  return new URL(`${folder}/${slug}`, page.url()).href;
+};
+
+/** Somebody who only reads the site. */
+export const visitor = async (browser, info, more = {}) => {
+  const context = await browser.newContext({ baseURL: info.project.use.baseURL, reducedMotion: 'no-preference', viewport: { width: 1200, height: 800 }, ...more });
+  const page = await context.newPage();
+  const problems = [];
+  page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
+  page.on('pageerror', (error) => problems.push(String(error)));
+  return { page, context, problems };
+};

@@ -503,7 +503,7 @@ export class Saver {
 
   stop(reason, body) {
     if (reason === 429) this.pause(body?.error?.wait ?? 60);
-    const names = { 0: navigator.onLine ? 'no-answer' : 'offline', 401: 'signed-out', 403: 'may-not', 404: 'gone', 429: 'too-much' };
+    const names = { 0: navigator.onLine ? 'no-answer' : 'offline', 401: 'signed-out', 403: 'may-not', 404: 'gone', 429: 'too-much', 507: 'disk-full' };
     const state = typeof reason === 'string' ? reason : names[reason] ?? 'failed';
     this.tell(state, { isKept: this.keep() });
   }

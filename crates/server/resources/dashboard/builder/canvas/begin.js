@@ -39,8 +39,9 @@ const inside = (holder) => {
 
 /** Whether an element of a type can be in this one. The core has the last word, by the same rules. */
 function takes(holder, type) {
-  const { only_in: onlyIn } = state.kinds[type] ?? {};
+  const { only_in: onlyIn, alone } = state.kinds[type] ?? {};
   if (holder === page) return !onlyIn;
+  if (alone) return false;
   const { holds } = kindOf(holder);
   if (onlyIn && !onlyIn.includes(typeOf(holder))) return false;
   return holds === 'anything' || Boolean(holds?.includes(type));

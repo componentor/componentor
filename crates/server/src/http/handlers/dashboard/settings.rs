@@ -1,6 +1,7 @@
 //! Settings: the AI tools that are connected and what they may do (record 0006, Decisions 11 to 14), what the front page
 //! shows (record 0017), what the site says to search engines (record 0016), and its version.
 
+mod copy;
 mod front_page;
 mod search;
 
@@ -37,6 +38,7 @@ pub fn routes(route: &mut Router) {
     route.get(search::SEARCH, search::show);
     route.post(search::SEARCH, search::change);
     route.get(VERSION, version);
+    copy::routes(route);
     route.post(VERSION, let_contact);
     route.get("/dashboard/settings/connections/{id}", show);
     route.post("/dashboard/settings/connections/{id}/rights", change);

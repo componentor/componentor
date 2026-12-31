@@ -8,6 +8,7 @@
 //!
 //! Every change locks the person who asks and the account, like every change to a name.
 
+pub mod by_staff;
 pub mod sign_ins;
 pub mod wishes;
 
@@ -21,18 +22,23 @@ use laravel::time::Timestamp;
 
 use crate::audit::{self, Action};
 use crate::config::hosting::Hosting;
-use crate::organizations;
+use crate::organizations::stops;
 use crate::people::{self, Asker};
-use crate::rate_limits::{self, CHANGE_SITE, TooMany, Who};
+use crate::rate_limits::{self, CHANGE_SITE, NEW_SITES_FROM_HERE, TooMany, Who, new_sites};
 use crate::roles::Role;
 use crate::session::now;
 use crate::site_names::{self, SiteName};
+use crate::{emails, fair_names, organizations, terms};
 
 /// How long a deleted site can be brought back. The program that has the backup keeps it for at least as long.
 pub const KEPT_FOR: Duration = Duration::from_hours(30 * 24);
 
 /// After this, the page says that it takes longer than it should.
 pub const USUALLY_WITHIN: Duration = Duration::from_mins(2);
+
+/// How many backups of deleted sites an account can have before it has to wait for one of them to be erased. They take room
+/// too.
+const MOST_KEPT: u64 = 3;
 
 pub const LONGEST_TITLE: usize = 100;
 
@@ -52,11 +58,15 @@ pub struct HostedSite {
     state: Option<String>,
     state_round: i64,
     port: Option<i32>,
+    pub version: Option<String>,
+    pub copied_at: Option<Timestamp>,
+    copy_bytes: Option<i64>,
+    pub made_at: Timestamp,
     pub changed_at: Timestamp,
     pub deleted_at: Option<Timestamp>,
 }
 
-const COLUMNS: [&str; 13] = [
+const COLUMNS: [&str; 17] = [
     "id",
     "site_name_id",
     "name",
@@ -68,6 +78,10 @@ const COLUMNS: [&str; 13] = [
     "state",
     "state_round",
     "port",
+    "version",
+    "copied_at",
+    "copy_bytes",
+    "made_at",
     "changed_at",
     "deleted_at",
 ];
@@ -138,6 +152,13 @@ impl HostedSite {
         format!("{}-{}-{state}", self.round, self.state_round)
     }
 
+    /// How large its last copy was, for people. That is about what the site has.
+    #[must_use]
+    pub fn copy_size(&self) -> Option<String> {
+        let megabytes = u64::try_from(self.copy_bytes?).ok()?.div_ceil(1_000_000);
+        Some(format!("{megabytes} MB"))
+    }
+
     /// Where the site is, without a slash at the end.
     #[must_use]
     pub fn address(&self) -> String {
@@ -195,6 +216,24 @@ pub async fn of_name(name: Uuid) -> laravel::Result<Option<HostedSite>> {
     from_all().filter(col("site_name_id").eq(name)).first().await
 }
 
+/// The sites that aren't deleted, of the accounts that someone belongs to, each with its name.
+pub async fn of_person(person: Uuid, most: u64) -> laravel::Result<Vec<(SiteName, HostedSite)>> {
+    let mut sites = Vec::new();
+    for name in site_names::with_sites(person, most).await? {
+        if let Some(site) = of_name(name.id).await?.filter(|site| site.wish() != Wish::Gone) {
+            sites.push((name, site));
+        }
+    }
+    Ok(sites)
+}
+
+/// Those rows of `hosted_sites` whose name is the one in the query around this one, and that aren't deleted.
+pub(crate) fn has_site() -> Condition {
+    db::exists(
+        table().filter(col("hosted_sites.site_name_id").eq(col("site_names.id")) & col("hosted_sites.wish").ne(GONE)),
+    )
+}
+
 /// Whether there's a site with the name that isn't deleted. Then the name can't be released.
 pub(crate) async fn uses(name: Uuid) -> laravel::Result<bool> {
     from_all()
@@ -217,9 +256,61 @@ pub enum Changed {
     UpToStaff,
     /// There are as many sites as there can be.
     Full,
+    /// The account has as many as it can have, or this person has.
+    HasEnough,
+    /// They have deleted so many lately that the backups take too much room.
+    KeptTooMany,
+    /// The account was warned or stopped, and gets nothing new.
+    Warned,
+    /// Too many sites were made from this address in a day.
+    ManyFromHere(TooMany),
+    /// Too many sites were made in a day in all.
+    ManyToday(TooMany),
     TooMany(TooMany),
     /// The person is gone, or this browser was signed out a moment ago.
     Nobody,
+}
+
+/// Whether there's room for another site of an account.
+#[derive(Debug, Clone)]
+pub enum Room {
+    Free,
+    /// These are there already, and it can't have more.
+    Taken(Vec<HostedSite>),
+    KeptTooMany,
+    /// The server has no room.
+    Full,
+}
+
+/// Whether this person can have one more site in this account.
+///
+/// Those that they made for another account count too, as long as they belong to it. Otherwise each new organization would
+/// be a new site.
+pub async fn room(person: Uuid, account: Uuid) -> laravel::Result<Room> {
+    let config = config();
+    let limits = config.section::<Hosting>();
+    let there: Vec<HostedSite> = of_both(person, account)
+        .filter(col("wish").ne(GONE))
+        .order_by(col("made_at"))
+        .get()
+        .await?;
+    if there.len() as u64 >= limits.sites_each {
+        return Ok(Room::Taken(there));
+    }
+    if of_both(person, account).filter(col("wish").eq(GONE)).count().await? >= MOST_KEPT {
+        return Ok(Room::KeptTooMany);
+    }
+    // With those that are only backups, because they take disk space too. The program counts the same way.
+    let is_full = from_all().count().await? >= limits.most_sites;
+    Ok(if is_full { Room::Full } else { Room::Free })
+}
+
+fn of_both(person: Uuid, account: Uuid) -> Builder {
+    let belongs = db::table("memberships").filter(
+        col("memberships.account_id").eq(col("hosted_sites.account_id")) & col("memberships.person_id").eq(person),
+    );
+    let theirs = col("made_by").eq(person) & db::exists(belongs);
+    from_all().filter(col("account_id").eq(account) | theirs)
 }
 
 /// Make a site with a reserved name. It has started when the program says so.
@@ -239,13 +330,18 @@ pub async fn make(asker: Asker, name: Uuid, title: &str, language: &str) -> lara
         if of_name(name).await?.is_some() {
             return Ok(Changed::Already);
         }
-        // With those that are only backups, because they take disk space too. The program counts the same way.
-        let there = from_all().count().await?;
-        if there >= config().section::<Hosting>().most_sites {
-            return Ok(Changed::Full);
+        let account = theirs.account_id;
+        if stops::is_stopped(account).await? || fair_names::no_new_names_until(account).await?.is_some() {
+            return Ok(Changed::Warned);
         }
-        if let Err(too_many) = rate_limits::attempt(CHANGE_SITE, Who::Person(person)).await? {
-            return Ok(Changed::TooMany(too_many));
+        match room(person, account).await? {
+            Room::Free => {}
+            Room::Taken(_) => return Ok(Changed::HasEnough),
+            Room::KeptTooMany => return Ok(Changed::KeptTooMany),
+            Room::Full => return Ok(Changed::Full),
+        }
+        if let Err(refused) = count_a_new_one(asker).await? {
+            return Ok(refused);
         }
         let id = uuid7();
         table()
@@ -256,6 +352,8 @@ pub async fn make(asker: Asker, name: Uuid, title: &str, language: &str) -> lara
             })
             .await?;
         site_names::has_site_now(name).await?;
+        // The page has them beside the button.
+        terms::accept_for_hosting(person).await?;
         audit::record(asker.by, Action::SiteMade, Some(id), None).await?;
         Ok(Changed::Done)
     })
@@ -269,6 +367,24 @@ pub async fn make(asker: Asker, name: Uuid, title: &str, language: &str) -> lara
         }
         other => other,
     }
+}
+
+/// In the transaction that makes the site, so only those that are made count.
+async fn count_a_new_one(asker: Asker) -> laravel::Result<Result<(), Changed>> {
+    let in_a_day = new_sites(config().section::<Hosting>().new_a_day);
+    if let Err(too_many) = rate_limits::attempt(CHANGE_SITE, Who::Person(asker.by.person)).await? {
+        return Ok(Err(Changed::TooMany(too_many)));
+    }
+    let from_here = match rate_limits::attempt(NEW_SITES_FROM_HERE, asker.by.ip).await? {
+        Ok(counted) => counted,
+        Err(too_many) => return Ok(Err(Changed::ManyFromHere(too_many))),
+    };
+    // It's about nobody, so it's counted for nobody.
+    if let Err(too_many) = rate_limits::attempt(in_a_day, Who::Thing(Uuid::nil())).await? {
+        from_here.take_back().await?;
+        return Ok(Err(Changed::ManyToday(too_many)));
+    }
+    Ok(Ok(()))
 }
 
 /// What someone can do with a site that is there.
@@ -305,6 +421,10 @@ pub async fn change(asker: Asker, name: Uuid, change: Change) -> laravel::Result
         if change == Change::BringBack && site.deleted_at.is_none_or(|at| at + KEPT_FOR <= now()) {
             return Ok(Changed::Already);
         }
+        // Its backup has room already, so only the account's own limit counts.
+        if change == Change::BringBack && matches!(room(person, theirs.account_id).await?, Room::Taken(_)) {
+            return Ok(Changed::HasEnough);
+        }
         let counted = match rate_limits::attempt(CHANGE_SITE, Who::Person(person)).await? {
             Ok(counted) => counted,
             Err(too_many) => return Ok(Changed::TooMany(too_many)),
@@ -321,6 +441,9 @@ pub async fn change(asker: Asker, name: Uuid, change: Change) -> laravel::Result
             return Ok(Changed::Already);
         }
         audit::record(asker.by, action, Some(site.id), None).await?;
+        if to == Wish::Gone {
+            emails::site_deleted(name, &who_may_change(theirs.account_id).await?).await?;
+        }
         Ok(Changed::Done)
     })
     .await?;
@@ -391,6 +514,34 @@ pub(crate) fn is_used_by_people(since: Timestamp) -> Condition {
     let was_stopped_lately = col("hosted_sites.wish").eq(STOPPED) & col("hosted_sites.changed_at").gt(since);
     let is_used = col("hosted_sites.wish").eq(RUNS) | was_stopped_lately;
     db::exists(table().filter(is_used & db::exists(has_right)))
+}
+
+/// Everyone who may change the sites of an account. They hear what happens to them.
+async fn who_may_change(account: Uuid) -> laravel::Result<Vec<Uuid>> {
+    let may: Vec<_> = (Role::ALL.into_iter())
+        .filter(|role| role.may_change_names())
+        .map(Role::as_str)
+        .collect();
+    db::table("memberships")
+        .use_write_connection()
+        .filter(col("account_id").eq(account) & col("role").is_in(may))
+        .order_by(col("person_id"))
+        .pluck("person_id")
+        .await
+}
+
+/// Staff have released or frozen a name. If there's a site with it, it stops, and those who may change it get an email. In
+/// the transaction that decides it.
+pub(crate) async fn name_taken(account: Uuid, name: Uuid) -> laravel::Result<()> {
+    if uses(name).await? {
+        emails::site_stopped(name, &who_may_change(account).await?).await?;
+        db::after_commit(async || {
+            wishes::announce();
+            Ok(())
+        })
+        .await?;
+    }
+    Ok(())
 }
 
 /// The addresses of the sites of these accounts that aren't deleted, without `https://`.

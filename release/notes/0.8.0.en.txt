@@ -1,0 +1,11 @@
+Your pages can now move a little: a section that slides in, a button that is lifted, a picture that grows into the next page. You choose from what is made already, and see it at once.
+
+- In the page builder, every element has a new tab, Motion. Choose what happens when it comes into view, while somebody scrolls, or when somebody points at it. What is inside a grid or a list can come one after another.
+- A button plays the motion where you build. The rest of the time everything stands still, so nothing moves while you work.
+- Under Design you choose what visitors see between two pages: one page that fades into the next, or the picture of a post that grows into its page. How fast and how much things move is chosen there too, for the whole site.
+- The progress line is a new element: a thin line at the top that shows how far down the page somebody is.
+- Whoever has asked their phone or computer for less motion gets none. That can't be turned off. What is on the screen when a page opens never waits, and nothing is hidden if a script doesn't run.
+- AI tools that you have connected can add motion as they change the rest of a page, and you can take it back.
+- Content types: the button for a page that lists them now leads to that page when it's there. A group of fields is shown with its name. The history says which fields were moved. The overview is as quick with many content types as with a few.
+- A title that you wrote while the page builder was still opening stayed on the screen, but wasn’t saved. Now it is.
+- When somebody else changes something on a page of the dashboard that you have open, what you're standing in or pressing stays as it is.

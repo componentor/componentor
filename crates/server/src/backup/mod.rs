@@ -81,6 +81,7 @@ pub struct BackupServiceProvider;
 impl ServiceProvider for BackupServiceProvider {
     fn register(&self, app: &mut Registrar) {
         app.instance(InUse::default());
+        app.instance(make::Sending::default());
         app.instance(aging::Counting::default());
         // At the start too, because many never run for a whole day.
         app.ticks()

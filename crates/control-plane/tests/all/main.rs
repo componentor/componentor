@@ -24,6 +24,7 @@ mod fair_names_copies;
 mod guide;
 mod hosting;
 mod hosting_copies;
+mod hosting_staff;
 mod installations;
 mod installations_copies;
 mod invitations;

@@ -42,6 +42,10 @@ impl Update {
         uploads: Inject<Uploads>,
         console: &mut Console,
     ) -> laravel::Result<u8> {
+        if updates.place().err() == Some(Unable::Host) {
+            console.error(why_unable(Unable::Host, this()));
+            return Ok(1);
+        }
         if !updates.is_offered {
             console.error("`COMPONENTOR_UPDATES` is `off`, so this server never asks for new versions.");
             return Ok(1);
@@ -145,6 +149,7 @@ fn why_unable(unable: Unable, to: Release) -> String {
              newest one from componentor.com."
                 .into()
         }
+        Unable::Host => "Whoever runs this server for the site changes its version.".into(),
         Unable::Container => format!(
             "A container can't change its own version. Get the new image with `docker pull {IMAGE}:{}`, \
              and start it with the same volume and settings.",

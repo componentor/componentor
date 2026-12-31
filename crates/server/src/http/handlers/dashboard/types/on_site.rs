@@ -1,13 +1,13 @@
 //! How a content type is shown on the site (record 0015, decision 15): the design around each of its entries, and a page that
 //! lists them. Both are made with its fields in them, and are changed in the builder like any other.
 
-use componentor_core::access::design;
+use componentor_core::access::{Action, design};
 use componentor_core::content::fields;
 use componentor_core::content::template::{self, On, Part, Rule, WHERE};
 use componentor_core::content::{PostStatus, PostType};
 use componentor_core::operations::types::TypeDetails;
 use componentor_core::operations::{Find, FoundEntry, NewEntry, slug_from};
-use componentor_core::page::{Page, design_of_all, design_of_one};
+use componentor_core::page::{design_of_all, design_of_one};
 use componentor_core::schema::{Fields, Location};
 use componentor_core::{Error, Id};
 use serde::Serialize;
@@ -33,6 +33,8 @@ pub struct OnSite {
     /// Whether this person makes designs.
     may_design: bool,
     may_list: bool,
+    /// The page that lists them, if there's one.
+    list: Option<String>,
 }
 
 impl OnSite {
@@ -54,10 +56,16 @@ impl OnSite {
                 }
             }
         }
+        let may_list = person.access.has("edit_pages");
+        let list = match may_list {
+            true => page_that_lists(desk, person, &details.name).await?.map(page_of),
+            false => None,
+        };
         Ok(Some(Self {
             designs,
             may_design,
-            may_list: person.access.has("edit_pages"),
+            may_list,
+            list,
         }))
     }
 }
@@ -119,24 +127,26 @@ pub async fn design(desk: &Desk, person: &Person, ty: &PostType) -> componentor_
     Ok(desk.content().create(&caller(person), &new).await?.id)
 }
 
-/// Make a page that lists the entries of `ty`, as a draft. One that this person has made already and never touched is as good.
-/// Its address is made from `address`, because the name of the type is where each of the entries is, and no page can be there.
-pub async fn list(desk: &Desk, person: &Person, ty: &PostType, address: &str) -> componentor_core::Result<Id> {
-    let lists = |page: &Page| page.lists().iter().any(|list| list.ty == ty.name);
-    let me = caller(person);
+/// The page with a list of the entries of `ty`: one that visitors have before one that somebody works on, and the one that was
+/// changed last of several. Only one that this person may change, because that's what they are led to it for.
+async fn page_that_lists(desk: &Desk, person: &Person, ty: &str) -> componentor_core::Result<Option<Id>> {
     let find = Find {
         post_type: "page".to_owned(),
-        status: Some(PostStatus::Draft),
-        author: Some(me.user),
-        search: Some(ty.label.clone()),
+        lists: Some(ty.to_owned()),
         limit: Some(100),
         ..Find::default()
     };
-    let there = desk.content().list(&me, &find).await?.entries;
-    for entry in there.iter().filter(|entry| entry.version.to_string() == "1") {
-        if lists(&desk.content().get(&me, entry.id).await?.page) {
-            return Ok(entry.id);
-        }
+    let mut there = desk.content().list(&caller(person), &find).await?.entries;
+    there.retain(|entry| entry.allowed.contains(&Action::Edit));
+    let live = there.iter().find(|entry| entry.post.status == PostStatus::Publish);
+    Ok(live.or(there.first()).map(|entry| entry.id))
+}
+
+/// Make a page that lists the entries of `ty`, as a draft, or give the one there is.
+/// Its address is made from `address`, because the name of the type is where each of the entries is, and no page can be there.
+pub async fn list(desk: &Desk, person: &Person, ty: &PostType, address: &str) -> componentor_core::Result<Id> {
+    if let Some(there) = page_that_lists(desk, person, &ty.name).await? {
+        return Ok(there);
     }
     let fields = fields_of(desk, &ty.name).await?;
     let page = design_of_all(&ty.name, &ty.label, &fields, desk.elements(), &SystemRandom)?;
@@ -147,7 +157,7 @@ pub async fn list(desk: &Desk, person: &Person, ty: &PostType, address: &str) ->
         content: Some(page.to_json()),
         ..NewEntry::default()
     };
-    Ok(desk.content().create(&me, &new).await?.id)
+    Ok(desk.content().create(&caller(person), &new).await?.id)
 }
 
 /// The type, when it's published and the site's own.

@@ -73,7 +73,7 @@ pub(super) fn schemas() -> Vec<(&'static str, Json)> {
                     list(&json!({
                         "type": "object", "required": ["type", "version", "group", "label", "description", "settings"],
                         "description": "An element: what it's called, what it's for, its settings, what fits in it, which \
-                                        styles it takes, and an example.",
+                                        styles and which motion it takes, and an example.",
                     })),
                 ),
                 (
@@ -82,6 +82,12 @@ pub(super) fn schemas() -> Vec<(&'static str, Json)> {
                         "properties",
                         list(&anything("A property, and what it takes.")),
                     )])),
+                ),
+                (
+                    "motion",
+                    list(&anything(
+                        "What can be said under `motion` in a style, and what it takes. An element has the names of those that it takes.",
+                    )),
                 ),
                 (
                     "widths",

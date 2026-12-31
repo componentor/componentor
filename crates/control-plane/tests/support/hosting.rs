@@ -10,8 +10,12 @@ use super::providers::Browser;
 
 pub const KEY: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 
-/// Everyone can make sites.
-pub const HOSTING: [(&str, &str); 2] = [("HOSTING_KEY", KEY), ("HOSTING_PEOPLE", "*")];
+/// Everyone can make sites, and more than one.
+pub const HOSTING: [(&str, &str); 3] = [
+    ("HOSTING_KEY", KEY),
+    ("HOSTING_PEOPLE", "*"),
+    ("HOSTING_SITES_EACH", "20"),
+];
 
 pub async fn proof(app: &Application, key: &str, body: &str) -> Proof {
     let key: Key = key.parse().unwrap();
@@ -45,6 +49,7 @@ pub const fn seen(site: &Wished, state: State) -> Seen {
         state,
         round: site.round,
         port: None,
+        about: None,
     }
 }
 

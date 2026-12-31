@@ -89,11 +89,15 @@ fn did(visit: &Visit, change: &TypeChange) -> laravel::Result<String> {
         ("type-did-added", &change.added),
         ("type-did-removed", &change.removed),
         ("type-did-changed", &change.changed),
+        ("type-did-moved", &change.moved),
     ] {
         if !fields.is_empty() {
             let args = FluentArgs::from_iter([("fields", fields.join(", "))]);
             parts.push(visit.text_with(name, &args)?);
         }
+    }
+    for what in &change.set {
+        parts.push(visit.text(&format!("type-did-set-{}", what.replace('_', "-")))?);
     }
     Ok(if parts.is_empty() {
         said

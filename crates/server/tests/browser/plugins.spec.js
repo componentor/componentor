@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { api, build, element, go, on } from './building.js';
 import { pack } from './plugin.js';
 import { designPort } from './servers.js';
-import { alsoNorwegian, anHourLater, check, expect, heading, join, notice, PHONE, press, somebody, test } from './support.js';
+import { alsoNorwegian, anHourLater, check, choosesFiles, expect, heading, join, notice, PHONE, press, somebody, test } from './support.js';
 
 const about = (browserName) => ({
   slug: `opening-hours-${browserName}`,
@@ -145,6 +145,7 @@ test('a plugin comes and goes with a finger on a phone', async ({ page, browser,
 test('a plugin comes and goes with the keyboard alone', async ({ page, browserName }, info) => {
   test.setTimeout(240_000);
   await join(page, browserName, 'administrator', 'Kari Owner', designPort(info));
+  await choosesFiles(page);
   // As people go from one to the next. On a Mac, WebKit leaves links and buttons out without the other key.
   const next = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
   const reach = async (what) => {
@@ -170,6 +171,42 @@ test('a plugin comes and goes with the keyboard alone', async ({ page, browserNa
   };
   const plugin = { slug: `keys-${browserName}`, name: `Keys ${browserName}`, description: 'Does nothing.' };
   await fromFirstToLast(page, plugin, use, choose);
+});
+
+// What is moved in a page is taken out of it for a moment, and then the browser forgets the key or the button that is down.
+test('a key and a mouse that are held down count, also when something comes above it meanwhile', async ({ page, browserName }, info) => {
+  await join(page, browserName, 'administrator', 'Kari Owner', designPort(info));
+  await choosesFiles(page);
+  // As when somebody else installs a plugin.
+  let others = '';
+  await page.route('**/dashboard/plugins', async (route) => {
+    if (!route.request().headers()['x-by-itself']) return route.continue();
+    const response = await route.fetch();
+    return route.fulfill({ response, body: (await response.text()).replace('<section class="group', `${others}<section class="group`) });
+  });
+  const renew = () => page.evaluate(async () => (await import('/dashboard/refresh.js')).refresh());
+  await page.goto('/dashboard/plugins');
+  const field = page.getByLabel('The file of the plugin');
+  await field.focus();
+  const holds = [
+    [() => page.keyboard.down('Space'), () => page.keyboard.up('Space')],
+    [async () => { await field.hover(); await page.mouse.down(); }, async () => { await field.hover(); await page.mouse.up(); }],
+  ];
+  for (const [index, [press, release]] of holds.entries()) {
+    await press();
+    // On a Mac, Safari gives nothing the focus that is clicked on.
+    const hasFocus = await field.evaluate((element) => element === document.activeElement);
+    others += `<section class="group plugin" data-key="plugin-held-${index}" aria-label="Held ${index}"><h2>Held</h2></section>`;
+    await renew();
+    await expect(page.getByRole('region', { name: `Held ${index}` })).toBeVisible();
+    expect(await field.evaluate((element) => element === document.activeElement)).toBe(hasFocus);
+    await Promise.all([page.waitForEvent('filechooser', { timeout: 15_000 }), release()]);
+  }
+  await field.focus();
+  others = '';
+  await renew();
+  await expect(page.getByRole('region', { name: /^Held/ })).toHaveCount(0);
+  await expect(field).toBeFocused();
 });
 
 test('a plugin gets its settings, sends an invitation and says how much it keeps', async ({ page, browser, browserName, baseURL }, info) => {

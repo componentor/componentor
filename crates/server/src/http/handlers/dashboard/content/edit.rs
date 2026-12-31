@@ -122,7 +122,7 @@ pub(in super::super) async fn open(
 }
 
 /// Every text that the script on the page can say.
-const TEXTS: [&str; 86] = [
+const TEXTS: [&str; 88] = [
     "address-taken",
     "address-taken-now",
     "address-wrong",
@@ -198,6 +198,8 @@ const TEXTS: [&str; 86] = [
     "stopped-title",
     "too-long",
     "too-much-text",
+    "disk-full-title",
+    "disk-full-kept",
     "try-again",
     "undo",
     "undone-by-you",

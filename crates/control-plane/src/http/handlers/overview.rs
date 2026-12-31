@@ -3,17 +3,19 @@
 
 use laravel::prelude::*;
 use laravel::resolve;
+use laravel::str::Uuid;
 use laravel::time::ToSpan;
 
 use super::security::{changes_of, failures_of};
 use super::site_names::shown;
 use super::visitor::{current, go, page};
-use super::{cases, invitations, organizations};
+use super::{cases, hosting, invitations, organizations};
 use crate::people;
 use crate::safety::{self, Period};
 use crate::second_step::{self, FEW};
 use crate::session::now;
 use crate::sign_in::Providers;
+use crate::site_names::SiteName;
 use crate::{bans, passkeys, site_names};
 
 pub const OVERVIEW: &str = "/account";
@@ -54,9 +56,11 @@ pub async fn show(session: Session, has_downloads: bool) -> laravel::Result<Resp
     let needing: Vec<_> = organizations.iter().filter(|one| one.needs_them()).cloned().collect();
     organizations.truncate(usize::try_from(NEWEST)?);
     let lifted = bans::lifted_lately(person.id).await?;
+    let names = site_names::newest(person.id, NEWEST).await?;
     let data = data! {
         name => person.name, has_downloads, needing, organizations, organizations_count, decisions, changes, failures,
-        names => shown(site_names::newest(person.id, NEWEST).await?),
+        can_make => name_for_a_site(person.id, &names).await?, can_host => crate::hosting::may_make(person.id),
+        sites => hosting::rows(person.id).await?, names => shown(names),
         names_count => site_names::count(person.id).await?,
         lifted => lifted.map(|ban| data! {
             since => ban.banned_at, until => ban.lifted_at, why => ban.reason, lift_reason => ban.lift_reason,
@@ -68,4 +72,17 @@ pub async fn show(session: Session, has_downloads: bool) -> laravel::Result<Resp
         few_codes => codes_left <= FEW && (passkeys > 0 || has_second_step),
     };
     page(&session, "overview", data).await
+}
+
+/// The newest of these names that they can make a site with right now.
+async fn name_for_a_site(person: Uuid, names: &[SiteName]) -> laravel::Result<Option<Uuid>> {
+    for name in names {
+        if hosting::shown(person, name)
+            .await?
+            .is_some_and(|shown| shown.can_make())
+        {
+            return Ok(Some(name.id));
+        }
+    }
+    Ok(None)
 }

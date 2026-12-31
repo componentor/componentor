@@ -16,4 +16,7 @@ pub struct Legal {
     /// when the settings in `apple.rs` are there too.
     #[env("APPLE_WORDS_FROM")]
     pub apple_words_from: Option<Date>,
+    /// The day from which the terms say that sites we host have terms of their own. It must be after the one above.
+    #[env("HOSTING_WORDS_FROM")]
+    pub hosting_words_from: Option<Date>,
 }

@@ -8455,7 +8455,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `background`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `borderWidth`, `borderColor`, `radius`, `shadow`, `minHeight`, `gap`, `align`, `justify`, `hidden`."
+                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `background`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `borderWidth`, `borderColor`, `radius`, `shadow`, `minHeight`, `gap`, `align`, `justify`, `hidden`. `motion` takes `seen`, `each`, `strength`, `speed`, `delay`."
               },
               "slots": {
                 "type": "object",
@@ -8499,7 +8499,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `background`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `shadow`, `width`, `maxWidth`, `minHeight`, `direction`, `wrap`, `gap`, `align`, `justify`, `alignSelf`, `grow`, `span`, `hidden`."
+                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `background`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `shadow`, `width`, `maxWidth`, `minHeight`, `direction`, `wrap`, `gap`, `align`, `justify`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `each`, `hover`, `strength`, `speed`, `delay`."
               },
               "slots": {
                 "type": "object",
@@ -8543,7 +8543,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `background`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `shadow`, `width`, `maxWidth`, `columns`, `columnWidth`, `gap`, `align`, `justify`, `alignSelf`, `grow`, `span`, `hidden`."
+                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `background`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `shadow`, `width`, `maxWidth`, `columns`, `columnWidth`, `gap`, `align`, `justify`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `each`, `hover`, `strength`, `speed`, `delay`."
               },
               "slots": {
                 "type": "object",
@@ -8618,7 +8618,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `thickness`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `hidden`."
+                "description": "Takes `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `thickness`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
               }
             },
             "required": [
@@ -8668,7 +8668,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`."
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
               }
             },
             "required": [
@@ -8712,7 +8712,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`."
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
               }
             },
             "required": [
@@ -8749,7 +8749,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`."
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `each`, `hover`, `strength`, `speed`, `delay`."
               },
               "slots": {
                 "type": "object",
@@ -8805,7 +8805,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`."
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`. `motion` takes `seen`, `each`, `hover`, `strength`, `speed`, `delay`."
               },
               "slots": {
                 "type": "object",
@@ -8850,7 +8850,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `background`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `shadow`, `alignSelf`, `grow`, `span`, `hidden`."
+                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `background`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `shadow`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `each`, `hover`, `strength`, `speed`, `delay`."
               },
               "slots": {
                 "type": "object",
@@ -9033,7 +9033,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `background`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `shadow`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `hidden`."
+                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `background`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `shadow`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
               }
             },
             "required": [
@@ -9196,7 +9196,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`."
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
               }
             },
             "required": [
@@ -9350,7 +9350,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `scheme`, `fontSize`, `color`, `background`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `shadow`, `alignSelf`, `grow`, `span`, `hidden`."
+                "description": "Takes `scheme`, `fontSize`, `color`, `background`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `shadow`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
               }
             },
             "required": [
@@ -9408,7 +9408,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `ratio`, `round`, `hidden`."
+                "description": "Takes `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `ratio`, `round`, `hidden`. `motion` takes `seen`, `scroll`, `hover`, `strength`, `speed`, `delay`."
               }
             },
             "required": [
@@ -9452,7 +9452,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `ratio`, `hidden`."
+                "description": "Takes `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `ratio`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
               }
             },
             "required": [
@@ -9497,7 +9497,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `hidden`."
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
               }
             },
             "required": [
@@ -9544,7 +9544,38 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`."
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `strength`, `speed`, `delay`."
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "description": "A thin line at the top of the window that shows how far down the page somebody is.",
+            "properties": {
+              "type": {
+                "const": "core/progress"
+              },
+              "id": {
+                "type": "string",
+                "description": "Leave it out for a new one."
+              },
+              "version": {
+                "type": "integer",
+                "description": "Can be left out."
+              },
+              "props": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `color`, `thickness`, `hidden`."
               }
             },
             "required": [
@@ -9622,7 +9653,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `columns`, `columnWidth`, `gap`, `align`, `justify`, `alignSelf`, `grow`, `span`, `hidden`."
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `columns`, `columnWidth`, `gap`, `align`, `justify`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `each`, `hover`, `strength`, `speed`, `delay`."
               },
               "slots": {
                 "type": "object",
@@ -9682,7 +9713,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `columns`, `columnWidth`, `gap`, `align`, `justify`, `alignSelf`, `grow`, `span`, `hidden`."
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `columns`, `columnWidth`, `gap`, `align`, `justify`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `each`, `hover`, `strength`, `speed`, `delay`."
               },
               "slots": {
                 "type": "object",
@@ -9735,7 +9766,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `hidden`."
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
               }
             },
             "required": [
@@ -9766,7 +9797,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`."
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`. `motion` takes `seen`, `strength`, `speed`, `delay`."
               }
             },
             "required": [
@@ -9797,7 +9828,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`."
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `strength`, `speed`, `delay`."
               }
             },
             "required": [
@@ -11986,7 +12017,7 @@
       },
       "Style": {
         "type": "object",
-        "description": "How an element looks. Leave it out for the look of the site, which is usually best. Use tokens before values of your own: they follow the site's design, in light and dark. The tokens are color.page, color.surface, color.text, color.soft, color.faint, color.rule, color.line, color.accent, color.on-accent, color.focus; font.text, font.heading; size.xs, size.s, size.m, size.l, size.xl, size.2xl, size.3xl, size.4xl, size.5xl; space.0, space.1, space.2, space.3, space.4, space.5, space.6, space.8, space.10, space.12, space.16, space.20, space.24, space.32; radius.s, radius.m, radius.l, radius.full; shadow.s, shadow.m, shadow.l; width.text, width.wide. The site can have more. An element takes only some of the properties: its own `style` says which.",
+        "description": "How an element looks. Leave it out for the look of the site, which is usually best. Use tokens before values of your own: they follow the site's design, in light and dark. The tokens are color.page, color.surface, color.text, color.soft, color.faint, color.rule, color.line, color.accent, color.on-accent, color.focus; font.text, font.heading; size.xs, size.s, size.m, size.l, size.xl, size.2xl, size.3xl, size.4xl, size.5xl; space.0, space.1, space.2, space.3, space.4, space.5, space.6, space.8, space.10, space.12, space.16, space.20, space.24, space.32; radius.s, radius.m, radius.l, radius.full; shadow.s, shadow.m, shadow.l; width.text, width.wide. The site can have more. An element takes only some of the properties.",
         "properties": {
           "base": {
             "$ref": "#/components/schemas/StyleProperties",
@@ -11999,6 +12030,52 @@
           "phone": {
             "$ref": "#/components/schemas/StyleProperties",
             "description": "Below 768 pixels, where it differs."
+          },
+          "motion": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "seen": {
+                "enum": [
+                  "fade",
+                  "from-below",
+                  "from-start",
+                  "from-end",
+                  "grow"
+                ]
+              },
+              "each": {
+                "const": true
+              },
+              "scroll": {
+                "enum": [
+                  "slow"
+                ]
+              },
+              "hover": {
+                "enum": [
+                  "lift",
+                  "tint",
+                  "both"
+                ]
+              },
+              "strength": {
+                "type": "string",
+                "description": "A token of `strength`."
+              },
+              "speed": {
+                "type": "string",
+                "description": "A token of `speed`."
+              },
+              "delay": {
+                "type": "string",
+                "description": "A token of `delay`."
+              }
+            },
+            "additionalProperties": false,
+            "description": "How it moves, on every width. `seen` is when it comes into view, and with `each` what is in it comes one after another. `scroll` makes a picture move slower than the page. `hover` is when somebody points at it, has the focus on it or presses it. Whoever has asked for less motion gets none, and what is in view when the page opens never waits. The tokens are strength.little, strength.medium, strength.much; speed.quick, speed.calm, speed.slow; delay.none, delay.short, delay.long."
           },
           "called": {
             "type": [
@@ -12377,7 +12454,7 @@
                 "description",
                 "settings"
               ],
-              "description": "An element: what it's called, what it's for, its settings, what fits in it, which styles it takes, and an example."
+              "description": "An element: what it's called, what it's for, its settings, what fits in it, which styles and which motion it takes, and an example."
             }
           },
           "styles": {
@@ -12405,6 +12482,12 @@
                 "properties"
               ],
               "additionalProperties": false
+            }
+          },
+          "motion": {
+            "type": "array",
+            "items": {
+              "description": "What can be said under `motion` in a style, and what it takes. An element has the names of those that it takes."
             }
           },
           "widths": {
@@ -12471,6 +12554,7 @@
           "groups",
           "elements",
           "styles",
+          "motion",
           "widths",
           "icons"
         ],
@@ -13827,12 +13911,32 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "moved": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "set": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "label",
+                          "hierarchical",
+                          "only_inside"
+                        ]
+                      },
+                      "description": "What is different of the type itself."
                     }
                   },
                   "required": [
                     "added",
                     "removed",
-                    "changed"
+                    "changed",
+                    "moved",
+                    "set"
                   ],
                   "additionalProperties": false,
                   "description": "The labels of the fields of the draft."

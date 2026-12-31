@@ -701,7 +701,7 @@ Componentor aims to be the new standard: a CMS built for AI from the start, fami
 41. **Revenue streams:**
     - **Marketplace commission (Approved):** 0% on a developer's first $10k of sales, then 15%.
     - **Hosted plans:** paid only, with larger plans and an agency tier for many sites (Decision 35).
-    - **First-party premium plugins:** the shop, forms and memberships. The builder is free (Decision 70); themes and element packs are sold in the marketplace.
+    - **First-party premium plugins:** memberships, for example. The shop is free (the founder, 2026-12-30, [0019](0019-shop-and-marketplace.md)), and so are Forms, which comes with the CMS, and the builder (Decision 70); themes and element packs are sold in the marketplace.
     - **AI credits:** for users without their own AI subscription. Users who bring their own AI through MCP cost us nothing.
     - **Enterprise:** support contracts, managed self-hosting, SAML single sign-on.
 

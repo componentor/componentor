@@ -10,10 +10,12 @@
 //! Where the sites are is up to a [`Driver`]: [`docker`] for developers and tests, [`kubernetes`] for real servers.
 
 pub mod asks;
+pub mod copies;
 pub mod docker;
 pub mod folder;
 pub mod keeper;
 pub mod kubernetes;
+mod parts;
 pub mod settings;
 
 use std::fmt;
@@ -60,11 +62,54 @@ pub struct Site {
 pub struct Found {
     pub site: Site,
     pub is: Is,
+    pub about: About,
+}
+
+/// What else its card says.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct About {
+    /// It answered once, so there's something to copy, and it can get a newer image than it has.
+    pub is_older: bool,
+    /// Its new version was begun and isn't done.
+    pub is_changing: bool,
+    /// Something was put there to make it from.
+    pub is_to_restore: bool,
+    /// When it was last copied for another place, if there's anything in it. `None` when it never was.
+    pub copied_at: Option<Option<i64>>,
+    /// For staff.
+    pub image: Option<String>,
+    pub copy_bytes: Option<u64>,
+}
+
+impl About {
+    fn from_card(card: &Card, newest: &str) -> Self {
+        Self {
+            is_older: card.has_started && card.image.as_deref().is_some_and(|image| image != newest),
+            is_changing: card.change.is_some(),
+            is_to_restore: false,
+            copied_at: card.has_started.then_some(card.backed_up_at),
+            image: card.image.clone(),
+            copy_bytes: card.copy_bytes,
+        }
+    }
+
+    /// What the control plane hears.
+    fn told(&self) -> componentor_hosting_wire::About {
+        componentor_hosting_wire::About {
+            version: self.image.as_deref().map(version_of),
+            copied_at: self.copied_at.flatten(),
+            copy_bytes: self.copy_bytes,
+        }
+    }
 }
 
 impl Found {
     /// What a card says about a site, and whether its volume is there and the site runs.
-    fn from_card(id: Uuid, card: Result<Card>, has_volume: bool, runs: bool) -> Self {
+    fn from_card(id: Uuid, card: Result<Card>, newest: &str, has_volume: bool, runs: bool) -> Self {
+        let about = card
+            .as_ref()
+            .map(|card| About::from_card(card, newest))
+            .unwrap_or_default();
         let card = match card {
             Ok(card) => card,
             Err(Trouble(why)) => {
@@ -74,7 +119,7 @@ impl Found {
                     name: String::new(),
                 };
                 let is = Is::Unclear { runs, why };
-                return Self { site, is };
+                return Self { site, is, about };
             }
         };
         let is = match card.kept_since {
@@ -90,7 +135,7 @@ impl Found {
             None => Is::Stopped,
         };
         let site = Site { id, name: card.name };
-        Self { site, is }
+        Self { site, is, about }
     }
 
     /// Something that is there of a site without a card.
@@ -100,8 +145,17 @@ impl Found {
         Self {
             site,
             is: Is::Unclear { runs, why },
+            about: About::default(),
         }
     }
+}
+
+/// What an image is called after its last colon. Where the image comes from is nobody else's business.
+fn version_of(image: &str) -> String {
+    let (name, digest) = image.split_once('@').unwrap_or((image, ""));
+    let tag = name.rsplit('/').next().and_then(|last| last.split_once(':'));
+    let version = tag.map_or(digest, |(_, tag)| tag);
+    version.chars().take(64).collect()
 }
 
 fn lost() -> Trouble {
@@ -147,6 +201,18 @@ pub trait Driver: 'static {
 
     /// Make the site from its backup. It doesn't run yet.
     fn bring_back(&self, site: &Site) -> impl Future<Output = Result<()>>;
+
+    /// Whether the newest image didn't work on a site. Then no other gets it until somebody has looked.
+    fn is_held(&self) -> Result<bool>;
+
+    /// Bring the site to the newest image, with a backup from right before. No if it didn't work, and the site is as it was.
+    fn upgrade(&self, site: &Site) -> impl Future<Output = Result<bool>>;
+
+    /// Make an encrypted copy for another place. The site goes on meanwhile.
+    fn copy(&self, site: &Site, now: i64) -> impl Future<Output = Result<()>>;
+
+    /// Stop the site, and let what was put there to restore take its place. After that it's a backup.
+    fn replace(&self, site: &Site, now: i64) -> impl Future<Output = Result<()>>;
 
     /// Erase the backup, and everything else that is left of the site.
     fn erase(&self, site: &Site) -> impl Future<Output = Result<()>>;
@@ -205,5 +271,18 @@ mod tests {
         }
         assert_eq!(base64(&[0xff, 0xef, 0xbe]), "/+++");
         assert_ne!(site_key().unwrap(), site_key().unwrap());
+    }
+
+    #[test]
+    fn a_version_never_says_where_the_image_comes_from() {
+        for (image, version) in [
+            ("componentor:0.8.0", "0.8.0"),
+            ("images.example:5000/cms/componentor:0.8.0", "0.8.0"),
+            ("images.example/componentor:0.8.0@sha256:abc", "0.8.0"),
+            ("images.example:5000/componentor@sha256:abc", "sha256:abc"),
+            ("images.example:5000/componentor", ""),
+        ] {
+            assert_eq!(version_of(image), version, "{image}");
+        }
     }
 }

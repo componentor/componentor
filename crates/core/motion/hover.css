@@ -1,0 +1,21 @@
+/* What somebody points at, has the focus on or presses. The color is a layer that is seen through more or less, so nothing but
+   place, size and transparency changes. What is lifted has something under it, or it would fall down from the pointer. */
+.m-lift, .m-tint { position: relative; }
+@media (prefers-reduced-motion: no-preference) {
+  .m-lift { transition: translate var(--speed-quick) ease-out, scale var(--speed-quick) ease-out; }
+  .m-lift:is(:focus-visible, :has(:focus-visible), .m-on) { translate: 0 calc(var(--m-strength) * -.25rem); }
+  @media (hover: hover) {
+    .m-lift:hover { translate: 0 calc(var(--m-strength) * -.25rem); }
+    .m-lift:hover::after { content: ""; position: absolute; inset-inline: 0; inset-block-start: 100%; height: calc(var(--m-strength) * .25rem); }
+  }
+  .m-lift:active { translate: 0 0; scale: .98; }
+}
+.m-tint { isolation: isolate; }
+.m-tint:not(figure)::before { content: ""; position: absolute; z-index: -1; inset: -1px; border-radius: inherit; background: currentColor; opacity: 0; transition: opacity var(--speed-quick); pointer-events: none; }
+figure.m-tint img { transition: opacity var(--speed-quick); }
+.m-tint:is(:focus-visible, :has(:focus-visible), :active, .m-on)::before { opacity: calc(var(--m-strength) * .1); }
+figure.m-tint:is(:has(:focus-visible), :active, .m-on) img { opacity: calc(1 - var(--m-strength) * .1); }
+@media (hover: hover) {
+  .m-tint:hover::before { opacity: calc(var(--m-strength) * .1); }
+  figure.m-tint:hover img { opacity: calc(1 - var(--m-strength) * .1); }
+}

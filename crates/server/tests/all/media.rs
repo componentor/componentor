@@ -570,9 +570,13 @@ async fn a_picture_lives_and_goes(app: Application) {
     ann.sign_in().await;
     assert_eq!(ann.get(&format!("/api/v1{}", at(""))).await.status(), 404);
 
-    // For good and at once.
+    // For good and at once, also when nothing is left of the disk: this makes room.
     let other = ann.upload("cake.png", photo(100, 80, 3)).await;
     let path = format!("/media/{}", text(&other["id"]));
+    app.swap(app::limits::Room::on_a_disk_with(Space {
+        free: 1_000_000,
+        whole: 2_000_000_000,
+    }));
     ann.api(&format!("{path}/trash"), json!({})).await;
     let emptied = ann.api("/media/trash/empty", json!({})).await;
     assert_eq!(emptied, json!({ "deleted": 1, "more": false }));

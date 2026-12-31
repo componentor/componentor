@@ -106,6 +106,12 @@ const HEARD = {
     element.scrollIntoView({ block: 'nearest', behavior: 'instant' });
     startWriting(element, { at });
   },
+  play: ({ id }) => {
+    const element = find(id);
+    if (!element) return;
+    element.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    play(element);
+  },
   /** Something that was opened is closed again, and nothing was done there. */
   back() {
     if (writing) {

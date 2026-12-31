@@ -95,6 +95,12 @@ test('a design and a page are made for a type, and visitors see every field', as
   await page.goto(`/${slug}`);
   await page.getByRole('main').getByRole('link', { name: 'By the fjord' }).click();
   await expect(page).toHaveURL(new RegExp(`${address}$`));
+
+  // There is a page now, so the type leads to it, and nobody makes another.
+  await page.goto(`/dashboard/types/${name}`);
+  await expect(page.getByRole('button', { name: 'Make a page that lists them' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Open the page that lists them' }).click();
+  expect((await built(page)).id).toBe(list.id);
 });
 
 test('fields are dragged, pressed and brought with the keys, and a list takes what is in its rows', async ({ page, browserName }) => {

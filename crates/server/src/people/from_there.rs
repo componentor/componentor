@@ -79,6 +79,12 @@ impl Left {
 }
 
 impl There {
+    /// Where somebody's account and sites are.
+    #[must_use]
+    pub fn account(&self) -> String {
+        format!("{}/account", self.from)
+    }
+
     fn of(settings: &SignIn) -> Option<Self> {
         let web = |address: &Option<String>| {
             let address = address.as_deref()?.trim().trim_end_matches('/');

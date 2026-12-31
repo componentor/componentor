@@ -15,7 +15,7 @@ use laravel::db;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
 
-use super::plugins::{World, asking, change, install, manifest, now};
+use super::plugins::{World, asking, change, install, manifest, now, plugins};
 use super::support::*;
 
 /// It shows what the site says to the question that somebody has typed in it.
@@ -116,6 +116,8 @@ async fn elements_show_what_a_plugin_knows(_app: Application) -> laravel::Result
         other
             .scope(async || {
                 other.swap(world.plugins("two"));
+                // A visitor never waits for longer than some seconds until a plugin is started, and gets the page without it then.
+                plugins(other).await.follow().await.unwrap();
                 assert_eq!(said(other, "/things").await.unwrap(), "1||page in en");
             })
             .await;

@@ -7,7 +7,7 @@ export class Catalog {
   /** `hints` is what stands in an empty text, by the type of the element. `design` is that of the site, with its values and named
    * styles, `own` are the icons of the site's own, and `says` has the words of the code that aren't about any element. `menus` are
    * those of the site: what each is called in a page, and for people. */
-  constructor({ elements, styles, ...more }, { hints, design, own, says, menus = [], types = [] }) {
+  constructor({ elements, styles, motion, ...more }, { hints, design, own, says, menus = [], types = [] }) {
     Object.assign(this, more, { elements, design, own, hints, says });
     /** The places that have a menu, and every menu of the site, to choose from. */
     this.menus = menus.map(([value, label]) => ({ value, label }));
@@ -15,6 +15,8 @@ export class Catalog {
     this.types = types;
     this.kinds = new Map(elements.map((kind) => [kind.type, kind]));
     this.styles = new Map(styles.map((group) => [group.name, group]));
+    /** Everything that can be said about how something moves, by its name. */
+    this.motion = new Map(motion.map((property) => [property.name, property]));
   }
 
   get tokens() {
@@ -28,6 +30,11 @@ export class Catalog {
 
   kind(type) {
     return this.kinds.get(type);
+  }
+
+  /** What can be said about how this kind of element moves. */
+  motionOf(kind) {
+    return (kind?.motion ?? []).map((name) => this.motion.get(name));
   }
 
   label(type) {
@@ -59,10 +66,10 @@ export class Catalog {
 
   /** What the frame has to know of each kind. */
   forFrame() {
-    return Object.fromEntries(this.elements.map(({ type, label, holds, only_in: onlyIn, from }) => {
+    return Object.fromEntries(this.elements.map(({ type, label, holds, only_in: onlyIn, alone, from }) => {
       // Where the text of one from a plugin stands on the page is known to nobody but the plugin. It's written in the panel.
       const text = from ? undefined : this.textOf(type);
-      return [type, { label, holds, only_in: onlyIn, ...(text && { text: text.type === 'rich_text' ? 'rich' : 'plain', hint: this.hints[type.slice(5)] ?? '' }) }];
+      return [type, { label, holds, only_in: onlyIn, alone, ...(text && { text: text.type === 'rich_text' ? 'rich' : 'plain', hint: this.hints[type.slice(5)] ?? '' }) }];
     }));
   }
 
@@ -73,8 +80,9 @@ export class Catalog {
 
   /** Whether an element of `type` can be in one of type `holder`, which is null for the page itself. */
   takes(holder, type) {
-    const { only_in: onlyIn } = this.kind(type) ?? {};
+    const { only_in: onlyIn, alone } = this.kind(type) ?? {};
     if (holder === PAGE) return !onlyIn;
+    if (alone) return false;
     const { holds } = this.kind(holder) ?? {};
     if (onlyIn && !onlyIn.includes(holder)) return false;
     return holds === 'anything' || Boolean(holds?.includes(type));
@@ -117,10 +125,10 @@ export class Catalog {
     if (!['setting', 'style'].includes(part)) return String(theirs);
     const [width, property] = name.includes('.') ? name.split('.') : ['base', name];
     const known = part === 'setting' ? this.kind(type)?.settings.find((one) => one.name === name)
-      : [...this.styles.values()].flatMap(({ properties }) => properties).find((one) => one.name === property);
+      : width === 'motion' ? this.motion.get(property) : [...this.styles.values()].flatMap(({ properties }) => properties).find((one) => one.name === property);
     const choice = ({ menu: this.menus, entry_type: this.types }[known?.type] ?? known?.choices)?.find(({ value }) => value === theirs)?.label;
     const value = choice ?? (known?.type === 'icon' ? this.iconName(theirs) || names.say('menu-icon-gone') : null) ?? (typeof theirs === 'boolean' ? names.say(theirs ? 'value-yes' : 'value-no') : /^color\./.test(theirs) ? names.colorName(theirs) : /^[a-z]+\.[\w-]+$/.test(theirs) ? names.tokenName(theirs) : String(theirs));
-    const where = width === 'base' ? '' : ` (${names.widthName(width)})`;
+    const where = ['base', 'motion'].includes(width) ? '' : ` (${names.widthName(width)})`;
     return known ? `${known.label}${where}: ${value}` : value;
   }
 

@@ -6,7 +6,10 @@ import { accessibilityProblems, expect, inEveryLook } from './support.js';
 
 const port = Number(process.env.BROWSER_TEST_PORT ?? 18400);
 /** The database of the server with the stand-ins. */
-export const DATABASE = fileURLToPath(new URL(`../../storage/app/browser-${port}.sqlite`, import.meta.url));
+const databaseOf = (server) => fileURLToPath(new URL(`../../storage/app/browser-${server}.sqlite`, import.meta.url));
+export const DATABASE = databaseOf(port);
+/** The server with hosting has a database of its own. */
+export const HOSTING_DATABASE = databaseOf(port + 3);
 export const PHONE = { width: 390, height: 844 };
 /** The first page of an account, and the one about how its owner gets in. */
 export const OVERVIEW = 'Overview';
@@ -123,8 +126,8 @@ export function anOldAccount(email) {
 }
 
 /** As if this person's first passkey or second step were older than the safety period. */
-export function longProtected(email) {
-  const database = new DatabaseSync(DATABASE, { timeout: 10_000 });
+export function longProtected(email, file = DATABASE) {
+  const database = new DatabaseSync(file, { timeout: 10_000 });
   database
     .prepare(
       `update people set protected_since = strftime('%Y-%m-%dT%H:%M:%S+00:00', protected_since, '-8 days')
@@ -176,11 +179,11 @@ export async function turnOn(page) {
 }
 
 /** Someone with two-factor sign-in, who is staff as if someone had run `staff:add` on the server. */
-export async function appoint(page) {
+export async function appoint(page, file = DATABASE) {
   const email = await newAccount(page);
   const { key, codes } = await turnOn(page);
-  longProtected(email);
-  const database = new DatabaseSync(DATABASE, { timeout: 10_000 });
+  longProtected(email, file);
+  const database = new DatabaseSync(file, { timeout: 10_000 });
   database
     .prepare(
       `insert into staff (id, person_id, added_by, added_at)

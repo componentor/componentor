@@ -488,3 +488,22 @@ async fn content_types_are_in_the_test_version_from_0_7_0_on(app: Application) {
         );
     }
 }
+
+/// From 0.8.0 on, what is on a page can move.
+#[laravel::test]
+async fn motion_is_in_the_test_version_from_0_8_0_on(app: Application) {
+    drop(app);
+    for (version, is_out) in [("0.7.0", false), ("0.8.0", true)] {
+        let mut settings = SETTINGS;
+        settings[1].1 = version;
+        let app = with(&settings);
+        for (address, words) in [
+            ("/", "Motion on your pages"),
+            ("/llms.txt", "Motion in the website builder"),
+        ] {
+            let said = app.get(address).await.text();
+            assert_eq!(said.contains(words), is_out, "{version} {address}");
+        }
+        assert_eq!(app.get("/guide/motion").await.status() == 200, is_out, "{version}");
+    }
+}

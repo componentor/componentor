@@ -21,6 +21,7 @@
 {% if name.frozen_in %}{% call note(problem=true) %}<p><b>We’ve frozen this name.</b> It’s still yours, and nobody else can have it. But you can’t release it or use it for a site until we end that.</p>
   <p><a class="link" href="/account/cases/{{ name.frozen_in }}">See why, and how to appeal</a></p>{% endcall %}{% endif %}
 {% if page.hosting %}{% include "site::account.site" %}
+{% if page.hosting.may_make %}<p>{% if name.runs_out %}Your reservation runs out on {{ moment(name.runs_out) }}, unless a paid site uses the name by then. We’ll email you 30 days and 7 days before.{% else %}There’s no hurry. Your reservation doesn’t run out during the alpha, whether you make a site or not. When paid hosting opens, it lasts at least 90 days more, and we’ll email you 30 days and 7 days before it ends.{% endif %}</p>{% endif %}
 {% if name.may_change and not (page.hosting.site and page.hosting.site.phase not in ["deleting", "deleted"]) %}<div class="buttons">
   <a class="button button-line" href="/account/names/{{ name.id }}/release">Release this name</a>
 </div>{% endif %}

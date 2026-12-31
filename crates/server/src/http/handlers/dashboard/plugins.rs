@@ -423,7 +423,7 @@ async fn show(plugins: Inject<Plugins>, session: Session, request: Request) -> l
     let failed = last.filter(|last| last.state == store::FAILED && last.made_at + SAID_FOR > Timestamp::now());
     let data = data! {
         order => in_order(&visit, &set, &names)?, keys => trusted(&keys, &installed, &names),
-        here, removed, new, ours, walls, has_people => personal_data::may_open(&visit) && personal_data::is_needed().await?, is_off => plugins.is_off(), is_development => plugins.may_be_unsigned,
+        here, removed, new, ours, walls, has_people => personal_data::may_open(&visit) && personal_data::is_needed().await?, is_off => plugins.is_off(), is_development => plugins.may_be_unsigned, only_ours => plugins.only_ours,
         folder => plugins.offered.display().to_string(),
         may_install => person.access.has(INSTALL_PLUGINS), may_turn => person.access.has(ACTIVATE_PLUGINS),
         now => now.map(|now| data! { slug => now.slug, version => now.version }),

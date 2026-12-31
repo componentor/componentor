@@ -1,6 +1,6 @@
 # 0015: The builder for content types
 
-- **Status:** The founder asked for it on 2026-12-28: "a drag and drop post type builder", better than the ones people know. The details here are ours and **not yet seen by the founder.** Steps 1 and 2 of decision 20, the form for writing and the page for making types, are built (decisions 22 to 49). So are the templates of step 4, and all fields on the site (decisions 50 to 58). What isn't built yet is under “Not built yet”. Step 3 isn't begun.
+- **Status:** The founder asked for it on 2026-12-28: "a drag and drop post type builder", better than the ones people know. The details here are ours and **not yet seen by the founder.** Steps 1 and 2 of decision 20, the form for writing and the page for making types, are built (decisions 22 to 49). So are the templates of step 4, and all fields on the site (decisions 50 to 62). What isn't built yet is under “Not built yet”. Step 3 isn't begun.
 - **Date:** 2026-12-28
 - **Scope:** The page in the dashboard where people make content types and their fields, the form that comes out of it, and how the fields reach visitors. It comes after the templates of 0005 (step 6), because a field that no template shows is of no use to visitors.
 
@@ -107,6 +107,13 @@
 56. **"Only shown inside other pages" is a setting of a type.** Its entries have no address, aren't in the sitemap and lead nowhere, and lists and fields show them as before. It has a draft and is published like the rest.
 57. **A field can only be dropped where there is one.** What is in a row can't leave the list, and a field of a trip can't stand beside the list of trips. The line that shows where it lands only comes at places that have it. *Why:* one that landed elsewhere would show nothing, and nobody would know why. The ghost shows what it will say there.
 58. **AI tools find both designs in `get_design`,** as `fields-trips` and `list-trips`, and make them as drafts.
+
+**Put right in 0.8.0, and not yet seen by the founder:**
+
+59. **When a page lists the type, the button leads to it.** One that visitors have comes before a draft, and of several it's the one that was changed last. Only pages that this person may change count. Asking for a page through the address gives the one there is, too.
+60. **A group is shown with its name.** The name is a value of its own, `field.address`, which is there only when something in the group is. In a ready design, what is in no group comes first, because it would look like a part of the group above it. A list from a group has the name of the group in its heading: "Hotel: Rooms".
+61. **The history says what moved,** with as few fields as can explain the new order, and when the name or a setting of the type itself changed.
+62. **The overview asks once for all types.** It asked for three lists for each type, and each of them read every type and every draft, so the work grew with the square of them. A test counts the questions.
 
 ## Not built yet
 

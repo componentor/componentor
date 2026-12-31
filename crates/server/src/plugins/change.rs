@@ -312,7 +312,7 @@ impl Plugins {
                 let Some(manifest) = new.manifest() else {
                     return Ok(Err(No::NotNow));
                 };
-                if new.signer == store::NOBODY && !self.may_be_unsigned {
+                if self.may_run(&new.signer).is_err() {
                     return Ok(Err(No::NotNow));
                 }
                 let old = place(&new.slug).map(|at| installed[at].clone());

@@ -6,7 +6,7 @@
 <dl class="card facts facts-box">
   <div><dt>Site name</dt><dd><b>{{ page.name }}</b>{% if page.state == "frozen" %}, frozen by us{% elif page.state == "gone" %}, which the account doesn’t have any more{% endif %}</dd></div>
   <div><dt>Who complained</dt><dd class="lines">{{ page.who }}</dd></div>
-  <div><dt>Added</dt><dd>{{ moment(page.added_at) }}</dd></div>
+  <div><dt>Added</dt><dd>{{ moment(page.added_at) }}{% if page.is_from_the_form %}, with the form for reports{% endif %}</dd></div>
 </dl>
 <section class="group">
   <h2>What they say</h2>
@@ -34,7 +34,7 @@
   {% if page.warned %}{% call note() %}<p>The account has <a class="link" href="/staff/cases/{{ page.warned }}">an open warning</a>. It can’t get another before that is decided.</p>{% endcall %}{% endif %}
   {% if page.fresh %}<form class="form" method="post" action="/staff/complaints/{{ page.id }}/close">
     <fieldset>
-      <legend class="field-label">What to do</legend>
+      <legend class="field-label">What to do{% if page.has_site %}. We run a site with this name, which stops if you freeze or release it{% endif %}</legend>
       <label class="choice"><input class="radio" type="radio" name="decision" value="nothing" required> <span><b>Nothing.</b> The owner isn’t told. Only staff see your reason</span></label>
       {% if page.state == "held" %}{% if not page.warned %}<label class="choice"><input class="radio" type="radio" name="decision" value="warn" required> <span><b>Warn the owner.</b> They get 14 days to explain. This is the usual way</span></label>{% endif %}
       <label class="choice"><input class="radio" type="radio" name="decision" value="freeze" required> <span><b>Freeze the name.</b> The owner keeps it, but can’t use it or release it, and nobody else gets it</span></label>

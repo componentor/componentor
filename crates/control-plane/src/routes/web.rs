@@ -3,15 +3,18 @@ use std::sync::Arc;
 use laravel::http::middleware::LimitBody;
 use laravel::prelude::*;
 
+use crate::config::hosting::Hosting;
 use crate::guide::{self, Opened, Page};
 use crate::http::handlers::{
     account, apple, assets, blocked, cases, emails, fair_names, hosting, installations, invitations,
-    leaving_a_provider, legal, notices, organizations, overview, pages, passkeys, safety, second_step, security,
-    sign_in, site_names, staff, staff_organizations, your_data,
+    leaving_a_provider, legal, notices, organizations, overview, pages, passkeys, reports, safety, second_step,
+    security, sign_in, site_names, staff, staff_organizations, staff_sites, your_data,
 };
 use crate::http::middleware::{account_page, for_staff, with_session};
 use crate::installations::LONGEST;
-use crate::legal::{PRIVACY, PRIVACY_IN_NORWEGIAN, TERMS, TERMS_IN_NORWEGIAN};
+use crate::legal::{
+    HOSTING_TERMS, HOSTING_TERMS_IN_NORWEGIAN, PRIVACY, PRIVACY_IN_NORWEGIAN, TERMS, TERMS_IN_NORWEGIAN,
+};
 use crate::sign_in::Providers;
 use crate::sign_in::apple::{KEY, LONGEST_REPLY};
 
@@ -24,7 +27,7 @@ pub fn routes(
     providers: &Providers,
     hears_back: bool,
     counts: bool,
-    hosts: bool,
+    hosts: &Hosting,
     opened: Option<Opened>,
 ) {
     let facts = opened.as_ref().map(|opened| Arc::clone(&opened.facts));
@@ -44,6 +47,9 @@ pub fn routes(
     );
     if !providers.is_empty() {
         listed.extend(LEGAL);
+        if hosts.is_for_everyone() {
+            listed.extend([HOSTING_TERMS, HOSTING_TERMS_IN_NORWEGIAN]);
+        }
     }
     let listed: Arc<[&'static str]> = listed.into();
     route.get("/sitemap.xml", move || pages::sitemap(Arc::clone(&listed)));
@@ -52,8 +58,11 @@ pub fn routes(
             opened.as_ref().map(|opened| Arc::clone(&opened.facts)),
             providers.has(KEY),
         );
-        if file.path == assets::FOR_AI_TOOLS && (facts.is_some() || has_apple) {
-            route.get(file.path, move || assets::for_ai_tools(facts.clone(), has_apple));
+        let has_hosting = !providers.is_empty() && hosts.is_for_everyone();
+        if file.path == assets::FOR_AI_TOOLS && (facts.is_some() || has_apple || has_hosting) {
+            route.get(file.path, move || {
+                assets::for_ai_tools(facts.clone(), has_apple, has_hosting)
+            });
         } else {
             route.get(file.path, assets::show);
         }
@@ -74,6 +83,10 @@ pub fn routes(
         }
         // Everyone sees the same here, so these have no session.
         route.middleware(account_page).group(|route| {
+            if hosts.is_open() {
+                route.get(HOSTING_TERMS, legal::for_hosting);
+                route.get(HOSTING_TERMS_IN_NORWEGIAN, legal::for_hosting);
+            }
             for address in LEGAL {
                 route.get(address, legal::show);
                 route.get(&format!("{address}/{{day}}"), legal::old);
@@ -83,6 +96,11 @@ pub fn routes(
             .middleware(with_session())
             .group(|route| account_routes(route, providers, opened.is_some()));
         route.prefix(staff::STAFF).middleware(for_staff()).group(staff_routes);
+        if hosts.is_open() {
+            route.middleware(for_staff()).group(|route| {
+                route.get(staff_sites::SITES, staff_sites::show);
+            });
+        }
     }
     // Apple posts to these from its own site, where our cookie stays out.
     if providers.has(KEY) {
@@ -104,7 +122,7 @@ pub fn routes(
             .post(installations::ADDRESS, installations::call)
             .middleware(LimitBody::bytes(LONGEST));
     }
-    if !providers.is_empty() && hosts {
+    if !providers.is_empty() && hosts.is_open() {
         route.get(assets::HOSTING_JS.path, assets::show);
         route.middleware(with_session()).group(hosting_routes);
         // Programs call these, which prove who they are in each call.
@@ -233,6 +251,9 @@ fn hosting_routes(route: &mut Router) {
     route.post("/account/names/{id}/site/delete", hosting::delete);
     route.post("/account/names/{id}/site/bring-back", hosting::bring_back);
     route.get("/account/sites/{id}/sign-in", hosting::sign_in);
+    // Also for people without an account.
+    route.get(reports::REPORT, reports::show);
+    route.post(reports::REPORT, reports::send);
 }
 
 /// For its members. Everyone else gets "not found".

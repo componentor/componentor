@@ -14,6 +14,7 @@ use serde_json::{Map, Value as Json, json};
 use super::space::{of_a_row, of_a_text};
 use super::turns::HOLDS;
 use super::{Read, as_kept, selections, value};
+use crate::limits::{May, Room};
 use crate::plugins::given;
 use crate::plugins::questions::Answers;
 
@@ -395,6 +396,9 @@ pub async fn change(call: &Answers, Changes(changes): Changes) -> Answer<Json> {
         return Ok(Err(
             "the plugin has no space left. An administrator can give it more".to_owned()
         ));
+    }
+    if writes && !laravel::resolve::<Room>().await?.is_there(May::Nothing).await? {
+        return Ok(Err("the disk that the site is on is almost full".to_owned()));
     }
     let is_a_try = call.is_a_try;
     // What the site keeps of an answer that was made from these isn't right any more, whichever version it's from.

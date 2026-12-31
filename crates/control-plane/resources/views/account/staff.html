@@ -56,7 +56,7 @@
   {% else %}<p>None.</p>{% endif %}
 </section>
 <section class="group">
-  <h2>Complaints about site names</h2>
+  <h2>Complaints about site names and sites</h2>
   {% if page.names.complaints %}<ul class="card things">
     {% for one in page.names.complaints %}<li>
       <div><b>{{ one.name }}</b> <small>Added {{ moment(one.added_at) }}</small></div>

@@ -78,8 +78,9 @@ spec:
         variables.id != '' && object.metadata.name == 'site-' + variables.id + (object.kind == 'Job' ? '-backup' : '')
         && object.spec.template.metadata.?labels['componentor.com/hosted-site'].orValue('') == variables.id
       message: what belongs to a site has its name
-    - expression: variables.containers.all(one, one.image == 'IMAGE')
-      message: only the image of a site can run here
+    # The newest one, and the one before it: a site goes back to that when the newest doesn't work on it.
+    - expression: variables.containers.all(one, one.image in IMAGES)
+      message: only the images of a site can run here
     - expression: variables.containers.all(one, !has(one.command))
       message: a container runs what its image runs
     - expression: variables.containers.all(one, one.?resources.?limits.?memory.hasValue() && one.?resources.?limits.?cpu.hasValue())

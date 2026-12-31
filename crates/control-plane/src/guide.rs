@@ -50,7 +50,7 @@ impl File {
 }
 
 /// In the order that people read them.
-const FILES: [File; 12] = [
+const FILES: [File; 13] = [
     File {
         name: "install.md",
         address: "/guide/install",
@@ -104,6 +104,15 @@ const FILES: [File; 12] = [
         about: "How to make your own kinds of content for a Componentor site, with fields that you drag into place, and show them to visitors.",
         source: include_str!("../../../docs/guide/content-types.md"),
         from: Some("0.7.0"),
+    },
+    File {
+        name: "motion.md",
+        address: "/guide/motion",
+        lang: ENGLISH,
+        who: "You",
+        about: "How to let something move on a Componentor site when it comes into view, when somebody points at it and between two pages.",
+        source: include_str!("../../../docs/guide/motion.md"),
+        from: Some("0.8.0"),
     },
     File {
         name: "search-engines.md",
@@ -227,6 +236,8 @@ pub struct Facts {
     has_plugins: bool,
     /// Whether that version has the builder for content types, whose fields visitors see.
     has_types: bool,
+    /// Whether that version has motion in the website builder.
+    has_motion: bool,
     /// The folder with the files, without a slash at the end.
     downloads: String,
     image: String,
@@ -323,6 +334,7 @@ pub fn opened(config: &Config) -> Option<Opened> {
         has_templates: is_reached("0.5.0", newest),
         has_plugins: is_reached("0.6.0", newest),
         has_types: is_reached("0.7.0", newest),
+        has_motion: is_reached("0.8.0", newest),
         downloads: settings.downloads.trim_end_matches('/').to_owned(),
         image: settings.image.clone(),
         source: source(&settings.downloads),
@@ -550,6 +562,7 @@ mod tests {
             has_templates: false,
             has_plugins: false,
             has_types: false,
+            has_motion: false,
             downloads: "https://downloads.example/files".into(),
             image: "images.example/componentor".into(),
             source: None,
@@ -631,6 +644,15 @@ mod tests {
     }
 
     #[test]
+    fn motion_is_in_the_guide_from_the_version_that_has_it() {
+        let (before, after) = (at("0.7.0"), at("0.8.0"));
+        assert_eq!((before.len(), after.len()), (12, 13));
+        assert!(before.iter().all(|page| !page.html.contains("/guide/motion")));
+        assert_eq!(after[6].address, "/guide/motion");
+        assert!(after[4].html.contains("/guide/motion"));
+    }
+
+    #[test]
     fn plugins_and_email_are_in_the_guide_from_the_version_that_has_them() {
         let (before, after) = (at("0.5.0"), at("0.6.0"));
         assert_eq!((before.len(), after.len()), (9, 11));
@@ -678,6 +700,7 @@ mod tests {
             at("0.5.0"),
             at("0.6.0"),
             at("0.7.0"),
+            at("0.8.0"),
         ] {
             lead_somewhere(&pages);
         }
@@ -752,6 +775,7 @@ mod tests {
             has_templates: false,
             has_plugins: false,
             has_types: false,
+            has_motion: false,
             downloads: String::new(),
             image: "<script>".into(),
             source: None,

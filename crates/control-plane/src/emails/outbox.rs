@@ -67,6 +67,13 @@ pub(super) enum Kind {
     OwnerWanted,
     /// An organization will be deleted. The same goes for this.
     OrganizationEnds,
+    /// We have stopped a site, because staff took or froze its name. The content is the ID of the name, and the letter
+    /// looks whether it's still so.
+    SiteStopped,
+    /// Somebody has deleted a site. The same goes for this.
+    SiteDeleted,
+    /// For staff: somebody has reported a site. The content is the ID of the complaint.
+    SiteReported,
     /// A notice to everyone. The content is its ID.
     Notice,
     /// Not an email: the supplier must forget the address of a deleted account.
@@ -76,12 +83,15 @@ pub(super) enum Kind {
 }
 
 impl Kind {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 11] = [
         Self::Changes,
         Self::Deleted,
         Self::Unused,
         Self::OwnerWanted,
         Self::OrganizationEnds,
+        Self::SiteStopped,
+        Self::SiteDeleted,
+        Self::SiteReported,
         Self::Notice,
         Self::Forget,
         Self::Unblock,
@@ -94,6 +104,9 @@ impl Kind {
             Self::Unused => "unused",
             Self::OwnerWanted => "owner_wanted",
             Self::OrganizationEnds => "organization_ends",
+            Self::SiteStopped => "site_stopped",
+            Self::SiteDeleted => "site_deleted",
+            Self::SiteReported => "site_reported",
             Self::Notice => "notice",
             Self::Forget => "forget",
             Self::Unblock => "unblock",
@@ -221,12 +234,12 @@ pub(super) async fn add_notice(notice: Uuid) -> laravel::Result<u64> {
     add_for_all(Kind::Notice, notice, contacts().get().await?).await
 }
 
-/// One email about an organization to the contact address of each of these people who can be reached.
-pub(super) async fn add_for(kind: Kind, organization: Uuid, people: &[Uuid]) -> laravel::Result<()> {
+/// One email about an organization, a site or a report to the contact address of each of these people who can be reached.
+pub(super) async fn add_for(kind: Kind, about: Uuid, people: &[Uuid]) -> laravel::Result<()> {
     // Databases take only so many values in one question.
     for some in people.chunks(AT_ONCE) {
         let readers = contacts().filter(col("id").is_in(some.to_vec())).get().await?;
-        add_for_all(kind, organization, readers).await?;
+        add_for_all(kind, about, readers).await?;
     }
     Ok(())
 }
@@ -415,7 +428,15 @@ async fn send_one(office: &Office, sender: &Sender, id: Uuid) -> laravel::Result
                 return Ok(Went::Well);
             }
         }
-        Kind::Changes | Kind::Deleted | Kind::Unused | Kind::OwnerWanted | Kind::OrganizationEnds | Kind::Notice => {
+        Kind::Changes
+        | Kind::Deleted
+        | Kind::Unused
+        | Kind::OwnerWanted
+        | Kind::OrganizationEnds
+        | Kind::SiteStopped
+        | Kind::SiteDeleted
+        | Kind::SiteReported
+        | Kind::Notice => {
             let content = row.content.as_deref().unwrap_or_default();
             let letter = letter::write(kind, row.person_id, &row.address, content).await?;
             let Some(letter) = letter else {

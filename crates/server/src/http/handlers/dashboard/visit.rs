@@ -22,7 +22,7 @@ use super::{content, media, menus, templates, tools, types};
 use crate::config::browser_tools::BrowserTools;
 use crate::contact;
 use crate::languages::Language;
-use crate::people::{self, Person};
+use crate::people::{self, Person, from_there};
 use crate::refusals::Place;
 use crate::site;
 use crate::updates::Updates;
@@ -314,11 +314,14 @@ impl Visit {
             id: String,
             name: String,
             initials: String,
+            /// Where their account and their sites are, when somebody runs this site for them.
+            account: Option<String>,
         }
         let me = self.person.as_ref().map(|person| Me {
             id: changes::id(person.id).to_string(),
             name: person.name.clone(),
             initials: initials(&person.name),
+            account: from_there::there().map(|there| there.account()),
         });
         let places = self.menu().await?;
         let theme = self.person.as_ref().and_then(|person| person.theme.clone());

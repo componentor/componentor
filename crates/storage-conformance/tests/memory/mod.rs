@@ -14,7 +14,7 @@ use componentor_core::{
 };
 
 #[derive(Default)]
-pub struct Memory(RefCell<State>, Cell<usize>, RefCell<Option<State>>);
+pub struct Memory(RefCell<State>, Cell<usize>, RefCell<Option<State>>, Cell<usize>);
 
 /// All that is stored at some moment.
 pub struct Moment(State);
@@ -23,6 +23,15 @@ impl Memory {
     /// The next `times` that something is written, somebody else is a moment earlier.
     pub fn be_late(&self, times: usize) {
         self.1.set(times);
+    }
+
+    /// How many questions it has had.
+    pub fn asked(&self) -> usize {
+        self.3.get()
+    }
+
+    fn ask(&self) {
+        self.3.set(self.3.get() + 1);
     }
 
     pub fn now(&self) -> Moment {
@@ -217,6 +226,7 @@ impl State {
 
 impl Storage for Memory {
     async fn load(&self, kind: Kind, id: Id) -> Result<Option<Record>> {
+        self.ask();
         Ok(self
             .0
             .borrow()
@@ -226,6 +236,7 @@ impl Storage for Memory {
     }
 
     async fn query(&self, query: &Query) -> Result<Page> {
+        self.ask();
         let mut records = self.0.borrow().find(query);
         assert!(records.len() <= query.limit as usize, "no pages here");
         records.truncate(query.limit as usize);
@@ -233,6 +244,7 @@ impl Storage for Memory {
     }
 
     async fn rows(&self, query: &Query, columns: &[&str]) -> Result<Vec<Row>> {
+        self.ask();
         let mut records = self.0.borrow().find(query);
         records.truncate(query.limit as usize);
         let row = |record: &Record| Row {

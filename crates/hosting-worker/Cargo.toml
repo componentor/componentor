@@ -11,6 +11,8 @@ publish.workspace = true
 
 # Few and small on purpose: this program has rights that no other of ours has.
 [dependencies]
+# The same one that the TLS here is made with.
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
 componentor-hosting-wire.workspace = true
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 getrandom = "0.4"

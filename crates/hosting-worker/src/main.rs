@@ -1,22 +1,29 @@
 //! See the library.
 
 use componentor_hosting_worker::asks::{ControlPlane, forever};
+use componentor_hosting_worker::copies::{self, Copies, Which};
 use componentor_hosting_worker::docker::Docker;
 use componentor_hosting_worker::folder::Folder;
 use componentor_hosting_worker::keeper::Keeper;
 use componentor_hosting_worker::kubernetes::{Cluster, Kubernetes};
-use componentor_hosting_worker::settings::{Settings, With, folder_from_environment};
-use componentor_hosting_worker::{Result, Trouble, While as _, log};
+use componentor_hosting_worker::settings::{Settings, With, backup_keys_from_environment, folder_from_environment};
+use componentor_hosting_worker::{Result, Trouble, While as _, log, now};
 use tokio::signal::unix::{SignalKind, signal};
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> std::process::ExitCode {
-    if let Some(word) = std::env::args().nth(1) {
-        return said(if word == "begin" {
-            begin()
-        } else {
-            Err(Trouble(format!("there's only the word `begin`, and no `{word}`")))
-        });
+    let words: Vec<String> = std::env::args().skip(1).collect();
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    match words[..] {
+        [] => {}
+        ["begin"] => return said(begin()),
+        ["go-on"] => return said(go_on()),
+        ["restore", which, ref how @ ..] => return said(restore(which, how)),
+        _ => {
+            return said(Err(Trouble(
+                "the words are `begin`, `go-on` and `restore <id|all> [--from <folder>] [--replace]`".into(),
+            )));
+        }
     }
     let told_to_stop = async {
         let mut terminate = signal(SignalKind::terminate()).when("listening for a stop")?;
@@ -45,6 +52,41 @@ fn begin() -> Result<()> {
     Ok(())
 }
 
+/// Somebody has looked at why the newest image didn't work on a site.
+fn go_on() -> Result<()> {
+    if folder_from_environment()?.go_on()? {
+        log("The newest image is tried again.");
+    } else {
+        log("No image was refused. Nothing has changed.");
+    }
+    Ok(())
+}
+
+/// Bring sites back from their copies. The program that runs sees it by itself, and makes them.
+fn restore(which: &str, how: &[&str]) -> Result<()> {
+    let folder = folder_from_environment()?;
+    let (mut from, mut replaces) = (folder.copies(), false);
+    let mut how = how.iter();
+    while let Some(word) = how.next() {
+        match (*word, how.as_slice()) {
+            ("--replace", _) => replaces = true,
+            ("--from", [_, ..]) => from = how.next().expect("it was just seen").into(),
+            _ => return Err(Trouble(format!("`{word}` isn't anything that `restore` knows"))),
+        }
+    }
+    let which = match which {
+        "all" => Which::All,
+        id => Which::One(id.parse().when("that isn't the ID of a site")?),
+    };
+    let said = copies::restore(&folder, &backup_keys_from_environment()?, &from, which, replaces, now())?;
+    let failed = said.iter().filter(|text| text.contains("NOT BROUGHT BACK")).count();
+    said.iter().for_each(log);
+    if failed > 0 {
+        return Err(Trouble(format!("{failed} of {} weren't brought back", said.len())));
+    }
+    Ok(())
+}
+
 fn said(ended: Result<()>) -> std::process::ExitCode {
     match ended {
         Ok(()) => std::process::ExitCode::SUCCESS,
@@ -62,7 +104,13 @@ async fn work() -> Result<()> {
     let settings = Settings::from_environment()?;
     let control_plane = ControlPlane::new(&settings.asks, settings.key)?;
     std::fs::create_dir_all(&settings.folder).when("the setting HOSTING_FOLDER")?;
-    let folder = Folder::new(settings.folder);
+    let mut folder = Folder::new(settings.folder);
+    folder.sweep()?;
+    if let Some(key) = settings.copies_with {
+        folder = folder.clone().with_copies(Copies::new(folder.copies(), key));
+    } else {
+        log("There's no HOSTING_BACKUP_KEY, so no copies are made.");
+    }
     // Before anything is done, so that a wrong setting is seen at once. Without the mark that it's the right one, the
     // program waits for that and says so.
     if folder.is_begun()? {

@@ -8,6 +8,7 @@
 {% call note() %}<p><b>{% if lang == "nb" %}Dette er en tidligere versjon.</b> Den gjaldt til {{ page.next.since }}. Les {% if has_more %}<a class="link" href="{{ page.next.address }}">versjonen som kom etter</a>, eller {% endif %}<a class="link" href="{{ page.address }}">den som gjelder nå</a>.{% else %}This is an earlier version.</b> It applied until {{ page.next.since }}. Read {% if has_more %}<a class="link" href="{{ page.next.address }}">the version after it</a>, or {% endif %}<a class="link" href="{{ page.address }}">the one that applies now</a>.{% endif %}</p>{% endcall %}
 {% endif %}
 {% if page.before %}<p><a class="link" href="{{ page.before.address }}">{% if lang == "nb" %}Versjonen før denne, fra {{ page.before.since }}{% else %}The version before this one, from {{ page.before.since }}{% endif %}</a></p>{% endif %}
+{% if page.for_hosting %}<p>{% if lang == "nb" %}Har du et nettsted som vi drifter? Da gjelder også <a class="link" href="{{ page.for_hosting }}">vilkårene for det</a>.{% else %}Do we host a site for you? Then <a class="link" href="{{ page.for_hosting }}">the terms for that</a> apply too.{% endif %}</p>{% endif %}
 {# Made from our own file by src/legal.rs, which lets no HTML through. #}
 <div class="text">{{ page.text.html|safe }}</div>
 {% endblock %}

@@ -1,7 +1,8 @@
 // The design of the whole site, changed from the page that somebody builds, and the looks that the site gives a name. Only what
 // the site has afterwards counts, and what visitors see.
 import { contrast, ownLook, shortFor, together } from '../../resources/dashboard/builder/looks.js';
-import { MOD, api, build, element, go } from './building.js';
+import { MOD, api, build, element, go, publish, visitor } from './building.js';
+import { photo, put } from './pictures.js';
 import { designPort } from './servers.js';
 import { check, expect, PHONE, test } from './support.js';
 
@@ -187,4 +188,40 @@ test('the design is changed on a phone, in the dark too', async ({ page, browser
   await check(page, 'builder-design-phone', { widths: [PHONE.width] });
   await page.getByRole('button', { name: 'Back to how it was' }).filter({ visible: true }).click();
   await it.saved();
+});
+
+test('somebody chooses what is seen between pages for the whole site, and the picture of a post grows into its page', async ({ page, browser, browserName }, info) => {
+  const it = await build(page, browserName, { port: designPort(info), root: [section(text('Bread'))] });
+  await reset(page);
+  await go(page, it.id);
+  const picture = await put(page, photo('bread.png'));
+  const { id } = await api(page, 'POST', '/content/post', { title: 'Rye', slug: `rye-${crypto.randomUUID()}`, fields: { main_picture: picture.id } });
+  const address = await publish(page, id, '/post');
+  await page.getByRole('tab', { name: 'Design' }).click();
+  await page.locator('details[data-group="motion"] > summary').click();
+  await page.locator('[data-token="pages.change"] select').selectOption('grow');
+  const calm = page.locator('[data-token="speed.calm"] input');
+  await calm.fill('fast');
+  await calm.press('Tab');
+  await expect(calm).toHaveAttribute('aria-invalid', 'true');
+  await calm.fill('300');
+  await calm.press('Tab');
+  await page.getByRole('button', { name: 'Save for the whole site' }).click();
+  await expect.poll(async () => (await api(page, 'GET', '/design')).changed).toMatchObject({ pages: { change: 'grow' }, speed: { calm: 300 } });
+  await it.saved();
+  for (const reducedMotion of ['no-preference', 'reduce']) {
+    const { page: site, context } = await visitor(browser, info, { baseURL: new URL(address).origin, reducedMotion });
+    await site.addInitScript(() => addEventListener('pagereveal', ({ viewTransition }) => { window.changes = Boolean(viewTransition); }));
+    await site.goto('/');
+    const names = () => site.locator('.main-picture img').evaluateAll((all) => all.map((one) => getComputedStyle(one).viewTransitionName));
+    expect(await names()).toContain(`v-${id}`);
+    await site.getByRole('link', { name: 'Rye' }).first().click();
+    await expect(site).toHaveURL(address);
+    expect(await names()).toEqual([`v-${id}`]);
+    const can = await site.evaluate(() => 'onpagereveal' in window && CSS.supports('view-transition-name: a') && [...document.styleSheets].some((sheet) => [...sheet.cssRules].some((rule) => rule.constructor.name === 'CSSMediaRule' && [...rule.cssRules].some((one) => one.constructor.name === 'CSSViewTransitionRule'))));
+    if (can) expect(await site.evaluate(() => window.changes)).toBe(reducedMotion === 'no-preference');
+    await expect(site.locator('script:not([type])')).toHaveCount(0);
+    await context.close();
+  }
+  await reset(page);
 });

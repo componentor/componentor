@@ -41,6 +41,12 @@ Visitors only get what is published.
 
 Under **Newest posts** in **Templates** you decide how the list of all your posts looks. That is your front page, until you choose a page for it. Then the list is at `/post`, and the page has what is under **Around the content**, like every page.
 
+<!-- from 0.8.0 -->
+## Let it move
+
+A header can fade in and a button can be lifted, as on a page: see [Let something move](motion.md). Under **Between pages**, in **Design**, you choose what visitors see when they go from one page to another.
+
+<!-- always -->
 ## Choose where it's used
 
 In the settings of a template, under **Where it's used**, choose **Add a place**: posts, one certain page, the front page or a language. **Not on** leaves a place out. Without any, it's used everywhere.

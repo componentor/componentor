@@ -51,6 +51,7 @@ const CANVAS: &str = concat!(
     include_str!("../../../../resources/dashboard/builder/canvas/words.js"),
     include_str!("../../../../resources/dashboard/builder/canvas/outlines.js"),
     include_str!("../../../../resources/dashboard/builder/canvas/places.js"),
+    include_str!("../../../../resources/dashboard/builder/canvas/motion.js"),
     include_str!("../../../../resources/dashboard/builder/canvas/writing.js"),
     include_str!("../../../../resources/dashboard/builder/canvas/dragging.js"),
     include_str!("../../../../resources/dashboard/builder/canvas/start.js"),
@@ -64,7 +65,7 @@ macro_rules! files {
     };
 }
 /// The page around the frame. `screen.js` begins, and gets the others.
-const FILES: [(&str, &[u8]); 30] = files!(
+const FILES: [(&str, &[u8]); 31] = files!(
     "screen.js",
     "core.js",
     "book.js",
@@ -74,6 +75,7 @@ const FILES: [(&str, &[u8]); 30] = files!(
     "dragging.js",
     "add.js",
     "panel.js",
+    "motion.js",
     "values.js",
     "where.js",
     "controls.js",
@@ -156,6 +158,9 @@ fn texts(visit: &Visit) -> laravel::Result<serde_json::Map<String, Json>> {
         "in-trash-text",
         "save-failed-text",
         "too-much-text",
+        "disk-full-title",
+        "disk-full-text",
+        "disk-full-kept",
         "restored-text",
         "heard-change",
         "overwritten-title",

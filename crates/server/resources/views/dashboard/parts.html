@@ -6,7 +6,7 @@
 {# The frame of the dashboard. `me` is who is signed in: `name` and `initials`. Without `works`, as on the design
    page, nothing in the menu of the person does. #}
 {% macro app(id, items, here, name="", site="", me={}, works=true) %}{% set inside = caller() %}
-{% set links = [(t("your-profile"), "/dashboard/profile" if works else "#"), (t("your-look"), "/dashboard/profile#look" if works else "#")] %}
+{% set links = [(t("your-profile"), "/dashboard/profile" if works else "#"), (t("your-look"), "/dashboard/profile#look" if works else "#")] + ([(t("your-account-there"), me.account)] if me.account else []) %}
 {% call frame(id, items, here, name=name, site=site, me=me, links=links, out="/dashboard/sign-out" if works else "") %}{{ inside }}{% endcall %}{% endmacro %}
 
 {# Where an entry stands: `draft`, `changed` or `published`. The shape says it too, never a color. #}
@@ -92,4 +92,4 @@
 {% macro contact_switch(on) %}<label class="choice"><input class="switch" type="checkbox" role="switch" name="contact" value="on" aria-describedby="contact-help"{% if on %} checked{% endif %}><span>{{ t("contact-allow") }}</span><span class="help" id="contact-help">{{ t("contact-what") }}</span></label>{% endmacro %}
 
 {# The pages of the settings, for those who may open more than one. #}
-{% macro settings_tabs(here) %}<nav class="tabs" aria-label="{{ t("menu-settings") }}">{% for link, name in [("connections", "ai-connections"), ("front-page", "front-page"), ("search", "search-engines"), ("version", "version")] %}<a href="/dashboard/settings/{{ link }}"{% if link == here %} aria-current="page"{% endif %}>{{ t(name) }}</a>{% endfor %}</nav>{% endmacro %}
+{% macro settings_tabs(here) %}<nav class="tabs" aria-label="{{ t("menu-settings") }}">{% for link, name in [("connections", "ai-connections"), ("front-page", "front-page"), ("search", "search-engines"), ("version", "version"), ("copy", "whole-site")] %}<a href="/dashboard/settings/{{ link }}"{% if link == here %} aria-current="page"{% endif %}>{{ t(name) }}</a>{% endfor %}</nav>{% endmacro %}

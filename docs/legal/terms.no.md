@@ -14,7 +14,7 @@ Med en konto på componentor.com kan du logge inn, styre hvordan du logger inn, 
 
 Componentor er i en tidlig alfaversjon. Ting vil endre seg, og noe virker kanskje ikke.
 
-**Ikke med:** Webhotell, betaling og markedsplass finnes ikke ennå. De får egne vilkår, som du kan lese før du velger å bruke dem. En konto forplikter deg ikke til å kjøpe noe.
+**Egne vilkår:** Hvis vi drifter et nettsted for deg, gjelder også [vilkårene for nettsteder som vi drifter](hosting.no.md). Du kan lese dem før du lager nettstedet. Betaling og markedsplass finnes ikke ennå, og får egne vilkår på samme måte. En konto forplikter deg ikke til å kjøpe noe.
 
 ## 2. Programvaren er noe eget
 
@@ -54,9 +54,9 @@ Finner du et sikkerhetshull, ber vi deg si fra til oss på post@siglar.no før d
 
 ## 5. Navn på nettsteder
 
-- **En reservasjon er ikke et webhotell.** Den holder av et navn til et nettsted du planlegger å lage. Den er gratis. Nettstedet kan ikke åpnes før webhotellet er klart, og det kommer til å koste penger.
+- **En reservasjon er ikke et webhotell.** Den holder av et navn til et nettsted du planlegger å lage. Den er gratis. Webhotellet er gratis så lenge vi er i alfa, og kan koste penger senere. Du betaler aldri uten at du selv har sagt ja til det.
 - **Ingen fast grense, men ingen hamstring.** Ikke samle på navn for å hindre andre i å bruke dem, og ikke selg eller lei ut reservasjoner.
-- **Navn som ikke brukes, frigis** 90 dager etter at webhotellet åpner, eller 90 dager etter at du reserverte navnet hvis det er senere. Vi varsler deg på e-post 30 dager og 7 dager før.
+- **Navn som ikke brukes,** frigis ikke så lenge vi er i alfa. Etter det kan et navn som ikke noe nettsted bruker, frigis, tidligst 90 dager etter at alfaen er over og 90 dager etter at du reserverte det. Vi varsler deg på e-post 30 dager og 7 dager før.
 - **Hvis vi tror at du hamstrer,** sier vi hvorfor, og du får 14 dager til å forklare deg før vi frigir noe navn. Vi leter etter tegn automatisk, men det er alltid et menneske som bestemmer.
 - **Navn som er frigitt,** blir ledige for andre etter 7 dager. Har du frigitt navnet selv, kan du ta det tilbake fram til da.
 - **Noen navn avslås automatisk,** som tekniske ord, kjente merkevarer og skjellsord. Mener du at det er feil, kan du skrive til oss.

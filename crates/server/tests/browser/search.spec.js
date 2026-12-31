@@ -120,6 +120,11 @@ test.describe('the whole site', () => {
     await check(page, 'search-site');
     expect(await headOf(page, '/')).toMatchObject({ description: 'Rye bread and cakes, baked in Bergen every morning.', robots: null });
 
+    // The tab beside it, where the whole site can be downloaded.
+    await page.getByRole('link', { name: 'Your copy' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your copy');
+    await check(page, 'whole-site');
+
     const plain = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState(), baseURL });
     const quiet = await plain.newPage();
     await quiet.goto('/dashboard/settings/search');

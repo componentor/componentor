@@ -91,6 +91,7 @@ pub enum Action {
     SiteSetUp,
     /// A backup took the place of the site. No person does this and the next: the server does, for whoever runs it.
     SiteRestored,
+    SiteDownloaded,
     /// Every session, link and connection was ended at once.
     EveryoneSignedOut,
     /// The server deleted a copy of the database from before an upgrade, because it was old and nobody could need it.
@@ -313,6 +314,7 @@ impl Action {
             Self::ProtectionUndone => "protection_undone",
             Self::SiteSetUp => "site_set_up",
             Self::SiteRestored => "site_restored",
+            Self::SiteDownloaded => "site_downloaded",
             Self::EveryoneSignedOut => "everyone_signed_out",
             Self::OldCopyDeleted => "old_copy_deleted",
             Self::ReplacedSiteDeleted => "replaced_site_deleted",

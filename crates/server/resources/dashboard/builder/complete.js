@@ -63,7 +63,8 @@ export function complete(text, at, catalog) {
     const settings = kind.settings.filter(({ name: one, type }) => !has.has(one) && !(one === 'text' && catalog.textOf(kind.type)) && type !== 'image')
       .map(({ name: word, label, type }) => (type === 'true_false' ? { word, says: label, put: word } : { word, says: label, put: `${word}=""`, cursor: word.length + 2 }));
     const styles = STYLES.filter((word) => !has.has(word)).map((word, index) => ({ word, says: catalog.widths[index].label, put: `${word}=""`, cursor: word.length + 2 }));
-    const own = ['called', 'named'].filter((word) => !has.has(word) && (word === 'called' || catalog.namedFor(kind.type).length))
+    const offered = { called: true, named: catalog.namedFor(kind.type).length, motion: kind.motion?.length };
+    const own = Object.keys(offered).filter((word) => !has.has(word) && offered[word])
       .map((word) => ({ word, says: catalog.says(word), put: `${word}=""`, cursor: word.length + 2 }));
     return offer(typed, [...settings, ...styles, ...own]);
   }
@@ -71,21 +72,22 @@ export function complete(text, at, catalog) {
   const [, attribute, inside] = /([^\s"=/]+)\s*=\s*"([^"]*)$/.exec(tag) ?? [];
   if (!attribute) return null;
   if (attribute === 'named') return offer(inside, catalog.namedFor(kind.type).map(([word, { name: says }]) => ({ word, says, put: word })));
-  if (!STYLES.includes(attribute)) {
+  const isMotion = attribute === 'motion';
+  if (!STYLES.includes(attribute) && !isMotion) {
     const setting = kind.settings.find(({ name: one }) => one === attribute);
     const all = setting?.type === 'icon' ? [...catalog.icons.map(({ name: word, label }) => ({ word, says: label, put: word })), ...catalog.own.all().map(([word, says]) => ({ word: says, put: word }))]
       : (setting?.type === 'menu' ? catalog.menus : setting?.choices ?? []).map(({ value, label }) => ({ word: String(value), says: label, put: String(value) }));
     return offer(inside, all);
   }
-  const properties = kind.styles.flatMap((group) => catalog.styles.get(group).properties);
+  const properties = isMotion ? catalog.motionOf(kind) : kind.styles.flatMap((group) => catalog.styles.get(group).properties);
   const part = inside.slice(inside.lastIndexOf(';') + 1).trimStart();
   const colon = part.indexOf(':');
   if (colon < 0) return offer(part, properties.map(({ name: word, label }) => ({ word, says: label, put: `${word}: `, isMore: true })));
   const property = properties.find(({ name: one }) => one === part.slice(0, colon).trim());
   if (!property) return null;
-  const tokens = (catalog.tokens[property.tokens] ?? []).map(({ name: word, value }) => ({ word, says: typeof value === 'string' ? value : value.light ?? '', put: word }));
+  const tokens = (catalog.tokens[property.tokens] ?? []).map(({ name: word, value }) => ({ word, says: typeof value === 'object' ? value.light ?? '' : String(value), put: word }));
   const choices = (property.choices ?? []).map(({ value, label }) => ({ word: String(value), says: label, put: String(value) }));
-  const yes = property.type === 'true_false' ? [{ word: 'true', put: 'true' }, { word: 'false', put: 'false' }] : [];
+  const yes = property.type === 'true_false' ? [{ word: 'true', put: 'true' }] : [];
   return offer(part.slice(colon + 1).trimStart(), [...tokens, ...choices, ...yes]);
 }
 

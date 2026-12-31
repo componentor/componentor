@@ -47,6 +47,10 @@ export const OTHERS = [
   'This is a test version.', 'Keep them private.', 'Keep `127.0.0.1:` before the port.',
   'Update to', 'Go back to', 'If your computer starts Componentor by itself,', 'systemd:', 'launchd:',
   'You decide, for each tool.', 'Some things it never can:', 'It ends by itself', 'You can end it at any time',
+  'It works on the page that is open.', 'What it did is marked', 'Our page asks you first', 'It can\'t get to', 'It can take back what it did itself.',
+  'It can make a new kind of content, such as recipes, if you allow it.',
+  'It can change the header, the footer and other [templates](templates.md), if you allow it.',
+  'It can also change [content types](content-types.md) that are there,',
 ];
 /** Shown only behind a proxy that isn't trusted. */
 export const RARE = ['Is there a proxy in front of this site?'];

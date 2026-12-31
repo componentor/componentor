@@ -48,6 +48,12 @@ label.field > span { font-weight: 500; }
 .card-none { padding: 0 1rem 1rem; color: var(--soft); text-wrap: pretty; }
 .home .card-list > li > :is(a, div) > small { margin-left: auto; }
 @container app (max-width: 40rem) { .home .card-list > li > :is(a, div) > small { margin-left: 0; } .overview .card-list > li > div { align-content: center; gap: .125rem var(--space-3); padding-block: .5rem; } }
+/* A site has a button beside it, and under it when there's no room. */
+.card-list > .site-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); padding-block: .5rem; }
+.home .card-list > .site-row > div { flex: 1 1 14rem; flex-wrap: wrap; gap: .125rem var(--space-3); min-height: 0; padding-block: 0; }
+.home .card-list > .site-row > div > :is(a, small) { margin-left: 0; }
+.home .card-list > .site-row > div > a { min-height: var(--control); padding: 0; overflow-wrap: anywhere; } .home .card-list > .site-row > div > a:hover { background: none; text-decoration: underline; }
+.home .card-list > .site-row > .button { flex: none; min-height: var(--control); margin: 0 var(--space-2); padding: 0 .75rem; }
 @container app (min-width: 70rem) { .home > .is-whole { grid-column: 1 / -1; } }
 
 /* One thing to do, without the menu. Some have more to read. */

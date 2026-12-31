@@ -1,6 +1,6 @@
 # 0005: The website builder and themes
 
-- **Status:** Approved by the founder on 2026-12-22, with the four answers at the end. Build steps 1 to 5 are built, for version 0.4.0. See [As built](#as-built). The founder has left the details to us. **They were gone through and approved on 28 December 2026,** and he hasn't read them himself.
+- **Status:** Approved by the founder on 2026-12-22, with the four answers at the end. Build steps 1 to 5 are built, for version 0.4.0, step 6 for 0.5.0, and the motion of step 7 for 0.8.0. See [As built](#as-built). The founder has left the details to us. **They were gone through and approved on 28 December 2026,** and he hasn't read them himself.
 - **Date:** 2026-12-22
 - **Scope:** Piece 8: how a page is stored, what an element is, layout and styles, templates, the editor, motion, AI, safety and themes.
 
@@ -673,6 +673,55 @@ Being built, for version 0.5.0. **Chosen while building, and not seen by the fou
 
 - **0.4.0 beside 0.5.0** doesn't know the type, and shows the header that every site has from the start, for those seconds or after going back. Nothing is lost.
 - **There's one migration,** a column for the new permission, which is off unless somebody says otherwise. 0.4.0 connects tools without knowing it, and they don't get it.
+
+### Step 7: motion
+
+Built for version 0.8.0 (Decision 36). The rest of step 7, custom code, isn't. **Chosen while building, and not yet seen by the founder.**
+
+#### What there is
+
+| Kind | What somebody chooses | Made with |
+|---|---|---|
+| When seen | fade, slide in from below, from the start or from the end, grow into place; and one after another | CSS, and one script of 837 bytes for the whole page |
+| While scrolling | a picture that moves slower than the page; the element **Progress line** | CSS scroll-driven animations |
+| Hover, focus and press | lift, color, or both | CSS transitions |
+| Between pages, for the whole site | fade, or the picture of an entry that grows into its page | View Transitions |
+
+- **Motion is part of the style of an element:** `"motion": {"seen": "from-below", "speed": "speed.slow"}`, and `motion="seen: from-below; speed: speed.slow"` in the text form. So the panel, the code view, the API and AI tools change it with the same action as the rest of a style, and it's kept, compared, undone and translated along with it. It's on every width. "Copy the look" takes it along, and a named style doesn't have it.
+- **How much, how fast and how late are tokens of the design,** three steps of each: `strength`, `speed` and `delay`. So a site moves alike everywhere, and it's changed in one place. What is pointed at always uses the quick one, because an answer to a hand can't wait. AI tools choose among them, and don't change them.
+- **Between pages is a choice for the whole site,** `pages.change` in the design. *Why:* it takes both pages, so one for a single page would mean nothing. It's off from the start.
+- **The panel has a tab of its own, Motion,** which has only what makes sense for the element. A menu isn't lifted, and a spacer has nothing to show.
+
+#### What always holds
+
+- **Nobody who has asked for less motion gets any.** The CSS is inside that question, and the script ends at its first line. There's no setting that could turn it off. *Differs from the record,* which also allowed a short fade.
+- **Only the script hides something, right before it waits for it,** and only what is below the window when the page opens. Without scripts, with one that fails, in a print and in a browser that can't do it, everything stands where it belongs. The largest thing on the first screen is never waited for.
+- **Only place, size and transparency change.** The color of what somebody points at is a layer that is seen through more or less.
+- **Nothing moves by itself for more than five seconds.** The longest that the tokens allow, with eight things after one another, is shorter, and a test holds that. So nothing here needs a pause button. Moving pictures have the one from before.
+- **Right-to-left mirrors what comes from a side,** and the progress line.
+- **The script is written into a page that needs it, and into no other.** The policy of the page names its fingerprint and is no looser than before.
+
+#### Where somebody builds
+
+- **Everything stands still until somebody presses Play,** which is in the panel and at the chosen element, or has just chosen something. *Why:* what moves away from under a hand can't be built with. The progress line stands at its place on the page.
+- **Whoever has less motion on their own device is told so,** and that visitors see it.
+- **The advice about contrast counts the color that something gets when somebody points at it.**
+
+#### What differs, and what isn't there
+
+- **The slow background is a slow picture.** A section can't have a picture as its background yet, so there's nothing else to move. It should come with that.
+- **The progress line stands on the page itself,** never inside a section, a grid or a template's part of one. A description of an element can say so (`"alone": true`). *Why:* the line is about the whole window. The first try by hand put it in a cell of a grid.
+- **The progress line needs a browser with scroll timelines.** They are new (Decision 43), and the Firefox of our tests has none. There the page is shown without the line. A script for it would run at every scroll, for something nice to have.
+- **A slide from a side goes no further than the margin of the page,** so nothing ever makes the page wider.
+- **Not built:** a timeline editor, motion that goes on by itself, motion for one width only, motion in a named style, and a different change between two certain pages.
+
+#### Mended on the way
+
+- **A title that is written before the builder is ready is saved.** The field can be written in from when the page is seen, and nobody heard it until the core was there. It stood on the screen, and the page said "Saved". So the builder looks once when it's ready.
+
+#### Beside the version before
+
+- **0.7.0 keeps what it doesn't know** in a style, in the design and among the elements, and shows pages without motion for those seconds or after going back. Nothing is lost when it writes in the same page. A test with the released 0.7.0 holds that. There's no migration.
 
 ### What the next steps need to know
 

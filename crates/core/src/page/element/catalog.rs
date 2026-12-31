@@ -6,7 +6,7 @@ use serde_json::{Map, Value as Json, json};
 
 use super::{DEFAULT_SLOT, Definition, Elements, Holds, Kind, LANGUAGES, Setting, Words, closest};
 use crate::icons;
-use crate::page::{style, value};
+use crate::page::{motion, style, value};
 
 /// The names of the styles, and of the groups of elements.
 static WORDS: LazyLock<[Words; LANGUAGES.len()]> = LazyLock::new(|| {
@@ -78,6 +78,7 @@ impl Elements {
             "groups": groups.into_iter().map(group).collect::<Json>(),
             "elements": self.all_and_off().map(|definition| definition.describe(language, of_page)).collect::<Json>(),
             "styles": styles.collect::<Json>(),
+            "motion": motion::ALL.iter().map(|property| describe(property, words)).collect::<Json>(),
             "widths": widths.collect::<Json>(),
             "icons": icons::ours().iter().map(|icon| of_icon(icon, LANGUAGES[language])).collect::<Json>(),
         })
@@ -109,8 +110,8 @@ pub fn style_schemas() -> [Json; 2] {
     let about = format!(
         "How an element looks. Leave it out for the look of the site, which is usually best. Use tokens before values \
          of your own: they follow the site's design, in light and dark. The tokens are {}. The site can have more. An \
-         element takes only some of the properties: its own `style` says which.",
-        style::tokens_in_words()
+         element takes only some of the properties.",
+        style::tokens_in_words(false)
     );
     let mut properties = Map::new();
     for property in style::ALL {
@@ -127,6 +128,18 @@ pub fn style_schemas() -> [Json; 2] {
                 "base": one("On every width."),
                 "tablet": one("Below 1024 pixels, where it differs."),
                 "phone": one("Below 768 pixels, where it differs."),
+                "motion": {
+                    "type": ["object", "null"],
+                    "properties": motion::ALL.iter().map(|property| (property.name.to_owned(), property.schema())).collect::<Map<_, _>>(),
+                    "additionalProperties": false,
+                    "description": format!(
+                        "How it moves, on every width. `seen` is when it comes into view, and with `each` what is in it \
+                                    comes one after another. `scroll` makes a picture move slower than the page. `hover` is when \
+                                    somebody points at it, has the focus on it or presses it. Whoever has asked for less motion \
+                                    gets none, and what is in view when the page opens never waits. The tokens are {}.",
+                        style::tokens_in_words(true),
+                    ),
+                },
                 "called": {
                     "type": ["string", "null"],
                     "description": "What people call the element where they build, such as \"Opening hours\". Visitors \
@@ -186,6 +199,7 @@ impl Definition {
             "description": text("description"),
             "settings": self.settings.iter().map(setting).collect::<Json>(),
             "styles": self.styles,
+            "motion": motion::taken_by(self).iter().map(|property| property.name).collect::<Json>(),
             "starts": self.starts,
             "example": self.example[of_page],
         });
@@ -196,6 +210,9 @@ impl Definition {
         }
         if !self.only_in.is_empty() {
             json["only_in"] = json!(self.only_in);
+        }
+        if self.alone {
+            json["alone"] = true.into();
         }
         if !self.outside.is_empty() {
             json["outside"] = json!(self.outside);
@@ -237,6 +254,11 @@ impl Definition {
             props.insert("marks".into(), marks);
         }
         let takes: Vec<_> = self.properties.iter().map(|property| property.name).collect();
+        let moves: Vec<_> = motion::taken_by(self).iter().map(|property| property.name).collect();
+        let moves = match moves.is_empty() {
+            true => String::new(),
+            false => format!(" `motion` takes `{}`.", moves.join("`, `")),
+        };
         let mut schema = json!({
             "type": "object",
             "description": self.text_in(0, "description"),
@@ -249,7 +271,7 @@ impl Definition {
                 },
                 "style": {
                     "$ref": "#/components/schemas/Style",
-                    "description": format!("Takes `{}`.", takes.join("`, `")),
+                    "description": format!("Takes `{}`.{moves}", takes.join("`, `")),
                 },
             },
             "required": if required.is_empty() { vec!["type"] } else { vec!["type", "props"] },
@@ -364,8 +386,12 @@ mod tests {
             assert_eq!(catalog["language"], *language);
             check_labels(&catalog, language);
             let mut wanted: Vec<String> = Vec::new();
+            let mut all: Vec<Vec<&style::Property>> = vec![motion::ALL.iter().collect()];
             for (group, properties) in style::groups() {
                 wanted.push(format!("styles-{group}"));
+                all.push(properties.collect());
+            }
+            for properties in all {
                 for property in properties {
                     wanted.push(format!("property-{}", kebab(property.name)));
                     let described = property.describe();

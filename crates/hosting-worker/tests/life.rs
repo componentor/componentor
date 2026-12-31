@@ -2,7 +2,8 @@
 //!
 //! ```text
 //! docker build -t componentor-server ../..
-//! HOSTING_TEST_IMAGE=componentor-server cargo test --test life -- --ignored docker
+//! HOSTING_TEST_IMAGE=componentor-server HOSTING_TEST_IMAGE_BEFORE=<the version before> \
+//!   cargo test --test life -- --ignored docker
 //! ```
 //!
 //! For the one with a cluster, `tests/cluster.sh` starts a cluster of its own and stops it again.
@@ -11,11 +12,12 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use componentor_hosting_worker::copies::{self, BackupKey, Copies, Which};
 use componentor_hosting_worker::docker::Docker;
 use componentor_hosting_worker::folder::Folder;
 use componentor_hosting_worker::kubernetes::{Cluster, Kubernetes};
 use componentor_hosting_worker::settings::{ForKubernetes, Template};
-use componentor_hosting_worker::{Driver, Is, Site, Uuid, now};
+use componentor_hosting_worker::{Driver, Found, Is, Site, Uuid, now};
 
 fn setting(name: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| panic!("set {name}"))
@@ -29,6 +31,7 @@ fn template(address: &str) -> Template {
         sign_in_asks: None,
         trusted_proxies: String::new(),
         picture_megabytes: 100,
+        memory_megabytes: 512,
     }
 }
 
@@ -86,6 +89,141 @@ async fn live(driver: &impl Driver, folder: &Folder, site: &Site, inside: impl F
     assert_eq!(is().await, None);
 }
 
+fn backup_key() -> BackupKey {
+    "5a".repeat(32).parse().unwrap()
+}
+
+fn with_copies(home: &Path) -> Folder {
+    let folder = Folder::new(home.to_owned());
+    folder.begin_here().unwrap();
+    let copies = folder.copies();
+    folder.with_copies(Copies::new(copies, backup_key()))
+}
+
+/// Three programs with the same folder: one that has the version before, one with the newest, and one with a version that
+/// doesn't work. And one that has only the copies, as on a new computer.
+struct Four<D> {
+    before: D,
+    newest: D,
+    broken: D,
+    elsewhere: D,
+}
+
+async fn found(driver: &impl Driver, site: &Site) -> Found {
+    let all = driver.found().await.unwrap();
+    all.into_iter().find(|one| one.site.id == site.id).unwrap()
+}
+
+/// A site gets a new version, goes back from a bad one by itself, and comes back after everything but its copy was lost.
+/// `lose` takes the site away, and what is known about it.
+async fn grows(
+    with: &Four<impl Driver>,
+    (here, there): (&Folder, &Folder),
+    site: &Site,
+    inside: impl Fn(&[&str]) -> String,
+    lose: impl Fn(),
+) {
+    with.before.run(site).await.unwrap();
+    let set_up = [
+        "setup",
+        "--title=Bakery",
+        "--name=Ann",
+        "--email=ann@bakery.example",
+        "--language=nb",
+        "--no-contact",
+    ];
+    inside(&set_up);
+    let has_ann = || inside(&["login", "ann@bakery.example"]).contains("/dashboard/");
+    assert!(!found(&with.before, site).await.about.is_older && found(&with.newest, site).await.about.is_older);
+
+    assert_eq!(with.newest.upgrade(site).await, Ok(true));
+    let now_it_is = found(&with.newest, site).await;
+    assert!(matches!(now_it_is.is, Is::Running(_)) && !now_it_is.about.is_older);
+    assert!(has_ann());
+    // The walls around plugins hold with nothing but what a site has here. Trying a plugin out runs its code.
+    for plugin in ["email", "forms"] {
+        inside(&["plugins:install", plugin, "--yes"]);
+    }
+    let plugins = inside(&["plugins"]);
+    assert!(
+        plugins.contains("email") && plugins.contains("forms") && !plugins.contains("not installed"),
+        "{plugins}"
+    );
+
+    assert_eq!(with.broken.upgrade(site).await, Ok(false));
+    assert!(with.broken.is_held().unwrap() && !with.newest.is_held().unwrap());
+    let back = found(&with.newest, site).await;
+    assert!(matches!(back.is, Is::Running(_)) && !back.about.is_older && !back.about.is_changing);
+    assert!(has_ann());
+
+    with.newest.copy(site, now()).await.unwrap();
+    assert!(has_ann() && found(&with.newest, site).await.about.copied_at.is_some());
+    let copies = here.copies();
+    lose();
+    let brought = |replaces| copies::restore(there, &[backup_key()], &copies, Which::All, replaces, now()).unwrap();
+    assert!(brought(false)[0].contains("will be made from its copy"));
+    assert!(matches!(found(&with.elsewhere, site).await.is, Is::Kept(_)));
+    with.elsewhere.bring_back(site).await.unwrap();
+    with.elsewhere.run(site).await.unwrap();
+    assert!(has_ann());
+
+    // The site is there, and its owner wants what it was. Without the word for it, nothing happens to it.
+    assert!(brought(false)[0].contains("was left as it is"));
+    assert!(brought(true)[0].contains("will be made from its copy"));
+    assert!(found(&with.elsewhere, site).await.about.is_to_restore);
+    with.elsewhere.replace(site, now()).await.unwrap();
+    with.elsewhere.bring_back(site).await.unwrap();
+    with.elsewhere.run(site).await.unwrap();
+    assert!(has_ann());
+    assert!(with.elsewhere.keep(site, now()).await.unwrap());
+    with.elsewhere.erase(site).await.unwrap();
+}
+
+/// A version that ends at once.
+fn broken_image() -> String {
+    let name = format!("componentor-broken-{}", std::process::id());
+    let from = format!("FROM {}\nCMD [\"no-such-word\"]\n", setting("HOSTING_TEST_IMAGE"));
+    let mut build = Command::new("docker")
+        .args(["build", "--quiet", "--tag", &name, "-"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    std::io::Write::write_all(&mut build.stdin.take().unwrap(), from.as_bytes()).unwrap();
+    assert!(build.wait().unwrap().success());
+    name
+}
+
+#[tokio::test]
+#[ignore = "needs Docker, the image of the server, and that of the version before"]
+async fn docker_brings_new_versions_and_restores_copies() {
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    let (home, new_home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (here, there) = (with_copies(home.path()), with_copies(new_home.path()));
+    let broken = broken_image();
+    let driver = |folder: &Folder, image: &str| {
+        let mut template = template("http://localhost:{port}");
+        template.image = image.into();
+        Docker::new(folder.clone(), template)
+    };
+    let with = Four {
+        before: driver(&here, &setting("HOSTING_TEST_IMAGE_BEFORE")),
+        newest: driver(&here, &setting("HOSTING_TEST_IMAGE")),
+        broken: driver(&here, &broken),
+        elsewhere: driver(&there, &setting("HOSTING_TEST_IMAGE")),
+    };
+    let site = site();
+    let name = format!("componentor-site-{}", site.id);
+    let inside = |words: &[&str]| {
+        let call = [&["exec", &name, "/app/componentor-server"], words].concat();
+        let output = Command::new("docker").args(call).output().unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    };
+    grows(&with, (&here, &there), &site, inside, || remove(&site)).await;
+    let _ = Command::new("docker").args(["image", "rm", &broken]).output();
+}
+
 #[tokio::test]
 #[ignore = "needs Docker and the image of the server"]
 async fn docker() {
@@ -113,12 +251,8 @@ async fn docker() {
     );
 }
 
-#[tokio::test]
-#[ignore = "needs a cluster, which tests/cluster.sh starts"]
-async fn kubernetes() {
-    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    let folder = Folder::new(PathBuf::from(setting("HOSTING_TEST_FOLDER")));
-    folder.begin_here().unwrap();
+/// The driver with one of the images, for the cluster that `tests/cluster.sh` started.
+fn cluster_driver(folder: &Folder, image: &str) -> Kubernetes {
     let cluster = Cluster::at(
         setting("HOSTING_TEST_CLUSTER"),
         setting("HOSTING_TEST_CREDENTIALS").into(),
@@ -132,7 +266,18 @@ async fn kubernetes() {
         ingress_class: Some("example".into()),
         ingress_annotations: BTreeMap::from([("example.com/a".into(), "b".into())]),
     };
-    let driver = Kubernetes::new(cluster, folder.clone(), template("https://{name}.sites.example"), with);
+    let mut template = template("https://{name}.sites.example");
+    template.image = image.into();
+    Kubernetes::new(cluster, folder.clone(), template, with)
+}
+
+#[tokio::test]
+#[ignore = "needs a cluster, which tests/cluster.sh starts"]
+async fn kubernetes() {
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    let home = PathBuf::from(setting("HOSTING_TEST_FOLDER"));
+    let folder = with_copies(&home);
+    let newest = || cluster_driver(&folder, &setting("HOSTING_TEST_IMAGE"));
     let site = site();
     let container = setting("HOSTING_TEST_CONTAINER");
     let kubectl = |words: &[&str]| {
@@ -146,16 +291,25 @@ async fn kubernetes() {
     };
     let deployment = format!("deployment/site-{}", site.id);
     let inside = |words: &[&str]| kubectl(&[&["exec", &deployment, "--", "/app/componentor-server"], words].concat());
-    live(&driver, &folder, &site, inside).await;
-    let left = kubectl(&[
-        "get",
-        "all,secret,pvc,ingress",
-        "-l",
-        "componentor.com/hosted-site",
-        "-o",
-        "name",
-    ]);
-    assert_eq!(left, "");
+    let all = "all,secret,pvc,ingress";
+    let ours = "componentor.com/hosted-site";
+    let left = || kubectl(&["get", all, "-l", ours, "-o", "name"]);
+    live(&newest(), &folder, &site, inside).await;
+    assert_eq!(left(), "");
+
+    // The same folder everywhere, because the backups of this cluster are in one place.
+    let with = Four {
+        before: cluster_driver(&folder, &setting("HOSTING_TEST_IMAGE_BEFORE")),
+        newest: newest(),
+        broken: cluster_driver(&folder, &setting("HOSTING_TEST_IMAGE_BROKEN")),
+        elsewhere: newest(),
+    };
+    let lose = || {
+        kubectl(&["delete", "deployment,service,ingress,secret,pvc", "-l", ours, "--wait"]);
+        std::fs::remove_dir_all(home.join(site.id.to_string())).unwrap();
+    };
+    grows(&with, (&folder, &folder), &site, inside, lose).await;
+    assert_eq!(left(), "");
 }
 
 fn docker_driver(home: &Path, image: &str) -> (Folder, Docker) {

@@ -49,6 +49,7 @@ use crate::api::ServerHost;
 use crate::backup::in_use::{Deleting, deleting};
 use crate::backup::owner;
 use crate::files::FilesOn;
+use crate::limits::Room;
 use crate::outside::{Allowed, Outside};
 
 /// The uploads of this copy of the server, and the job that removes what has had its time.
@@ -58,6 +59,7 @@ pub struct MediaServiceProvider;
 impl ServiceProvider for MediaServiceProvider {
     fn register(&self, app: &mut Registrar) {
         app.singleton(async |_| Ok(Uploads::default()));
+        app.singleton(async |_| Ok(Room::default()));
         app.singleton(async |_| {
             let allowed = laravel::config::config().section::<Allowed>().mail_servers.clone();
             Ok(Outside::internet().allowing(allowed.unwrap_or_default()))

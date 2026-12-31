@@ -18,6 +18,14 @@
   /* An icon that is deleted and had no words: whoever builds here can still find it. */
   .c-icon:has(> span:empty) { min-width: 2.5rem; min-height: 2.5rem; border-radius: 6px; outline: 1.5px dashed color-mix(in srgb, currentColor 32%, transparent); outline-offset: -1.5px; }
   ul[data-empty], ol[data-empty], blockquote[data-empty] { min-height: 2.5rem; }
+  /* What moves on the site stands still here until it's played, so that nothing moves away from the pointer. */
+  .m-lift:is(:hover, :active, :focus-visible, :has(:focus-visible)):not(.m-on) { translate: none; scale: none; } .m-lift:hover::after { content: none; }
+  .m-tint:not(figure, .m-on)::before { opacity: 0; } figure.m-tint:not(.m-on) img { opacity: 1; }
+  .m-tint[data-hint]:empty::before, .m-tint[data-hint]:has(> br:only-child)::before { position: static; background: none; opacity: 1; transition: none; }
+  .m-slow.m-on .m-frame img { animation: m-slow 1.4s ease-in-out 2 alternate; }
+  /* A line at the top of the window would be in the way. Here it stands where it is on the page. */
+  .c-progress { display: block; position: static; width: 100%; height: 1rem; border: 0; border-block-start: 3px solid; color: var(--color-accent); transform-origin: 0 50%; animation: none; pointer-events: auto; } .c-progress:dir(rtl) { transform-origin: 100% 50%; }
+  .c-progress.m-on { animation: c-progress 1.4s linear; }
   [data-lifted] { opacity: .3; }
   .is-dragging, .is-dragging * { cursor: grabbing !important; }
 }

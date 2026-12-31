@@ -71,6 +71,10 @@ use set::Set;
 pub struct Allowed {
     #[env("COMPONENTOR_PLUGINS", default = true)]
     pub plugins: bool,
+    /// Whether plugins that others have made may be used. Off where one server has the sites of many people (record 0011,
+    /// Decision 8).
+    #[env("COMPONENTOR_PLUGINS_FROM_OTHERS", default = true)]
+    pub from_others: bool,
 }
 
 /// Why a plugin can't be used.
@@ -83,8 +87,9 @@ pub struct Why {
 
 impl Why {
     /// Every kind there is.
-    pub const ALL: [&'static str; 11] = [
+    pub const ALL: [&'static str; 12] = [
         "unsigned",
+        "only-ours",
         "package",
         "elements",
         "folder",
@@ -157,6 +162,8 @@ pub struct Plugins {
     pub inside: Vec<Inside>,
     /// Only in development.
     pub may_be_unsigned: bool,
+    /// Whoever runs the server lets no others in than our own.
+    pub only_ours: bool,
     /// For the files that this copy makes: packages that are unpacked, and finished code.
     pub folder: PathBuf,
     /// Where a person puts plugins.
@@ -189,6 +196,7 @@ impl Plugins {
         Self {
             inside: Vec::new(),
             may_be_unsigned: false,
+            only_ours: false,
             folder,
             offered,
             launch: Arc::new(Programs::default()),
@@ -208,6 +216,7 @@ impl Plugins {
         let absolute = |folder: PathBuf| std::path::absolute(&folder).unwrap_or(folder);
         let plugins = Self {
             may_be_unsigned: app.env.is_local(),
+            only_ours: !config().section::<Allowed>().from_others,
             inside: Inside::of_this_program(),
             ..Self::new(
                 absolute(app.storage_path("app/plugins")),
@@ -218,6 +227,17 @@ impl Plugins {
             plugins.turn_off();
         }
         plugins
+    }
+
+    /// Whether this server runs plugins of this signer at all, whoever approves them. `Err` has why not, as in [`Why::ALL`].
+    pub(crate) fn may_run(&self, signer: &str) -> Result<(), &'static str> {
+        if self.only_ours && signer != store::US {
+            return Err("only-ours");
+        }
+        if signer == store::NOBODY && !self.may_be_unsigned {
+            return Err("unsigned");
+        }
+        Ok(())
     }
 
     /// From now on, this program runs none. It changes nothing about them.

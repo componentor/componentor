@@ -29,7 +29,7 @@
           ("key", "Guess a password", "After 20 wrong ones in 10 minutes, that address has to wait."),
           ("chat", "Steal an AI tool’s pass", "It works for 15 minutes at most, and only for what you let the tool do."),
           ("media", "Hide something in a picture", "It’s opened in a program of its own, without the database and the keys."),
-          ("code", "Put a script on a page", "Pages for visitors run no scripts, whoever wrote them."),
+          ("code", "Put a script on a page", "Nobody can. A page for visitors only ever has our own few lines, where something slides in." if facts and facts.has_motion else "Pages for visitors run no scripts, whoever wrote them."),
           ("download", "Offer you a false update", "It needs two signatures that only we can make.")
         ] %}<li>{{ icon(id) }}<b>{{ attempt }}</b><i></i><span>{{ meets }}</span></li>
         {% endfor %}

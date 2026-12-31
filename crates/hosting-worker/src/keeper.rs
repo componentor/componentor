@@ -10,6 +10,12 @@
 //! - **A site that isn't on the list is left as it is.** An empty list, such as from a new and empty database, stops
 //!   and deletes nothing.
 //!
+//! **New versions** come to the sites by themselves ([`Keeper::may_upgrade`]): first to ours, then to two others at a time. When
+//! one doesn't work with it, that one goes back, and no other gets it until somebody has looked or there's a newer one.
+//!
+//! **Every night** each site is copied for another place. One that couldn't be copied is tried again an hour later, and is
+//! otherwise as before.
+//!
 //! Each site is worked on by itself, so that one that is slow or broken holds none of the others up. There's a fixed
 //! number at a time ([`Work::at_once`]), and stopping has a lane of its own: it's what staff do when something is wrong.
 
@@ -20,7 +26,7 @@ use std::time::Duration;
 
 use componentor_hosting_wire::{Report, Seen, State, Uuid, Wish, Wished, Wishes, is_name};
 use futures_util::StreamExt as _;
-use futures_util::future::{FutureExt as _, LocalBoxFuture};
+use futures_util::future::{AbortHandle, Abortable, Aborted, FutureExt as _, LocalBoxFuture};
 use futures_util::stream::FuturesUnordered;
 
 use crate::{Driver, Found, Is, Result, Site, log};
@@ -30,14 +36,21 @@ pub const KEPT_FOR: Duration = Duration::from_hours(30 * 24);
 
 const HOUR: i64 = 3600;
 
+/// How long until a copy that failed is tried again.
+const COPY_AGAIN_AFTER: i64 = HOUR;
+
 /// How long, in seconds, until something that failed is tried again.
 const AGAIN_AFTER: i64 = 60;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct Limits {
     /// Together with the backups of deleted ones.
     pub most_sites: usize,
     pub deletes_in_an_hour: usize,
+    /// The names of the sites that get a new version before all others.
+    pub first: Vec<String>,
+    /// From which hour of the day, in UTC, the sites are copied for another place. Never without one.
+    pub copies_at: Option<u32>,
 }
 
 /// One thing to do with a site. What a wish needs is often two of them, one after the other.
@@ -48,11 +61,22 @@ enum Work {
     BringBack,
     Keep,
     Erase,
+    /// Let a copy that somebody put there take the place of the site.
+    Replace,
+    Upgrade,
+    /// Make a copy for another place.
+    Copy,
 }
 
 impl Work {
     /// In this order they begin.
-    const LANES: [&[Self]; 3] = [&[Self::Stop], &[Self::Run], &[Self::BringBack, Self::Keep, Self::Erase]];
+    const LANES: [&[Self]; 4] = [
+        &[Self::Stop],
+        &[Self::Run],
+        &[Self::BringBack, Self::Keep, Self::Erase, Self::Replace],
+        // Nobody waits for these.
+        &[Self::Upgrade, Self::Copy],
+    ];
 
     /// Those that share a number of places.
     fn lane(self) -> usize {
@@ -62,11 +86,11 @@ impl Work {
             .expect("each has a lane")
     }
 
-    /// How many places its lane has. The last lane reads and writes whole sites, which the others would feel.
+    /// How many places its lane has. The last two read and write whole sites, which the others would feel.
     const fn at_once(self) -> usize {
         match self {
             Self::Stop | Self::Run => 4,
-            Self::BringBack | Self::Keep | Self::Erase => 2,
+            Self::BringBack | Self::Keep | Self::Erase | Self::Replace | Self::Upgrade | Self::Copy => 2,
         }
     }
 }
@@ -85,6 +109,8 @@ struct Busy {
     name: String,
     round: i64,
     work: Work,
+    /// Ends it, wherever it is.
+    end: AbortHandle,
 }
 
 /// A site that was worked on, and whether anything of it is left if that was asked.
@@ -98,11 +124,15 @@ pub struct Keeper<D> {
     seen: HashMap<Uuid, Seen>,
     /// Which wish failed, and when.
     failed: HashMap<Uuid, (i64, i64)>,
+    /// Which copy failed, and when. The site itself is as it was.
+    not_copied: HashMap<Uuid, i64>,
+    /// The newest image didn't work somewhere.
+    is_held: bool,
     busy: HashMap<Uuid, Busy>,
     /// Those that wait for a place, with a number that says who came first.
     queue: HashMap<Uuid, u64>,
     next_number: u64,
-    works: FuturesUnordered<LocalBoxFuture<'static, Done>>,
+    works: FuturesUnordered<LocalBoxFuture<'static, std::result::Result<Done, Aborted>>>,
 }
 
 impl<D: Driver> Keeper<D> {
@@ -113,6 +143,8 @@ impl<D: Driver> Keeper<D> {
             limits,
             seen: HashMap::new(),
             failed: HashMap::new(),
+            not_copied: HashMap::new(),
+            is_held: false,
             busy: HashMap::new(),
             queue: HashMap::new(),
             next_number: 0,
@@ -134,6 +166,9 @@ impl<D: Driver> Keeper<D> {
         let found: HashMap<Uuid, Found> = (self.driver.found().await?.into_iter())
             .map(|found| (found.site.id, found))
             .collect();
+        self.is_held = self.driver.is_held()?;
+        self.not_copied
+            .retain(|id, at| found.contains_key(id) && (0..COPY_AGAIN_AFTER).contains(&(now - *at)));
         self.failed.retain(|id, (round, _)| {
             let wished = wishes.sites.iter().find(|wished| wished.id == *id);
             // A new wish, such as to delete it, is tried at once.
@@ -143,6 +178,16 @@ impl<D: Driver> Keeper<D> {
         let mut seen = HashMap::new();
         let mut to_do = Vec::new();
         for wished in &wishes.sites {
+            if self.busy.get(&wished.id).is_some_and(|busy| busy.work == Work::Copy) {
+                match self.step(wished, &found, now) {
+                    // It's a site as any other meanwhile, and nobody waits until its copy is done.
+                    Step::Do(work) if work != Work::Upgrade => self.end(wished.id),
+                    _ => {
+                        seen.extend(self.seen.remove(&wished.id).map(|before| (wished.id, before)));
+                        continue;
+                    }
+                }
+            }
             if self.busy.contains_key(&wished.id) {
                 continue;
             }
@@ -174,13 +219,31 @@ impl<D: Driver> Keeper<D> {
                 Some(Is::Running(port)) => *port,
                 _ => None,
             };
-            seen.insert(wished.id, saw(wished, state, port));
+            let about = found.get(&wished.id).map(|found| found.about.told());
+            seen.insert(
+                wished.id,
+                Seen {
+                    about,
+                    ..saw(wished, state, port)
+                },
+            );
+        }
+        if let Some(hour) = self.limits.copies_at {
+            for one in found.values() {
+                let id = one.site.id;
+                let is_free = !self.busy.contains_key(&id) && to_do.iter().all(|(.., site)| site.id != id);
+                let is_waiting = self.not_copied.contains_key(&id) || self.waits(id, now);
+                if is_free && !is_waiting && is_to_copy(one, hour, now) {
+                    to_do.push((Work::Copy, 0, one.site.clone()));
+                }
+            }
         }
         // Backups of sites that nobody knows any more.
         for one in found.values() {
             let is_wished = wishes.sites.iter().any(|wished| wished.id == one.site.id);
             let is_free = !is_wished && !self.busy.contains_key(&one.site.id) && !self.waits(one.site.id, now);
             if is_free && matches!(one.is, Is::Kept(since) if is_over(since, now)) {
+                to_do.retain(|(.., site)| site.id != one.site.id);
                 to_do.push((Work::Erase, 0, one.site.clone()));
             }
         }
@@ -209,6 +272,10 @@ impl<D: Driver> Keeper<D> {
         if !is_name(&wished.name) {
             return Step::Wrong("its name can't be used".into());
         }
+        // Also when what was known about it is lost.
+        if found.is_some_and(|found| found.about.is_to_restore) {
+            return Step::Do(Work::Replace);
+        }
         let is = found.map(|found| &found.is);
         if let Some(Is::Unclear { runs, why }) = is {
             return match (wished.wish, runs) {
@@ -221,12 +288,19 @@ impl<D: Driver> Keeper<D> {
         let is_others = all.values().any(|other| {
             other.site.id != wished.id && other.site.name == wished.name && !matches!(other.is, Is::Kept(_))
         });
-        let is_others = is_others || self.busy.values().any(|busy| busy.name == wished.name);
+        let is_others = is_others || (self.busy.iter()).any(|(id, busy)| *id != wished.id && busy.name == wished.name);
         if is_others || found.is_some_and(|found| found.site.name != wished.name) {
             return Step::Wrong("its name is another site's".into());
         }
+        // It's halfway between two versions, and only this knows which one it has.
+        if found.is_some_and(|found| found.about.is_changing) {
+            return Step::Do(Work::Upgrade);
+        }
         match (wished.wish, is) {
             (_, Some(Is::Unclear { .. })) => unreachable!("it was seen to above"),
+            (Wish::Runs, Some(Is::Running(_) | Is::Stopped)) if self.may_upgrade(wished, all) => {
+                Step::Do(Work::Upgrade)
+            }
             (Wish::Runs, Some(Is::Running(_))) => Step::Is(State::Runs),
             (Wish::Runs, Some(Is::Stopped)) => Step::Do(Work::Run),
             (Wish::Runs, Some(Is::Kept(_))) => Step::Do(Work::BringBack),
@@ -253,6 +327,35 @@ impl<D: Driver> Keeper<D> {
         }
     }
 
+    /// Whether it's this site's turn to get the newest version.
+    fn may_upgrade(&self, wished: &Wished, all: &HashMap<Uuid, Found>) -> bool {
+        let is_older = |id: &Uuid| all.get(id).is_some_and(|found| found.about.is_older);
+        if self.is_held || !is_older(&wished.id) {
+            return false;
+        }
+        let is_first = |name: &String| self.limits.first.contains(name);
+        // One of ours that is stopped has nothing to tell.
+        let mut ours = all.values().filter(|found| is_first(&found.site.name));
+        is_first(&wished.name)
+            || ours.all(|found| {
+                let (is, about) = (&found.is, &found.about);
+                !(matches!(is, Is::Running(_)) && about.is_older)
+                    && !about.is_changing
+                    && !self.is_upgrading(found.site.id)
+            })
+    }
+
+    fn is_upgrading(&self, id: Uuid) -> bool {
+        self.busy.get(&id).is_some_and(|busy| busy.work == Work::Upgrade)
+    }
+
+    /// Leave it where it is. Everything can be done again after that.
+    fn end(&mut self, id: Uuid) {
+        if let Some(busy) = self.busy.remove(&id) {
+            busy.end.abort();
+        }
+    }
+
     /// How many sites and backups there are, with those that are being made.
     fn there(&self, found: &HashMap<Uuid, Found>) -> usize {
         found.len() + self.busy.keys().filter(|id| !found.contains_key(id)).count()
@@ -270,7 +373,8 @@ impl<D: Driver> Keeper<D> {
         if lane.count() >= work.at_once() {
             return;
         }
-        if let Some(wished) = wishes.sites.iter().find(|wished| wished.id == site.id) {
+        let wished = wishes.sites.iter().find(|wished| wished.id == site.id);
+        if let Some(wished) = wished.filter(|_| work != Work::Copy) {
             match self.step(wished, found, now) {
                 Step::Do(_) => {}
                 Step::Is(state) => {
@@ -284,10 +388,12 @@ impl<D: Driver> Keeper<D> {
                 }
             }
         }
+        let (end, ends) = AbortHandle::new_pair();
         let busy = Busy {
             name: site.name.clone(),
             round,
             work,
+            end,
         };
         self.busy.insert(site.id, busy);
         self.queue.remove(&site.id);
@@ -299,22 +405,35 @@ impl<D: Driver> Keeper<D> {
                 Work::BringBack => driver.bring_back(&site).await.map(|()| None),
                 Work::Keep => driver.keep(&site, now).await.map(Some),
                 Work::Erase => driver.erase(&site).await.map(|()| None),
+                Work::Replace => driver.replace(&site, now).await.map(|()| None),
+                Work::Upgrade => driver.upgrade(&site).await.map(Some),
+                Work::Copy => driver.copy(&site, now).await.map(|()| None),
             };
             (site.id, done)
         };
-        self.works.push(work.boxed_local());
+        self.works.push(Abortable::new(work, ends).boxed_local());
     }
 
     /// Go on with what was begun, until one of them is done. Then it's time to look again. It never ends when nothing was
     /// begun.
     pub async fn one_done(&mut self, now: impl Fn() -> i64) {
-        let Some((id, done)) = self.works.next().await else {
-            return pending().await;
+        let (id, done) = match self.works.next().await {
+            None => return pending().await,
+            // Something else is done with that site already.
+            Some(Err(Aborted)) => return,
+            Some(Ok(done)) => done,
         };
-        let Some(Busy { name, round, work }) = self.busy.remove(&id) else {
+        let Some(Busy { name, round, work, .. }) = self.busy.remove(&id) else {
             return;
         };
         let what = match (work, done) {
+            (Work::Copy, Err(trouble)) => {
+                log(format_args!(
+                    "{name} ({id}): COULDN'T BE COPIED FOR ANOTHER PLACE. {trouble}"
+                ));
+                self.not_copied.insert(id, now());
+                return;
+            }
             (_, Err(trouble)) => return self.fails(&Site { id, name }, round, now(), &trouble.0),
             (Work::Stop, _) => "stopped",
             (Work::Run, _) => "runs",
@@ -322,6 +441,13 @@ impl<D: Driver> Keeper<D> {
             (Work::Keep, Ok(Some(false))) => "deleted, without a backup, because it never answered",
             (Work::Keep, _) => "deleted, with a backup",
             (Work::Erase, _) => "its backup is erased",
+            (Work::Replace, _) => "a copy of it took its place",
+            (Work::Upgrade, Ok(Some(false))) => {
+                "HAS THE VERSION FROM BEFORE. What went wrong is above. It gets the new one when HOSTING_IMAGE is another, or \
+                 somebody ran `componentor-hosting go-on`"
+            }
+            (Work::Upgrade, _) => "has the newest version",
+            (Work::Copy, _) => "copied for another place",
         };
         self.failed.remove(&id);
         log(format_args!("{name} ({id}): {what}"));
@@ -348,7 +474,26 @@ const fn saw(wished: &Wished, state: State, port: Option<u16>) -> Seen {
         state,
         round: wished.round,
         port,
+        about: None,
     }
+}
+
+/// Whether it was last copied before this night began. A deleted one is copied once, and never changes after that.
+fn is_to_copy(one: &Found, hour: u32, now: i64) -> bool {
+    let Some(copied_at) = one.about.copied_at else {
+        return false;
+    };
+    let is_whole = !one.about.is_changing && !one.about.is_to_restore;
+    let is_due = match one.is {
+        Is::Running(_) | Is::Stopped => {
+            let start = i64::from(hour) * HOUR;
+            let began = now - (now - start).rem_euclid(24 * HOUR);
+            copied_at.is_none_or(|at| at < began)
+        }
+        Is::Kept(_) => copied_at.is_none(),
+        Is::Unclear { .. } => false,
+    };
+    is_whole && is_due
 }
 
 fn is_over(since: i64, now: i64) -> bool {
@@ -357,11 +502,11 @@ fn is_over(since: i64, now: i64) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::collections::BTreeMap;
 
     use super::*;
-    use crate::Trouble;
+    use crate::{About, Trouble};
 
     /// A pretend server. It writes down what it's asked to do.
     #[derive(Debug, Default)]
@@ -373,6 +518,9 @@ mod tests {
         is_lost: bool,
         /// This takes for ever.
         hangs: RefCell<Option<&'static str>>,
+        /// The newest version works nowhere.
+        is_bad: Cell<bool>,
+        is_held: Cell<bool>,
     }
 
     impl Pretend {
@@ -386,10 +534,20 @@ mod tests {
             }
             let mut sites = self.sites.borrow_mut();
             match is {
-                Some(is) => sites.insert(site.id, Found { site: site.clone(), is }),
+                Some(is) => {
+                    let about = sites.get(&site.id).map(|found| found.about.clone()).unwrap_or_default();
+                    let site = site.clone();
+                    sites.insert(site.id, Found { site, is, about })
+                }
                 None => sites.remove(&site.id),
             };
             Ok(())
+        }
+    }
+
+    impl Pretend {
+        fn about(&self, id: Uuid, change: impl FnOnce(&mut About)) {
+            change(&mut self.sites.borrow_mut().get_mut(&id).unwrap().about);
         }
     }
 
@@ -415,6 +573,29 @@ mod tests {
         async fn erase(&self, site: &Site) -> Result<()> {
             self.does("erase", site, None).await
         }
+        fn is_held(&self) -> Result<bool> {
+            Ok(self.is_held.get())
+        }
+        async fn upgrade(&self, site: &Site) -> Result<bool> {
+            self.does("upgrade", site, Some(Is::Running(Some(1)))).await?;
+            self.is_held.set(self.is_bad.get());
+            self.about(site.id, |about| {
+                about.is_older = self.is_bad.get();
+                about.is_changing = false;
+            });
+            Ok(!self.is_bad.get())
+        }
+        async fn copy(&self, site: &Site, now: i64) -> Result<()> {
+            let is = self.sites.borrow()[&site.id].is.clone();
+            self.does("copy", site, Some(is)).await?;
+            self.about(site.id, |about| about.copied_at = Some(Some(now)));
+            Ok(())
+        }
+        async fn replace(&self, site: &Site, now: i64) -> Result<()> {
+            self.does("replace", site, Some(Is::Kept(now))).await?;
+            self.about(site.id, |about| about.is_to_restore = false);
+            Ok(())
+        }
     }
 
     const NOW: i64 = 1_800_000_000;
@@ -426,6 +607,8 @@ mod tests {
             Limits {
                 most_sites,
                 deletes_in_an_hour: 2,
+                first: vec!["ours".into()],
+                copies_at: None,
             },
         )
     }
@@ -710,7 +893,12 @@ mod tests {
                 id: one.id,
                 name: String::new(),
             };
-            keeper.driver.sites.borrow_mut().insert(one.id, Found { site, is });
+            let about = About::default();
+            keeper
+                .driver
+                .sites
+                .borrow_mut()
+                .insert(one.id, Found { site, is, about });
             let state = |wished| {
                 if runs && wished == Wish::Runs {
                     State::Runs
@@ -769,5 +957,146 @@ mod tests {
         keeper.look(&Wishes { sites }, NOW + 60).await.unwrap();
         while keeper.one_done(|| NOW + 60).now_or_never().is_some() {}
         assert_eq!(*keeper.driver.did.borrow(), ["run s5", "run s6", "run s1", "run s2"]);
+    }
+
+    /// Five sites, one of them ours, that a newer version has come out for.
+    async fn older() -> (Keeper<Pretend>, Vec<Wished>) {
+        let mut keeper = keeper(9);
+        let names = ["a", "b", "ours", "c", "d"];
+        let sites: Vec<_> = (1..).zip(names).map(|(n, name)| wish(n, name, Wish::Runs, 1)).collect();
+        after(&mut keeper, sites.clone(), NOW).await;
+        for site in &sites {
+            keeper.driver.about(site.id, |about| about.is_older = true);
+        }
+        (keeper, sites)
+    }
+
+    #[tokio::test]
+    async fn a_new_version_comes_to_ours_first_and_then_to_two_at_a_time() {
+        let (mut keeper, mut sites) = older().await;
+        // One that is stopped gets it when it's started again.
+        sites[3].wish = Wish::Stopped;
+        assert_eq!(begins(&mut keeper, sites.clone()).await, ["stop c", "upgrade ours"]);
+        keeper.driver.hangs.replace(Some("upgrade"));
+        assert_eq!(begins(&mut keeper, sites.clone()).await, ["upgrade a", "upgrade b"]);
+        assert_eq!(begins(&mut keeper, sites.clone()).await, Vec::<String>::new());
+    }
+
+    #[tokio::test]
+    async fn one_that_does_not_work_with_the_new_version_holds_it_from_the_others() {
+        let (mut keeper, mut sites) = older().await;
+        keeper.driver.is_bad.set(true);
+        let (did, states) = after(&mut keeper, sites.clone(), NOW).await;
+        assert_eq!(did, ["upgrade ours"]);
+        assert!(states.iter().all(|(state, _)| *state == State::Runs));
+        // They can be stopped and started as before, with what they had.
+        sites[0].wish = Wish::Stopped;
+        assert_eq!(after(&mut keeper, sites.clone(), NOW + DAY).await.0, ["stop a"]);
+        sites[0].wish = Wish::Runs;
+        assert_eq!(after(&mut keeper, sites.clone(), NOW + DAY).await.0, ["run a"]);
+        // What was begun is always brought to its end, also for one that should be deleted.
+        keeper.driver.about(sites[1].id, |about| about.is_changing = true);
+        sites[1].wish = Wish::Gone;
+        assert_eq!(
+            after(&mut keeper, sites.clone(), NOW + DAY).await.0,
+            ["upgrade b", "stop b", "keep b"]
+        );
+        // The next version, or somebody who has looked.
+        keeper.driver.is_bad.set(false);
+        keeper.driver.is_held.set(false);
+        let (did, _) = after(&mut keeper, sites, NOW + DAY).await;
+        assert_eq!(did, ["upgrade ours", "upgrade a", "upgrade c", "upgrade d"]);
+    }
+
+    #[tokio::test]
+    async fn every_site_is_copied_once_a_night_and_a_deleted_one_once() {
+        let mut keeper = keeper(5);
+        keeper.limits.copies_at = Some(2);
+        let night = NOW - NOW.rem_euclid(DAY) + 2 * HOUR;
+        let mut sites = vec![wish(1, "a", Wish::Runs, 1), wish(2, "b", Wish::Runs, 1)];
+        after(&mut keeper, sites.clone(), night).await;
+        // One that never answered has nothing to copy.
+        assert_eq!(after(&mut keeper, sites.clone(), night).await.0, Vec::<String>::new());
+        for site in &sites {
+            keeper.driver.about(site.id, |about| about.copied_at = Some(None));
+        }
+        for (now, copies) in [
+            (night + HOUR, 2),
+            (night + DAY - 1, 0),
+            (night + DAY, 2),
+            (night + DAY + 1, 0),
+            (night + 3 * DAY + 5 * HOUR, 2),
+        ] {
+            let (did, states) = after(&mut keeper, sites.clone(), now).await;
+            assert_eq!(did.len(), copies, "{did:?}");
+            assert_eq!(states, [(State::Runs, 1), (State::Runs, 1)]);
+        }
+        sites[0] = wish(1, "a", Wish::Gone, 2);
+        after(&mut keeper, vec![sites[0].clone()], night + 3 * DAY + 6 * HOUR).await;
+        // The driver forgets it when it deletes a site.
+        keeper.driver.about(sites[0].id, |about| about.copied_at = Some(None));
+        for expected in [vec!["copy a"], vec![]] {
+            let (did, _) = after(&mut keeper, vec![sites[0].clone()], night + 3 * DAY + 7 * HOUR).await;
+            assert_eq!(did, expected);
+        }
+        let (did, _) = after(&mut keeper, vec![sites[0].clone()], night + 9 * DAY).await;
+        assert_eq!(did, ["copy b"], "also when it isn't on the list");
+    }
+
+    #[tokio::test]
+    async fn a_copy_that_fails_or_takes_long_changes_nothing_for_the_site() {
+        let mut keeper = keeper(5);
+        keeper.limits.copies_at = Some(2);
+        let sites = vec![wish(1, "a", Wish::Runs, 1)];
+        after(&mut keeper, sites.clone(), NOW).await;
+        keeper.driver.about(sites[0].id, |about| about.copied_at = Some(None));
+        keeper.driver.breaks.replace(Some("copy"));
+        let runs = vec![(State::Runs, 1)];
+        assert_eq!(
+            after(&mut keeper, sites.clone(), NOW).await,
+            (vec!["copy a".into()], runs.clone())
+        );
+        assert_eq!(
+            after(&mut keeper, sites.clone(), NOW + HOUR - 1).await,
+            (vec![], runs.clone())
+        );
+        keeper.driver.breaks.replace(None);
+        keeper.driver.hangs.replace(Some("copy"));
+        keeper.driver.did.borrow_mut().clear();
+        let look = async |keeper: &mut Keeper<Pretend>, sites: &[Wished]| {
+            let sites = sites.to_vec();
+            keeper.look(&Wishes { sites }, NOW + HOUR).await.unwrap();
+            while keeper.one_done(|| NOW + HOUR).now_or_never().is_some() {}
+        };
+        look(&mut keeper, &sites).await;
+        look(&mut keeper, &sites).await;
+        assert_eq!(*keeper.driver.did.borrow(), ["copy a"]);
+        assert_eq!(keeper.report(None).sites[0].state, State::Runs);
+        // Whoever stops it doesn't wait for that.
+        look(&mut keeper, &[wish(1, "a", Wish::Stopped, 2)]).await;
+        assert_eq!(*keeper.driver.did.borrow(), ["copy a", "stop a"]);
+    }
+
+    /// Also one whose card is lost.
+    #[tokio::test]
+    async fn a_copy_that_was_put_there_takes_the_place_of_the_site() {
+        for is in [
+            Is::Running(None),
+            Is::Unclear {
+                runs: true,
+                why: "lost".into(),
+            },
+        ] {
+            let mut keeper = keeper(5);
+            let one = wish(1, "a", Wish::Runs, 1);
+            after(&mut keeper, vec![one.clone()], NOW).await;
+            keeper.driver.sites.borrow_mut().get_mut(&one.id).unwrap().is = is;
+            keeper.driver.about(one.id, |about| about.is_to_restore = true);
+            let (did, states) = after(&mut keeper, vec![one], NOW).await;
+            assert_eq!(
+                (did.join(", "), states),
+                ("replace a, bring back a, run a".into(), vec![(State::Runs, 1)])
+            );
+        }
     }
 }

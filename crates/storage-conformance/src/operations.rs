@@ -100,7 +100,7 @@ impl<'a, S: Storage> Office<'a, S> {
         self.content().create(by, &new).await.expect("the post is valid")
     }
 
-    pub(crate) const fn types(&self) -> Types<'_, S, World> {
+    pub const fn types(&self) -> Types<'_, S, World> {
         Types::new(self.site.storage, &self.site.world)
     }
 

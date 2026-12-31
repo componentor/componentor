@@ -14,7 +14,7 @@
 //!
 //! Beside the widths, a style has [words](WORDS) about the element: `called`, which is what people call it where they
 //! build, `named`, the [named style](named) that it has the look of, and `example`, which says that its text came with
-//! something that was made already. And `from` says what it shows of the entry or the site: see [`value`](super::value). They are here, and not beside `props`, because every version so far keeps whatever is
+//! something that was made already. `motion` says how it [moves](super::motion), on every width. And `from` says what it shows of the entry or the site: see [`value`](super::value). They are here, and not beside `props`, because every version so far keeps whatever is
 //! in a style and refuses a page with anything else that it doesn't know.
 
 mod named;
@@ -25,6 +25,7 @@ use std::fmt::Write as _;
 use serde_json::{Map, Value as Json, json};
 
 use super::element::{Definition, one_line};
+use super::motion::{self, MOTION};
 use super::value::{self, FROM};
 use crate::design::{self, Color, Group, Length, Number, rounded};
 use crate::schema::describe;
@@ -81,7 +82,7 @@ pub(super) enum Takes {
 #[derive(Debug)]
 pub(super) struct Property {
     pub name: &'static str,
-    /// What it is in CSS, with `$` for the value.
+    /// What it is in CSS, with `$` for the value. Empty for something that isn't said in CSS.
     css: &'static str,
     pub takes: Takes,
 }
@@ -97,7 +98,7 @@ const fn number(least: f64, most: f64, is_whole: bool) -> Takes {
     Takes::Number { least, most, is_whole }
 }
 
-const fn property(name: &'static str, css: &'static str, takes: Takes) -> Property {
+pub(super) const fn property(name: &'static str, css: &'static str, takes: Takes) -> Property {
     Property { name, css, takes }
 }
 
@@ -294,7 +295,7 @@ pub(super) fn groups() -> impl Iterator<Item = (&'static str, impl Iterator<Item
 
 impl Property {
     /// A value in the form to store. `None` when it isn't one.
-    fn read(&self, value: &Json) -> Option<Json> {
+    pub fn read(&self, value: &Json) -> Option<Json> {
         let text = value.as_str();
         match self.takes {
             Takes::Color => {
@@ -337,8 +338,10 @@ impl Property {
     }
 
     /// The property with `value` as CSS, when it's one that can be read.
-    fn write(&self, value: &Json, css: &mut String) {
-        let Some(value) = self.read(value) else { return };
+    pub fn write(&self, value: &Json, css: &mut String) {
+        let Some(value) = self.read(value).filter(|_| !self.css.is_empty()) else {
+            return;
+        };
         let text = value.as_str().unwrap_or_default();
         let value = match self.takes {
             Takes::Choice(choices) => choices
@@ -438,17 +441,24 @@ impl Property {
     }
 }
 
-/// The tokens that every design has, group by group.
-pub(super) fn tokens_in_words() -> String {
-    let groups = Group::ALL.map(|group| {
-        let names: Vec<_> = design::standard_names(group).collect();
-        names.join(", ")
-    });
-    groups.join("; ")
+/// The tokens that every design has, group by group: those that say how something moves, or the rest.
+pub(super) fn tokens_in_words(of_motion: bool) -> String {
+    let groups = Group::of_styles()
+        .filter(|group| group.is_of_motion() == of_motion)
+        .map(|group| {
+            let names: Vec<_> = design::standard_names(group).collect();
+            names.join(", ")
+        });
+    groups.collect::<Vec<_>>().join("; ")
 }
 
 fn is_token_of(text: &str, group: Group) -> bool {
     design::token(text).is_some_and(|(of, _)| of == group.name())
+}
+
+/// The one that is called this, among everything that a style can say, also about motion.
+fn property_called(name: &str) -> Option<&'static Property> {
+    ALL.iter().chain(motion::ALL).find(|property| property.name == name)
 }
 
 /// The style of a new element, or one that someone changed, in the form to store.
@@ -471,6 +481,11 @@ pub(super) fn check(definition: &Definition, style: Map<String, Json>) -> Result
             if !found.is_empty() {
                 checked.insert(name, found.into());
             }
+        } else if name == MOTION {
+            let motion = check_all(&motion::taken_by(definition), &definition.name, MOTION, value)?;
+            if !motion.is_empty() {
+                checked.insert(name, motion.into());
+            }
         } else {
             widths.insert(name, value);
         }
@@ -491,23 +506,33 @@ fn check_among(takes: &[&'static Property], whose: &str, style: Map<String, Json
     let mut checked = Map::new();
     for (width, properties) in style {
         check_width(&width)?;
-        let Json::Object(properties) = properties else {
-            return Err(Error::Invalid(format!(
-                "`{width}` of a `style` must be an object with properties, not {}",
-                describe(&properties)
-            )));
-        };
-        let mut found = Map::new();
-        for (name, value) in &properties {
-            for name in single(&name.as_str()) {
-                found.insert((*name).into(), check_value(takes, whose, name, value)?);
-            }
-        }
+        let found = check_all(takes, whose, &width, properties)?;
         if !found.is_empty() {
             checked.insert(width, found.into());
         }
     }
     Ok(checked)
+}
+
+/// What a style says in `part`: of a width, or about motion.
+fn check_all(takes: &[&'static Property], whose: &str, part: &str, properties: Json) -> Result<Map<String, Json>> {
+    let Json::Object(properties) = properties else {
+        return Err(not_properties(part, &properties));
+    };
+    let mut found = Map::new();
+    for (name, value) in &properties {
+        for name in single(&name.as_str()) {
+            found.insert((*name).into(), check_value(takes, whose, name, value)?);
+        }
+    }
+    Ok(found)
+}
+
+fn not_properties(part: &str, value: &Json) -> Error {
+    Error::Invalid(format!(
+        "`{part}` of a `style` must be an object with properties, not {}",
+        describe(value)
+    ))
 }
 
 /// One of the [`WORDS`] in the form to store. `None` when it says nothing.
@@ -538,8 +563,8 @@ fn check_width(width: &str) -> Result<()> {
         return Ok(());
     }
     Err(Error::Invalid(format!(
-        "a `style` has no `{}`. It has `base` for every width, `tablet` below 1024 pixels, `phone` below 768, `called` \
-         and `named`",
+        "a `style` has no `{}`. It has `base` for every width, `tablet` below 1024 pixels, `phone` below 768, \
+         `motion`, `called` and `named`",
         width.chars().take(60).collect::<String>()
     )))
 }
@@ -555,6 +580,9 @@ pub(super) fn single<'a>(name: &'a &'a str) -> &'a [&'a str] {
 fn check_value(takes: &[&'static Property], whose: &str, name: &str, value: &Json) -> Result<Json> {
     let Some(property) = takes.iter().find(|property| property.name == name) else {
         let names: Vec<_> = takes.iter().map(|property| property.name).collect();
+        if names.is_empty() {
+            return Err(Error::Invalid(format!("a `{whose}` can't have any motion")));
+        }
         return Err(Error::Invalid(format!(
             "the style of a `{whose}` has no `{}`. It has `{}`",
             name.chars().take(60).collect::<String>(),
@@ -615,12 +643,22 @@ pub(super) fn change(
             }
             continue;
         }
-        check_width(width)?;
+        let of_motion;
+        let takes = if width == MOTION {
+            of_motion = motion::taken_by(definition);
+            &of_motion
+        } else {
+            check_width(width)?;
+            &definition.properties
+        };
+        // All of it at once.
+        if width == MOTION && properties.is_null() {
+            style.remove(MOTION);
+            names.push(MOTION.to_owned());
+            continue;
+        }
         let Some(properties) = properties.as_object() else {
-            return Err(Error::Invalid(format!(
-                "`{width}` of a `style` must be an object with properties, not {}",
-                describe(properties)
-            )));
+            return Err(not_properties(width, properties));
         };
         for (name, value) in properties {
             for name in single(&name.as_str()) {
@@ -628,7 +666,7 @@ pub(super) fn change(
                     // One that a newer version put there can be taken away too.
                     Json::Null
                 } else {
-                    check_value(&definition.properties, &definition.name, name, value)?
+                    check_value(takes, &definition.name, name, value)?
                 };
                 put(
                     style,
@@ -649,8 +687,10 @@ pub(super) fn to_look_like(
     other: &Map<String, Json>,
     is_same_type: bool,
 ) -> Map<String, Json> {
+    let of_motion = motion::taken_by(definition);
     let takes = |name: &str| match name.split_once('.') {
         Some((FROM, _)) => false,
+        Some((MOTION, name)) => of_motion.iter().any(|property| property.name == name),
         Some((_, HIDDEN)) => false,
         Some((_, name)) => definition.properties.iter().any(|property| property.name == name),
         None => name == NAMED && is_same_type,
@@ -744,7 +784,7 @@ pub(super) fn hides(style: &Map<String, Json>) -> bool {
 pub(super) fn free_values(style: &Map<String, Json>) -> impl Iterator<Item = (&'static str, &str)> {
     let widths = style.values().filter_map(Json::as_object);
     widths.flat_map(Map::iter).filter_map(|(name, value)| {
-        let property = ALL.iter().find(|property| property.name == name)?;
+        let property = property_called(name)?;
         let (group, text) = (property.tokens()?, value.as_str()?);
         (!is_token_of(text, group) && !["0", "transparent"].contains(&text)).then_some((property.name, text))
     })
@@ -752,7 +792,7 @@ pub(super) fn free_values(style: &Map<String, Json>) -> impl Iterator<Item = (&'
 
 /// Which tokens a property takes, as a sentence.
 pub(crate) fn tokens_for(name: &str) -> String {
-    let property = ALL.iter().find(|property| property.name == name);
+    let property = property_called(name);
     let names = property.and_then(Property::tokens).map(design::standard_names);
     let names: Vec<String> = names.into_iter().flatten().collect();
     format!("The usual ones are `{}`", names.join("`, `"))
@@ -766,10 +806,7 @@ pub(super) fn parts_with_tokens(style: &Map<String, Json>, is_one: impl Fn(&str)
     let mut found = Vec::new();
     for (width, properties) in widths {
         for (name, value) in properties {
-            let group = ALL
-                .iter()
-                .find(|property| property.name == name)
-                .and_then(Property::tokens);
+            let group = property_called(name).and_then(Property::tokens);
             if let Some((group, text)) = group.zip(value.as_str())
                 && is_token_of(text, group)
                 && is_one(text)
@@ -786,7 +823,7 @@ pub(super) fn own_tokens(style: &Map<String, Json>) -> impl Iterator<Item = &str
     let widths = style.values().filter_map(Json::as_object);
     let values = widths.flat_map(|properties| properties.iter());
     values.filter_map(|(name, value)| {
-        let group = ALL.iter().find(|property| property.name == name)?.tokens()?;
+        let group = property_called(name)?.tokens()?;
         let text = value.as_str()?;
         (is_token_of(text, group) && !design::is_standard(text)).then_some(text)
     })

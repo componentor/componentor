@@ -669,6 +669,48 @@ async fn who_signed_it_decides_what_it_takes(app: Application) {
     assert!(now(&app).await.plugin("small").unwrap().trouble().is_some());
 }
 
+/// Where one server has the sites of many people, only ours run, also when somebody approved another one before.
+#[laravel::test]
+async fn a_server_can_let_in_only_ours(app: Application) {
+    let world = World::new();
+    app.swap(world.plugins("one"));
+    let theirs = SecretKey::make("theirs");
+    let by = |version: &str| made(&manifest("small", version, &[]), &code(version), Some(&theirs));
+    let version = store::take_in(&by("1.0.0")).await.unwrap();
+    let approved = |version| Wish::Install {
+        version,
+        trusts_key: true,
+    };
+    change(&app, approved(version)).await.unwrap();
+    install(&app, &world.small("mine", "1.0.0")).await.unwrap();
+
+    let only_ours = || {
+        let mut plugins = world.plugins("one");
+        plugins.only_ours = true;
+        // Not even in development.
+        plugins.may_be_unsigned = true;
+        plugins
+    };
+    app.swap(only_ours());
+    assert!(now(&app).await.plugin("small").unwrap().trouble().is_some());
+    assert_eq!(answer(&app, "mine").await, Some(Ok(json!("1.0.0"))));
+    app.get("/").await.assert_ok();
+    // Neither from the folder, nor as a file, nor one that was seen before.
+    let offered = world.offered().join("small");
+    std::fs::create_dir_all(&offered).unwrap();
+    by("2.0.0").write_to(&offered).unwrap();
+    let refused = plugins(&app).await.take_from_folder("small".into()).await.unwrap();
+    assert_eq!(refused.unwrap_err().as_str(), "only-ours");
+    let file = std::io::Cursor::new(by("2.0.0").to_archive());
+    let refused = plugins(&app).await.take_file(file).await.unwrap();
+    assert_eq!(refused.unwrap_err().as_str(), "only-ours");
+    let seen = store::take_in(&by("2.0.0")).await.unwrap();
+    assert_eq!(change(&app, approved(seen)).await, Err(No::NotNow));
+    // Ours still get newer ones.
+    install(&app, &world.small("mine", "2.0.0")).await.unwrap();
+    assert_eq!(answer(&app, "mine").await, Some(Ok(json!("2.0.0"))));
+}
+
 async fn asks(app: &Application, person: Option<Uuid>, question: Value) -> Result<Value, String> {
     let set = now(app).await;
     let asker = set.plugin("asker").unwrap();

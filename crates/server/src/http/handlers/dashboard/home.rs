@@ -5,7 +5,6 @@ use std::collections::BTreeMap;
 use componentor_accounts::audit::ENTRIES_FOR;
 use componentor_accounts::session::now;
 use componentor_accounts::{passkeys, proxies, second_step};
-use componentor_core::access::Action;
 use componentor_core::access::roles::{CREATE_USERS, MANAGE_OPTIONS};
 use componentor_core::content::PostStatus;
 use componentor_core::operations::{Content, Find, FoundEntry};
@@ -25,7 +24,7 @@ use crate::start::lasting::Lasting;
 use crate::updates::Updates;
 
 /// How many entries each of the lists has.
-const A_FEW: usize = 6;
+const A_FEW: u32 = 6;
 
 /// Where the site's content is, if it's gone when the container is.
 pub async fn lost() -> laravel::Result<Option<String>> {
@@ -154,7 +153,7 @@ async fn by_ai(visit: &Visit, person: &Person, host: &ServerHost) -> laravel::Re
             let is_new = last.insert((id.clone(), who.name.clone()), event.operation_id) != Some(event.operation_id);
             if let Some(one) = found.iter_mut().find(|one| one.entry == id && one.who == who) {
                 one.times += usize::from(is_new);
-            } else if found.len() < A_FEW {
+            } else if found.len() < A_FEW as usize {
                 found.push(ByAi {
                     entry: id,
                     title: entry.title.clone(),
@@ -167,7 +166,7 @@ async fn by_ai(visit: &Visit, person: &Person, host: &ServerHost) -> laravel::Re
             }
         }
         before = changes.last().map(|change| change.seq);
-        if found.len() >= A_FEW || changes.len() < CHANGES as usize {
+        if found.len() >= A_FEW as usize || changes.len() < CHANGES as usize {
             break;
         }
     }
@@ -177,22 +176,16 @@ async fn by_ai(visit: &Visit, person: &Person, host: &ServerHost) -> laravel::Re
 /// The entries of these types that changed last, among those that someone may see the history of.
 async fn newest(person: &Person, host: &ServerHost, types: &[&str], find: &Find) -> laravel::Result<Vec<FoundEntry>> {
     let storage = LaravelStore::new();
-    let content = Content::new(&storage, host);
-    let mut entries = Vec::new();
-    for ty in types {
-        let find = Find {
-            post_type: (*ty).to_owned(),
-            limit: Some(20),
-            ..find.clone()
-        };
-        entries.extend(content.list(&caller(person), &find).await?.entries);
-    }
-    entries.retain(|entry| entry.allowed.contains(&Action::History));
-    first(&mut entries);
-    Ok(entries)
+    let find = Find {
+        limit: Some(A_FEW),
+        ..find.clone()
+    };
+    Ok(Content::new(&storage, host)
+        .newest(&caller(person), types, &find)
+        .await?)
 }
 
 fn first(entries: &mut Vec<FoundEntry>) {
     entries.sort_by_key(|entry| std::cmp::Reverse((entry.changed_at, entry.id)));
-    entries.truncate(A_FEW);
+    entries.truncate(A_FEW as usize);
 }

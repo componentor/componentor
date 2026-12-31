@@ -205,6 +205,9 @@ en `{a}` kan bare inneholde `{b}`, ikke en `{c}`
 a `{a}` can only be in a `{b}`
 en `{a}` kan bare være i en `{b}`
 
+a `{a}` goes on the page itself, not in a `{b}`
+en `{a}` legges på selve siden, ikke i en `{b}`
+
 a `{a}` has no setting `{b}`. {C}
 en `{a}` har ingen innstilling som heter `{b}`. {C}
 
@@ -226,8 +229,14 @@ teksten i en `{a}` kan ikke ha markeringer. Hele teksten ser lik ut
 `{a}` of a `style` must be an object with properties, not {B}
 `{a}` i en `style` må være et objekt med egenskaper, ikke {B}
 
-a `style` has no `{a}`. It has `base` for every width, `tablet` below 1024 pixels, `phone` below 768, `called` and `named`
-en `style` har ingen `{a}`. Den har `base` for alle bredder, `tablet` under 1024 piksler, `phone` under 768, `called` og `named`
+a `style` has no `{a}`. It has `base` for every width, `tablet` below 1024 pixels, `phone` below 768, `motion`, `called` and `named`
+en `style` har ingen `{a}`. Den har `base` for alle bredder, `tablet` under 1024 piksler, `phone` under 768, `motion`, `called` og `named`
+
+a `{a}` can't have any motion
+en `{a}` kan ikke ha noen bevegelse
+
+motion looks like `motion="seen: fade; speed: speed.slow"`
+bevegelse ser slik ut: `motion="seen: fade; speed: speed.slow"`
 
 the style of a `{a}` has no `{b}`. It has `{c}`
 stilen til en `{a}` har ingen `{b}`. Den har `{c}`

@@ -101,6 +101,12 @@ async fn without_a_key_there_is_no_hosting(app: Application) {
     assert_says(&shown, "It isn’t hosting yet.");
     shown.assert_dont_see("Make the site").assert_dont_see("hosting.js");
     let nowhere = app.get("/no-such-page").await.text();
+    for path in ["/terms/hosting", "/terms/hosting/no"] {
+        app.get(path).await.assert_status(404);
+    }
+    for path in ["/", "/terms", "/sitemap.xml"] {
+        app.get(path).await.assert_dont_see("terms/hosting");
+    }
     for path in ["/hosting.js", &format!("{page}/site/wait?knows=x"), &asks(uuid7())] {
         let answer = ann.get(path).await;
         answer.assert_status(404);
@@ -299,6 +305,7 @@ fn room_for_one() -> Application {
         ("HOSTING_KEY", KEY),
         ("HOSTING_PEOPLE", "*"),
         ("HOSTING_MOST_SITES", "1"),
+        ("HOSTING_SITES_EACH", "5"),
     ])
 }
 
@@ -311,7 +318,11 @@ async fn there_are_no_more_sites_than_the_setting_says(app: Application) {
     let page = format!("/account/names/{}", name_id("cafe").await);
     let form = [("title", "Cafe")];
     ann.post(&format!("{page}/site"), &form).await;
-    assert_says(&ann.get(&page).await, "There’s no room for another site at the moment.");
+    let shown = ann.get(&page).await;
+    assert_says(&shown, "There’s no room for another site at the moment.");
+    // Without a form that would lead nowhere.
+    assert_says(&shown, "There’s no room for more sites right now.");
+    shown.assert_dont_see("What is the site called?");
     assert_eq!(sites().await, 1);
     // One that was deleted takes room until its backup is erased.
     ann.post(&format!("{first}/site/delete"), &[]).await;
@@ -321,6 +332,229 @@ async fn there_are_no_more_sites_than_the_setting_says(app: Application) {
     report(&app, vec![seen(&gone, State::Nothing)]).await;
     ann.post(&format!("{page}/site"), &form).await;
     assert_eq!(wish(&app).await.name, "cafe");
+}
+
+fn for_everyone() -> Application {
+    with(&[
+        ("HOSTING_KEY", KEY),
+        ("HOSTING_PEOPLE", "*"),
+        ("HOSTING_MOST_SITES", "100"),
+    ])
+}
+
+#[laravel::test(app = for_everyone)]
+async fn an_account_has_one_site_and_an_organization_is_no_way_around_it(app: Application) -> laravel::Result<()> {
+    let _http = honest();
+    let mut ann = sign_up(&app, ANN).await;
+    ann.post("/account/names", &[("name", "cafe")]).await;
+    let cafe = format!("/account/names/{}", name_id("cafe").await);
+    assert_says(
+        &ann.get("/account").await,
+        &format!("href=\"{cafe}\">Make the site</a>"),
+    );
+    let bakery = ann.makes("bakery").await;
+    let form = [("title", "Another")];
+    let shown = ann.get(&cafe).await;
+    assert_says(&shown, "You have a site already:");
+    assert_says(&shown, &format!("href=\"{bakery}\">bakery</a>"));
+    shown.assert_dont_see("What is the site called?");
+    ann.post(&format!("{cafe}/site"), &form).await.assert_redirect_to(&cafe);
+    assert_says(&ann.get(&cafe).await, "as many sites as an account can have");
+    // Neither does an organization of hers get one.
+    let bakers = ann.organize("Bakers").await;
+    ann.reserve_for(bakers, "bakers").await.assert_status(303);
+    let shared = format!("/account/names/{}", name_id("bakers").await);
+    ann.post(&format!("{shared}/site"), &form).await;
+    assert_eq!(sites().await, 1);
+    // Somebody else there has none, and can make it.
+    let mut bo = sign_up(&app, BO).await;
+    let link = ann.invite(bakers, "admin").await;
+    bo.join(&code_in(&link)).await;
+    bo.post(&format!("{shared}/site"), &form).await;
+    assert_eq!(sites().await, 2);
+
+    // A deleted one makes room for another, and then it can't come back beside that one.
+    ann.post(&format!("{bakery}/site/delete"), &[]).await;
+    work(&app).await;
+    ann.post(&format!("{cafe}/site"), &form).await;
+    assert_eq!(sites().await, 3);
+    ann.post(&format!("{bakery}/site/bring-back"), &[]).await;
+    assert_says(&ann.get(&bakery).await, "as many sites as an account can have");
+    ann.post(&format!("{cafe}/site/delete"), &[]).await;
+    ann.post(&format!("{bakery}/site/bring-back"), &[]).await;
+    work(&app).await;
+    assert_says(&ann.get(&bakery).await, "It’s running");
+    Ok(())
+}
+
+#[laravel::test(app = for_everyone)]
+async fn whoever_deletes_many_waits_until_a_backup_is_erased(app: Application) {
+    let _http = honest();
+    let mut ann = sign_up(&app, ANN).await;
+    for name in ["one-site", "two-sites", "three-sites"] {
+        let page = ann.makes(name).await;
+        ann.post(&format!("{page}/site/delete"), &[]).await;
+        work(&app).await;
+    }
+    ann.post("/account/names", &[("name", "four-sites")]).await;
+    let page = format!("/account/names/{}", name_id("four-sites").await);
+    assert_says(&ann.get(&page).await, "You’ve deleted several sites lately.");
+    ann.post(&format!("{page}/site"), &[("title", "Four")]).await;
+    assert_eq!(sites().await, 3);
+}
+
+fn two_a_day() -> Application {
+    with(&[
+        ("HOSTING_KEY", KEY),
+        ("HOSTING_PEOPLE", "*"),
+        ("HOSTING_MOST_SITES", "100"),
+        ("HOSTING_NEW_A_DAY", "2"),
+        ("HOSTING_SITES_EACH", "20"),
+    ])
+}
+
+#[laravel::test(app = two_a_day)]
+async fn there_are_only_so_many_new_sites_in_a_day(app: Application) {
+    let _http = honest();
+    app.freeze_second();
+    let mut ann = sign_up(&app, ANN).await;
+    for name in ["one-site", "two-sites"] {
+        ann.makes(name).await;
+    }
+    ann.post("/account/names", &[("name", "three-sites")]).await;
+    let page = format!("/account/names/{}", name_id("three-sites").await);
+    ann.post(&format!("{page}/site"), &[("title", "Three")]).await;
+    assert_says(&ann.get(&page).await, "please try again in 24 hours.");
+    assert_eq!(sites().await, 2);
+    app.travel(24.hours());
+    ann.sign_in("google", ANN).await;
+    ann.post(&format!("{page}/site"), &[("title", "Three")]).await;
+    assert_eq!(sites().await, 3);
+}
+
+#[laravel::test(app = create)]
+async fn many_sites_from_one_network_have_to_wait(app: Application) {
+    let _http = honest();
+    app.freeze_second();
+    let mut ann = sign_up(&app, ANN).await;
+    for number in 0..10 {
+        let page = ann.makes(&format!("bakery-{number}")).await;
+        ann.post(&format!("{page}/site/delete"), &[]).await;
+        let gone = wish(&app).await;
+        report(&app, vec![seen(&gone, State::Nothing)]).await;
+        // Not the limits of a person.
+        app.travel(2.hours());
+        ann.sign_in("google", ANN).await;
+    }
+    ann.post("/account/names", &[("name", "eleven")]).await;
+    let page = format!("/account/names/{}", name_id("eleven").await);
+    let form = [("title", "Eleven")];
+    ann.post(&format!("{page}/site"), &form).await;
+    assert_says(
+        &ann.get(&page).await,
+        "Many sites have been made from your network today",
+    );
+    // Somewhere else, it works at once.
+    ann.ip = [10, 9, 9, 9].into();
+    ann.post(&format!("{page}/site"), &form).await;
+    assert_eq!(wish(&app).await.name, "eleven");
+}
+
+#[laravel::test(app = for_everyone)]
+async fn whoever_was_stopped_from_reserving_names_gets_no_new_site(app: Application) {
+    let _http = honest();
+    let mut ann = sign_up(&app, ANN).await;
+    let bakers = ann.organize("Bakers").await;
+    ann.reserve_for(bakers, "bakery").await.assert_status(303);
+    let page = format!("/account/names/{}", name_id("bakery").await);
+    let mut cy = staff(&app, CY).await;
+    cy.post(
+        &format!("/staff/organizations/{bakers}/stop"),
+        &[("reason", "Hoarding")],
+    )
+    .await
+    .assert_status(303);
+    ann.post(&format!("{page}/site"), &[("title", "Bakery")]).await;
+    assert_says(&ann.get(&page).await, "can’t get new sites at the moment");
+    assert_eq!(sites().await, 0);
+}
+
+// What is said where.
+
+#[laravel::test(app = for_everyone)]
+async fn everybody_can_read_that_we_host_sites_when_everybody_can_have_one(app: Application) {
+    let _http = honest();
+    for (path, says) in [
+        ("/", "A site that we run for you"),
+        ("/llms.txt", "Making a site with that name"),
+        ("/terms", "/terms/hosting\">the terms for that</a>"),
+        ("/terms/no", "/terms/hosting/no\">vilkårene for det</a>"),
+        ("/terms/hosting", "It’s free while we are in alpha."),
+        ("/terms/hosting/no", "alfa"),
+        ("/sitemap.xml", "https://componentor.com/terms/hosting/no<"),
+    ] {
+        let page = app.get(path).await;
+        page.assert_ok();
+        // The home page says it only once there's something to download.
+        if path != "/" {
+            assert_says(
+                &page,
+                &says.replace('’', if path.starts_with("/terms/hosting") { "'" } else { "’" }),
+            );
+        }
+    }
+    let mut ann = sign_up(&app, ANN).await;
+    assert_says(
+        &ann.get("/account").await,
+        "Then you make the site, and we run it for you.",
+    );
+    let new = ann.get("/account/names/new").await;
+    assert_says(&new, "Then you can make the site.");
+    new.assert_dont_see("It isn’t hosting yet.");
+    let page = ann.makes("bakery").await;
+    let home = ann.get("/account").await;
+    assert_says(&home, "Your sites");
+    assert_says(&home, "It’s running");
+    home.assert_dont_see("Make the site</a>");
+    assert_says(
+        &home,
+        "https://bakery.componentor.app/dashboard/sign-in/componentor\">Open the site<",
+    );
+    assert_says(&home, &format!("href=\"{page}\""));
+    assert_says(&ann.get("/account/details").await, "terms for sites that we host");
+    let versions: Vec<String> = db::table("accepted_terms")
+        .order_by(col("version"))
+        .pluck("version")
+        .await
+        .unwrap();
+    assert_eq!(versions.len(), 2);
+    assert_eq!(versions[1], "hosting-2026-12-31");
+}
+
+/// The 90 days of a name that nobody uses begin when hosting opens for good, and not with this.
+#[laravel::test(app = for_everyone)]
+async fn no_name_runs_out_because_of_the_alpha(app: Application) {
+    let _http = honest();
+    let mut ann = sign_up(&app, ANN).await;
+    ann.post("/account/names", &[("name", "bakery")]).await;
+    let page = format!("/account/names/{}", name_id("bakery").await);
+    let shown = ann.get(&page).await;
+    assert_says(&shown, "Your reservation doesn’t run out during the alpha");
+    shown.assert_dont_see("runs out on");
+}
+
+#[laravel::test(app = for_one)]
+async fn while_only_some_can_have_a_site_the_public_pages_say_nothing(app: Application) {
+    let _http = honest();
+    for path in ["/", "/download", "/terms", "/terms/no", "/sitemap.xml", "/llms.txt"] {
+        let page = app.get(path).await;
+        page.assert_ok()
+            .assert_dont_see("/terms/hosting")
+            .assert_dont_see("we run for you")
+            .assert_dont_see("Making a site");
+    }
+    // Those who can have one must be able to read the terms.
+    app.get("/terms/hosting").await.assert_ok();
 }
 
 // Who may do what.

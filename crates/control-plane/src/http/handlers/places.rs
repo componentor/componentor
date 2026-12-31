@@ -1,6 +1,7 @@
 //! The menu of the account pages, and the words that its frame needs.
 
 use componentor_design::initials;
+use laravel::config::config;
 use serde::Serialize;
 
 use super::organizations::ORGANIZATIONS;
@@ -8,7 +9,9 @@ use super::overview::OVERVIEW;
 use super::security::SECURITY;
 use super::site_names::NAMES;
 use super::staff::STAFF;
+use super::staff_sites::SITES;
 use super::your_data::DETAILS;
+use crate::config::hosting::Hosting;
 use crate::people::Person;
 
 const INSTALLATIONS: &str = "/staff/installations";
@@ -45,14 +48,18 @@ pub fn places(is_staff: bool) -> Vec<Place> {
         Place::new("Your details", DETAILS, "person"),
     ];
     if is_staff {
+        let mut items = vec![
+            Place::new("Cases and people", STAFF, "cases"),
+            Place::new("Installations", INSTALLATIONS, "installations"),
+        ];
+        if config().section::<Hosting>().is_open() {
+            items.insert(1, Place::new("Sites", SITES, "site"));
+        }
         places.push(Place {
             name: "Staff",
             link: None,
             icon: None,
-            items: vec![
-                Place::new("Cases and people", STAFF, "cases"),
-                Place::new("Installations", INSTALLATIONS, "installations"),
-            ],
+            items,
         });
     }
     places
@@ -64,6 +71,7 @@ pub fn place_of(path: Option<&str>) -> (&'static str, &'static str) {
     let parts: Vec<_> = path.trim_matches('/').split(['/', '?']).collect();
     match parts[..] {
         ["staff", "installations", ..] => ("Installations", INSTALLATIONS),
+        ["staff", "sites", ..] => ("Sites", SITES),
         ["staff", ..] => ("Cases and people", STAFF),
         ["account", "names" | "cases" | "sites", ..] => ("Site names", NAMES),
         ["account", "organizations", ..] | ["invitation", ..] => ("Organizations", ORGANIZATIONS),

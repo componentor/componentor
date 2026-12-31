@@ -30,6 +30,8 @@ name: Test, Build & Deploy
 #   var    IMAGE              where to push, without tag, e.g. registry.example.com/acme/componentor
 #   var    CONTROL_PLANE_IMAGE  the same for the control plane's image. Only the componentor.com
 #                             service needs it, so without it that image isn't built at all.
+#                             The program that makes hosted sites gets the same name with -hosting
+#                             after it. It's never deployed from here.
 #   var    REGISTRY_USER      registry login user
 #   secret REGISTRY_TOKEN     registry login token (push rights)
 #   secret DEPLOY_HOOK_URL    a workflow_dispatch endpoint (GitHub, Forgejo or Gitea API) of your
@@ -368,6 +370,7 @@ jobs:
       tag: ${{ steps.push.outputs.tag }}
     env:
       IMAGE: ${{ vars.CONTROL_PLANE_IMAGE }}
+      HOSTING_IMAGE: ${{ vars.CONTROL_PLANE_IMAGE }}-hosting
       REGISTRY_USER: ${{ vars.REGISTRY_USER }}
       REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
     steps:
@@ -387,6 +390,7 @@ jobs:
           set -eu
           tag=$(printf '%s' "${{ github.sha }}" | cut -c1-7)
           docker build -f crates/control-plane/Dockerfile -t "${IMAGE}:${tag}" -t "${IMAGE}:main" .
+          docker build -f crates/hosting-worker/Dockerfile -t "${HOSTING_IMAGE}:${tag}" .
 
       - name: Push
         id: push
@@ -409,6 +413,8 @@ jobs:
             return 1
           }
           login
+          # First, so that a control plane never comes without the program that belongs to it.
+          push "${HOSTING_IMAGE}:${tag}"
           push "${IMAGE}:${tag}"
           push "${IMAGE}:main"
           echo "pushed=true" >> "$GITHUB_OUTPUT"

@@ -94,6 +94,7 @@
       <div class="in in-rise"><dt>The header and the footer</dt><dd>Made in the same builder as the pages, and shown on all of them{% if facts and facts.has_templates %}, or only where you choose{% endif %}.</dd><dd>{{ state("test" if facts and facts.has_templates else "now") }}</dd></div>
       <div class="in in-rise"><dt>Templates</dt><dd>{% if facts and facts.has_templates %}One design for every post or page. The title, the picture, the date and the author fill in by themselves.{% else %}One design for every post, or for every recipe, with places that their own fields fill in.{% endif %}</dd><dd>{{ state("test" if facts and facts.has_templates else "next") }}</dd></div>
       <div class="in in-rise"><dt>Lists of content</dt><dd>{% if facts and facts.has_templates %}The newest posts, or other content you publish, where you like on a page.{% else %}The newest posts or the next events, shown in a design of yours.{% endif %}</dd><dd>{{ state("test" if facts and facts.has_templates else "next") }}</dd></div>
+      <div class="in in-rise"><dt>Motion</dt><dd>Something slides in, a button is lifted, a picture grows into the next page. Whoever has asked for less motion gets none.</dd><dd>{{ state("test" if facts and facts.has_motion else "next") }}</dd></div>
     </dl>
   </div>
 </section>

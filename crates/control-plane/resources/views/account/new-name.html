@@ -22,5 +22,5 @@
   <button class="button button-solid" type="submit">Reserve</button>
 </form>
 <div class="answer" id="answer" role="status">{% include "site::account.name-answer" %}</div>
-{{ not_hosting_yet() }}{% endif %}
+{% if page.can_host %}{% call note() %}<p><b>Then you can make the site.</b> We run it for you, and it’s free while we are in alpha. We don’t ask for a card, and you’re not committing to buy anything.</p>{% endcall %}{% else %}{{ not_hosting_yet() }}{% endif %}{% endif %}
 {% endblock %}

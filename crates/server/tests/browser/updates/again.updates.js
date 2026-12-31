@@ -19,10 +19,10 @@ const test = base.extend({
     const port = PORTS + 800 + parallelIndex * 10;
     const folder = empty(join(work, `again-${parallelIndex}`));
     const github = await serve(folder, port + 5);
-    const site = download('0.7.0', { from: github.address, port });
+    const site = download('0.8.0', { from: github.address, port });
     const release = (version, more) => {
       cpSync(join(work, 'files', `v${version}`), join(folder, `v${version}`), { recursive: true });
-      sign(folder, version, { database: version === '0.8.0' ? '0.8.0' : DATABASE, ...more });
+      sign(folder, version, { database: version === '0.9.0' ? '0.9.0' : DATABASE, ...more });
     };
     await use({ github, site, port, folder, release });
     await site.clean();
@@ -109,7 +109,7 @@ const beside = (site) => (existsSync(`${databaseOf(site)}-wal`) ? statSync(`${da
 
 test('a site that stops leaves its database in one file, also right after a change and with somebody who does not read', async ({ world }) => {
   const { site, port, release } = world;
-  release('0.7.1');
+  release('0.8.1');
   let running = await begin(world);
   const left = [];
   let to = 'update';
@@ -175,13 +175,13 @@ test('while the database changes, every page answers, whatever others try to wri
 
 test('a site that is killed again while it starts, during a change that waits, is there again', async ({ world }) => {
   const { site, port, release } = world;
-  release('0.8.0');
+  release('0.9.0');
   const running = await begin(world);
   const holder = spawn('python3', ['-Ic', 'import fcntl, sys; f = open(sys.argv[1], "a"); fcntl.flock(f, fcntl.LOCK_EX); print("held", flush=True); sys.stdin.read()', join(site.programs, '.leading')], { stdio: ['pipe', 'pipe', 'inherit'] });
   await once(holder.stdout, 'data');
   site.commandMeanwhile('update');
   try {
-    await expect.poll(() => site.state()?.switch?.to, { timeout: 60_000 }).toBe('0.8.0');
+    await expect.poll(() => site.state()?.switch?.to, { timeout: 60_000 }).toBe('0.9.0');
     await pause(10_000);
     // As the system does that has too little memory: some of these come before it has said that it listens.
     let killed = 0;
@@ -200,7 +200,7 @@ test('a site that is killed again while it starts, during a change that waits, i
 
 test('two updates close to each other cut off no upload, no slow download and no save', async ({ world, browser, browserName }) => {
   const { site, port, release } = world;
-  release('0.7.1');
+  release('0.8.1');
   const running = site.start();
   await answers(port, running);
   const cookie = await signedIn(world, browser, browserName);
@@ -233,20 +233,20 @@ test('two updates close to each other cut off no upload, no slow download and no
   await pause(1500);
   const at = performance.now();
   const steps = [];
-  for (const [word, more] of [['update', '0.7.1'], ['rollback', null], ['update', '0.7.1']]) {
+  for (const [word, more] of [['update', '0.8.1'], ['rollback', null], ['update', '0.8.1']]) {
     const said = await site.commandMeanwhile(...[word, more].filter(Boolean));
     steps.push([word, said.ok, site.state().current, programs(running.child.pid).length, Math.round(performance.now() - at)]);
     expect(said.ok, said.text).toBe(true);
   }
-  release('0.8.0');
+  release('0.9.0');
   const last = site.commandMeanwhile('update');
   await pause(15_000);
-  steps.push(['0.8.0 after 15 s', site.state().current, programs(running.child.pid).length]);
+  steps.push(['0.9.0 after 15 s', site.state().current, programs(running.child.pid).length]);
   go();
   const sent = await sending;
   const down = await taken;
   const said = await last;
-  steps.push(['0.8.0', said.ok, site.state().current, Math.round(performance.now() - at)]);
+  steps.push(['0.9.0', said.ok, site.state().current, Math.round(performance.now() - at)]);
   isOver = true;
   await Promise.all([saver, visitors.end()]);
   console.log(JSON.stringify(steps), 'upload', sent?.status, 'download', JSON.stringify(down), 'of', picture.size, 'saves', saves, 'visitors', JSON.stringify([visitors.counts, visitors.longest]));
@@ -258,8 +258,8 @@ test('two updates close to each other cut off no upload, no slow download and no
 
 test('whatever is killed at whatever moment, the site comes back and keeps what it said is saved', async ({ world, browser, browserName }) => {
   const { site, port, release } = world;
-  release('0.7.1');
-  release('0.8.0');
+  release('0.8.1');
+  release('0.9.0');
   let running = site.start();
   await answers(port, running);
   const cookie = await signedIn(world, browser, browserName);
@@ -284,8 +284,8 @@ test('whatever is killed at whatever moment, the site comes back and keeps what 
 
   try {
     for (let round = 0; round < rounds; round += 1) {
-      const from = site.state()?.current ?? '0.7.0';
-      const words = from === '0.8.0' ? ['rollback'] : ['update'];
+      const from = site.state()?.current ?? '0.8.0';
+      const words = from === '0.9.0' ? ['rollback'] : ['update'];
       const command = site.commandMeanwhile(...words);
       const shift = Math.floor(round / 16);
       const step = ['planned', 'migrating', 'trying', 'done'][(round + shift) % 4];
@@ -325,7 +325,7 @@ test('whatever is killed at whatever moment, the site comes back and keeps what 
         if (running.child.exitCode !== null) running = site.start();
         await pause(200);
       }
-      const state = site.state() ?? { current: '0.7.0' };
+      const state = site.state() ?? { current: '0.8.0' };
       log.push([round, step, seen, who, hit.length, `${gone} ms`, from, state.current, state.switch?.step ?? null, state.last?.worked, state.last?.why?.what]);
       expect(state.switch ?? null).toBeNull();
       // One that ends when it isn't on trial takes its starter with it, as after any crash.
@@ -368,8 +368,8 @@ for (const [rate, fast, size, delay, patience] of [
     const docker = (...words) => execFileSync('docker', words, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     const clean = () => { try { docker('rm', '-f', '-v', id); } catch { /* None. */ } };
     clean();
-    const program = '/download/componentor-0.7.0/componentor-server';
-    docker('run', '-d', '--name', id, '--platform', 'linux/arm64', '--cap-add', 'NET_ADMIN', '--publish', `127.0.0.1:${port}:8000`, '--init', '--volume', `${work}:/work:ro`, '--env', `SERVER_BODY_TIMEOUT=${patience}`, '--env', 'COMPONENTOR_CONTACT=off', '--env', 'SERVER_HOST=0.0.0.0', '--env', `APP_URL=http://localhost:${port}`, 'debian:trixie-slim', 'sh', '-c', `mkdir /download && tar -xzf /work/files/v0.7.0/componentor-0.7.0-linux-arm64.tar.gz -C /download; exec ${program} serve`);
+    const program = '/download/componentor-0.8.0/componentor-server';
+    docker('run', '-d', '--name', id, '--platform', 'linux/arm64', '--cap-add', 'NET_ADMIN', '--publish', `127.0.0.1:${port}:8000`, '--init', '--volume', `${work}:/work:ro`, '--env', `SERVER_BODY_TIMEOUT=${patience}`, '--env', 'COMPONENTOR_CONTACT=off', '--env', 'SERVER_HOST=0.0.0.0', '--env', `APP_URL=http://localhost:${port}`, 'debian:trixie-slim', 'sh', '-c', `mkdir /download && tar -xzf /work/files/v0.8.0/componentor-0.8.0-linux-arm64.tar.gz -C /download; exec ${program} serve`);
     try {
       await answers(port);
       const site = { command: (...words) => ({ text: execFileSync('docker', ['exec', id, program, ...words], { encoding: 'utf8' }) }) };
@@ -390,7 +390,7 @@ for (const [rate, fast, size, delay, patience] of [
 
 test('two servers with one folder change one after another, and visitors of neither notice', async ({ world, browser, browserName }) => {
   const { site, port, release } = world;
-  release('0.7.1');
+  release('0.8.1');
   const one = site.start();
   await answers(port, one);
   const cookie = await signedIn(world, browser, browserName);
@@ -409,11 +409,11 @@ test('two servers with one folder change one after another, and visitors of neit
       await pause(60);
     }
   });
-  const versions = () => [one, two].map(({ child }) => [...new Set(programs(child.pid).map(({ line }) => line.match(/programs\/(\d\.\d\.\d)/)?.[1] ?? '0.7.0'))].join('+'));
+  const versions = () => [one, two].map(({ child }) => [...new Set(programs(child.pid).map(({ line }) => line.match(/programs\/(\d\.\d\.\d)/)?.[1] ?? '0.8.0'))].join('+'));
   const steps = [];
   try {
-    for (const [word, to] of [['update', '0.7.1'], ['update', '0.8.0'], ['rollback', '0.7.1'], ['update', '0.8.0']]) {
-      if (to === '0.8.0' && !steps.some((step) => step[1] === to)) release(to);
+    for (const [word, to] of [['update', '0.8.1'], ['update', '0.9.0'], ['rollback', '0.8.1'], ['update', '0.9.0']]) {
+      if (to === '0.9.0' && !steps.some((step) => step[1] === to)) release(to);
       const since = performance.now();
       const said = await site.commandMeanwhile(word);
       expect(said.ok, said.text).toBe(true);
@@ -438,7 +438,7 @@ test('two servers with one folder change one after another, and visitors of neit
 
 test('a new version that crashes three times gives way at once, also while the one before is still busy', async ({ world, browser, browserName }) => {
   const { site, port, release } = world;
-  release('0.7.1');
+  release('0.8.1');
   const running = site.start();
   await answers(port, running);
   const cookie = await signedIn(world, browser, browserName);
@@ -462,14 +462,14 @@ test('a new version that crashes three times gives way at once, also while the o
   go();
   const sent = await sending;
   console.log('gaps', gaps, 'upload', sent?.status, JSON.stringify(visitors.failed), site.state().current, running.text.slice(-500));
-  expect(site.state().current).toBe('0.7.0');
+  expect(site.state().current).toBe('0.8.0');
   expect([sent?.status, visitors.failed]).toEqual([201, []]);
   expect(Math.max(...gaps)).toBeLessThan(10_000);
 });
 
 test('a backup and a change of the version at the same time spoil neither', async ({ world, browser, browserName }) => {
   const { site, port, release } = world;
-  release('0.8.0');
+  release('0.9.0');
   const running = site.start();
   await answers(port, running);
   const cookie = await signedIn(world, browser, browserName);

@@ -338,11 +338,9 @@ test('G2. half-written code that was kept doesn’t stop the page from being sav
   await close(page);
   await expect.poll(() => context.pages().length).toBe(1);
   await second.goto(`/dashboard/entries/${id}`);
-  await second.waitForTimeout(2000);
+  await expect(second.locator('c-builder[data-ready]')).toBeAttached();
   await titleOf(second).fill('Our new bakery');
-  await second.waitForTimeout(2000);
-  const says = await state(second).textContent();
-  expect((await entryOf(second, id)).title, `it says “${says}”`).toBe('Our new bakery');
+  await expect.poll(async () => (await entryOf(second, id)).title).toBe('Our new bakery');
   quiet(problems);
 });
 

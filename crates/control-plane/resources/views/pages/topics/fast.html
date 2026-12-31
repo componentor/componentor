@@ -1,4 +1,4 @@
-{# The sizes and the memory are measured on 0.3.1, and say so. Measure again before changing the number. #}
+{# The sizes and the memory are measured on 0.7.0, and say so. Measure again before changing the number. #}
 {% extends "site::layouts.topic" %}
 {% from "site::partials.ui" import icon, state, cursor %}
 {% set crumb = "Light and fast" %}
@@ -16,7 +16,7 @@
   <div class="glow" data-loop aria-hidden="true"><i class="glow-ai"></i><i class="glow-you" data-follow></i></div>
   <h1><span class="line">A whole CMS</span> <span class="line">in one program</span></h1>
   <div class="hero-side">
-    <p class="lead">Download it, start it, and your site is there. There’s no database to set up first, no caching add-on, and there are no scripts in the pages that visitors get.</p>
+    <p class="lead">Download it, start it, and your site is there. There’s no database to set up first, no caching add-on, and {% if facts and facts.has_motion %}the pages that visitors get have no scripts, but for a few lines where something slides in{% else %}there are no scripts in the pages that visitors get{% endif %}.</p>
     <p class="hero-links"><a class="button button-solid" href="{% if facts %}/guide/install{% else %}/download{% endif %}">{% if facts %}How to install it{% else %}See the download plan{% endif %}</a> <a class="link" href="#size">How small it is</a></p>
   </div>
   <figure class="show">
@@ -28,24 +28,24 @@
 </section>
 
 <section class="topic wrap" id="size">
-  <div class="words words-wide"><h2>Small enough to draw to scale</h2><p>We measured version 0.3.1 on Linux, in a container with 512 MB of memory and one processor. The site was new, and idle.</p>{{ state(built) }}</div>
-  <div class="scale in" role="img" aria-label="Drawing to scale: a bar for 512 MB of memory, and in it a small part for the 15 MB that an idle site uses.">
-    <p class="scale-bar"><i></i></p><p class="scale-words"><b>15 MB</b><span>what the site uses</span></p><p class="scale-all"><b>512 MB</b><span>what the server has</span></p>
+  <div class="words words-wide"><h2>Small enough to draw to scale</h2><p>We measured version 0.7.0 on Linux, in a container with 512 MB of memory and one processor. The site was new, and idle.</p>{{ state(built) }}</div>
+  <div class="scale in" role="img" aria-label="Drawing to scale: a bar for 512 MB of memory, and in it a small part for the 16 MB that an idle site uses.">
+    <p class="scale-bar"><i></i></p><p class="scale-words"><b>16 MB</b><span>what the site uses</span></p><p class="scale-all"><b>512 MB</b><span>what the server has</span></p>
   </div>
   <dl class="sizes">
-    <div class="in in-rise"><dt>28 MB</dt><dd>to download for Linux on ARM</dd></div>
-    <div class="in in-rise"><dt>29 MB</dt><dd>for Linux on Intel and AMD</dd></div>
-    <div class="in in-rise"><dt>58 MB</dt><dd>for a Mac, with the programs for both kinds of processor in it</dd></div>
+    <div class="in in-rise"><dt>37 MB</dt><dd>to download for Linux on ARM</dd></div>
+    <div class="in in-rise"><dt>39 MB</dt><dd>for Linux on Intel and AMD</dd></div>
+    <div class="in in-rise"><dt>77 MB</dt><dd>for a Mac, with the programs for both kinds of processor in it</dd></div>
   </dl>
 </section>
 
 <section class="topic wrap" id="pages">
   <div class="block split">
     <div class="words"><h2>Visitors get a finished page</h2><p>The page is whole when it arrives: the words, one small stylesheet and one font. Nothing has to be put together in the visitor’s browser, and it can be read before everything else is there.</p><p>Each picture is there in up to six widths. The browser takes the one that fits, and the rest is never sent.</p>{{ state(built) }}</div>
-    <div class="ui arrive" role="img" aria-label="Drawing of what a browser gets for a page: the page itself, one stylesheet, one font, and a picture that fits the screen. Scripts: none.">
+    <div class="ui arrive" role="img" aria-label="Drawing of what a browser gets for a page: the page itself, one stylesheet, one font, and a picture that fits the screen. Scripts: none{% if facts and facts.has_motion %}, or a few lines for motion{% endif %}.">
       <p class="ui-top"><b>Visit us</b><span>What the browser gets</span></p>
       {% for id, name, text in [("pages","The page","Whole, with all its words"),("themes","One stylesheet","The look"),("text","One font","Kept for next time"),("media","The picture","In the width that fits")] %}<p class="in in-left">{{ icon(id) }}<b>{{ name }}</b><span>{{ text }}</span></p>{% endfor %}
-      <p class="is-none">{{ icon("code") }}<b>Scripts</b><span>None</span></p>
+      <p class="is-none">{{ icon("code") }}<b>Scripts</b><span>{% if facts and facts.has_motion %}None, or a few lines for motion{% else %}None{% endif %}</span></p>
     </div>
   </div>
 </section>

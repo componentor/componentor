@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use componentor_hosting_wire::Key;
 use reqwest::Url;
 
+use crate::copies::BackupKey;
 use crate::folder::Folder;
 use crate::keeper::Limits;
 use crate::{Result, Site, Trouble, While as _};
@@ -14,7 +15,7 @@ use crate::{Result, Site, Trouble, While as _};
 /// What every site gets, whichever driver makes it.
 #[derive(Debug, Clone)]
 pub struct Template {
-    /// The only image that is ever run.
+    /// The image that every site should run. One that hasn't got it yet runs the one from before.
     pub image: String,
     /// The address of a site, with `{name}` in it, and `{port}` for sites on a developer's computer.
     pub address: String,
@@ -22,11 +23,13 @@ pub struct Template {
     pub sign_in_from: String,
     /// The control plane as sites reach it, when that is another address.
     pub sign_in_asks: Option<String>,
-    /// Whom the site believes about who a visitor is.
+    /// Whom the site believes about who a visitor is: every proxy on the way, also a front on another machine. Each adds
+    /// who called it. Without one of them, all visitors have its address, and share one limit.
     pub trusted_proxies: String,
-    /// How much all the pictures of a site may take together. The rest of its disk space is for its database, and for the
-    /// copies of that which it makes before an upgrade.
+    /// How much all the pictures of a site may take together. The rest of its disk space is for its database.
     pub picture_megabytes: u32,
+    /// The memory of a site. The program and its plugins share it.
+    pub memory_megabytes: u32,
 }
 
 impl Template {
@@ -43,6 +46,10 @@ impl Template {
             ("APP_URL", self.address_of(site, port)),
             // We count these sites ourselves.
             ("COMPONENTOR_CONTACT", "off".to_owned()),
+            // This program does that, and makes a backup first.
+            ("COMPONENTOR_UPDATES_BY_HOST", "on".to_owned()),
+            // Strangers' programs would share a computer with the sites of others.
+            ("COMPONENTOR_PLUGINS_FROM_OTHERS", "off".to_owned()),
             ("TRUSTED_PROXIES", self.trusted_proxies.clone()),
             ("PICTURE_TOTAL_MAX_MEGABYTES", self.picture_megabytes.to_string()),
             ("SIGN_IN_FROM", self.sign_in_from.clone()),
@@ -66,7 +73,7 @@ pub struct ForKubernetes {
     /// The disk space with [`Settings::folder`] in it, which the site's own program writes its backup to.
     pub backups_claim: String,
     pub storage_class: Option<String>,
-    /// How much disk space each site gets, such as `10Gi`. Not every kind of storage holds a site to it.
+    /// How much disk space each site gets, such as `2Gi`. Not every kind of storage holds a site to it.
     pub disk: String,
     pub ingress_class: Option<String>,
     pub ingress_annotations: BTreeMap<String, String>,
@@ -79,6 +86,8 @@ pub struct Settings {
     pub folder: PathBuf,
     pub limits: Limits,
     pub template: Template,
+    /// What encrypts the copies for another place. Without it there are none, which only developers may choose.
+    pub copies_with: Option<BackupKey>,
     pub with: With,
 }
 
@@ -86,6 +95,22 @@ pub struct Settings {
 pub fn folder_from_environment() -> Result<Folder> {
     let folder = env::var("HOSTING_FOLDER").when("the setting HOSTING_FOLDER")?;
     Ok(Folder::new(folder.into()))
+}
+
+/// What opens the copies: the key of now, and the one from before if there was another.
+pub fn backup_keys_from_environment() -> Result<Vec<BackupKey>> {
+    let read = |name: &str| match env::var(name) {
+        Ok(key) if !key.trim().is_empty() => key.parse().when(format_args!("the setting {name}")).map(Some),
+        _ => Ok(None),
+    };
+    let keys: Vec<_> = [read("HOSTING_BACKUP_KEY")?, read("HOSTING_BACKUP_KEY_BEFORE")?]
+        .into_iter()
+        .flatten()
+        .collect();
+    if keys.is_empty() {
+        return Err(Trouble("the setting HOSTING_BACKUP_KEY is missing".into()));
+    }
+    Ok(keys)
 }
 
 impl Settings {
@@ -107,11 +132,14 @@ impl Settings {
             address: get("HOSTING_SITE_ADDRESS").unwrap_or_else(|| "https://{name}.componentor.app".into()),
             sign_in_from: get("HOSTING_SIGN_IN_FROM").unwrap_or_else(|| "https://componentor.com".into()),
             sign_in_asks: get("HOSTING_SIGN_IN_ASKS"),
-            trusted_proxies: get("HOSTING_TRUSTED_PROXIES").unwrap_or_else(|| {
+            trusted_proxies: if is_docker {
                 // The word stands for whoever forwards the port of a container.
-                if is_docker { "gateway" } else { "" }.to_owned()
-            }),
-            picture_megabytes: count("HOSTING_PICTURE_MEGABYTES", 5000)?,
+                get("HOSTING_TRUSTED_PROXIES").unwrap_or_else(|| "gateway".to_owned())
+            } else {
+                need("HOSTING_TRUSTED_PROXIES")?
+            },
+            picture_megabytes: count("HOSTING_PICTURE_MEGABYTES", 1000)?,
+            memory_megabytes: count("HOSTING_SITE_MEMORY_MEGABYTES", 512)?,
         };
         if !(template.address.contains("{name}") || template.address.contains("{port}")) {
             return Err(Trouble(
@@ -124,7 +152,7 @@ impl Settings {
                 namespace: need("HOSTING_NAMESPACE")?,
                 backups_claim: need("HOSTING_BACKUPS_CLAIM")?,
                 storage_class: get("HOSTING_STORAGE_CLASS"),
-                disk: get("HOSTING_DISK").unwrap_or_else(|| "10Gi".into()),
+                disk: get("HOSTING_DISK").unwrap_or_else(|| "2Gi".into()),
                 ingress_class: get("HOSTING_INGRESS_CLASS"),
                 ingress_annotations: get("HOSTING_INGRESS_ANNOTATIONS").map_or_else(
                     || Ok(BTreeMap::new()),
@@ -133,15 +161,34 @@ impl Settings {
             }),
             _ => return Err(Trouble("HOSTING_WITH must be docker or kubernetes".into())),
         };
+        let copies_with = get("HOSTING_BACKUP_KEY")
+            .map(|key| key.parse().when("the setting HOSTING_BACKUP_KEY"))
+            .transpose()?;
+        if copies_with.is_none() && matches!(with, With::Kubernetes(_)) {
+            // Real sites always have copies somewhere else.
+            return Err(Trouble("the setting HOSTING_BACKUP_KEY is missing".into()));
+        }
         Ok(Self {
             asks: need("HOSTING_ASKS")?.parse().when("the setting HOSTING_ASKS")?,
             key: need("HOSTING_KEY")?.parse().when("the setting HOSTING_KEY")?,
             folder: need("HOSTING_FOLDER")?.into(),
             limits: Limits {
+                first: get("HOSTING_FIRST")
+                    .unwrap_or_default()
+                    .split(',')
+                    .map(|name| name.trim().to_owned())
+                    .filter(|name| !name.is_empty())
+                    .collect(),
+                copies_at: match (&copies_with, count("HOSTING_COPIES_AT", 2)?) {
+                    (None, _) => None,
+                    (Some(_), hour @ 0..24) => Some(hour),
+                    _ => return Err(Trouble("HOSTING_COPIES_AT must be an hour from 0 to 23".into())),
+                },
                 most_sites: count("HOSTING_MOST_SITES", 5)? as usize,
                 deletes_in_an_hour: count("HOSTING_DELETES_IN_AN_HOUR", 10)? as usize,
             },
             template,
+            copies_with,
             with,
         })
     }
@@ -151,7 +198,7 @@ impl Settings {
 mod tests {
     use super::*;
 
-    const GOOD: [(&str, &str); 7] = [
+    const GOOD: [(&str, &str); 9] = [
         ("HOSTING_WITH", "kubernetes"),
         ("HOSTING_IMAGE", "registry.example/site:1"),
         ("HOSTING_NAMESPACE", "sites"),
@@ -162,6 +209,11 @@ mod tests {
             "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
         ),
         ("HOSTING_FOLDER", "/backups"),
+        ("HOSTING_TRUSTED_PROXIES", "10.42.0.0/16,192.0.2.10"),
+        (
+            "HOSTING_BACKUP_KEY",
+            "aabbccddeeff060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        ),
     ];
 
     fn read(change: Option<(&str, &str)>) -> Result<Settings> {
@@ -184,12 +236,20 @@ mod tests {
             ("HOSTING_WITH", "ssh"),
             ("HOSTING_KEY", "short"),
             ("HOSTING_MOST_SITES", "many"),
+            ("HOSTING_BACKUP_KEY", "short"),
+            ("HOSTING_COPIES_AT", "24"),
             ("HOSTING_SITE_ADDRESS", "https://one.example"),
             ("HOSTING_INGRESS_ANNOTATIONS", "{"),
         ] {
             assert!(read(Some(wrong)).unwrap_err().0.contains(wrong.0), "{wrong:?}");
         }
-        assert!(!format!("{:?}", read(None).unwrap()).contains("0001020304"));
+        let shown = format!("{:?}", read(None).unwrap());
+        assert!(!shown.contains("0001020304") && !shown.contains("aabbcc"));
+        let limits = read(Some(("HOSTING_FIRST", "one, two,"))).unwrap().limits;
+        assert_eq!(
+            (limits.first, limits.copies_at),
+            (vec!["one".into(), "two".into()], Some(2))
+        );
     }
 
     #[test]
@@ -203,7 +263,13 @@ mod tests {
         assert!(
             template
                 .settings_of(&site, None)
-                .contains(&("PICTURE_TOTAL_MAX_MEGABYTES", "5000".into()))
+                .contains(&("PICTURE_TOTAL_MAX_MEGABYTES", "1000".into()))
+        );
+        // The proxy of the cluster, and the front before it.
+        assert!(
+            template
+                .settings_of(&site, None)
+                .contains(&("TRUSTED_PROXIES", "10.42.0.0/16,192.0.2.10".into()))
         );
         template.address = "http://localhost:{port}".into();
         assert_eq!(template.address_of(&site, Some(8123)), "http://localhost:8123");

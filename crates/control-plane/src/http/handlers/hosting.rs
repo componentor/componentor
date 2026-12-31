@@ -1,6 +1,8 @@
 //! The pages of a site that we run (record 0011), and what programs call: the one that makes sites, and the sites
 //! themselves when somebody signs in to them from here.
 
+use std::time::Duration;
+
 use componentor_hosting_wire::{HEADER, Proof, Report, Wish, Wishes};
 use laravel::config::config;
 use laravel::prelude::*;
@@ -15,8 +17,10 @@ use super::visitor::{asker, by, confirm_first, current, go, is_fresh, page, slow
 use crate::config::hosting::Hosting;
 use crate::hosting::sign_ins::{self, Exchange, Exchanged, is_challenge};
 use crate::hosting::wishes::Waiting;
-use crate::hosting::{self, Change, Changed, HostedSite, LANGUAGES, LONGEST_TITLE, Phase, USUALLY_WITHIN, wishes};
-use crate::rate_limits::{self, WRONG_SITE_CODE};
+use crate::hosting::{
+    self, Change, Changed, HostedSite, LANGUAGES, LONGEST_TITLE, Phase, Room, USUALLY_WITHIN, wishes,
+};
+use crate::rate_limits::{self, TooMany, WRONG_SITE_CODE};
 use crate::session::{self, now};
 use crate::sign_in::one_line;
 use crate::site_names::{self, SiteName};
@@ -35,16 +39,36 @@ const ENDS: &str = "/dashboard/sign-in/componentor/back";
 /// What the page of a name says about its site.
 #[derive(Debug, Serialize)]
 pub struct Shown {
-    /// There's none, and they can make one.
-    can_make: bool,
+    /// There's none, and they may make one.
+    may_make: bool,
+    /// Why there's no form for that: `taken`, `kept` or `full`.
+    no_room: Option<&'static str>,
+    /// The sites that they have already, when they can't have more.
+    others: Vec<Other>,
     title: String,
     longest_title: usize,
     site: Option<ShownSite>,
 }
 
+impl Shown {
+    /// Whether the page has the form that makes a site.
+    pub const fn can_make(&self) -> bool {
+        self.may_make && self.no_room.is_none()
+    }
+}
+
 #[derive(Debug, Serialize)]
-struct ShownSite {
+struct Other {
+    /// The ID of its name.
+    id: Uuid,
+    name: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ShownSite {
     phase: &'static str,
+    /// The case in which we took or froze its name.
+    why_held_back: Option<Uuid>,
     address: String,
     /// It ends in a moment that hasn't come yet, and can be brought back until then.
     until: Option<Timestamp>,
@@ -64,16 +88,77 @@ pub async fn shown(person: Uuid, name: &SiteName) -> laravel::Result<Option<Show
         return Ok(None);
     }
     let site = hosting::of_name(name.id).await?;
-    let can_make = site.is_none() && hosting::may_make(person) && name.may_change() && name.released_at.is_none();
-    if site.is_none() && !can_make {
+    let may_make = site.is_none() && hosting::may_make(person) && name.may_change() && name.released_at.is_none();
+    if site.is_none() && !may_make {
         return Ok(None);
     }
+    let room = if may_make {
+        hosting::room(person, name.account_id).await?
+    } else {
+        Room::Free
+    };
+    let (no_room, others) = match room {
+        Room::Free => (None, Vec::new()),
+        Room::Taken(sites) => (Some("taken"), sites),
+        Room::KeptTooMany => (Some("kept"), Vec::new()),
+        Room::Full => (Some("full"), Vec::new()),
+    };
+    let others = others.into_iter().map(|site| Other {
+        id: site.site_name_id,
+        name: site.name,
+    });
     Ok(Some(Shown {
-        can_make,
+        may_make,
+        no_room,
+        others: others.collect(),
         title: title_from(&name.name),
         longest_title: LONGEST_TITLE,
         site: site.map(|site| show(&site, person, name)),
     }))
+}
+
+/// The site that a row in the overview shows.
+#[derive(Debug, Serialize)]
+pub struct Row {
+    /// The ID of its name.
+    id: Uuid,
+    name: String,
+    /// The organization that has it, unless it's theirs alone.
+    account: Option<String>,
+    site: ShownSite,
+}
+
+/// How many sites the overview shows. The page of the names leads to the rest.
+const IN_THE_OVERVIEW: u64 = 20;
+
+/// The sites of the accounts that someone belongs to, for the overview.
+pub async fn rows(person: Uuid) -> laravel::Result<Vec<Row>> {
+    if !config().section::<Hosting>().is_open() {
+        return Ok(Vec::new());
+    }
+    let sites = hosting::of_person(person, IN_THE_OVERVIEW).await?;
+    let rows = sites.into_iter().map(|(name, site)| Row {
+        site: show(&site, person, &name),
+        account: name.is_shared().then(|| name.account_name.clone()),
+        id: name.id,
+        name: name.name,
+    });
+    Ok(rows.collect())
+}
+
+/// What the pages call how a site is.
+pub(super) fn phase_of(site: &HostedSite, is_held_back: bool) -> &'static str {
+    match site.phase() {
+        _ if is_held_back && site.wish() == Wish::Runs => "held-back",
+        Phase::Starting => "starting",
+        Phase::Runs => "runs",
+        Phase::Stopping => "stopping",
+        Phase::Stopped => "stopped",
+        Phase::Deleting => "deleting",
+        Phase::Deleted(_) => "deleted",
+        Phase::Failed => "failed",
+        Phase::Full => "full",
+    }
 }
 
 fn show(site: &HostedSite, person: Uuid, name: &SiteName) -> ShownSite {
@@ -82,17 +167,8 @@ fn show(site: &HostedSite, person: Uuid, name: &SiteName) -> ShownSite {
     let is_held_back = name.frozen_in.is_some() || name.released_in.is_some();
     let address = site.address();
     ShownSite {
-        phase: match phase {
-            _ if is_held_back && site.wish() == Wish::Runs => "held-back",
-            Phase::Starting => "starting",
-            Phase::Runs => "runs",
-            Phase::Stopping => "stopping",
-            Phase::Stopped => "stopped",
-            Phase::Deleting => "deleting",
-            Phase::Deleted(_) => "deleted",
-            Phase::Failed => "failed",
-            Phase::Full => "full",
-        },
+        phase: phase_of(site, is_held_back),
+        why_held_back: name.frozen_in.or(name.released_in),
         until: match phase {
             Phase::Deleted(until) => Some(until).filter(|until| *until > now()),
             _ => None,
@@ -197,6 +273,16 @@ pub async fn delete(Params(id): Params<Uuid>, session: Session, request: Request
     after_change(&session, id, changed).await
 }
 
+const KEPT_TOO_MANY: &str = "We keep the sites that you have deleted for 30 days, and there’s no room for more of them. Bring one of them back, or write to post@siglar.no, and we’ll help you.";
+
+/// How long to wait, rounded up.
+fn hours(wait: Duration) -> String {
+    match wait.as_secs().div_ceil(60 * 60) {
+        0 | 1 => "an hour".to_owned(),
+        hours => format!("{hours} hours"),
+    }
+}
+
 /// The page of the name says how it is, so a change that worked needs no words.
 async fn after_change(session: &Session, id: Uuid, changed: Changed) -> laravel::Result<Response> {
     match changed {
@@ -205,7 +291,30 @@ async fn after_change(session: &Session, id: Uuid, changed: Changed) -> laravel:
         Changed::UpToStaff => warn(session, UP_TO_STAFF),
         Changed::Full => warn(
             session,
-            "There’s no room for another site at the moment. We’re sorry. Please try again later.",
+            "There’s no room for another site at the moment. We’re sorry. Your name is still yours, so please try again later.",
+        ),
+        Changed::HasEnough => warn(
+            session,
+            "You have as many sites as an account can have while we’re in alpha. If you need more, write to post@siglar.no.",
+        ),
+        Changed::KeptTooMany => warn(session, KEPT_TOO_MANY),
+        Changed::Warned => warn(
+            session,
+            "This account can’t get new sites at the moment, for the same reason as it can’t reserve names. You can see why under “Site names”, or on the page of the organization.",
+        ),
+        Changed::ManyFromHere(TooMany { wait }) => warn(
+            session,
+            format!(
+                "Many sites have been made from your network today, so please try again in {}. If you share it with others, such as a school or an office, write to post@siglar.no, and we’ll help you right away.",
+                hours(wait)
+            ),
+        ),
+        Changed::ManyToday(TooMany { wait }) => warn(
+            session,
+            format!(
+                "So many new sites were made today that we have to take a break. We’re sorry. Your name is still yours, so please try again in {}.",
+                hours(wait)
+            ),
         ),
         Changed::NotTheirs => return not_found().await,
         Changed::TooMany(too_many) => return slow_down(session, too_many).await,

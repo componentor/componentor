@@ -798,3 +798,19 @@ test('a page made in the builder is in a menu as any other: it leads there when 
   await expect(row.locator('b')).toHaveText(`${title} and buns`);
   await expect(row).not.toContainText('It isn’t published');
 });
+
+test('a title that is written before the builder is ready is saved', async ({ page, browserName }) => {
+  await join(page, browserName, 'administrator', 'Kari Baker');
+  const { id } = await api(page, 'POST', '/content/page', { title: 'Our bakery', content: { root: [] } });
+  const core = Promise.withResolvers();
+  await page.route(/\.wasm/, async (route) => {
+    await core.promise;
+    await route.continue();
+  });
+  await page.goto(`/dashboard/entries/${id}/build`, { waitUntil: 'commit' });
+  await page.locator('input[data-title]').fill('Our new bakery');
+  expect(await page.locator('c-builder[data-ready]').count()).toBe(0);
+  core.resolve();
+  await expect.poll(async () => (await api(page, 'GET', `/entries/${id}`)).title).toBe('Our new bakery');
+  await expect(page.locator('[data-save]')).toHaveText('Saved');
+});

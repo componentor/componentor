@@ -24,6 +24,8 @@ pub enum Refused {
     Package(Wrong),
     /// Nobody has signed it, and this isn't development.
     Unsigned,
+    /// This server only runs our own.
+    OnlyOurs,
 }
 
 impl Refused {
@@ -33,6 +35,7 @@ impl Refused {
         match self {
             Self::Package(wrong) => wrong.as_str(),
             Self::Unsigned => "unsigned",
+            Self::OnlyOurs => "only-ours",
         }
     }
 
@@ -40,7 +43,7 @@ impl Refused {
     pub fn detail(&self) -> &str {
         match self {
             Self::Package(wrong) => wrong.detail(),
-            Self::Unsigned => "",
+            Self::Unsigned | Self::OnlyOurs => "",
         }
     }
 }
@@ -50,6 +53,7 @@ impl std::fmt::Display for Refused {
         match self {
             Self::Package(wrong) => wrong.fmt(f),
             Self::Unsigned => f.write_str("nobody has signed the plugin, and that is only possible in development"),
+            Self::OnlyOurs => f.write_str("this server only runs the plugins that come with Componentor"),
         }
     }
 }
@@ -57,6 +61,9 @@ impl std::fmt::Display for Refused {
 impl Plugins {
     fn may_come(&self, package: Result<Package, Wrong>) -> Result<Package, Refused> {
         let package = package.map_err(Refused::Package)?;
+        if self.only_ours && package.signed_by != SignedBy::Us {
+            return Err(Refused::OnlyOurs);
+        }
         if package.signed_by == SignedBy::Nobody && !self.may_be_unsigned {
             return Err(Refused::Unsigned);
         }

@@ -20,6 +20,7 @@ use laravel::time::Timestamp;
 use super::{AT_ONCE, KEPT_FOR, answers_for, complaints, lock_as_owner, lock_as_staff, members, reviews, signs};
 use crate::appeals::{self, Decides};
 use crate::audit::{self, Action, By};
+use crate::hosting;
 use crate::people::{self, Asker};
 use crate::session::now;
 use crate::site_names::by_staff::{self, Held};
@@ -606,6 +607,7 @@ async fn take(by: By, case: &Case, name: Uuid, outcome: Outcome) -> laravel::Res
     };
     if is_done {
         audit::record(by, action, Some(name), None).await?;
+        hosting::name_taken(case.account_id, name).await?;
     }
     Ok(is_done)
 }

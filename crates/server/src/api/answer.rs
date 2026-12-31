@@ -171,6 +171,7 @@ pub fn describe(error: &Error) -> (StatusCode, Json) {
         Error::InTrash => (StatusCode::UNPROCESSABLE_ENTITY, "in_trash"),
         Error::TooMuch { .. } => (StatusCode::TOO_MANY_REQUESTS, "too_much"),
         Error::NoRoom { .. } => (StatusCode::INSUFFICIENT_STORAGE, "no_room"),
+        Error::DiskFull => (StatusCode::INSUFFICIENT_STORAGE, "disk_full"),
         _ => {
             let message = "something went wrong on the server. Nothing was changed";
             let error = json!({ "code": "failed", "message": message });

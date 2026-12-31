@@ -1,0 +1,11 @@
+Nå kan sidene dine bevege seg litt: en seksjon som glir inn, en knapp som løfter seg, et bilde som vokser inn i neste side. Du velger blant det som er ferdig laget, og ser det med en gang.
+
+- I sidebyggeren har hvert element fått en ny fane, Bevegelse. Velg hva som skjer når det kommer til syne, mens noen blar nedover, eller når noen peker på det. Det som ligger i et rutenett eller en liste, kan komme én etter én.
+- En knapp spiller av bevegelsen der du bygger. Ellers står alt stille, så ingenting flytter seg mens du jobber.
+- Under Design velger du hva besøkende ser mellom to sider: at den ene siden toner over i den neste, eller at bildet i et innlegg vokser inn i siden sin. Der velger du også hvor fort og hvor mye ting beveger seg, for hele nettstedet.
+- Lesestreken er et nytt element: en tynn strek øverst som viser hvor langt ned på siden noen har kommet.
+- Den som har bedt telefonen eller datamaskinen sin om mindre bevegelse, får ingen. Det kan ikke slås av. Det som er på skjermen når en side åpnes, venter aldri, og ingenting er skjult hvis et skript ikke kjører.
+- AI-verktøy som du har koblet til, kan legge til bevegelse på samme måte som de endrer resten av siden, og du kan ta det tilbake.
+- Innholdstyper: Knappen for en side som lister dem opp, leder nå til siden når den finnes. En gruppe med felt vises med navnet sitt. Historikken sier hvilke felt som ble flyttet. Oversikten er like rask med mange innholdstyper som med få.
+- En tittel som du skrev mens sidebyggeren holdt på å åpne seg, ble stående på skjermen, men ble ikke lagret. Nå blir den det.
+- Når noen andre endrer noe på en side i kontrollpanelet som du har åpen, blir det du står i eller trykker på, som det er.

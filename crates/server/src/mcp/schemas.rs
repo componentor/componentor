@@ -135,7 +135,14 @@ fn shorten(parts: &mut Json) {
         "properties": { "default": part("Inside") },
         "additionalProperties": false,
     });
-    for (name, first) in [("Space", "gap"), ("Length", "borderWidth"), ("Color", "color")] {
+    let alike = [
+        ("Space", "gap"),
+        ("Length", "borderWidth"),
+        ("Color", "color"),
+        ("Width", "width"),
+        ("Radius", "radius"),
+    ];
+    for (name, first) in alike {
         let properties = &mut parts["StyleProperties"]["properties"];
         let one = properties[first].clone();
         for setting in properties.as_object_mut().into_iter().flat_map(Map::values_mut) {
@@ -145,6 +152,19 @@ fn shorten(parts: &mut Json) {
         }
         parts[name] = one;
     }
+    // What an element takes of these, and what for, is in list_elements.
+    let style = &mut parts["Style"];
+    for (name, about) in [
+        ("motion", "How it moves, such as `{\"seen\": \"fade\"}`."),
+        ("named", "One of the named styles for this type, from get_design."),
+        (
+            "from",
+            "Settings that fill themselves in, such as `{\"text\": \"By {entry.author}\"}`.",
+        ),
+    ] {
+        style["properties"][name] = json!({ "type": ["object", "null"], "description": about });
+    }
+    style["properties"]["named"]["type"] = json!(["string", "null"]);
     // Both sides at once.
     for name in ["paddingBlock", "paddingInline", "marginBlock", "marginInline"] {
         parts["StyleProperties"]["properties"][name] = json!({ "type": "string" });

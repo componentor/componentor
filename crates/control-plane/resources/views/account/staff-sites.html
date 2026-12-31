@@ -1,0 +1,24 @@
+{% extends "site::layouts.account" %}
+{% from "site::account.parts" import day, moment %}
+{% set here = "/staff/sites" %}
+{% block title %}Sites that we host{% endblock %}
+{% block content %}
+<p>There are {{ page.in_all }} sites, with the backups of deleted ones, and room for {{ page.most }}. {% if page.is_for_everyone %}Everyone with an account can make one.{% else %}Only people on the list can make one.{% endif %}</p>
+<form class="form" method="get" action="/staff/sites">
+  <label class="field"><span>Part of the name</span><input class="input" name="name" value="{{ page.with }}" maxlength="63" autocapitalize="none" autocomplete="off" spellcheck="false"></label>
+  <button class="button button-line" type="submit">Find</button>
+</form>
+<section class="group">
+  <h2>{% if page.with %}With “{{ page.with }}” in the name{% else %}The newest{% endif %}</h2>
+  {% if page.sites %}<ul class="card things">
+    {% for one in page.sites %}<li>
+      <div><b><a class="link" href="{{ one.address }}" rel="noreferrer nofollow">{{ one.name }}</a></b> <span>{{ one.title }}</span> <small>{{ {"starting": "Starting", "runs": "Running", "stopping": "Stopping", "stopped": "Stopped by its owner", "held-back": "Stopped by us", "full": "Waits for room", "failed": "Failed, and is tried again"}[one.phase] }}. {% if one.version %}Version {{ one.version }}. {% endif %}Made {{ day(one.made_at) }}. {% if one.copied_at %}Copied {{ moment(one.copied_at) }}, {{ one.size }}.{% else %}Not copied yet.{% endif %}</small></div>
+      {% if one.phase != "held-back" %}<a class="button button-line button-small" href="/staff/complaints/new?name={{ one.name }}">Stop it<span class="hide"> {{ one.name }}</span></a>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if page.count > page.sites|length %}<p>These are the newest {{ page.sites|length }} of {{ page.count }}.</p>{% endif %}
+  <p>To stop a site, write down why as a complaint about its name, and then freeze the name. The owner gets your reason, can appeal, and keeps everything on the site.</p>
+  {% else %}<p>None.</p>{% endif %}
+</section>
+{% endblock %}

@@ -171,6 +171,14 @@ fn change() -> Json {
         ("added", list(&text())),
         ("removed", list(&text())),
         ("changed", list(&text())),
+        ("moved", list(&text())),
+        (
+            "set",
+            about(
+                list(&json!({ "type": "string", "enum": ["label", "hierarchical", "only_inside"] })),
+                "What is different of the type itself.",
+            ),
+        ),
     ]);
     object(&[
         ("change", about(text(), "The id to undo it by.")),

@@ -1,0 +1,9 @@
+.c-progress { display: none; }
+@media screen and (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .c-progress { display: block; position: fixed; z-index: 3; inset-block-start: 0; inset-inline: 0; width: 100%; max-width: none; margin: 0; border: 0; border-block-start: 3px solid; color: var(--color-accent); transform-origin: 0 50%; pointer-events: none; animation: c-progress linear both; animation-timeline: scroll(root); }
+    .c-progress:dir(rtl) { transform-origin: 100% 50%; }
+    .has-parts:has(> .part.stays) > main .c-progress { inset-block: auto 0; }
+  }
+}
+@keyframes c-progress { from { scale: 0 1; } }

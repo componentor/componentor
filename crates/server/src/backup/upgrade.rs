@@ -11,6 +11,7 @@ use super::earlier::{self, Fate, Newer, Why};
 use super::make::{self, Partial, Wanted, make};
 use super::{owner, place, stored};
 use crate::config::copies::Copies;
+use crate::config::updates::Updates;
 
 const START: &str = "before-migrating-";
 const END: &str = ".tar";
@@ -64,7 +65,8 @@ impl KeepCopy for BeforeMigrating {
             let (Some(from), Some(database)) = (from, place::sqlite_file(db)) else {
                 return Ok(());
             };
-            if !stored::has_content(db).await? {
+            // The host has a backup of the whole site from before this, and the disk of a hosted site is small.
+            if config().section::<Updates>().by_host || !stored::has_content(db).await? {
                 return Ok(());
             }
             let manager = laravel::resolve::<DatabaseManager>().await?;

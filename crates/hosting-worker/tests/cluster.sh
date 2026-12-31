@@ -1,16 +1,20 @@
 #!/bin/sh
 # Tests the driver for Kubernetes on a small cluster of its own, in one container that is gone afterwards.
 #
-#   HOSTING_TEST_IMAGE=componentor-server tests/cluster.sh
+#   HOSTING_TEST_IMAGE=componentor-server HOSTING_TEST_IMAGE_BEFORE=<the version before> tests/cluster.sh
 set -eu
 cd "$(dirname "$0")/.."
 : "${HOSTING_TEST_IMAGE:?set it to an image of the server}"
+: "${HOSTING_TEST_IMAGE_BEFORE:?set it to an image of the version before}"
 name="componentor-cluster-$$"
 home="$(mktemp -d)"
+# A version that ends at once.
+broken="componentor-broken-$$:1"
 mkdir "$home/backups" "$home/credentials"
 chmod 0777 "$home/backups"
 clean_up() {
   docker rm --force --volumes "$name" >/dev/null 2>&1 || true
+  docker image rm "$broken" >/dev/null 2>&1 || true
   rm -rf "$home"
 }
 trap clean_up EXIT
@@ -26,10 +30,12 @@ until kubectl get serviceaccount default >/dev/null 2>&1; do
   [ "$tries" -lt 90 ] || { docker logs --tail 30 "$name"; exit 1; }
   sleep 1
 done
-docker save "$HOSTING_TEST_IMAGE" | docker exec --interactive "$name" ctr --namespace k8s.io images import - >/dev/null
+printf 'FROM %s\nCMD ["no-such-word"]\n' "$HOSTING_TEST_IMAGE" | docker build --quiet --tag "$broken" - >/dev/null
+docker save "$HOSTING_TEST_IMAGE" "$HOSTING_TEST_IMAGE_BEFORE" "$broken" | docker exec --interactive "$name" ctr --namespace k8s.io images import - >/dev/null
 # With the name that containerd gives an image without a registry.
 image="docker.io/library/$HOSTING_TEST_IMAGE"
-sed "s|IMAGE|$image|" tests/cluster.yaml | kubectl apply --filename - >/dev/null
+before="docker.io/library/$HOSTING_TEST_IMAGE_BEFORE"
+sed "s|IMAGES|['$image', '$before', 'docker.io/library/$broken']|" tests/cluster.yaml | kubectl apply --filename - >/dev/null
 kubectl create token hosting --namespace sites --duration 1h >"$home/credentials/token"
 docker exec "$name" cat /var/lib/rancher/k3s/server/tls/server-ca.crt >"$home/credentials/ca.crt"
 
@@ -70,7 +76,7 @@ job() {
     -e '/^  selector:/d'
 }
 backups='volumes: [{ name: backups, persistentVolumeClaim: { claimName: backups } }]'
-deployment evil '' '' | refused 'only the image of a site'
+deployment evil '' '' | refused 'only the images of a site'
 deployment "$image" '' 'command: [sh]' | refused 'runs what its image runs'
 deployment "$image" 'volumes: [{ name: a, hostPath: { path: / } }]' '' | refused 'only its own volume'
 deployment "$image" 'volumes: [{ name: a, persistentVolumeClaim: { claimName: site-b } }]' '' | refused 'only its own volume'
@@ -123,7 +129,8 @@ ingress a a.sites.example site-a 'example.com/middleware: other' | refused 'only
 ingress a a.sites.example site-a 'example.com/a: other' | refused 'only the annotations'
 
 port="$(docker port "$name" 6443/tcp | head -n 1 | sed 's/.*://')"
-export HOSTING_TEST_IMAGE="$image" HOSTING_TEST_FOLDER="$home/backups" HOSTING_TEST_CREDENTIALS="$home/credentials"
+export HOSTING_TEST_IMAGE="$image" HOSTING_TEST_IMAGE_BEFORE="$before" HOSTING_TEST_IMAGE_BROKEN="docker.io/library/$broken"
+export HOSTING_TEST_FOLDER="$home/backups" HOSTING_TEST_CREDENTIALS="$home/credentials"
 export HOSTING_TEST_CLUSTER="https://127.0.0.1:$port" HOSTING_TEST_CONTAINER="$name"
 status=0
 cargo test --locked --test life -- --ignored --nocapture kubernetes || status=$?

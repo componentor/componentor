@@ -478,6 +478,12 @@ impl Element {
             .is_some_and(|pattern| pattern.contains("{entry.title}"))
     }
 
+    /// Whether it shows the picture of the entry.
+    pub(super) fn shows_entry_picture(&self) -> bool {
+        self.from("picture")
+            .is_some_and(|pattern| pattern.trim() == "{entry.picture}")
+    }
+
     pub(super) fn filled<'a>(&'a self, definition: &Definition, scope: Scope<'_>, site: &Site) -> Filled<'a> {
         let mut filled = Filled {
             props: Cow::Borrowed(&self.props),

@@ -20,8 +20,8 @@ use crate::limits::Counted;
 
 /// How a page is written as text, for whoever has never seen one.
 const AS_TEXT: &str = "Write the page as in `example`: `<heading level=\"2\">Bread</heading>`. A setting is an attribute. \
-                       `style=\"gap: space.4\"` is for every width, `style.tablet` and `style.phone` for narrower ones. In a \
-                       text, `<b>`, `<i>`, `<br>` and `<a href=\"/about\">` work. Sections go outermost.";
+                       `style=\"gap: space.4\"` is for every width, `style.tablet` and `style.phone` for narrower ones. \
+                       `motion=\"seen: fade; speed: speed.slow\"` moves it. In a text, `<b>`, `<i>`, `<br>` and `<a href=\"/about\">` work. Sections go outermost, and so does a `<progress/>`.";
 
 /// How a setting gets its value from the entry or the site.
 const FROM: &str = "`from.text=\"By {entry.author}\"` on an element fills a setting in by itself: from the entry that is shown, from \
@@ -102,6 +102,16 @@ pub(super) async fn elements(storage: &Counted, host: &ServerHost, wanted: Optio
         json
     });
     let groups = one["styles"].as_array().map(Vec::as_slice).unwrap_or_default();
+    let takes = |property: &Json| -> (String, Json) {
+        let takes = if property["choices"].is_array() {
+            values(&property["choices"])
+        } else {
+            property["tokens"]
+                .as_str()
+                .map_or_else(|| property["type"].clone(), |group| format!("{group}.…").into())
+        };
+        (property["name"].as_str().unwrap_or_default().to_owned(), takes)
+    };
     let mut styles = Map::new();
     for group in catalog["styles"]
         .as_array()
@@ -109,17 +119,14 @@ pub(super) async fn elements(storage: &Counted, host: &ServerHost, wanted: Optio
         .flatten()
         .filter(|group| groups.contains(&group["name"]))
     {
-        for property in group["properties"].as_array().into_iter().flatten() {
-            let takes = if property["choices"].is_array() {
-                values(&property["choices"])
-            } else {
-                property["tokens"]
-                    .as_str()
-                    .map_or_else(|| property["type"].clone(), |group| format!("{group}.…").into())
-            };
-            styles.insert(property["name"].as_str().unwrap_or_default().to_owned(), takes);
-        }
+        styles.extend(group["properties"].as_array().into_iter().flatten().map(takes));
     }
+    let its = one["motion"].as_array().map(Vec::as_slice).unwrap_or_default();
+    let motion = catalog["motion"].as_array().into_iter().flatten();
+    let motion: Map<_, _> = motion
+        .filter(|property| its.contains(&property["name"]))
+        .map(takes)
+        .collect();
     let mut example = one["example"].clone();
     example["type"] = one["type"].clone();
     if let Some(holder) = one["only_in"][0].as_str() {
@@ -133,6 +140,9 @@ pub(super) async fn elements(storage: &Counted, host: &ServerHost, wanted: Optio
         "style": styles,
         "example": example,
     });
+    if !motion.is_empty() {
+        json["motion"] = motion.into();
+    }
     if !inside(one).is_null() {
         json["takes_inside"] = inside(one);
     }

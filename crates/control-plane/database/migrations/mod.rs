@@ -36,6 +36,7 @@ componentor_migrations::sequence! {
             "2026_12_23_200000_create_installations_tables.rs",
             "2026_12_25_100000_create_hosted_sites_tables.rs",
             "2026_12_28_100000_create_apple_tables.rs",
+            "2026_12_31_100000_add_what_staff_see_to_hosted_sites.rs",
         ],
     }
 }

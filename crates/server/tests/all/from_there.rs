@@ -80,6 +80,7 @@ async fn a_site_without_an_account_there_does_not_know_the_word(app: Application
     for path in [START.to_owned(), format!("{BACK}?code={CODE}&state=a")] {
         ann.get(&path).await.assert_not_found();
     }
+    ann.get("/dashboard").await.assert_ok().assert_dont_see("/account\"");
     let mut other = ann.another();
     other
         .get("/dashboard/sign-in")
@@ -110,6 +111,9 @@ async fn whoever_made_the_site_there_sets_it_up_by_coming(app: Application) {
     let home = ann.get("/dashboard").await;
     home.assert_see("Nettstedet ditt er klart.").assert_see("The Shop");
     home.assert_dont_see("Du har ingen passnøkkel");
+    // And the way back to the account.
+    home.assert_see("href=\"https://there.example/account\"")
+        .assert_see("Kontoen og nettstedene dine");
     assert_eq!(ann.who().await.as_deref(), Some("Ann Berg"));
     assert_eq!((count("users").await, count("user_identities").await), (1, 1));
     assert_eq!((logged("site_set_up").await, logged("signed_in").await), (1, 1));

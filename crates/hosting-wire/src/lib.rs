@@ -72,6 +72,20 @@ pub struct Seen {
     /// Where it can be reached on the same computer. Only with Docker, for developers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub port: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<About>,
+}
+
+/// What staff see about a site. Nothing is decided by it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct About {
+    /// The end of the name of its image, such as `0.8.0`.
+    pub version: Option<String>,
+    /// When it was last copied for another place, in seconds since 1970.
+    pub copied_at: Option<i64>,
+    /// How many bytes that copy took.
+    pub copy_bytes: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

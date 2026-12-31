@@ -13,6 +13,7 @@ const DRAWINGS = {
   italic: 'M10 5h7M7 19h7M13.5 5l-3 14',
   link: 'M10 14a4 4 0 0 0 5.7 0l3.6-3.6a4 4 0 0 0-5.7-5.7l-1.1 1.1M14 10a4 4 0 0 0-5.7 0l-3.6 3.6a4 4 0 0 0 5.7 5.7l1.1-1.1',
   add: 'M12 5v14M5 12h14',
+  play: 'M8 5.500v13l10.500-6.500Z',
 };
 const SVG = 'http://www.w3.org/2000/svg';
 const drawing = (name) => {
@@ -144,13 +145,16 @@ function button(name, act, words = say(name)) {
   return one;
 }
 
+/** What the tools are for now: those of a text, or of an element, with the button that plays it when it moves. */
+const toolsOf = (element) => (writing ? 'writing' : `${idOf(element)}${hasMotion(element) ? ' moves' : ''}`);
+
 /** The tools at the chosen element. While somebody writes in it, they are those for the text. */
 function fillTools(element) {
   const { label } = kindOf(element);
+  toolsFor = toolsOf(element);
   const had = isWithKeys && drawn.activeElement?.dataset.tool;
   if (writing) {
     const { rich } = writing;
-    toolsFor = 'writing';
     tools.setAttribute('aria-label', say('text-tools'));
     tools.replaceChildren(
       ...(rich ? ['bold', 'italic', 'link'].map((name) => {
@@ -165,7 +169,6 @@ function fillTools(element) {
     );
     return;
   }
-  toolsFor = idOf(element);
   tools.setAttribute('aria-label', label ?? '');
   const name = make('button', 'name', drawing('grip'), label ?? say('unknown'));
   name.firstChild.classList.add('grip');
@@ -179,9 +182,11 @@ function fillTools(element) {
     one.dataset.tool = what;
     return one;
   };
+  const plays = button('play', () => find(state.chosen) && play(find(state.chosen)));
+  plays.dataset.tool = 'play';
   const more = button('add', ({ target, detail }) => askToAdd(target, 'after', detail === 0), say('add-after'));
   more.dataset.more = '';
-  tools.replaceChildren(name, make('i'), ...(holderOf(element) === page ? [] : [act('out')]), act('up'), act('down'), act('copy'), act('remove'), make('i'), more);
+  tools.replaceChildren(name, make('i'), ...(holderOf(element) === page ? [] : [act('out')]), act('up'), act('down'), act('copy'), act('remove'), ...(hasMotion(element) ? [make('i'), plays] : []), make('i'), more);
   // Never on what deletes: the next press would take away another one.
   if (had) (had === 'remove' ? name : tools.querySelector(`[data-tool="${had}"]`) ?? name).focus();
 }
@@ -342,7 +347,7 @@ function drawChosen() {
     return;
   }
   put(chosen, around(area));
-  if (toolsFor !== (writing ? 'writing' : idOf(element))) fillTools(element);
+  if (toolsFor !== toolsOf(element)) fillTools(element);
   const one = 1 / state.scale;
   over.style.setProperty('--one', one);
   const box = placeTools(element, area, one);

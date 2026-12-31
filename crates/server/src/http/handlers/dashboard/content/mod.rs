@@ -187,6 +187,7 @@ fn explain(visit: &Visit, error: &Error) -> laravel::Result<Option<String>> {
         Error::NeedsTitle => visit.text("needs-title")?,
         Error::AboveUnpublished => visit.text("above-unpublished")?,
         Error::InTrash => visit.text("in-trash-first")?,
+        Error::DiskFull => visit.text("disk-full-text")?,
         Error::Invalid(_) => visit.text("not-possible")?,
         Error::TooMuch { wait } => {
             let minutes = wait.div_ceil(60);

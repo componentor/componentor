@@ -137,6 +137,11 @@ impl Site {
     }
 
     pub async fn run_for_real_with(&self, arguments: &[&str], sent: std::process::Stdio) -> std::process::Output {
+        run_program_with(&mut self.program(arguments), sent).await
+    }
+
+    /// The real program with this site.
+    pub fn program(&self, arguments: &[&str]) -> Command {
         let mut program = Command::new(env!("CARGO_BIN_EXE_componentor-server"));
         program
             .args(arguments)
@@ -150,7 +155,7 @@ impl Site {
             .env("APP_BASE_PATH", &self.folder)
             .env("DATABASE_URL", self.url())
             .envs(self.settings.iter().cloned());
-        run_program_with(&mut program, sent).await
+        program
     }
 
     pub async fn run(&self, command: &str) -> TestCommandResult {

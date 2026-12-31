@@ -8,6 +8,7 @@ use laravel::{prelude::*, resolve};
 
 use super::assets::ASSETS;
 use crate::config::analytics::Analytics;
+use crate::config::hosting::Hosting;
 use crate::guide::{Facts, Page};
 use crate::sign_in::{Providers, apple};
 
@@ -102,6 +103,7 @@ async fn page(
     // The terms and the policy exist only when people can sign in, like in `routes::web`.
     let providers = resolve::<Providers>().await?;
     let (has_terms, has_apple) = (!providers.is_empty(), providers.has(apple::KEY));
+    let has_hosting = has_terms && config().section::<Hosting>().is_for_everyone();
     let analytics = config().section::<Analytics>().id.clone();
     let policy = if analytics.is_some() {
         WITH_ANALYTICS
@@ -110,7 +112,7 @@ async fn page(
     };
     let html = view(
         name,
-        data! { path, has_terms, has_apple, analytics, assets => &*ASSETS, facts, guide },
+        data! { path, has_terms, has_hosting, has_apple, analytics, assets => &*ASSETS, facts, guide },
     )
     .render()?;
     let length = html.as_str().len().to_string();

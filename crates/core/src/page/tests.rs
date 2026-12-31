@@ -256,8 +256,11 @@ pub(super) fn random_style(dice: &Dice, ty: &str, for_change: bool) -> Json {
     let set = Elements::built_in();
     let mut style = json!({});
     let Some(definition) = set.newest(ty) else { return style };
-    for _ in 0..dice.below(5) {
-        let property = *dice.one(&definition.properties);
+    let moves = super::motion::taken_by(definition);
+    for turn in 0..dice.below(8) {
+        // How it moves goes everywhere that the rest goes.
+        let is_motion = turn > 4 && !moves.is_empty();
+        let property = *dice.one(if is_motion { &moves } else { &definition.properties });
         let value = match property.takes {
             Takes::Color => json!(*dice.one(&["color.accent", "#7A4A1F", "#0008", "transparent"])),
             Takes::Length { from, may_be_negative } => match from.filter(|_| dice.below(2) == 0) {
@@ -281,7 +284,11 @@ pub(super) fn random_style(dice: &Dice, ty: &str, for_change: bool) -> Json {
             Takes::Number { least, .. } => json!(least + 0.123_456),
             Takes::Yes => json!(true),
         };
-        let width = *dice.one(&["base", "tablet", "phone"]);
+        let width = if is_motion {
+            "motion"
+        } else {
+            *dice.one(&["base", "tablet", "phone"])
+        };
         style[width][property.name] = if for_change && dice.below(3) == 0 {
             Json::Null
         } else {

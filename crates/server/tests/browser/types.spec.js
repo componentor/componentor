@@ -417,6 +417,11 @@ test('only those who may change the site make types, and the pages are easy to u
   await page.goto(`/dashboard/types/${name}/history`);
   await expect(page.getByRole('listitem').filter({ hasText: 'Changed the draft: added One, Days, Photo, Kind' })).toBeVisible();
   await check(page, 'type-history');
+  await send(page, name, 'edit', { edits: JSON.stringify([{ do: 'move_field', field: 'photo', at: { before: 'one' } }]) });
+  await send(page, name, 'edit', { edits: JSON.stringify([{ do: 'set_type', only_inside: true }]) });
+  await page.reload();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Changed the draft: moved Photo' })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Changed the draft: ' }).first()).toContainText('pages of their own');
   await page.goto('/dashboard/types');
   await expect(page.getByRole('listitem').filter({ hasText: called })).toContainText('Draft');
   await check(page, 'types');

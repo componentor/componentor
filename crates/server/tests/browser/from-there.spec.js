@@ -62,6 +62,8 @@ test('whoever made the site there sets it up by signing in, and proves it’s th
   await go(page);
   await notice(page).toContainText('Nettstedet ditt er klart.');
   await expect(page).toHaveTitle(/Harbour Workshop/);
+  // It's in the menu of a desk and in that of a phone.
+  await expect(page.locator('a', { hasText: 'Kontoen og nettstedene dine' }).first()).toHaveAttribute('href', /\/account$/);
 
   await page.goto('/dashboard/profile/passkeys/new');
   await heading(page, 'Er det fortsatt deg?');

@@ -198,6 +198,13 @@ test('the guide works, from nothing to an upgraded site', async ({ playwright, c
       await page.locator('.build-panel').getByRole('textbox', { name: 'Description' }).fill('The harbour');
       await isStored();
       await look();
+      // Where a button leads, which the guide names. The page itself does without one.
+      await add('Button');
+      await expect(page.locator('.build-panel').getByRole('combobox', { name: 'Goes to' })).toBeVisible();
+      await look();
+      await page.getByRole('button', { name: 'Undo', exact: true }).click();
+      await expect(page.locator('.build-panel').getByRole('combobox', { name: 'Goes to' })).toHaveCount(0);
+      await isStored();
       await press(page, 'Publish');
       await expect(page.getByText('It’s published.')).toBeVisible();
       await look();
@@ -226,9 +233,16 @@ test('the guide works, from nothing to an upgraded site', async ({ playwright, c
 
     await test.step('sign in with a link', async () => {
       await context.clearCookies();
+      await page.goto('/dashboard');
+      await expect(page.getByText('Lost your passkey, or forgotten your password?')).toBeVisible();
+      await look();
       await page.goto(linkIn(await run(command('first-page', ' login'))));
       await press(page, 'Sign in');
       await expect(page.getByText('Welcome, Ann Example')).toBeVisible();
+      await page.goto('/dashboard/profile');
+      await expect(page.getByText('Add a password').first()).toBeVisible();
+      await look();
+      await page.goto('/dashboard');
     });
 
     await test.step('look at the settings', async () => {
@@ -270,7 +284,7 @@ test('the guide works, from nothing to an upgraded site', async ({ playwright, c
         // Without the cookies of the browser, as a tool is.
         const request = await playwright.request.newContext({ baseURL: computer.address });
         const call = await connect(page, request, computer.address, 'Garden Helper');
-        const id = editor.split('/').at(-1);
+        const [, id] = editor.match(/entries\/([^/]+)/);
         const { version: seen, outline } = await call('get_content', { id });
         const { id: block } = outline.find(({ text }) => text?.includes('We are open'));
         const done = await call('edit_content', { id, version: seen, edits: [{ do: 'replace_text', block, text: 'We close at 14 on Saturdays.' }] });

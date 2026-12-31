@@ -125,6 +125,8 @@ impl Listens {
 pub enum Unable {
     /// It was built without a key, so it can't tell what is ours.
     NoKey,
+    /// Whoever runs the server does it for the site.
+    Host,
     /// The image is replaced as a whole.
     Container,
     /// It has settings of its own, and they don't say which folder is the site's.
@@ -142,8 +144,9 @@ pub enum Unable {
 }
 
 impl Unable {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::NoKey,
+        Self::Host,
         Self::Container,
         Self::NoFolder,
         Self::NotWritable,
@@ -158,6 +161,7 @@ impl Unable {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::NoKey => "no-key",
+            Self::Host => "host",
             Self::Container => "container",
             Self::NoFolder => "no-folder",
             Self::NotWritable => "not-writable",
@@ -341,7 +345,9 @@ impl Updates {
         let called = Called::now();
         let settings = config();
         let section = settings.section::<Settings>();
-        let place = if called.environment.contains_key("COMPONENTOR_IN_CONTAINER") {
+        let place = if section.by_host {
+            Err(Unable::Host)
+        } else if called.environment.contains_key("COMPONENTOR_IN_CONTAINER") {
             Err(Unable::Container)
         } else if called.is_for_developers {
             Err(Unable::NoStarter)
@@ -357,7 +363,7 @@ impl Updates {
         #[cfg(not(unix))]
         let (stop, change) = (None, None);
         Self {
-            is_offered: section.allowed,
+            is_offered: section.allowed && !section.by_host,
             may_ask: !called.is_for_developers && settings.app.env.is_production(),
             stop,
             change,
@@ -367,6 +373,9 @@ impl Updates {
 
     /// The folder, if versions can be put there.
     fn place(&self) -> Result<&Programs, Unable> {
+        if let Err(Unable::Host) = self.programs {
+            return Err(Unable::Host);
+        }
         if self.trust.is_empty() {
             return Err(Unable::NoKey);
         }

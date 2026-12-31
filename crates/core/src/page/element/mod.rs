@@ -24,7 +24,7 @@
 
 mod catalog;
 mod check;
-mod css;
+pub(super) mod css;
 mod example;
 pub(super) mod given;
 mod set;
@@ -130,7 +130,7 @@ pub(super) struct Setting {
 
 /// What can be inside an element.
 #[derive(Debug, PartialEq, Eq)]
-enum Holds {
+pub(super) enum Holds {
     Nothing,
     Anything,
     /// These, and perhaps those that this version doesn't know.
@@ -156,6 +156,9 @@ pub(super) struct Definition {
     holds: Holds,
     /// The only elements it can be in. Empty for anywhere.
     only_in: Vec<String>,
+    /// Whether it stands on the page itself, and in nothing else: it's about the whole window, and what is in something that
+    /// moves would move with it.
+    alone: bool,
     /// The groups of styles it takes.
     styles: Vec<String>,
     /// The same, one by one, in the order that they are written in.
@@ -213,6 +216,9 @@ pub(super) fn check_place(
         };
     let refuse = |place: String| Err(Error::Invalid(place));
     let away = || refuse(format!("a `{name}` can only be in a `{}`", only_in.join("` or a `")));
+    if let Some((parent, _)) = parent.filter(|_| known.is_some_and(|own| own.alone)) {
+        return refuse(format!("a `{name}` goes on the page itself, not in a `{parent}`"));
+    }
     match parent {
         Some((parent, Some(rules))) => match &rules.holds {
             Holds::Nothing => refuse(format!("nothing can be inside a `{parent}`, so not a `{name}`")),
@@ -241,7 +247,7 @@ impl Definition {
     }
 
     fn read_named(name: String, json: &Json, files: &Folder) -> std::result::Result<Self, String> {
-        const KNOWN: [&str; 15] = [
+        const KNOWN: [&str; 16] = [
             "type",
             "version",
             "group",
@@ -250,6 +256,7 @@ impl Definition {
             "holds",
             "holds_unknown",
             "only_in",
+            "alone",
             "styles",
             "starts",
             "outside",
@@ -311,6 +318,7 @@ impl Definition {
             settings,
             holds,
             only_in: texts("only_in")?,
+            alone: json["alone"] == true,
             styles: texts("styles")?,
             properties: Vec::new(),
             only_read: json["only_read"] == true,
@@ -367,6 +375,11 @@ impl Definition {
             }
         }
         Ok(definition)
+    }
+
+    /// What can be in it.
+    pub const fn holds(&self) -> &Holds {
+        &self.holds
     }
 
     pub fn is_off(&self) -> bool {

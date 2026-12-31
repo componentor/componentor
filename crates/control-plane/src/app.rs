@@ -174,10 +174,10 @@ pub fn configure_with(sign_in: fn(&Config) -> Providers, suppliers: Suppliers) -
             if let Some(trouble) = apple::trouble(config) {
                 tracing::warn!("{trouble}");
             }
-            let hosts = config.section::<Hosting>().is_open();
+            let hosts = config.section::<Hosting>().clone();
             let opened = guide::opened(config);
             routing
-                .web(move |route| routes::web::routes(route, &providers, hears_back, counts, hosts, opened))
+                .web(move |route| routes::web::routes(route, &providers, hears_back, counts, &hosts, opened))
                 .health("/up");
         })
 }

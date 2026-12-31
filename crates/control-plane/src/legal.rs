@@ -1,11 +1,12 @@
 //! The terms of service and the privacy policy, written as Markdown in `docs/legal` and built into the
 //! program. Each is there in English and in Norwegian.
 //!
-//! There are four editions. The first applies until the day in the setting `COUNTING_WORDS_FROM`. From then on it's the
+//! There are five editions. The first applies until the day in the setting `COUNTING_WORDS_FROM`. From then on it's the
 //! one that says how installations of Componentor are counted (record 0008, Decision 17), and from the day in
 //! `UPDATE_WORDS_FROM` the one that also says how they ask GitHub for new versions (record 0012). That one changes only the
 //! policy, so the terms keep their date and nobody has accepted old ones. From the day in `APPLE_WORDS_FROM` both also name Apple
-//! (record 0003, Decision 34), and nobody can sign in with it before that.
+//! (record 0003, Decision 34), and nobody can sign in with it before that. From the day in `HOSTING_WORDS_FROM` the terms say
+//! that sites we host have terms of their own, and that no name runs out in the alpha (record 0011). The policy stays as it was.
 //!
 //! When the last one applies, those before it can be read at addresses with their date, such as `/privacy/2026-12-25`.
 
@@ -38,6 +39,38 @@ const FILES: [(&str, &str, &str); 4] = [
     ("privacy.no.md", PRIVACY_IN_NORWEGIAN, NORWEGIAN),
 ];
 
+/// The terms for sites that we host (record 0011). They're apart from the others, because only those who make a site accept
+/// them, and they're there only while there is hosting.
+pub const HOSTING_TERMS: &str = "/terms/hosting";
+pub const HOSTING_TERMS_IN_NORWEGIAN: &str = "/terms/hosting/no";
+
+const FOR_HOSTING: [(&str, &str, &str, &str); 2] = [
+    (
+        "hosting.md",
+        HOSTING_TERMS,
+        ENGLISH,
+        include_str!("../../../docs/legal/hosting.md"),
+    ),
+    (
+        "hosting.no.md",
+        HOSTING_TERMS_IN_NORWEGIAN,
+        NORWEGIAN,
+        include_str!("../../../docs/legal/hosting.no.md"),
+    ),
+];
+
+/// The day from which they apply, which names them like [`Edition::version`]. Whoever changes what they mean once somebody
+/// has accepted them gives them a new day, keeps these, and tells people 30 days before, as the terms promise.
+pub const HOSTING_VERSION: Date = date(2026, 12, 31);
+
+/// The terms for sites that we host, at one of their two addresses.
+#[must_use]
+pub fn for_hosting(address: &str) -> Option<Text> {
+    let (_, _, lang, source) = FOR_HOSTING.into_iter().find(|(_, here, ..)| *here == address)?;
+    let source = source.replace("{date}", &written(HOSTING_VERSION, lang));
+    Some(render(&source, lang, str::to_owned))
+}
+
 /// What search engines get to know about the text that applies now. They don't list the earlier ones.
 #[derive(Debug, Clone, Copy, Serialize)]
 pub struct Seo {
@@ -49,16 +82,19 @@ pub struct Seo {
 
 #[must_use]
 pub fn seo(address: &str) -> Option<Seo> {
-    let is_terms = [TERMS, TERMS_IN_NORWEGIAN].contains(&address);
-    let (english, norwegian) = if is_terms {
+    let (english, norwegian) = if [TERMS, TERMS_IN_NORWEGIAN].contains(&address) {
         (TERMS, TERMS_IN_NORWEGIAN)
+    } else if [HOSTING_TERMS, HOSTING_TERMS_IN_NORWEGIAN].contains(&address) {
+        (HOSTING_TERMS, HOSTING_TERMS_IN_NORWEGIAN)
     } else {
         (PRIVACY, PRIVACY_IN_NORWEGIAN)
     };
-    let (_, address, _) = FILES.into_iter().find(|(_, here, _)| *here == address)?;
+    let (_, address, _) = files().find(|(_, here, _)| *here == address)?;
     let about = match address {
         TERMS => "The terms for an account, an organization and reserved site names on componentor.com.",
         TERMS_IN_NORWEGIAN => "Vilkårene for en konto, en organisasjon og reserverte nettstedsnavn på componentor.com.",
+        HOSTING_TERMS => "The terms for a site at componentor.app that we host for you during the alpha.",
+        HOSTING_TERMS_IN_NORWEGIAN => "Vilkårene for et nettsted på componentor.app som vi drifter for deg i alfaen.",
         PRIVACY => {
             "What componentor.com and the Componentor software store about you, why, for how long, and what you can do."
         }
@@ -98,7 +134,15 @@ const WITH_UPDATES: [&str; 4] = [
     include_str!("../../../docs/legal/2026-12-28/privacy.no.md"),
 ];
 
+/// Its terms are in a folder of their own, because the one with only the day was taken.
 const WITH_APPLE: [&str; 4] = [
+    include_str!("../../../docs/legal/2026-12-28-apple/terms.md"),
+    include_str!("../../../docs/legal/privacy.md"),
+    include_str!("../../../docs/legal/2026-12-28-apple/terms.no.md"),
+    include_str!("../../../docs/legal/privacy.no.md"),
+];
+
+const WITH_HOSTING: [&str; 4] = [
     include_str!("../../../docs/legal/terms.md"),
     include_str!("../../../docs/legal/privacy.md"),
     include_str!("../../../docs/legal/terms.no.md"),
@@ -187,6 +231,16 @@ impl Edition {
                         policy_since: last,
                         sources: &WITH_APPLE,
                     });
+                    if let Some(hosting) = settings
+                        .hosting_words_from
+                        .filter(|hosting| *hosting > last && *hosting <= today)
+                    {
+                        all.push(Self {
+                            terms_since: hosting,
+                            policy_since: last,
+                            sources: &WITH_HOSTING,
+                        });
+                    }
                 }
             }
         }
@@ -202,7 +256,9 @@ impl Edition {
     /// Whether it names Apple, which it does once people can sign in with it.
     #[must_use]
     pub fn tells_about_apple(&self) -> bool {
-        std::ptr::eq(self.sources, &WITH_APPLE)
+        [&WITH_APPLE, &WITH_HOSTING]
+            .into_iter()
+            .any(|sources| std::ptr::eq(self.sources, sources))
     }
 
     /// Names the terms, such as `2026-12-23`. What someone accepted is kept under it (`src/terms.rs`), so both languages
@@ -248,6 +304,7 @@ fn days(config: &Config) -> Legal {
         counting_words_from: given.counting_words_from,
         update_words_from: given.update_words_from,
         apple_words_from: given.apple_words_from.filter(|_| apple::is_set(config)),
+        hosting_words_from: given.hosting_words_from,
     }
 }
 
@@ -399,8 +456,16 @@ fn render(markdown: &str, lang: &'static str, link: impl Fn(&'static str) -> Str
 
 /// The address and the language of the text in this file, if it's one of ours.
 fn page(file: &str) -> Option<(&'static str, &'static str)> {
-    let (_, address, lang) = FILES.into_iter().find(|(name, ..)| *name == file)?;
+    let (_, address, lang) = files().find(|(name, ..)| *name == file)?;
     Some((address, lang))
+}
+
+/// Every file with its address and language.
+fn files() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
+    let for_hosting = FOR_HOSTING
+        .into_iter()
+        .map(|(file, address, lang, _)| (file, address, lang));
+    FILES.into_iter().chain(for_hosting)
 }
 
 #[cfg(test)]
@@ -417,6 +482,7 @@ mod tests {
             counting_words_from,
             update_words_from,
             apple_words_from: None,
+            hosting_words_from: None,
         }
     }
 
@@ -432,12 +498,23 @@ mod tests {
         }
     }
 
-    fn editions() -> [Edition; 4] {
+    /// The same with the one about hosting two days later.
+    const HOSTING_DAY: Date = date(2027, 1, 7);
+
+    fn with_hosting() -> Legal {
+        Legal {
+            hosting_words_from: Some(HOSTING_DAY),
+            ..with_apple()
+        }
+    }
+
+    fn editions() -> [Edition; 5] {
         [
             on(DAY, None, None),
             on(DAY, Some(DAY), None),
             on(DAY, Some(date(2027, 1, 2)), Some(DAY)),
             *Edition::until(DAY, &with_apple()).last().unwrap(),
+            *Edition::until(HOSTING_DAY, &with_hosting()).last().unwrap(),
         ]
     }
 
@@ -475,6 +552,14 @@ mod tests {
                 "b19dc2bd4ca00704b3e6a60b42ebed3819131096b6f1add2ec03475eb3c54f02"
             ],
             "docs/legal/2026-12-28 has changed"
+        );
+        assert_eq!(
+            sums(&WITH_APPLE),
+            [
+                "ac8b31b0281394cd956022a28dbfd28df4cc4e954ff8ec003f138148475888af",
+                "2c2b7f937db737aad93865d196668f674a5d8f9b5fec959e07b95156d35e27b7"
+            ],
+            "docs/legal/2026-12-28-apple has changed"
         );
         // The policy of that day, which people have read.
         assert_eq!(
@@ -664,6 +749,52 @@ mod tests {
     }
 
     #[test]
+    fn the_terms_tell_about_hosting_from_its_day_and_the_policy_stays() {
+        let last = |today, settings: &Legal| *Edition::until(today, settings).last().unwrap();
+        let was = last(HOSTING_DAY, &with_apple());
+        // The day before, a slip of the pen, and without the one before it.
+        for (today, hosting, apple) in [
+            (date(2027, 1, 6), Some(HOSTING_DAY), Some(DAY)),
+            (HOSTING_DAY, Some(DAY), Some(DAY)),
+            (HOSTING_DAY, Some(HOSTING_DAY), None),
+        ] {
+            let edition = last(
+                today,
+                &Legal {
+                    hosting_words_from: hosting,
+                    apple_words_from: apple,
+                    ..with_apple()
+                },
+            );
+            assert!(!text(&edition, TERMS).html.contains(HOSTING_TERMS));
+        }
+
+        let now = last(HOSTING_DAY, &with_hosting());
+        assert!(now.tells_about_apple() && now.tells_about_counting());
+        assert_eq!(now.version(), "2027-01-07");
+        for (address, link, valid) in [
+            (TERMS, r#"<a href="/terms/hosting">"#, "Valid from 7 January 2027"),
+            (
+                TERMS_IN_NORWEGIAN,
+                r#"<a href="/terms/hosting/no">"#,
+                "Gjelder fra 7. januar 2027",
+            ),
+        ] {
+            let html = text(&now, address).html;
+            assert!(html.contains(link) && html.contains(valid), "{address}");
+            let before = before_on(address, HOSTING_DAY, &with_hosting()).unwrap();
+            assert_eq!(before.address, format!("{address}/2027-01-05"));
+            let old = old_on(address, "2027-01-05", HOSTING_DAY, &with_hosting()).unwrap();
+            assert!(old.next.address == address && !old.text.html.contains(link));
+        }
+        for address in [PRIVACY, PRIVACY_IN_NORWEGIAN] {
+            assert_eq!(text(&now, address).html, text(&was, address).html);
+            let before = before_on(address, HOSTING_DAY, &with_hosting()).unwrap();
+            assert_eq!(before.address, format!("{address}/2027-01-03"));
+        }
+    }
+
+    #[test]
     fn the_texts_can_be_read_as_pages() {
         for edition in editions() {
             for (address, title, lang, other) in [
@@ -713,12 +844,34 @@ mod tests {
                 // A link to another file of the repository leads nowhere on the site.
                 for link in text.html.split("href=\"").skip(1) {
                     let link = link.split('"').next().unwrap();
-                    let works = FILES.iter().any(|(_, address, _)| *address == link)
+                    let works = files().any(|(_, address, _)| address == link)
                         || ["https://", "mailto:"].iter().any(|start| link.starts_with(start));
                     assert!(works, "{title} links to {link}");
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_terms_for_hosting_are_whole_in_both_languages() {
+        let both = [HOSTING_TERMS, HOSTING_TERMS_IN_NORWEGIAN].map(|address| for_hosting(address).unwrap());
+        assert_eq!([both[0].lang, both[1].lang], [ENGLISH, NORWEGIAN]);
+        assert!(both[0].html.contains("Valid from 31 December 2026"));
+        assert!(both[1].html.contains("Gjelder fra 31. desember 2026"));
+        assert!(
+            both[0]
+                .html
+                .contains(r#"<a href="/terms/hosting/no" hreflang="nb" lang="nb">"#)
+        );
+        assert!(both[0].html.contains(r#"<a href="/terms">"#) && both[1].html.contains(r#"<a href="/terms/no">"#));
+        for text in &both {
+            assert!(!text.html.contains('{') && !text.html.contains(".md"));
+        }
+        for part in ["<h2>", "<p>", "<li>", "<strong>", "<a "] {
+            let count = |text: &Text| text.html.matches(part).count();
+            assert_eq!(count(&both[0]), count(&both[1]), "{part}");
+        }
+        assert!(for_hosting(TERMS).is_none());
     }
 
     /// Whoever changes one language must change the other.

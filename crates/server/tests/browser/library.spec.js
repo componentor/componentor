@@ -1,7 +1,7 @@
 // The library of pictures (record 0009, build step 2). All tests share one site, so each person looks at their own
 // pictures, and nobody uploads the same file as another.
 import { AVIF, corners, drawing, film, photo, put, turned } from './pictures.js';
-import { check, expect, forgetLostRequests, heading, join, notice, PHONE, press, test } from './support.js';
+import { check, choosesFiles, expect, forgetLostRequests, heading, join, notice, PHONE, press, test } from './support.js';
 
 const MINE = '/dashboard/media?by=me';
 const button = (within, name) => within.getByRole('button', { name, exact: true });
@@ -718,6 +718,7 @@ test.describe('on a phone', () => {
   test.use({ viewport: PHONE, hasTouch: true });
   test('a photo is taken or chosen from the album', async ({ page, browserName }) => {
     await join(page, browserName, 'author', 'Pia Phone');
+    await choosesFiles(page);
     await page.goto(MINE);
     for (const [way, camera] of [['Take a photo', 'environment'], ['Choose from the album', null]]) {
       await button(page.locator('.topbar'), 'Upload').tap();

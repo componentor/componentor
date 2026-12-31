@@ -20,7 +20,7 @@
 {% if page.on_site %}{% set designs = page.on_site.designs %}<section class="type-site" aria-labelledby="site-title"><div><h2 id="site-title">{{ t("type-on-site") }}</h2><p>{% if page.only_inside %}{{ t("type-site-inside") }}{% elif designs %}{{ t("type-site-has-design") }}{% else %}{{ t("type-site-no-design") }}{% endif %}</p>
   {% if designs %}<ul>{% for design in designs %}<li data-key="{{ design.page }}"><a class="link" href="{{ design.page }}">{{ t("type-site-change", name=design.title) }}</a> {{ status(design.state) }}</li>{% endfor %}</ul>{% endif %}</div>
   <div class="buttons">{% if page.on_site.may_design and not designs and not page.only_inside %}<form method="post" action="{{ page.page }}/design"><button class="button button-solid" data-make-design>{{ t("type-site-design") }}</button></form>{% endif %}
-  {% if page.on_site.may_list %}<form method="post" action="{{ page.page }}/list"><button class="button button-line" data-make-list>{{ t("type-site-list") }}</button></form>{% endif %}</div></section>{% endif %}
+  {% if page.on_site.list %}<a class="button button-line" href="{{ page.on_site.list }}">{{ t("type-site-listed") }}</a>{% elif page.on_site.may_list %}<form method="post" action="{{ page.page }}/list"><button class="button button-line" data-make-list>{{ t("type-site-list") }}</button></form>{% endif %}</div></section>{% endif %}
 <div class="notice without-script">{{ icon("info") }}<div><p>{{ t("type-needs-script") }}</p></div></div>
 {# Nobody can press what does nothing yet: types.js opens it once it hears them. #}
 <div class="type-frame" inert>

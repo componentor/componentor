@@ -192,7 +192,7 @@ export class Marks {
 
   refused(status, body) {
     const { editor } = this;
-    if ([0, 401, 403, 404, 429].includes(status)) {
+    if ([0, 401, 403, 404, 429, 507].includes(status)) {
       editor.saver.stop(status, body);
       return;
     }

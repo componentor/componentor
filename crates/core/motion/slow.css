@@ -1,0 +1,9 @@
+/* A picture that moves slower than the page. It's a little larger than its frame, and never moves further than that. */
+.m-frame { overflow: clip; border-radius: var(--round, var(--radius-m)); }
+@keyframes m-slow {
+  from { translate: 0 calc(var(--m-strength) * -4.5%); scale: calc(1 + var(--m-strength) * .1); }
+  to { translate: 0 calc(var(--m-strength) * 4.5%); scale: calc(1 + var(--m-strength) * .1); }
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) { .m-frame img { animation: m-slow linear both; animation-timeline: view(); } }
+}

@@ -371,6 +371,11 @@ pub async fn newest(person: Uuid, most: u64) -> laravel::Result<Vec<SiteName>> {
     newest_first(of_person(person), most).await
 }
 
+/// Those that have a site, newest first.
+pub async fn with_sites(person: Uuid, most: u64) -> laravel::Result<Vec<SiteName>> {
+    newest_first(of_person(person).filter(hosting::has_site()), most).await
+}
+
 async fn newest_first(names: Builder, most: u64) -> laravel::Result<Vec<SiteName>> {
     names
         .order_by(col("site_names.reserved_at").desc())

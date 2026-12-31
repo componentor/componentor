@@ -1,0 +1,13 @@
+{% extends "site::layouts.account" %}
+{% set wide = true %}
+{% block title %}Report a site{% endblock %}
+{% block content %}
+<p>Use this if a site at componentor.app breaks the law, tricks people, spreads malicious software, or has something that is yours. A person reads every report. The owner of the site isn’t told who wrote.</p>
+<form class="form" method="post" action="/report">
+  <label class="field"><span>The address of the site</span><input class="input" name="site" value="{{ page.typed.site or "" }}" required maxlength="300" placeholder="bakery.componentor.app" autocapitalize="none" autocomplete="off" spellcheck="false"></label>
+  <label class="field"><span>What is wrong?</span><textarea class="input" name="text" required rows="7" maxlength="{{ page.longest }}">{{ page.typed.text or "" }}</textarea></label>
+  <label class="field"><span>How can we reach you, if we need to ask something? You don’t have to say</span><input class="input" name="who" value="{{ page.typed.who if page.typed.who is not none else page.email or "" }}" maxlength="{{ page.longest_who }}" autocomplete="email"></label>
+  <button class="button button-solid" type="submit">Send the report</button>
+</form>
+<p>We keep what you write for 12 months after we’ve decided. If somebody is in danger, call the police first.</p>
+{% endblock %}

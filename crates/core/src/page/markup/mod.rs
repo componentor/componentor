@@ -16,6 +16,7 @@
 //! | `<heading …>…</heading>`, `<divider/>` | An element of ours. One from a pack has its name first: `<acme:note>`. |
 //! | `level="2"`, `ordered` | A setting. Without a value it's yes. What is left out is as it always starts. |
 //! | `style="gap: space.4; columns: 3"` | Its look on every width. `style.tablet` and `style.phone` are for narrower ones. |
+//! | `motion="seen: fade; each: true"` | How it moves: when it's seen, while somebody scrolls, and when they point at it. |
 //! | `id="k3v9x2m7qa"`, `version="1"` | Which element it is, and in which version. Both can be left out. |
 //! | `<b>`, `<i>`, `<a href="/about">`, `<br>` | Inside a text, such as that of a paragraph. |
 //! | `&amp;` `&lt;` `&gt;` `&quot;` `&nbsp;` `&#8217;` | Characters that would mean something else, or that can't be seen. |

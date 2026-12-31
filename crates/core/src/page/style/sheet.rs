@@ -9,7 +9,9 @@ use std::fmt::Write as _;
 use serde_json::{Map, Value as Json};
 
 use super::WIDTHS;
+use crate::Id;
 use crate::page::element::Definition;
+use crate::page::motion::Motion;
 
 /// The rules of a page that is being written.
 #[derive(Debug, Default)]
@@ -20,6 +22,8 @@ pub(in crate::page) struct Sheet<'a> {
     rules: [Vec<(String, String)>; WIDTHS.len()],
     /// What each class says, and for which width.
     known: BTreeMap<String, (usize, usize)>,
+    /// What moves.
+    motion: Motion,
 }
 
 impl<'a> Sheet<'a> {
@@ -56,11 +60,29 @@ impl<'a> Sheet<'a> {
                 continue;
             }
             let class = self.rule(index, *below, css);
-            if !classes.is_empty() {
-                classes.push(' ');
-            }
-            classes.push_str(&class);
+            add(&class, classes);
         }
+    }
+
+    /// The classes for how an element with this style moves.
+    pub fn motion(&mut self, definition: &Definition, style: &Map<String, Json>, classes: &mut String) {
+        let (names, css) = self.motion.of(definition, style);
+        let says = (!css.is_empty()).then(|| self.rule(0, None, css));
+        for name in names.into_iter().chain(says.as_deref()) {
+            add(name, classes);
+        }
+    }
+
+    /// The class for the picture of an entry that a browser lets grow into the one on another page. One on each page.
+    pub fn grow(&mut self, entry: Id, classes: &mut String) {
+        if let Some(class) = self.motion.grow(entry) {
+            add(&class, classes);
+        }
+    }
+
+    /// Whether something waits to be seen, which takes a script.
+    pub const fn waits(&self) -> bool {
+        self.motion.waits()
     }
 
     fn rule(&mut self, index: usize, below: Option<u32>, css: String) -> String {
@@ -83,12 +105,10 @@ impl<'a> Sheet<'a> {
     /// All of it, as CSS.
     pub fn finish(self) -> String {
         let mut css = String::new();
-        if !self.elements.is_empty() {
-            css.push_str("@layer elements{");
-            for own in self.elements.values() {
-                css.push_str(own);
-            }
-            css.push('}');
+        let mut elements: String = self.elements.values().copied().collect();
+        self.motion.write(&mut elements);
+        if !elements.is_empty() {
+            let _ = write!(css, "@layer elements{{{elements}}}");
         }
         if self.rules.iter().any(|rules| !rules.is_empty()) {
             css.push_str("@layer page{");
@@ -110,6 +130,14 @@ impl<'a> Sheet<'a> {
         }
         css
     }
+}
+
+/// One more class.
+fn add(class: &str, classes: &mut String) {
+    if !classes.is_empty() {
+        classes.push(' ');
+    }
+    classes.push_str(class);
 }
 
 /// What is said for one width about the property `name`, by the element itself, by the named style that it follows or from the

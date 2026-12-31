@@ -193,6 +193,7 @@ async fn choose(
     let chosen = can.iter().find(|one| Some(one.id) == account).or(can.first());
     let data = data! {
         typed, chosen => chosen.map(|one| one.id), answer, can, cannot, is_only_personal, domain => DOMAIN,
+        can_host => crate::hosting::may_make(person),
     };
     page(session, "new-name", data).await
 }

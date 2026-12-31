@@ -1,6 +1,6 @@
 //! Lists of entries.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde_json::{Map, Value as Json, json};
 
@@ -53,6 +53,8 @@ pub struct Find {
     pub search: Option<String>,
     /// Look for `search` in the texts on the page too, and say where it is.
     pub in_texts: bool,
+    /// Only entries with a list of the entries of this type on their page.
+    pub lists: Option<String>,
     /// The order.
     pub sort: Sort,
     /// How many, 1 to 100. 20 when nobody says.
@@ -212,6 +214,26 @@ pub(super) fn search_for(typed: &str) -> Result<Option<String>> {
         return Err(Error::Invalid("search for at most 200 characters".into()));
     }
     Ok(Some(text).filter(|text| !text.is_empty()))
+}
+
+/// Which entries belong in a list.
+struct Of<'a> {
+    /// The types of them.
+    types: BTreeSet<&'a str>,
+    /// The rest of what was asked for.
+    find: &'a Find,
+    /// Only those that the caller may see the history of.
+    with_history: bool,
+}
+
+impl<'a> Of<'a> {
+    fn one(find: &'a Find) -> Self {
+        Self {
+            types: BTreeSet::from([find.post_type.as_str()]),
+            find,
+            with_history: false,
+        }
+    }
 }
 
 /// Rows in the order of the list, read a few at a time.
@@ -391,6 +413,34 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         let access = self.access(caller).await?;
         access.check(Action::Find, &Subject::of_type(&find.post_type))?;
         post_type::find(self.storage, &find.post_type).await?;
+        self.listed(&access, Of::one(find)).await
+    }
+
+    /// The entries of all of these types that changed last, among those that the caller may see the history of. It takes as many
+    /// questions to the storage for a hundred types as for one, so nobody asks for each by itself. `find` is as for a
+    /// [`list`](Self::list), without its type.
+    ///
+    /// # Errors
+    ///
+    /// As [`list`](Self::list).
+    pub async fn newest(&self, caller: &Caller, types: &[&str], find: &Find) -> Result<Vec<FoundEntry>> {
+        let access = self.access(caller).await?;
+        for ty in types {
+            access.check(Action::Find, &Subject::of_type(ty))?;
+        }
+        if types.is_empty() {
+            return Ok(Vec::new());
+        }
+        let of = Of {
+            types: types.iter().copied().collect(),
+            find,
+            with_history: true,
+        };
+        Ok(self.listed(&access, of).await?.entries)
+    }
+
+    async fn listed(&self, access: &Access, of: Of<'_>) -> Result<Found> {
+        let find = of.find;
         let limit = page_size(find.limit)?;
         let (way, from) = way_and_place(find.after.as_deref(), find.before.as_deref())?;
         let search = find.search.as_deref().map(search_for).transpose()?.flatten();
@@ -402,12 +452,12 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
             Sort::Changed => "updated_at",
             Sort::Created => "created_at",
         };
-        let rows = if find.in_texts && search.is_some() {
+        let rows = if (find.in_texts && search.is_some()) || find.lists.is_some() {
             Rows::sparse
         } else {
             Rows::new
         };
-        let mut posts = rows(posts_query(&access, find, search), column, way, from);
+        let mut posts = rows(posts_query(access, &of, search), column, way, from);
         let mut drafts = rows(drafts_query(find, search), column, way, from);
         let (mut drafts_of_posts, mut posts_of_drafts) = (Others::new(Kind::Draft), Others::new(Kind::Post));
         drafts.done = find.sort == Sort::Created;
@@ -447,7 +497,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
                 drafts_of_posts.take(self.storage, place.1, &posts).await?
             };
             // An entry comes by twice when its working copy is newer than it, and counts at the later place.
-            let Some(entry) = self.found(&access, find, search, &post, draft).await? else {
+            let Some(entry) = self.found(access, &of, search, &post, draft).await? else {
                 continue;
             };
             if entries.iter().any(|shown| shown.id == entry.id) {
@@ -507,11 +557,12 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
     async fn found(
         &self,
         access: &Access,
-        find: &Find,
+        of: &Of<'_>,
         search: Option<&str>,
         record: &Record,
         draft: Option<Record>,
     ) -> Result<Option<FoundEntry>> {
+        let find = of.find;
         let post = Post::from_record(record)?;
         let subject = subject(&post);
         let right_status = match find.status {
@@ -519,7 +570,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
             None => post.status != PostStatus::Trash,
         };
         let right_language = find.language.as_ref().is_none_or(|language| post.language == *language);
-        if post.post_type != find.post_type
+        if !of.types.contains(post.post_type.as_str())
             || find.author.is_some_and(|author| post.author_id != Some(author))
             || !right_status
             || !right_language
@@ -530,13 +581,13 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         // Who can't see the working copy isn't told that there is one.
         let sees_changes = access.check(Action::History, &subject).is_ok();
         let draft = draft.filter(|_| sees_changes);
-        if find.changed && draft.is_none() {
+        if (find.changed && draft.is_none()) || (of.with_history && !sees_changes) {
             return Ok(None);
         }
-        // Only a search in the texts reads the page. One that can't be read has no texts to find anything in.
+        // Only a search for something on the page reads it. One that can't be read has nothing to find there.
         let in_texts = find.in_texts && search.is_some();
         let page = |fields: &Map<String, Json>| {
-            let page = fields.get(CONTENT).filter(|_| in_texts);
+            let page = fields.get(CONTENT).filter(|_| in_texts || find.lists.is_some());
             page.and_then(|page| Page::from_json(page, &self.elements).ok())
                 .unwrap_or_default()
         };
@@ -553,6 +604,11 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
                 }
             }
         };
+        if let Some(wanted) = &find.lists
+            && !page.lists().iter().any(|list| list.ty == *wanted)
+        {
+            return Ok(None);
+        }
         let mut found_in = None;
         if let Some(search) = search {
             if in_texts {
@@ -600,8 +656,13 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
 }
 
 /// The rows of `posts` that can be in the list. [`Content::found`] has the last word.
-fn posts_query(access: &Access, find: &Find, search: Option<&str>) -> Query {
-    let mut query = Query::new(Kind::Post).column_eq("type", Scalar::Text(find.post_type.clone()));
+fn posts_query(access: &Access, of: &Of<'_>, search: Option<&str>) -> Query {
+    let find = of.find;
+    let of_types = |types: &[&str]| Filter::In {
+        target: Target::Column("type".into()),
+        values: types.iter().map(|ty| Scalar::Text((*ty).to_owned())).collect(),
+    };
+    let mut query = Query::new(Kind::Post).filter(of_types(&of.types.iter().copied().collect::<Vec<_>>()));
     let status = |status: PostStatus, comparison| Filter::Compare {
         target: Target::Column("status".into()),
         comparison,
@@ -620,15 +681,24 @@ fn posts_query(access: &Access, find: &Find, search: Option<&str>) -> Query {
     if find.changed {
         query = query.filter(Filter::HasDraft(None));
     }
-    if !access.has(&roles::capability("edit_others", &find.post_type)) {
-        query = query.filter(Filter::Any(vec![
-            status(PostStatus::Publish, Comparison::Eq),
+    let (all, others): (Vec<&str>, Vec<&str>) = of
+        .types
+        .iter()
+        .partition(|ty| access.has(&roles::capability("edit_others", ty)));
+    if !others.is_empty() {
+        // Of those, what everybody can see and what is theirs. Only theirs have a history for them.
+        let mut seen = vec![
+            of_types(&all),
             Filter::Compare {
                 target: Target::Column("author_id".into()),
                 comparison: Comparison::Eq,
                 value: Scalar::Id(access.user()),
             },
-        ]));
+        ];
+        if !of.with_history {
+            seen.push(status(PostStatus::Publish, Comparison::Eq));
+        }
+        query = query.filter(Filter::Any(seen));
     }
     if let Some(search) = search {
         query = query.filter(Filter::Any(vec![
@@ -636,15 +706,32 @@ fn posts_query(access: &Access, find: &Find, search: Option<&str>) -> Query {
             Filter::HasDraft(Some(Box::new(contains(find, search)))),
         ]));
     }
+    if let Some(ty) = &find.lists {
+        query = query.filter(Filter::Any(vec![
+            names(ty),
+            Filter::HasDraft(Some(Box::new(names(ty)))),
+        ]));
+    }
     query
 }
 
-fn drafts_query(find: &Find, search: Option<&str>) -> Query {
-    let query = Query::new(Kind::Draft);
-    match search {
-        Some(search) => query.filter(contains(find, search)),
-        None => query,
+/// What has this name somewhere in its content.
+fn names(ty: &str) -> Filter {
+    Filter::MayContain {
+        column: FIELDS.into(),
+        text: ty.into(),
     }
+}
+
+fn drafts_query(find: &Find, search: Option<&str>) -> Query {
+    let mut query = Query::new(Kind::Draft);
+    if let Some(search) = search {
+        query = query.filter(contains(find, search));
+    }
+    if let Some(ty) = &find.lists {
+        query = query.filter(names(ty));
+    }
+    query
 }
 
 fn contains(find: &Find, text: &str) -> Filter {

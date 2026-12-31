@@ -89,7 +89,7 @@ pub(super) fn assert_safe_css(css: &str) {
                 property.bytes().all(|byte| byte.is_ascii_lowercase() || byte == b'-'),
                 "{property}"
             );
-            let is_plain = |byte: u8| byte.is_ascii_alphanumeric() || b"-#%.,()/ ".contains(&byte);
+            let is_plain = |byte: u8| byte.is_ascii_alphanumeric() || b"-#%.,()/* ".contains(&byte);
             assert!(!value.is_empty() && value.bytes().all(is_plain), "{value} in {css}");
         }
     }
@@ -101,7 +101,7 @@ fn our_own_elements_are_right_and_their_examples_can_be_put_on_a_page() {
     for language in ["en", "nb"] {
         let catalog = set.catalog("en", language);
         let elements = catalog["elements"].as_array().unwrap();
-        assert_eq!(elements.len(), 22);
+        assert_eq!(elements.len(), 23);
         for element in elements {
             let mut example = element["example"].clone();
             example["type"] = element["type"].clone();

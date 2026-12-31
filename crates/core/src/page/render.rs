@@ -10,11 +10,13 @@ use serde_json::{Map, Value as Json, json};
 
 use super::element::template::{Around, EMPTY, Node, Piece, Put, Tag, Test, When};
 use super::element::{About, Definition, HEADING, Kind, LIST_ITEM, LOGO, SECTION, Setting, Video, Wanted, closest};
+use super::motion;
 use super::site::{self, MenuWords};
 use super::style::{self, Sheet};
 use super::text::{Mark, MarkKind, Text};
 use super::value::{Scope, Values};
 use super::{BlockId, Element, Fetch, Look, Page, Placed, picture_html};
+use crate::Id;
 use crate::icons::{self, Icon};
 
 /// The most characters of a text in an outline.
@@ -34,6 +36,8 @@ pub struct Rendered {
     pub outside: Vec<String>,
     /// Whether there's a form that somebody can send.
     pub has_forms: bool,
+    /// The script that something on it needs, for a tag of its own. Empty when nothing does.
+    pub script: &'static str,
     /// What plugins are asked for, each thing once. Whoever can ask them does, and renders it again with the answers.
     pub wanted: Vec<Wanted>,
 }
@@ -80,6 +84,18 @@ impl OutlineItem {
     }
 }
 
+impl Rendered {
+    /// The class for the picture of `entry` where something else than the page shows it, such as above the title. None when it's
+    /// on the page already: only one can grow into the one on another page.
+    pub fn grow(&mut self, entry: crate::Id) -> Option<String> {
+        let (class, css) = motion::grown(entry);
+        (!self.css.contains(&css)).then(|| {
+            self.css.push_str(&css);
+            class
+        })
+    }
+}
+
 impl Element {
     /// This element by itself, as it is on a page. Its CSS is that of the page.
     pub(super) fn to_html(&self, look: &Look<'_>) -> String {
@@ -96,6 +112,8 @@ pub struct Together<'a> {
     sheet: Sheet<'a>,
     outside: BTreeSet<&'a str>,
     has_forms: bool,
+    /// Whether something waits to be seen. Not where somebody builds: there all of it is seen, and a button shows what moves.
+    waits: bool,
     wanted: BTreeMap<String, Wanted>,
 }
 
@@ -108,6 +126,7 @@ impl<'a> Together<'a> {
         for element in &page.root {
             writing.render(element, None);
         }
+        self.waits |= writing.sheet.waits() && !look.ids;
         self.has_forms |= writing.has_forms;
         self.wanted.extend(writing.wanted);
         self.outside.extend(writing.outside);
@@ -120,6 +139,7 @@ impl<'a> Together<'a> {
     pub fn finish(self) -> Rendered {
         Rendered {
             html: String::new(),
+            script: if self.waits { &motion::SCRIPT } else { "" },
             css: self.sheet.finish(),
             outside: self.outside.into_iter().map(str::to_owned).collect(),
             has_forms: self.has_forms,
@@ -711,6 +731,10 @@ impl<'a> Writing<'a> {
             let style = &subject.element.style;
             let named = self.look.styles.look_of(style.get(style::NAMED), &subject.element.ty);
             self.sheet.style(subject.definition, style, named, &mut classes);
+            self.sheet.motion(subject.definition, style, &mut classes);
+            if let Some(entry) = self.grows(subject.element) {
+                self.sheet.grow(entry, &mut classes);
+            }
         }
         if !classes.is_empty() {
             // The class of the element, the ones in its template and the hashes of its style: nobody writes them freely.
@@ -740,6 +764,14 @@ impl<'a> Writing<'a> {
         }
         self.html.push('>');
         (name, is_form)
+    }
+
+    /// The entry whose picture this is, when it grows into the one on another page.
+    fn grows(&self, element: &Element) -> Option<Id> {
+        if !self.look.grows || !element.shows_entry_picture() {
+            return None;
+        }
+        self.scope.entry.and_then(Values::listed).map(|entry| entry.id)
     }
 
     /// The value of an attribute, escaped.
@@ -808,6 +840,10 @@ impl<'a> Writing<'a> {
                 }
                 Some(Kind::Image) => {
                     let key = self.key(subject.element);
+                    let is_slow = motion::is_slow(subject.definition, &subject.element.style);
+                    if is_slow {
+                        self.html.push_str("<div class=\"m-frame\">");
+                    }
                     match subject.picture() {
                         // It's small, on every page, and in a link, where nothing can be stopped.
                         Some(placed) if subject.element.ty == LOGO => {
@@ -824,6 +860,9 @@ impl<'a> Writing<'a> {
                             self.at_once &= self.look.pictures.file(placed.id).is_none();
                         }
                         None => {}
+                    }
+                    if is_slow {
+                        self.html.push_str("</div>");
                     }
                 }
                 Some(Kind::Icon) => {

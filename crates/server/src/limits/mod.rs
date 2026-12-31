@@ -5,12 +5,14 @@
 //! |---|---|
 //! | `amounts` | counts calls and bytes in the database, so the limits hold for all copies of the server together |
 //! | `turns` | lets only a few calls of one person run at once. It guards this copy's own memory and connections, so each copy counts for itself |
+//! | `room` | keeps some of the disk free, so that a full one never stops the site in the middle of something |
 //! | `storage` | the site's storage, where each write counts |
 //!
 //! What a person does in the dashboard and what their tools do is counted apart. So a tool that has used up all it may
 //! never keeps its person from writing.
 
 mod amounts;
+mod room;
 mod storage;
 mod turns;
 
@@ -22,6 +24,7 @@ use componentor_core::access::{Caller, Through};
 use crate::changes::uuid;
 use amounts::Amount;
 pub use amounts::clean_up;
+pub use room::{May, Room};
 pub use storage::Counted;
 pub use turns::Turn;
 use turns::{Key, Line};

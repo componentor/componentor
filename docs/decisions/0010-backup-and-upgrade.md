@@ -56,7 +56,7 @@
     - If it's stopped halfway, the old site's clean-up deletes the pictures that came for nothing, after a day. The database that was made ready has everyone's data in it. The next program that starts there removes it.
     - It asks before it replaces a site with content. Where nobody can answer, it needs `--force`.
     - A picture in the storage is only replaced when it's damaged and the one in the backup isn't known to be. The damaged file is kept with the old site. Copies have no checksum in the database, so when two of the right size differ, the one from the backup is taken.
-11. **A backup from a newer version is refused, and one from an older version is brought up to date** before it's put in place. If that fails, nothing has changed.
+11. **A backup from a newer version is refused, and one from an older version is brought up to date** before it's put in place. If that fails, nothing has changed. The disk needs room for the new database, and for it once more only when there is something to bring up to date. *Changed on 2026-12-31:* it always asked for twice as much, so a hosted site (0011) that nearly filled its disk couldn't be brought back to a disk of the same size.
 12. **What was removed since the backup is there again:** people, roles, passkeys, passwords as they were then, and pictures. `restore` says so before it asks. Before 1.0, it should also list who came back (the founder's answer 2).
 
     **The 30 days of the trash start again at the restore.** Otherwise the first clean-up would empty the trash of an old backup before anybody could look into it.

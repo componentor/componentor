@@ -15,12 +15,13 @@ use super::outbox::Kind;
 use super::{Event, addresses};
 use crate::audit::Action;
 use crate::changes::describe;
+use crate::fair_names::{cases, complaints};
 use crate::notices::{self, Notice};
 use crate::organizations::ownership::{self, Mine};
 use crate::safety::{self, Period};
 use crate::session::now;
 use crate::sign_in::{Providers, apple};
-use crate::{bans, hosting, leaving, no_way_in, people, unused};
+use crate::{bans, hosting, leaving, no_way_in, people, site_names, staff, unused};
 
 /// Who it's from (Decision 3).
 pub(super) const FROM: &str = "account@componentor.com";
@@ -61,6 +62,10 @@ const ABOUT_SAFETY: &str = "You get this because your address belongs to a Compo
 const ABOUT_THE_ACCOUNT: &str = "You get this because you have a Componentor account. We only write about the safety of the account and important changes, so these emails can’t be switched off.";
 
 const ABOUT_AN_ORGANIZATION: &str = "You get this because you belong to this organization. We only write about it when it needs an owner, so these emails can’t be switched off.";
+
+const ABOUT_A_SITE: &str = "You get this because you can start, stop and delete this site. We only write when it’s stopped or deleted, so these emails can’t be switched off.";
+
+const ABOUT_A_REPORT: &str = "You get this because you work at Componentor.";
 
 impl Letter {
     /// As HTML, for whoever reads it like that.
@@ -137,6 +142,20 @@ pub(super) async fn write(kind: Kind, person: Uuid, address: &str, content: &str
             Some(last) => Ok(Some(about_unused(last, hosting::go_with(person).await?))),
             None => Ok(None),
         },
+        Kind::SiteStopped | Kind::SiteDeleted | Kind::SiteReported => {
+            let Ok(about) = content.parse::<Uuid>() else {
+                return Ok(None);
+            };
+            // Whoever is blocked learns what happens on the page about the block.
+            if bans::is_blocked(person).await? {
+                return Ok(None);
+            }
+            match kind {
+                Kind::SiteStopped => about_a_stopped_site(person, about).await,
+                Kind::SiteDeleted => about_a_deleted_site(person, about).await,
+                _ => about_a_report(person, about).await,
+            }
+        }
         Kind::Forget | Kind::Unblock => Ok(None),
     }
 }
@@ -437,6 +456,91 @@ fn about_the_end(mine: &Mine, sites: Vec<String>) -> Option<Letter> {
         why: ABOUT_AN_ORGANIZATION,
         home: address("/"),
     })
+}
+
+async fn about_a_stopped_site(person: Uuid, name: Uuid) -> laravel::Result<Option<Letter>> {
+    let Some(name) = site_names::find(person, name).await? else {
+        return Ok(None);
+    };
+    let Some(case) = name.frozen_in.or(name.released_in) else {
+        return Ok(None);
+    };
+    let why = cases::find(case).await?.and_then(|case| case.decision_reason);
+    let title = format!("We’ve stopped the site {}", name.name);
+    let mut parts = vec![text(
+        "Someone at Componentor has decided that the name of this site can’t be used at the moment, so nobody can open the site. Everything on it is still there.",
+    )];
+    if let Some(why) = why {
+        parts.push(Part::Strong("Why:".to_owned()));
+        parts.push(text(why));
+    }
+    parts.push(text(
+        "If you think that this is wrong, tell us why on the page below. We look at it again, and answer within 14 days.",
+    ));
+    parts.push(Part::Button {
+        text: "See what we decided",
+        address: address(&format!("/account/cases/{case}")),
+    });
+    Ok(Some(about_a_site(title, parts)))
+}
+
+async fn about_a_deleted_site(person: Uuid, name: Uuid) -> laravel::Result<Option<Letter>> {
+    let Some(name) = site_names::find(person, name).await? else {
+        return Ok(None);
+    };
+    // It can be back by now.
+    let deleted_at = hosting::of_name(name.id).await?.and_then(|site| site.deleted_at);
+    let Some(until) = deleted_at.map(|at| at + hosting::KEPT_FOR) else {
+        return Ok(None);
+    };
+    let title = format!("The site {} is deleted", name.name);
+    let parts = vec![
+        text(format!(
+            "Someone deleted it from an account that you have a part in, or you did it yourself. We keep a backup until {}, and until then it can be brought back as it was. After that we erase the backup, and nobody can bring it back.",
+            moment(until)
+        )),
+        Part::Strong("If this was meant, there’s nothing to do. If it wasn’t, bring the site back:".to_owned()),
+        Part::Button {
+            text: "Open the page of the site",
+            address: address(&format!("/account/names/{}", name.id)),
+        },
+    ];
+    Ok(Some(about_a_site(title, parts)))
+}
+
+fn about_a_site(title: String, parts: Vec<Part>) -> Letter {
+    Letter {
+        subject: title.clone(),
+        title,
+        parts,
+        why: ABOUT_A_SITE,
+        home: address("/"),
+    }
+}
+
+async fn about_a_report(person: Uuid, complaint: Uuid) -> laravel::Result<Option<Letter>> {
+    let complaint = complaints::find(complaint).await?;
+    let Some(complaint) = complaint.filter(|complaint| complaint.closed_at.is_none()) else {
+        return Ok(None);
+    };
+    if !staff::is_staff(person).await? || complaints::is_own(person, &complaint).await? {
+        return Ok(None);
+    }
+    let title = format!("Somebody has reported the site {}", complaint.name);
+    let parts = vec![
+        text("What they say is on the page of the report, where you also decide about it."),
+        Part::Button {
+            text: "Read the report",
+            address: address(&format!("/staff/complaints/{}", complaint.id)),
+        },
+    ];
+    Ok(Some(Letter {
+        subject: title.clone(),
+        title,
+        parts,
+        why: ABOUT_A_REPORT,
+        home: address("/"),
+    }))
 }
 
 fn about_notice(notice: Notice) -> Letter {

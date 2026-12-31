@@ -46,7 +46,7 @@ const PROBLEMS = {
   offline: ['offline-title', 'offline-text', 'try-again'], 'no-answer': ['not-saved', 'offline-kept', 'try-again'], 'signed-out': ['stopped-title', 'signed-out-here', 'sign-in-again', 'try-again'],
   'other-person': ['stopped-title', 'other-person-text', 'sign-in-again'],
   'may-not': ['stopped-title', 'may-not-text'], gone: ['stopped-title', 'gone-text'], 'in-trash': ['stopped-title', 'in-trash-text', 'try-again'],
-  failed: ['not-saved', 'save-failed-text', 'try-again'], 'too-much': ['not-saved', 'too-much-text', 'try-again'],
+  failed: ['not-saved', 'save-failed-text', 'try-again'], 'too-much': ['not-saved', 'too-much-text', 'try-again'], 'disk-full': ['disk-full-title', 'disk-full-kept', 'try-again'],
 };
 /** One of the drawings that every page of the dashboard has. */
 const use = (name) => ({ use: name });
@@ -113,7 +113,7 @@ class Builder extends HTMLElement {
     });
 
     this.frame = new Frame($('iframe', this), { heard: this.hears() });
-    const names = ['out', 'up', 'down', 'copy', 'remove', 'bold', 'italic', 'link', 'done', 'move', 'unknown', 'text-tools', 'add-before', 'add-after', 'from-none'];
+    const names = ['out', 'up', 'down', 'copy', 'remove', 'bold', 'italic', 'link', 'done', 'move', 'unknown', 'text-tools', 'add-before', 'add-after', 'from-none', 'play'];
     this.siteLook = await this.frame.open(data.address, { kinds: this.catalog.forFrame(), texts: Object.fromEntries(names.map((name) => [name, this.say(name)])), language: data.language });
     this.look = lookOf(this.siteLook);
     this.parts(this.look);
@@ -149,6 +149,8 @@ class Builder extends HTMLElement {
     this.early = null;
     for (const news of early) this.heard(news);
     if (await this.saver.bringBack()) toast(this.say('restored-text'));
+    // The title can be written in from when the page is seen, and that is before anybody hears it.
+    if (!this.saver.isStored()) this.saver.changed();
     this.toggleAttribute('data-ready', true);
     // Somebody pressed "Publish" where it couldn't be shown what there is to know about it.
     if (new URLSearchParams(location.search).has('publish')) {
@@ -280,6 +282,7 @@ class Builder extends HTMLElement {
     this.named = new Named({ ...common, design: this.design, edit, question: (what) => this.question(what), copyLook: () => this.copyText(false), lookLike: () => this.lookLike() });
     this.panel = new Panel($('.build-panel', this), {
       ...common,
+      play: (id) => this.frame.tell('play', { id }),
       pictures: this.library,
       choose: (id) => this.choose(id, 'panel'),
       waiting: this.waiting,
@@ -746,6 +749,11 @@ class Builder extends HTMLElement {
     return !root.length || root.some(({ type }) => type === SECTION);
   }
 
+  /** Whether something stands on the page as it is, with no section around it. */
+  isWhole(type) {
+    return [SECTION, 'core/content'].includes(type) || Boolean(this.catalog.kind(type)?.alone);
+  }
+
   /** Something new was pressed or dropped. Some of it has to be chosen first, such as a picture. */
   put({ type, section, value }, wanted) {
     const { catalog } = this;
@@ -778,7 +786,7 @@ class Builder extends HTMLElement {
   insert(blocks, wanted, { pictures } = {}) {
     let at = this.placeFor(blocks[0].type, wanted);
     if (!at) return null;
-    const isLoose = this.holderOf(at) === null && this.isOfSections && ![SECTION, 'core/content'].includes(blocks[0].type);
+    const isLoose = this.holderOf(at) === null && this.isOfSections && !this.isWhole(blocks[0].type);
     const all = isLoose ? [{ type: SECTION, slots: { default: blocks } }] : blocks;
     // Each new one is after the one before, so they are put there from the last.
     const edits = [...all].reverse().map((block) => ({ do: 'insert', block, at }));
@@ -830,7 +838,7 @@ class Builder extends HTMLElement {
     const { type } = this.book.find(id);
     const at = this.catalog.takes(null, type) || this.holderOf(wanted) !== null ? wanted : null;
     if (!at) return;
-    const isLoose = this.holderOf(at) === null && type !== SECTION && this.isOfSections;
+    const isLoose = this.holderOf(at) === null && !this.isWhole(type) && this.isOfSections;
     const edits = [{ do: 'move', block: id, at }];
     if (isLoose && this.book.ownerOf(id) !== null) edits.push({ do: 'wrap', blocks: [id], in: { type: SECTION } });
     if (this.book.edit(edits, { about: [id], by: 'move' })) {
@@ -1580,7 +1588,7 @@ class Builder extends HTMLElement {
     if (code === 'fields') return fields.map(({ label, message }) => this.say(message === 'is required' ? 'field-missing' : 'field-wrong', { field: label })).join(' ');
     const reasons = {
       needs_title: 'needs-title', above_unpublished: 'above-unpublished', in_trash: 'in-trash-first', overtaken: 'publish-again', read_again: 'publish-again', busy: 'publish-again',
-      refused: 'refused-text', signed_out: 'signed-out-here', other_person: 'other-person-text', not_found: 'gone-text', too_much: 'publish-wait', invalid: 'not-possible',
+      refused: 'refused-text', signed_out: 'signed-out-here', other_person: 'other-person-text', not_found: 'gone-text', too_much: 'publish-wait', disk_full: 'disk-full-text', invalid: 'not-possible',
     };
     return this.say(reasons[code] ?? (status ? 'publish-failed' : 'publish-offline'));
   }

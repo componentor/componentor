@@ -143,11 +143,26 @@ pub(crate) async fn tell_of_the_end(organization: Uuid, members: &[Uuid]) -> lar
     to_members(Kind::OrganizationEnds, organization, members).await
 }
 
-async fn to_members(kind: Kind, organization: Uuid, members: &[Uuid]) -> laravel::Result<()> {
+/// Tell these people that we have stopped the site with this name. In the transaction that decides it.
+pub(crate) async fn site_stopped(name: Uuid, people: &[Uuid]) -> laravel::Result<()> {
+    to_members(Kind::SiteStopped, name, people).await
+}
+
+/// Tell these people that somebody has deleted the site with this name. In the transaction that does it.
+pub(crate) async fn site_deleted(name: Uuid, people: &[Uuid]) -> laravel::Result<()> {
+    to_members(Kind::SiteDeleted, name, people).await
+}
+
+/// Tell staff that a visitor has reported a site. In the transaction that saves it.
+pub(crate) async fn site_reported(complaint: Uuid, staff: &[Uuid]) -> laravel::Result<()> {
+    to_members(Kind::SiteReported, complaint, staff).await
+}
+
+async fn to_members(kind: Kind, about: Uuid, people: &[Uuid]) -> laravel::Result<()> {
     if !Office::is_open().await? {
         return Ok(());
     }
-    outbox::add_for(kind, organization, members).await?;
+    outbox::add_for(kind, about, people).await?;
     outbox::send_after_commit().await
 }
 

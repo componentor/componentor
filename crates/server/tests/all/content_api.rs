@@ -407,6 +407,46 @@ async fn a_window_saves_once_and_for_one_person(app: Application) {
     client.refused("post", &path, wrong, (422, "invalid")).await;
 }
 
+/// A disk that is almost full takes nothing more, and says how to make room. What is written can still be taken
+/// down, until half of what is left for the rest of the site is used. Pictures can always be deleted, since that makes room.
+#[laravel::test]
+async fn a_disk_that_is_almost_full_takes_no_more_text(app: Application) {
+    use app::limits::Room;
+    use app::media::Space;
+
+    const WHOLE: u64 = 2_000_000_000;
+    let mut ann = crate::support::ann(&app).await;
+    let post = ann.api("/content/post", json!({ "title": "Bread" })).await;
+    let id = post["id"].as_str().unwrap().to_owned();
+    let with = |free| Room::on_a_disk_with(Space { free, whole: WHOLE });
+    app.swap(with(90_000_000));
+    let (status, answer) = ann.try_api("/content/post", json!({ "title": "More" })).await;
+    assert_eq!(
+        (status, answer["error"]["code"].as_str()),
+        (507, Some("disk_full")),
+        "{answer}"
+    );
+    let publish = format!("/entries/{id}/publish");
+    let (status, _) = ann.try_api(&publish, json!({ "version": post["version"] })).await;
+    assert_eq!(status, 507);
+    // Without scripts, the page says it.
+    let form = [("version", post["version"].as_str().unwrap())];
+    let sent = ann.post(&format!("/dashboard/entries/{id}/publish"), &form).await;
+    let page = ann.get(sent.header("location").unwrap()).await;
+    page.assert_see("The disk that the site is on is almost full");
+    ann.get("/dashboard").await.assert_ok();
+
+    let trash = format!("/entries/{id}/trash");
+    app.swap(with(49_000_000));
+    let (status, answer) = ann.try_api(&trash, json!({})).await;
+    assert_eq!(status, 507, "each version stays in the history: {answer}");
+    app.swap(with(51_000_000));
+    let (status, answer) = ann.try_api(&trash, json!({})).await;
+    assert_eq!(status, 200, "{answer}");
+    app.swap(with(110_000_000));
+    ann.api("/content/post", json!({ "title": "More" })).await;
+}
+
 /// Each thing that stands in the way of publishing has a code of its own, and the dashboard says it in words.
 #[laravel::test]
 async fn publishing_says_what_stands_in_the_way(app: Application) {

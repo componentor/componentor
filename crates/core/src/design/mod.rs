@@ -1,4 +1,4 @@
-//! The design of a site: the colors, fonts, sizes, room, corners and shadows that everything on it is made with (record
+//! The design of a site: the colors, fonts, sizes, room, corners, shadows and movement that everything on it is made with (record
 //! 0005, decision 20).
 //!
 //! Each is a token, with a group and a name: `color.accent`, `space.8`. The style of an element says which token it
@@ -41,6 +41,17 @@ const FAMILIES: [(&str, &str); 4] = [
     ("mono", "ui-monospace, \"SF Mono\", Menlo, Consolas, monospace"),
 ];
 
+/// What visitors see between two pages of the site: nothing, one that fades into the other, or that and the picture of an entry
+/// that grows into the one on its own page.
+const BETWEEN: [&str; 3] = [NOTHING, "fade", "grow"];
+pub(crate) const NOTHING: &str = "none";
+/// The most that something moves, in hundredths of what is usual.
+const MOST_STRENGTH: u64 = 300;
+/// The most milliseconds that a movement takes, and that it waits before that. Together with those that come one after another
+/// it's less than five seconds, so nothing needs a button that stops it (record 0005, decision 36).
+pub(crate) const MOST_SPEED: u64 = 1_500;
+pub(crate) const MOST_DELAY: u64 = 1_000;
+
 /// What the tokens of a group are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Group {
@@ -58,11 +69,19 @@ pub enum Group {
     Shadow,
     /// How wide what is in a section is.
     Width,
+    /// How much something moves.
+    Strength,
+    /// How long a movement takes.
+    Speed,
+    /// How long it waits before that.
+    Delay,
+    /// What is seen between two pages. It has one token, `pages.change`, that no element uses.
+    Pages,
 }
 
 impl Group {
     /// All of them.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 11] = [
         Self::Color,
         Self::Font,
         Self::Size,
@@ -70,7 +89,21 @@ impl Group {
         Self::Radius,
         Self::Shadow,
         Self::Width,
+        Self::Strength,
+        Self::Speed,
+        Self::Delay,
+        Self::Pages,
     ];
+
+    /// Those that the style of an element can use.
+    pub(crate) fn of_styles() -> impl Iterator<Item = Self> {
+        Self::ALL.into_iter().filter(|group| *group != Self::Pages)
+    }
+
+    /// Those that only say how something moves.
+    pub(crate) const fn is_of_motion(self) -> bool {
+        matches!(self, Self::Strength | Self::Speed | Self::Delay)
+    }
 
     /// Its name, as before the point in `color.accent`.
     #[must_use]
@@ -83,6 +116,10 @@ impl Group {
             Self::Radius => "radius",
             Self::Shadow => "shadow",
             Self::Width => "width",
+            Self::Strength => "strength",
+            Self::Speed => "speed",
+            Self::Delay => "delay",
+            Self::Pages => "pages",
         }
     }
 
@@ -92,7 +129,8 @@ impl Group {
 
     /// The names that every design has, with what they are before anyone changes them.
     fn standard(self) -> &'static [(&'static str, Token)] {
-        static ALL: LazyLock<[Vec<(&'static str, Token)>; 7]> = LazyLock::new(|| Group::ALL.map(Group::at_the_start));
+        static ALL: LazyLock<[Vec<(&'static str, Token)>; Group::ALL.len()]> =
+            LazyLock::new(|| Group::ALL.map(Group::at_the_start));
         &ALL[self as usize]
     }
 
@@ -173,6 +211,16 @@ impl Group {
             Self::Width => [("text", "43.5rem"), ("wide", "72rem")]
                 .map(|(name, long)| (name, length(long).map(Token::Length)))
                 .into(),
+            Self::Strength => [("little", 50), ("medium", 100), ("much", 200)]
+                .map(|(name, share)| (name, Some(Token::Share(share))))
+                .into(),
+            Self::Speed => [("quick", 200), ("calm", 500), ("slow", 900)]
+                .map(|(name, long)| (name, Some(Token::Time(long))))
+                .into(),
+            Self::Delay => [("none", 0), ("short", 150), ("long", 400)]
+                .map(|(name, long)| (name, Some(Token::Time(long))))
+                .into(),
+            Self::Pages => vec![("change", Some(Token::Between(0)))],
         };
         // Every one of them can be read, or the tests say so.
         all.into_iter()
@@ -202,6 +250,12 @@ enum Token {
         blur: Length,
         strength: u64,
     },
+    /// Hundredths of what is usual.
+    Share(u64),
+    /// Milliseconds.
+    Time(u64),
+    /// A place in [`BETWEEN`].
+    Between(usize),
 }
 
 impl Token {
@@ -246,6 +300,13 @@ impl Token {
                     strength: json["strength"].as_u64().filter(|strength| *strength <= 100)?,
                 })
             }
+            Group::Strength => json.as_u64().filter(|share| *share <= MOST_STRENGTH).map(Self::Share),
+            Group::Speed => json.as_u64().filter(|long| *long <= MOST_SPEED).map(Self::Time),
+            Group::Delay => json.as_u64().filter(|long| *long <= MOST_DELAY).map(Self::Time),
+            Group::Pages => {
+                let name = json.as_str()?;
+                BETWEEN.iter().position(|one| *one == name).map(Self::Between)
+            }
         }
     }
 
@@ -258,6 +319,10 @@ impl Token {
             }
             Group::Space | Group::Radius | Group::Width => "a length, such as \"1.5rem\" or \"12px\"",
             Group::Shadow => "{\"down\": \"4px\", \"blur\": \"14px\", \"strength\": 10}, with a strength from 0 to 100",
+            Group::Strength => "a whole number from 0 to 300, where 100 is as much as usual",
+            Group::Speed => "a whole number of milliseconds from 0 to 1500",
+            Group::Delay => "a whole number of milliseconds from 0 to 1000",
+            Group::Pages => "`none`, `fade` or `grow`",
         }
     }
 
@@ -271,6 +336,8 @@ impl Token {
             Self::Shadow { down, blur, strength } => {
                 json!({ "down": down.to_string(), "blur": blur.to_string(), "strength": strength })
             }
+            Self::Share(number) | Self::Time(number) => number.into(),
+            Self::Between(place) => BETWEEN[place].into(),
         }
     }
 
@@ -296,6 +363,14 @@ impl Token {
                 let part = Number(strength as f64 / 100.0);
                 write!(css, "0 {down} {blur} rgb(20 23 26/{part})")
             }
+            Self::Share(share) => {
+                #[expect(clippy::cast_precision_loss, reason = "it's at most 300")]
+                let part = Number(share as f64 / 100.0);
+                write!(css, "{part}")
+            }
+            Self::Time(long) => write!(css, "{long}ms"),
+            // It isn't in the CSS of the design.
+            Self::Between(_) => Ok(()),
         };
     }
 }
@@ -423,6 +498,9 @@ impl Design {
                 let Some(token) = Token::read(group, value) else {
                     return invalid(format!("`{group_name}.{name}` must be {}", Token::looks_like(group)));
                 };
+                if group == Group::Pages && !standard.iter().any(|(one, _)| one == name) {
+                    return invalid(format!("`{group_name}` of a design has only `change`"));
+                }
                 design.forget(group_name, name);
                 if standard.iter().any(|(one, was)| one == name && *was == token) {
                     design.changed.remove(&key);
@@ -531,6 +609,31 @@ impl Design {
         }
     }
 
+    /// What visitors see between two pages: `none`, `fade` or `grow`.
+    #[must_use]
+    pub fn between_pages(&self) -> &'static str {
+        match self.of(Group::Pages).first() {
+            Some((_, Token::Between(place))) => BETWEEN[*place],
+            _ => NOTHING,
+        }
+    }
+
+    /// Whether the picture of an entry grows into the one on its own page.
+    #[must_use]
+    pub fn pictures_grow(&self) -> bool {
+        self.between_pages() == "grow"
+    }
+
+    /// The token `strength.…` as a part of what is usual.
+    pub(crate) fn strength(&self, token: &str) -> Option<f64> {
+        let (_, wanted) = value::token(token).filter(|(group, _)| *group == Group::Strength.name())?;
+        match self.of(Group::Strength).into_iter().find(|(name, _)| name == wanted)?.1 {
+            #[expect(clippy::cast_precision_loss, reason = "it's at most 300")]
+            Token::Share(share) => Some(share as f64 / 100.0),
+            _ => None,
+        }
+    }
+
     /// How many pixels `text` is on the narrowest windows: a token, or a length of its own.
     pub(crate) fn pixels(&self, text: &str) -> Option<f64> {
         let length = |text: &str| Length::read(text)?.in_pixels();
@@ -552,7 +655,7 @@ impl Design {
     #[must_use]
     pub fn to_css(&self) -> String {
         let mut css = String::from(":root{");
-        for group in Group::ALL {
+        for group in Group::of_styles() {
             for (name, token) in self.of(group) {
                 let _ = write!(css, "--{}-{name}:", group.name());
                 token.write(&mut css);
@@ -593,7 +696,10 @@ mod tests {
         assert_eq!(design.to_json(), json!({}));
         let count = |group: &str| design.tokens()[group].as_array().unwrap().len();
         // Fewer would mean that one can't be read.
-        assert_eq!(Group::ALL.map(|group| count(group.name())), [10, 2, 9, 14, 4, 3, 2]);
+        assert_eq!(
+            Group::ALL.map(|group| count(group.name())),
+            [10, 2, 9, 14, 4, 3, 2, 3, 3, 3, 1]
+        );
         let css = design.to_css();
         for part in [
             ":root{--color-page:light-dark(#ffffff,#14171a);",
@@ -601,9 +707,50 @@ mod tests {
             "--size-4xl:clamp(2.375rem,1.9348rem + 1.9565vw,3.5rem);",
             "--space-8:2rem;",
             "--shadow-m:0 4px 14px rgb(20 23 26/.1);",
-            "--width-wide:72rem}",
+            "--width-wide:72rem;",
+            "--strength-little:.5;",
+            "--delay-long:400ms}",
         ] {
             assert!(css.contains(part), "{part} isn't in {css}");
+        }
+    }
+
+    #[test]
+    fn how_things_move_is_a_part_of_the_design_within_limits() {
+        let read = |json: Json| Design::from_json(&json);
+        let calm = read(json!({
+            "strength": { "medium": 150, "mine": 0 }, "speed": { "calm": 700 }, "delay": { "long": 1000 },
+            "pages": { "change": "grow" },
+        }))
+        .unwrap();
+        let css = calm.to_css();
+        for part in [
+            "--strength-medium:1.5;",
+            "--strength-mine:0;",
+            "--speed-calm:700ms;",
+            "--delay-long:1000ms",
+        ] {
+            assert!(css.contains(part), "{part} isn't in {css}");
+        }
+        assert!(!css.contains("pages"), "{css}");
+        assert!(calm.pictures_grow() && calm.between_pages() == "grow" && calm.has("strength.mine"));
+        assert_eq!(calm.strength("strength.medium"), Some(1.5));
+        assert_eq!(Design::from_json(&calm.to_json()).unwrap(), calm);
+        assert_eq!(
+            (Design::default().between_pages(), Design::default().pictures_grow()),
+            ("none", false)
+        );
+        for wrong in [
+            json!({ "speed": { "calm": 1501 } }),
+            json!({ "speed": { "calm": "500ms" } }),
+            json!({ "delay": { "long": 1001 } }),
+            json!({ "delay": { "long": -1 } }),
+            json!({ "strength": { "much": 301 } }),
+            json!({ "strength": { "much": 1.5 } }),
+            json!({ "pages": { "change": "spin" } }),
+            json!({ "pages": { "other": "fade" } }),
+        ] {
+            assert!(read(wrong.clone()).is_err(), "{wrong}");
         }
     }
 

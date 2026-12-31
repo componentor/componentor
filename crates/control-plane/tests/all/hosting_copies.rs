@@ -1,11 +1,11 @@
 //! Two copies of the app that change the same site at the same moment (record 0001, Decision 76, and record 0011).
 
 use crate::support::copies::with_two_copies;
-use crate::support::hosting::{HOSTING, name_id, report, work};
+use crate::support::hosting::{HOSTING, name_id, report, seen, work};
 use crate::support::providers::{ANN, Browser, honest};
 use crate::support::stand_in::SETTINGS;
 use app::session::hash;
-use componentor_hosting_wire::Wish;
+use componentor_hosting_wire::{State, Wish};
 use laravel::db::{self, col};
 use laravel::foundation::ApplicationBuilder;
 use laravel::testing::prelude::*;
@@ -62,6 +62,8 @@ async fn one_site_for_a_name_and_one_use_of_a_code() -> laravel::Result<()> {
             let now = wished.iter().find(|one| one.id == site).unwrap();
             assert_eq!(now.wish, Wish::Gone);
             assert!((2..=3).contains(&now.round), "{}", now.round);
+            // Its backup is erased, so it takes no room.
+            report(one, vec![seen(now, State::Nothing)]).await;
         }
         let logged = one
             .scope(async || {

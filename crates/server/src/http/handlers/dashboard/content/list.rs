@@ -109,6 +109,7 @@ impl Asked {
             },
             search: self.search.clone(),
             in_texts: false,
+            lists: None,
             sort: match self.sort.as_deref() {
                 None => Sort::Changed,
                 Some("created") => Sort::Created,

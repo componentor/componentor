@@ -128,13 +128,14 @@ pub fn files() -> impl Iterator<Item = &'static File> {
     [&ENTER, &CSS, &TOPICS_CSS, &JS, &GA, &FONT].into_iter().chain(&OTHERS)
 }
 
-/// In place of `/llms.txt` once there is something to download, or people can sign in with Apple.
-pub async fn for_ai_tools(facts: Option<Arc<Facts>>, has_apple: bool) -> Response {
+/// In place of `/llms.txt` once there is something to download, people can sign in with Apple, or we host sites.
+pub async fn for_ai_tools(facts: Option<Arc<Facts>>, has_apple: bool, has_hosting: bool) -> Response {
     let text = match facts {
         Some(facts) => facts.for_ai_tools(),
         None => include_str!("../../../public/llms.txt").to_owned(),
     };
     let text = if has_apple { with_apple(&text) } else { text };
+    let text = if has_hosting { with_hosting(&text) } else { text };
     text.with_headers([
         ("content-type", "text/plain; charset=utf-8"),
         ("cache-control", AN_HOUR),
@@ -146,6 +147,14 @@ pub async fn for_ai_tools(facts: Option<Arc<Facts>>, has_apple: bool) -> Respons
 fn with_apple(text: &str) -> String {
     text.replace("Google or GitHub sign-in", "Google, GitHub or Apple sign-in")
         .replace("Sign-in to componentor.com with Apple too. ", "")
+}
+
+/// When everyone with an account can have a site here.
+fn with_hosting(text: &str) -> String {
+    const NAMES: &str = "- Reserving a site name\n";
+    const SITES: &str =
+        "- Making a site with that name, which Componentor runs. It is a test, and free during the alpha\n";
+    text.replace(NAMES, &format!("{NAMES}{SITES}"))
 }
 
 pub async fn show(request: Request) -> laravel::Result<Response> {

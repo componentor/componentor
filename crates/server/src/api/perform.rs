@@ -152,6 +152,7 @@ impl Asked {
             },
             search: get("search"),
             in_texts: false,
+            lists: None,
             sort: match get("sort").as_deref() {
                 None | Some("changed") => Sort::Changed,
                 Some("created") => Sort::Created,

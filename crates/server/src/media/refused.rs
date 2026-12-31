@@ -216,6 +216,7 @@ impl Wrong {
             Self::Broken => "upload-broken",
             Self::NotFetched => "upload-not-fetched",
             Self::Core(Error::NoRoom { .. }) => "upload-no-room",
+            Self::Core(Error::DiskFull) => "disk-full-text",
             Self::Core(_) => return Ok(None),
         };
         Ok(Some(Said {

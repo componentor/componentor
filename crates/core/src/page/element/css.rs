@@ -26,7 +26,7 @@ const REFUSED: [&str; 13] = [
 
 /// The CSS on one line, without the space that only people need. With `class`, every rule must be about that. Our own elements
 /// come with the program, and a few of them have rules for what is around them, such as the menu that opens over a page.
-pub(super) fn read(css: &str, class: Option<&str>) -> Result<String, String> {
+pub(in crate::page) fn read(css: &str, class: Option<&str>) -> Result<String, String> {
     let lower = css.to_ascii_lowercase();
     if let Some(refused) = REFUSED.iter().find(|refused| lower.contains(**refused)) {
         return Err(format!("`{refused}` can't be in it"));

@@ -126,6 +126,25 @@ impl Color {
         }))
     }
 
+    /// This color with `part` of another over it, from 0 to 1. None when something behind one of them shines through.
+    pub(crate) fn under(self, other: Self, part: f64) -> Option<Self> {
+        let (Self([_, _, _, 255]), Self([_, _, _, 255])) = (self, other) else {
+            return None;
+        };
+        let mut mixed = self.0;
+        for (one, over) in mixed.iter_mut().zip(other.0).take(3) {
+            let sum = f64::from(*one).mul_add(1.0 - part, f64::from(over) * part);
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "it's between the two"
+            )]
+            let byte = sum.round().clamp(0.0, 255.0) as u8;
+            *one = byte;
+        }
+        Some(Self(mixed))
+    }
+
     /// How much two colors differ, from 1 to 21 (WCAG 2.2). None when something behind one of them shines through.
     pub(crate) fn contrast(self, other: Self) -> Option<f64> {
         let light = |Self([r, g, b, a]): Self| {

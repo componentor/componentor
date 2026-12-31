@@ -11,6 +11,8 @@
 - Menus for the header and the footer
 <!-- from 0.4.0 -->
 - A website builder: drag and drop, code and AI tools change the same page
+<!-- from 0.8.0 -->
+- Motion in the website builder: when something comes into view, while somebody scrolls, when they point at it and between pages. Whoever has asked for less motion gets none, and nothing is hidden when a script does not run
 <!-- always -->
 <!-- before 0.7.0 -->
 - Custom post types and fields, made by asking an AI tool
@@ -29,7 +31,11 @@
 <!-- before 0.5.0 -->
 - Finished pages without scripts. Each post and page has a title, a description, a canonical address and tags for sharing. There is no sitemap and no structured data yet
 <!-- from 0.5.0 -->
-- Finished pages without scripts. Each post and page has a title, a description, a canonical address, tags for sharing and structured data. The site has a sitemap and an llms.txt, and old addresses lead to the new ones
+- Each post and page has a title, a description, a canonical address, tags for sharing and structured data. The site has a sitemap and an llms.txt, and old addresses lead to the new ones
+<!-- before 0.8.0 -->
+- Finished pages without scripts
+<!-- from 0.8.0 -->
+- Finished pages, without scripts but for a few lines where something slides in
 <!-- always -->
 <!-- before 0.2.0 -->
 - Backup, restore and upgrade. Updating is done by hand for now

@@ -25,7 +25,7 @@ test('what is rarely shown is still what the dashboard says', () => {
 test('no address to download from is in the texts', () => {
   for (const page of PAGES) {
     const addresses = read(`${page}.md`).match(/https:\/\/[^\s)]+/g) ?? [];
-    const known = ['https://www.docker.com/products/docker-desktop/', 'https://claude.com/product/claude-code', 'https://your-site.example'];
+    const known = ['https://www.docker.com/products/docker-desktop/', 'https://claude.com/product/claude-code', 'https://developer.chrome.com/origintrials/', 'https://your-site.example'];
     expect(addresses.filter((one) => !known.includes(one))).toEqual([]);
   }
 });

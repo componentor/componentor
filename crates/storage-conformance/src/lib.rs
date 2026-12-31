@@ -348,6 +348,8 @@ macro_rules! for_each_type_case {
         $callback!(a_type_is_made_piece_by_piece);
         $callback!(what_is_taken_away_is_told_and_comes_back);
         $callback!(changes_to_types_are_undone);
+        $callback!(the_history_of_a_type_says_what_moved);
+        $callback!(many_types_are_one_list);
         $callback!(two_people_make_one_type);
         $callback!(posts_get_fields_too);
         $callback!(a_type_without_entries_is_deleted);

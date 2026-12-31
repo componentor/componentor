@@ -10,7 +10,7 @@ use componentor_store_laravel::LaravelStore;
 use laravel::str::Uuid;
 
 use super::amounts::{self, Amount};
-use super::{TOOL_WRITTEN, WRITTEN};
+use super::{Room, TOOL_WRITTEN, WRITTEN, room};
 use crate::changes::uuid;
 
 /// The size of a change besides what it says: its rows in the log.
@@ -67,6 +67,10 @@ impl Storage for Counted {
         let Some((amount, person)) = who else {
             return self.0.apply(changes).await;
         };
+        let room = laravel::resolve::<Room>().await.map_err(failed)?;
+        if !room.is_there(room::may(changes)).await.map_err(failed)? {
+            return Err(Error::DiskFull);
+        }
         let spent = match amounts::spend(amount, person, size(changes)).await.map_err(failed)? {
             Ok(spent) => spent,
             Err(too_many) => {

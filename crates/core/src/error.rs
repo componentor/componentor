@@ -69,6 +69,8 @@ pub enum Error {
         /// The most that they may take.
         most: u64,
     },
+    /// The disk that everything is on is almost full. Nothing was saved.
+    DiskFull,
     /// It has no address, and no title that one can be made from, so it can't be published.
     NeedsTitle,
     /// What it's under has no address yet, so it can't be published.
@@ -117,6 +119,10 @@ impl fmt::Display for Error {
                 f,
                 "there is no room for it: the pictures would take {needed} bytes, and this site has {most}. Delete \
                  some for good first"
+            ),
+            Self::DiskFull => f.write_str(
+                "there is no room left on the disk that the site is on, and nothing was saved. Delete pictures that \
+                 nobody needs and empty the trash first",
             ),
             Self::NeedsTitle => f.write_str("give it a title or a slug first, so that it gets an address"),
             Self::AboveUnpublished => {
@@ -189,6 +195,11 @@ mod tests {
                 Error::NoRoom { needed: 11, most: 10 },
                 "there is no room for it: the pictures would take 11 bytes, and this site has 10. Delete some for \
                  good first",
+            ),
+            (
+                Error::DiskFull,
+                "there is no room left on the disk that the site is on, and nothing was saved. Delete pictures that \
+                 nobody needs and empty the trash first",
             ),
             (
                 Error::NeedsTitle,

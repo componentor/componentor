@@ -6,6 +6,7 @@
 use std::fs::File;
 use std::io::{self, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use componentor_core::Error;
 use componentor_core::files::FilePath;
@@ -15,6 +16,7 @@ use laravel::db::{Connection, DatabaseManager};
 use laravel::str::uuid7;
 use sha2::{Digest as _, Sha256};
 use tokio::io::AsyncReadExt as _;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use super::archive::{About, Archive, Holds, Writer};
 use super::content;
@@ -69,8 +71,62 @@ pub struct Made {
     pub instead: Option<Instead>,
 }
 
-/// Make a backup. When this fails, there is none, and an earlier one with that name is as it was.
-pub async fn make(wanted: Wanted<'_>, say: Say<'_>) -> laravel::Result<Made> {
+/// A whole backup that has no name yet. Dropping it removes it.
+struct Written {
+    new: NewFile,
+    size: u64,
+    archive: Archive,
+    content: Option<content::Content>,
+    pictures: Pictures,
+    missing: Vec<FilePath>,
+    damaged: Vec<FilePath>,
+    unreadable: Vec<FilePath>,
+}
+
+/// Whose turn it is to have a backup sent. Each takes room on the disk for as long as it's made and fetched, so there's one
+/// at a time.
+#[derive(Debug)]
+pub struct Sending(Arc<Semaphore>);
+
+impl Default for Sending {
+    fn default() -> Self {
+        Self(Arc::new(Semaphore::new(1)))
+    }
+}
+
+impl Sending {
+    /// Until what this gives is dropped. Nothing when somebody else has it.
+    #[must_use]
+    pub fn take(&self) -> Option<OwnedSemaphorePermit> {
+        self.0.clone().try_acquire_owned().ok()
+    }
+}
+
+/// Make a backup for whoever reads it from the file that this gives, together with its size. It has no name, so it's gone
+/// when the file is closed, also when the program is killed.
+pub async fn make_to_send(wanted: Wanted<'_>) -> laravel::Result<(File, u64)> {
+    let written = write(&wanted, &mut |_| {}).await?;
+    let file = File::open(&written.new.partial.path)?;
+    Ok((file, written.size))
+}
+
+/// About how much room making a backup takes, in the folder that it goes to.
+pub async fn takes(db: &Connection) -> laravel::Result<u64> {
+    Ok(needs(stored::size(db).await?, &Pictures::of(db).await?))
+}
+
+/// The copy of the database is on the disk twice for a while.
+fn needs(database: u64, pictures: &Pictures) -> u64 {
+    let around = (pictures.count() as u64)
+        .saturating_mul(FOR_EACH_FILE)
+        .saturating_add(SPARE);
+    database
+        .saturating_mul(2)
+        .saturating_add(pictures.bytes)
+        .saturating_add(around)
+}
+
+async fn write(wanted: &Wanted<'_>, say: Say<'_>) -> laravel::Result<Written> {
     let (mut missing, mut damaged, mut unreadable) = (Vec::new(), Vec::new(), Vec::new());
     let new = NewFile::begin(wanted.to, wanted.overwrite)?;
     say(Step::Begun);
@@ -84,18 +140,11 @@ pub async fn make(wanted: Wanted<'_>, say: Say<'_>) -> laravel::Result<Made> {
         Some(_) => stored::size(wanted.db).await?,
         None => 0,
     };
-    // The copy of the database is on the disk twice for a while.
-    let needs = |pictures: &Pictures| {
-        let around = pictures.count() as u64 * FOR_EACH_FILE + SPARE;
-        size.saturating_mul(2)
-            .saturating_add(pictures.bytes)
-            .saturating_add(around)
-    };
     let mut pictures = Pictures::default();
     if wanted.database.is_none() {
         pictures = Pictures::of(wanted.db).await?;
     }
-    place::need_room(place::folder(wanted.to), needs(&pictures))?;
+    place::need_room(place::folder(wanted.to), needs(size, &pictures))?;
 
     let mut copy = None;
     let mut content = None;
@@ -115,7 +164,7 @@ pub async fn make(wanted: Wanted<'_>, say: Say<'_>) -> laravel::Result<Made> {
         let found = found.await;
         snapshot.close().await;
         pictures = found?;
-        place::need_room(place::folder(wanted.to), needs(&pictures) - size)?;
+        place::need_room(place::folder(wanted.to), needs(size, &pictures) - size)?;
         copy = Some(file);
     }
 
@@ -210,6 +259,30 @@ pub async fn make(wanted: Wanted<'_>, say: Say<'_>) -> laravel::Result<Made> {
     let size = written.metadata()?.len();
     let archive = tokio::task::spawn_blocking(move || Archive::check(written)).await??;
     say(Step::Checked);
+    Ok(Written {
+        new,
+        size,
+        archive,
+        content,
+        pictures,
+        missing,
+        damaged,
+        unreadable,
+    })
+}
+
+/// Make a backup. When this fails, there is none, and an earlier one with that name is as it was.
+pub async fn make(wanted: Wanted<'_>, say: Say<'_>) -> laravel::Result<Made> {
+    let Written {
+        new,
+        size,
+        archive,
+        content,
+        pictures,
+        missing,
+        damaged,
+        unreadable,
+    } = write(&wanted, say).await?;
     let newer = Newer {
         has: Likeness::of_archive(&archive, content),
         known: pictures,

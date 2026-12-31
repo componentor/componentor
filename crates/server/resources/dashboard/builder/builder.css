@@ -84,6 +84,8 @@ body:has(> .build) { overflow: hidden; }
 .build-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; align-items: end; gap: var(--space-3); min-width: 0; padding-bottom: var(--space-4); border-bottom: 1px solid var(--rule); }
 .build-fields:last-child { border: 0; }
 .build-fields > * { grid-column: span 2; } .build-fields > .is-half { grid-column: span 1; }
+.build-token-group { padding-top: var(--space-3); }
+.build-play { display: grid; justify-items: start; gap: var(--space-2); }
 .build-fields legend { padding: 0; margin-bottom: var(--space-2); font-weight: 550; }
 .build-fields .field-label { color: var(--soft); font-weight: 400; }
 .build-label { display: flex; align-items: center; gap: .375rem; min-height: 1.25rem; } .build-label > :first-child { min-width: 0; margin-inline-end: auto; }
@@ -155,7 +157,7 @@ button.build-color, button.build-color:hover { background: var(--panel); border-
 .build-tokens summary::after { content: ""; width: .4375rem; height: .4375rem; margin-inline: auto .375rem; border: solid var(--soft); border-width: 0 1.5px 1.5px 0; rotate: 45deg; transition: rotate var(--touch); } .build-tokens [open] > summary::after { rotate: 225deg; }
 .build-token { display: flex; align-items: center; gap: .375rem; min-height: var(--control); padding-block: .125rem; } .build-token .field-label { flex: 1; margin: 0; min-width: 0; overflow-wrap: anywhere; color: var(--soft); font-weight: 400; }
 .build-token[data-changed] .field-label::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: .375rem; border-radius: 50%; background: var(--you); vertical-align: .125em; }
-.build-token-part { display: grid; flex: 0 1 4.75rem; min-width: 0; } .build-token-part:has([type="color"]) { flex: none; } [data-token^="font."] { flex-wrap: wrap; } [data-token^="font."] .field-label { flex-basis: 100%; } .build-token-part:has(select) { flex: 1; } .build-token-part .input { width: 100%; padding-inline: .5rem; } .build-token-part small, small.build-token-part { color: var(--faint); font-size: .75rem; }
+.build-token-part { display: grid; flex: 0 1 4.75rem; min-width: 0; } .build-token-part:has([type="color"]) { flex: none; } :is([data-token^="font."], [data-token^="pages."]) { flex-wrap: wrap; } :is([data-token^="font."], [data-token^="pages."]) .field-label { flex-basis: 100%; } .build-token-part:has(select) { flex: 1; } .build-token-part .input { width: 100%; padding-inline: .5rem; } .build-token-part select.input { padding-inline-end: 1.75rem; } .build-token-part small, small.build-token-part { color: var(--faint); font-size: .75rem; }
 .build-token [type="color"] { width: 2.25rem; height: var(--control-small); padding: 2px; border: 1px solid var(--field); border-radius: var(--round-mark); background: none; cursor: pointer; }
 .build-token-heads { min-height: 0; } .build-token-heads small { width: 2.25rem; text-align: center; } .build-token-heads .build-back { visibility: hidden; }
 .build-token:not(.build-token-heads):has(small) { align-items: start; } .build-token:not(.build-token-heads):has(small) .field-label { padding-top: .5rem; } .build-token:has(small) > .build-back { margin-top: .5rem; }

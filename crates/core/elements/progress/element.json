@@ -1,0 +1,9 @@
+{
+  "type": "core/progress",
+  "version": 1,
+  "group": "layout",
+  "alone": true,
+  "icon": "M4 5h16M4 5h9v3H4ZM5 13h14M5 17h9",
+  "styles": ["line", "hiding"],
+  "example": {}
+}

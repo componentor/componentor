@@ -53,6 +53,9 @@ export const test = base.extend({
 export const forgetLostRequests = (problems) => problems.splice(0, Infinity, ...problems.filter((text) => !/net::ERR|NetworkError|Failed to load|Could not connect|establish a connection|due to access control/.test(text)));
 
 export const heading = (page, name) => expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+/** Before a page where a test waits for the window to choose a file. The tool begins to look for that window when somebody waits for
+ * it, and Chromium can open it before that: right after a page has opened, it was missed a third of the time. */
+export const choosesFiles = (page) => page.on('filechooser', () => {});
 export const press = (page, name) => page.getByRole('button', { name, exact: true }).click();
 /** Let the pointer go where the page doesn't hear it, as when something else takes it. `inside` is an element of the page or the frame. */
 export const unheard = (inside) => inside.evaluate(() => addEventListener('pointerup', (event) => event.stopImmediatePropagation(), { capture: true, once: true }));

@@ -16,7 +16,7 @@ What works today:
 - **Your fingerprint, and you're in.** A passkey takes the place of a password, and a password is there for devices that can't. Recovery codes let you back in. Changing how you sign in asks for it again, and guessing is stopped early.
 - **A website builder, built in.** Drag, write code or ask an AI tool: all three change the same page.
 - **It feels familiar.** Posts, pages, media, menus, users and settings are where you'd look for them.
-- **Light and fast.** One program, a download of under 40 MB for Linux, and under 20 MB of memory for an idle site there. Visitors get finished pages without scripts, with no caching add-on.
+- **Light and fast.** One program, a download of under 40 MB for Linux, and under 20 MB of memory for an idle site there. Visitors get finished pages with no caching add-on, and without scripts, but for a few lines where something slides in.
 - **Hard to break into.** Safe Rust rules out whole kinds of memory mistakes. Each uploaded picture is opened in a program of its own, access for AI tools runs out, and updates need two signatures.
 - **Easy to find.** Each post and page has a title, a description, a clean address, and tags for sharing and for its other languages.
 - **Plugins that do what you approve.** Each one runs in a sandbox of its own, and changes what the site does through actions, filters and checks. Email and Forms come with it. [Make one yourself](docs/plugins/README.md). There is no marketplace yet.

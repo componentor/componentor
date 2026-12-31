@@ -29,7 +29,7 @@ export default {
   expect: { timeout: 30_000 },
   workers: 1,
   reporter: 'list',
-  use: { ...devices['Desktop Chrome'], baseURL: `http://localhost:${PORT}`, actionTimeout: 30_000 },
+  use: { ...devices[process.env.HOSTING_TEST_BROWSER ?? 'Desktop Chrome'], baseURL: `http://localhost:${PORT}`, actionTimeout: 30_000 },
   webServer: [
     {
       command: 'cargo run --example stand_in -- migrate:fresh --force && cargo run --example stand_in',
@@ -67,6 +67,7 @@ export default {
         HOSTING_IMAGE: image,
         HOSTING_ASKS: `http://localhost:${PORT}`,
         HOSTING_KEY: process.env.HOSTING_KEY,
+        HOSTING_BACKUP_KEY: randomBytes(32).toString('hex'),
         HOSTING_FOLDER: join(process.env.HOSTING_FOLDER, 'backups'),
         HOSTING_SITE_ADDRESS: 'http://localhost:{port}',
         HOSTING_SIGN_IN_FROM: `http://localhost:${PORT}`,

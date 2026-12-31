@@ -152,6 +152,31 @@ async fn a_plugin_is_sent_seen_approved_and_removed(app: Application) {
 
 /// A link in an email can let somebody in, so whoever sends them is no small thing.
 #[laravel::test]
+async fn a_server_with_only_ours_says_so_instead_of_asking_for_a_file(app: Application) {
+    let world = World::new();
+    let mut plugins = world.plugins("one");
+    plugins.only_ours = true;
+    app.swap(plugins);
+    let mut ann = ann(&app).await;
+    ann.sign_in().await;
+    let page = ann.get(PAGE).await;
+    page.assert_ok()
+        .assert_see("only the plugins that come with Componentor")
+        .assert_dont_see("type=\"file\"");
+    let theirs = made(
+        &manifest("small", "1.0.0", &[]),
+        &code("1.0.0"),
+        Some(&SecretKey::make("theirs")),
+    );
+    send(&mut ann, &theirs.to_archive()).await;
+    let says = says(&mut ann).await;
+    assert!(
+        says.contains("This server only runs the plugins that come with Componentor"),
+        "{says}"
+    );
+}
+
+#[laravel::test]
 async fn whoever_sends_the_emails_is_looked_at_twice(app: Application) {
     let world = World::new();
     app.swap(world.plugins("one"));

@@ -1,0 +1,9 @@
+{# The whole site as one file. #}
+{% extends "server::dashboard.inside" %}
+{% from "server::dashboard.parts" import icon, settings_tabs %}
+{% set here = "/dashboard/settings" %}{% set trail = [(t("menu-settings"), "/dashboard/settings"), (t("whole-site"), "")] %}
+{% block title %}{{ t("whole-site") }}{% endblock %}
+{% block content %}<div class="page">{{ settings_tabs("copy") }}<h1>{{ t("whole-site") }}</h1><p>{{ t("whole-site-text") }}</p>
+{% if page.can %}<div class="notice">{{ icon("info") }}<div><p>{{ t("whole-site-has") }}</p></div></div>
+<form class="form" method="post" action="/dashboard/settings/copy"><div class="form-end"><button class="button button-solid">{{ t("whole-site-download") }}</button></div><p class="help">{{ t("whole-site-takes") }}</p></form>
+{% else %}<div class="notice">{{ icon("info") }}<div><p>{{ t("whole-site-other") }}</p></div></div>{% endif %}</div>{% endblock %}

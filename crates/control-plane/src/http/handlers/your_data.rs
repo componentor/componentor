@@ -35,11 +35,13 @@ pub async fn details(session: Session) -> laravel::Result<Response> {
     let addresses = details::addresses(person.id).await?;
     // The provider may have another address for that login by now.
     let is_listed = addresses.contains(&person.email);
-    let terms = terms::accepted(person.id).await?.into_iter().next();
+    let (for_hosting, terms): (Vec<_>, Vec<_>) =
+        (terms::accepted(person.id).await?.into_iter()).partition(terms::Accepted::is_for_hosting);
+    let (terms, for_hosting) = (terms.into_iter().next(), for_hosting.into_iter().next());
     let terms_are_current = terms.as_ref().is_some_and(terms::Accepted::is_current);
     let data = data! {
         id => person.id, name => person.name, email => person.email, addresses, is_listed, longest => LONGEST_NAME,
-        terms, terms_are_current, has_notices => notices::are_any().await?,
+        terms, terms_are_current, for_hosting, has_notices => notices::are_any().await?,
     };
     page(&session, "details", data).await
 }

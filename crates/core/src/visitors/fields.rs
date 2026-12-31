@@ -249,6 +249,9 @@ impl Saying<'_> {
             FieldType::Group(fields) => {
                 if let Some(values) = value.as_object() {
                     self.put_all(fields, values, &format!("{name}."), into);
+                    if fields.iter().any(|field| is_there(field, &name, into)) {
+                        into.insert(name, Value::Text(field.label.clone()));
+                    }
                 }
             }
             FieldType::Repeater { fields, .. } => {
@@ -282,6 +285,21 @@ impl Saying<'_> {
         page.send_links_on(self.sent_on);
         Value::Formatted(page)
     }
+}
+
+/// Whether `found` has something to show of a field in the group with this name. A no isn't anything to show, and neither is an
+/// empty list.
+fn is_there(field: &Field, group: &str, found: &BTreeMap<String, Value>) -> bool {
+    let name = format!("{group}.{}", field.name);
+    let name = match field.ty {
+        FieldType::TrueFalse => format!("{name}.label"),
+        _ => name,
+    };
+    found.get(&name).is_some_and(|value| match value {
+        Value::Text(text) => !text.trim().is_empty(),
+        Value::Rows(rows) => !rows.is_empty(),
+        _ => true,
+    })
 }
 
 /// Something made up in each of these, for whoever makes a design before anybody has written an entry: a text says the name of

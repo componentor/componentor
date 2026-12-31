@@ -5,7 +5,10 @@ use laravel::config::config;
 use laravel::prelude::*;
 
 use super::assets::ASSETS;
-use crate::legal::{self, Edition, TERMS, TERMS_IN_NORWEGIAN};
+use crate::config::hosting::Hosting;
+use crate::legal::{
+    self, Edition, HOSTING_TERMS, HOSTING_TERMS_IN_NORWEGIAN, HOSTING_VERSION, TERMS, TERMS_IN_NORWEGIAN,
+};
 
 /// The text at this address, as it applies today.
 pub async fn show(request: Request) -> laravel::Result<Response> {
@@ -17,7 +20,27 @@ pub async fn show(request: Request) -> laravel::Result<Response> {
         .then(|| edition.version());
     let before = legal::before(address, &config());
     let seo = legal::seo(address);
-    let page = data! { text, version, before };
+    let for_hosting = match address {
+        TERMS => Some(HOSTING_TERMS),
+        TERMS_IN_NORWEGIAN => Some(HOSTING_TERMS_IN_NORWEGIAN),
+        _ => None,
+    };
+    let for_hosting = for_hosting.filter(|_| config().section::<Hosting>().is_for_everyone());
+    let page = data! { text, version, before, for_hosting };
+    Ok(view(
+        "site::account.legal",
+        data! { assets => &*ASSETS, lang => text.lang, page, seo },
+    )
+    .render()?
+    .into_response())
+}
+
+/// The terms for sites that we host, while there is hosting.
+pub async fn for_hosting(request: Request) -> laravel::Result<Response> {
+    let address = request.uri().path();
+    let text = legal::for_hosting(address).or_abort(404)?;
+    let seo = legal::seo(address);
+    let page = data! { text, version => HOSTING_VERSION.to_string() };
     Ok(view(
         "site::account.legal",
         data! { assets => &*ASSETS, lang => text.lang, page, seo },

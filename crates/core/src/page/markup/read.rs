@@ -8,7 +8,8 @@ use super::Lines;
 use super::write::{is_in_name, tag};
 use super::{MAX_TEXT, Places};
 use crate::page::element::{DEFAULT_SLOT, Definition, Elements, Kind};
-use crate::page::style::{self, Takes};
+use crate::page::motion::{self, MOTION};
+use crate::page::style::{self, Property, Takes};
 use crate::page::text::{Mark, MarkKind, Text};
 use crate::page::value::FROM;
 use crate::page::{BlockId, MAX_DEPTH, MAX_ELEMENTS, Page, Reading, too_deep};
@@ -18,8 +19,21 @@ use crate::{Error, Result};
 /// The widths of a style, with the attribute for each.
 pub(super) const NARROWER: [(&str, &str); 3] =
     [("base", "style"), ("tablet", "style.tablet"), ("phone", "style.phone")];
+/// Those, and what is said about how something moves, which is for all of them.
+pub(super) fn parts() -> impl Iterator<Item = (&'static str, &'static str)> {
+    NARROWER.into_iter().chain([(MOTION, MOTION)])
+}
+
+/// What can be said in one of them about an element of this kind. `None` when nobody knows it.
+pub(super) fn takes(part: &str, definition: Option<&Definition>) -> Option<Vec<&'static Property>> {
+    let definition = definition?;
+    Some(match part {
+        MOTION => motion::taken_by(definition),
+        _ => definition.properties.clone(),
+    })
+}
 /// The attributes that aren't settings.
-pub(super) const RESERVED: &[&str] = &["called", "id", "named", "style", "version"];
+pub(super) const RESERVED: &[&str] = &["called", "id", "motion", "named", "style", "version"];
 
 /// An element in the text.
 #[derive(Debug)]
@@ -703,15 +717,19 @@ fn no_text(open: Option<Open<'_>>, is_after: bool) -> String {
 
 /// Put an attribute where it belongs.
 fn attribute(node: &mut Node, definition: Option<&Definition>, at: usize, name: &str, value: Value) -> Read<()> {
-    if let Some((width, _)) = NARROWER.iter().find(|(_, attribute)| *attribute == name) {
+    if let Some((width, _)) = parts().find(|(_, attribute)| *attribute == name) {
         match value {
             Value::Text(text) => {
-                let style = read_style(&text, definition).map_err(|says| Wrong { at, says })?;
+                let style =
+                    read_style(&text, takes(width, definition).as_deref()).map_err(|says| Wrong { at, says })?;
                 if !style.is_empty() {
-                    node.style.insert((*width).into(), style.into());
+                    node.style.insert(width.into(), style.into());
                 }
             }
             Value::Json(Json::Object(all)) if name == "style" => node.style.extend(all),
+            Value::Json(_) if name == MOTION => {
+                return wrong(at, "motion looks like `motion=\"seen: fade; speed: speed.slow\"`");
+            }
             Value::Json(_) => return wrong(at, "a style looks like `style=\"gap: space.4; columns: 3\"`"),
         }
         return Ok(());
@@ -768,7 +786,7 @@ fn attribute(node: &mut Node, definition: Option<&Definition>, at: usize, name: 
 /// The properties in `gap: space.4; columns: 3`.
 pub(super) fn read_style(
     text: &str,
-    definition: Option<&Definition>,
+    takes: Option<&[&'static Property]>,
 ) -> std::result::Result<Map<String, Json>, String> {
     let mut style = Map::new();
     for part in text.split(';').map(str::trim).filter(|part| !part.is_empty()) {
@@ -783,10 +801,7 @@ pub(super) fn read_style(
         }
         let quoted = value.strip_prefix('\'').and_then(|value| value.strip_suffix('\''));
         for name in style::single(&name.as_str()) {
-            let property = definition.and_then(|definition| {
-                let mut all = definition.properties.iter();
-                all.find(|property| property.name == *name)
-            });
+            let property = takes.and_then(|takes| takes.iter().find(|property| property.name == *name));
             let is_text = property.is_some_and(|property| !matches!(property.takes, Takes::Number { .. } | Takes::Yes));
             let json = match (quoted, serde_json::from_str::<Json>(value)) {
                 (Some(quoted), _) => quoted.into(),

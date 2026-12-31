@@ -1046,6 +1046,59 @@ async fn a_tool_builds_with_elements_and_the_sites_own_design(app: Application) 
     ann.api(&at, json!({ "version": version, "edits": free })).await;
 }
 
+/// Motion is a part of the page like any other: the same through the API, as text and from a tool, and undone like the rest
+/// (record 0005, decision 36).
+#[laravel::test]
+async fn motion_is_the_same_whichever_way_it_comes(app: Application) {
+    shelf(&app);
+    let mut ann = ann(&app).await;
+    let page = ann.write("page", "Bread", "Rye and wheat").await;
+    let claude = Tool::connect(&mut ann, &USUAL).await;
+    let (id, block) = (&page["id"], &first(&page)["id"]);
+    let motion = json!({ "seen": "from-below", "speed": "speed.slow" });
+    let as_text = "motion=\"seen: from-below; speed: speed.slow\"";
+
+    // What there is to choose from is told where the element is.
+    let about = claude.call("list_elements", json!({ "element": "paragraph" })).await;
+    let choices = about["motion"]["seen"].as_array().unwrap();
+    assert!(choices.contains(&json!("from-below")), "{about}");
+    assert_eq!(about["motion"]["speed"], "speed.…");
+    assert!(claude.call("list_elements", json!({ "element": "progress" })).await["motion"].is_null());
+    let design = claude.call("get_design", json!({})).await;
+    assert!(design.to_string().contains("speed.slow"), "{design}");
+
+    let at = format!("/entries/{}/edits", id.as_str().unwrap());
+    let set = |motion: &Value| json!([{ "do": "set_style", "block": block, "style": { "motion": motion } }]);
+    let by_api = ann
+        .api(&at, json!({ "version": page["version"], "edits": set(&motion) }))
+        .await;
+    assert_eq!(first(&by_api["entry"])["style"]["motion"], motion);
+    let text = claude.call("get_content", json!({ "id": id, "view": "text" })).await;
+    let written = text["text"].as_str().unwrap().to_owned();
+    assert!(written.contains(as_text), "{text}");
+
+    // A tool takes it away, puts it back as text, and takes that back.
+    let none = json!({ "id": id, "version": text["version"], "edits": set(&Value::Null) });
+    claude.call("edit_content", none).await;
+    let still = claude.call("get_content", json!({ "id": id, "view": "text" })).await;
+    assert!(!still["text"].as_str().unwrap().contains("motion"), "{still}");
+    let whole = json!({ "id": id, "version": still["version"], "text": written });
+    claude.call("write_page", whole).await;
+    let now = claude.call("get_content", json!({ "id": id, "view": "page" })).await;
+    assert_eq!(first(&now)["style"]["motion"], motion);
+    let changes = claude.call("list_changes", json!({ "id": id })).await;
+    let change = json!({ "id": id, "change": changes["changes"][0]["change"] });
+    claude.call("undo_changes", change).await;
+    let undone = claude.call("get_content", json!({ "id": id, "view": "page" })).await;
+    assert!(first(&undone)["style"]["motion"].is_null(), "{undone}");
+
+    // Only with the speeds that the site has, as with colors, and never something that isn't there.
+    for wrong in [json!({ "seen": "fade", "speed": "123ms" }), json!({ "seen": "spin" })] {
+        let edit = json!({ "id": id, "version": undone["version"], "edits": set(&wrong) });
+        claude.try_call("edit_content", edit).await.unwrap_err();
+    }
+}
+
 /// Record 0005, step 6: with a permission of its own, a tool makes the header and the footer with the same tools as pages.
 #[laravel::test]
 async fn a_tool_works_on_templates_when_it_was_given_that(app: Application) {

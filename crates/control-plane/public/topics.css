@@ -351,7 +351,7 @@
 .whole-box .ui-top b { font: 500 .9375rem/1.5 var(--mono); }
 .scale { display: grid; grid-template-columns: 1fr auto; gap: .75rem 1rem; }
 .scale-bar { grid-column: 1 / -1; height: clamp(4.5rem, 10vw, 7rem); border-radius: 12px; background: var(--block); overflow: clip; }
-.scale-bar i { display: block; width: calc(100% * 15 / 512); height: 100%; background: var(--text); }
+.scale-bar i { display: block; width: calc(100% * 16 / 512); height: 100%; background: var(--text); }
 .scale-all { text-align: right; }
 .scale b { display: block; font-size: 1.375rem; font-weight: 500; letter-spacing: -.025em; line-height: 1.2; }
 .scale span { color: var(--soft); font-size: .9375rem; }

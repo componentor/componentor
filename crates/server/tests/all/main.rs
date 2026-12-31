@@ -58,6 +58,7 @@ mod races;
 mod screens;
 mod search;
 mod setup;
+mod site_copy;
 mod start;
 mod storage;
 mod support;

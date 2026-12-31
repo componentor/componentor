@@ -244,9 +244,7 @@ impl<'a> Staged<'a> {
             stuck: Vec::new(),
             is_unsure,
         };
-        // Bringing it up to date can make it larger.
-        let room = database.size.saturating_mul(2).saturating_add(SPARE);
-        place::need_room(place::folder(place), room)?;
+        place::need_room(place::folder(place), database.size.saturating_add(SPARE))?;
         say(Step::Begun);
 
         unpack(archive, database, &staged.ready)
@@ -266,7 +264,8 @@ impl<'a> Staged<'a> {
         staged.compare(&pictures).await?;
         if let Some(folder) = files.folder()? {
             let sizes = staged.needed.iter().map(|needed| needed.picture.entry.size);
-            place::need_room(&folder, sizes.fold(room, u64::saturating_add))?;
+            // The database is there already.
+            place::need_room(&folder, sizes.fold(SPARE, u64::saturating_add))?;
         }
         say(Step::PicturesCompared);
         Ok(staged)
@@ -288,6 +287,12 @@ impl<'a> Staged<'a> {
         }
         if let Some(problem) = migrator.too_old().await? {
             return Err(laravel::Error::msg(problem));
+        }
+        // That can make a table anew, and so need room for all of it once more. Without anything to do, a site can be put
+        // back on a disk that it nearly fills.
+        if !migrator.plan_forward(None).await?.migrations.is_empty() {
+            let size = std::fs::metadata(&self.ready)?.len();
+            place::need_room(place::folder(&self.ready), size.saturating_add(SPARE))?;
         }
         migrator
             .forward(None, &mut |line| say(Step::Migrating(line)))

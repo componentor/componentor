@@ -309,6 +309,16 @@ impl Form {
             .collect()
     }
 
+    /// The list that each field and kind of row is in, by its id. From the top, so those of one list are in their order.
+    pub fn lists(&self) -> Vec<(String, String)> {
+        let all = self.walk().into_iter();
+        all.filter_map(|(place, row)| {
+            let id = row.get(ROW_ID)?.as_str()?.to_owned();
+            Some((id, rows::split(&place).0.to_owned()))
+        })
+        .collect()
+    }
+
     /// The ids of every field and kind of row, from the top.
     pub fn ids(&self) -> impl Iterator<Item = &str> {
         self.walk().into_iter().filter_map(|(_, row)| row.get(ROW_ID)?.as_str())

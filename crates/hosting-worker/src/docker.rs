@@ -9,6 +9,7 @@ use tokio::process::Command;
 use tokio::time::{sleep, timeout};
 
 use crate::folder::{BACKUP, Card, Folder};
+use crate::parts::{self, Parts};
 use crate::settings::Template;
 use crate::{Driver, Found, HasBackup, Result, Site, Trouble, Uuid, While as _, lost};
 
@@ -32,13 +33,11 @@ struct Thing {
 }
 
 /// What every site runs with, whatever it is for.
-const FENCES: [&str; 11] = [
+const FENCES: [&str; 9] = [
     "--read-only",
     "--cap-drop=ALL",
     "--security-opt=no-new-privileges",
     "--user=65532:65532",
-    "--memory=512m",
-    "--memory-swap=512m",
     "--cpus=1",
     "--pids-limit=256",
     "--log-opt=max-size=10m",
@@ -97,6 +96,9 @@ impl Docker {
     fn container(&self, site: &Site, card: &Card, volume: &str, how: &[&str]) -> Result<Command> {
         let mut call = docker(["container", "run"]);
         call.args(how).args(FENCES).args(self.labels(site));
+        for limit in ["--memory", "--memory-swap"] {
+            call.arg(format!("{limit}={}m", self.template.memory_megabytes));
+        }
         call.arg(format!("--volume={volume}:/app/storage"));
         call.args(["--env=APP_KEY"]).env("APP_KEY", self.folder.key(site.id)?);
         for (name, value) in self.template.settings_of(site, card.port) {
@@ -144,18 +146,22 @@ impl Docker {
         Ok(things.collect())
     }
 
+    /// The image that a site's own things are read and written with.
+    fn image<'a>(&'a self, card: &'a Card) -> &'a str {
+        card.image.as_deref().unwrap_or(&self.template.image)
+    }
+
     /// Put the backup into a volume. The program checks all of it first.
     async fn restore_into(&self, site: &Site, card: &Card, volume: &str) -> Result<()> {
         self.make_volume(site, volume).await?;
         let mut call = self.container(site, card, volume, &["--rm", "--interactive", "--network=none"])?;
         let backup = std::fs::File::open(self.folder.backup(site.id)).when("opening a backup")?;
-        call.args([&self.template.image, "restore", "-", "--force"])
-            .stdin(backup);
+        call.args([self.image(card), "restore", "-", "--force"]).stdin(backup);
         run(call, FOR_BACKUPS).await.map(drop)
     }
 
     /// Make a backup, and restore it into an empty place to see that all of it is there.
-    async fn back_up(&self, site: &Site, card: &Card) -> Result<()> {
+    async fn back_up_and_try(&self, site: &Site, card: &Card) -> Result<()> {
         let (name, check) = (Self::name(site.id), Self::check(site.id));
         Self::remove(&check).await?;
         let backups = self.folder.clear_backups(site.id)?;
@@ -163,7 +169,8 @@ impl Docker {
         // This one stays when it's done, because a file can only be copied out of a container that is there.
         let named = format!("--name={check}");
         let mut call = self.container(site, card, &name, &[&named, "--network=none"])?;
-        call.args([&self.template.image, "backup", &inside]);
+        // The last one is still there, because here it was made in the site's own volume.
+        call.args([self.image(card), "backup", &inside, "--overwrite"]);
         run(call, FOR_BACKUPS).await?;
         let from = format!("{check}:{inside}");
         let to = backups.join(BACKUP);
@@ -173,14 +180,69 @@ impl Docker {
     }
 }
 
+impl Parts for Docker {
+    fn folder(&self) -> &Folder {
+        &self.folder
+    }
+
+    fn newest(&self) -> &str {
+        &self.template.image
+    }
+
+    async fn halt(&self, site: &Site) -> Result<()> {
+        if Self::is_there("container", &Self::name(site.id)).await? {
+            run(docker(["container", "stop", &Self::name(site.id)]), IN_TIME).await?;
+        }
+        Ok(())
+    }
+
+    async fn back_up(&self, site: &Site, card: &Card) -> Result<()> {
+        let made = self.back_up_and_try(site, card).await;
+        Self::remove(&Self::check(site.id)).await?;
+        made
+    }
+
+    async fn put_back(&self, site: &Site, card: &Card) -> Result<()> {
+        let name = Self::name(site.id);
+        Self::remove(&name).await?;
+        self.restore_into(site, card, &name).await
+    }
+
+    async fn start(&self, site: &Site, card: &Card, in_time: Duration) -> Result<()> {
+        let name = Self::name(site.id);
+        let port = card.port.expect("it was chosen before the first start");
+        // A new container each time, so that it always has what this program would give it now. The volume stays.
+        if Self::is_there("container", &name).await? {
+            run(docker(["container", "rm", "--force", &name]), IN_TIME).await?;
+        }
+        self.make_volume(site, &name).await?;
+        let publish = format!("--publish=127.0.0.1:{port}:8000");
+        let named = format!("--name={name}");
+        // A site can ask the control plane on the same computer. On Linux only this gives it the name.
+        let host = "--add-host=host.docker.internal:host-gateway";
+        let how = ["--detach", "--restart=unless-stopped", &named, &publish, host];
+        let mut call = self.container(site, card, &name, &how)?;
+        call.arg(self.image(card));
+        run(call, IN_TIME).await?;
+        answers(port, in_time).await
+    }
+}
+
 impl Driver for Docker {
     async fn found(&self) -> Result<Vec<Found>> {
         let containers = Self::things("container").await?;
         let volumes = Self::things("volume").await?;
         let runs = |id: Uuid| containers.iter().any(|one| one.id == id && one.runs);
         let mut found: Vec<Found> = (self.folder.all()?.into_iter())
-            .map(|(id, card)| Found::from_card(id, card, volumes.iter().any(|one| one.id == id), runs(id)))
+            .map(|(id, card)| {
+                let has_volume = volumes.iter().any(|one| one.id == id);
+                Found::from_card(id, card, &self.template.image, has_volume, runs(id))
+            })
             .collect();
+        for one in &mut found {
+            one.about.is_to_restore = self.folder.is_to_restore(one.site.id)?;
+            one.about.is_older &= !self.folder.is_refused_for(one.site.id, &self.template.image)?;
+        }
         // The folder can be lost, or older than the sites.
         let ours = self.folder.path().display().to_string();
         for thing in volumes.iter().chain(&containers).filter(|thing| thing.folder == ours) {
@@ -198,26 +260,14 @@ impl Driver for Docker {
             None if Self::is_there("volume", &name).await? => return Err(lost()),
             None => self.folder.begin(site)?,
         };
-        let port = match card.port {
-            Some(port) => port,
-            None => free_port()?,
-        };
-        card.port = Some(port);
-        self.folder.save(site.id, &card)?;
-        // A new container each time, so that it always has what this program would give it now. The volume stays.
-        if Self::is_there("container", &name).await? {
-            run(docker(["container", "rm", "--force", &name]), IN_TIME).await?;
+        if card.port.is_none() {
+            card.port = Some(free_port()?);
         }
-        self.make_volume(site, &name).await?;
-        let publish = format!("--publish=127.0.0.1:{port}:8000");
-        let named = format!("--name={name}");
-        // A site can ask the control plane on the same computer. On Linux only this gives it the name.
-        let host = "--add-host=host.docker.internal:host-gateway";
-        let how = ["--detach", "--restart=unless-stopped", &named, &publish, host];
-        let mut call = self.container(site, &card, &name, &how)?;
-        call.arg(&self.template.image);
-        run(call, IN_TIME).await?;
-        answers(port).await?;
+        if !card.has_started || card.image.is_none() {
+            card.image = Some(self.template.image.clone());
+        }
+        self.folder.save(site.id, &card)?;
+        self.start(site, &card, IN_TIME).await?;
         if !card.has_started {
             card.has_started = true;
             self.folder.save(site.id, &card)?;
@@ -226,19 +276,14 @@ impl Driver for Docker {
     }
 
     async fn stop(&self, site: &Site) -> Result<()> {
-        if Self::is_there("container", &Self::name(site.id)).await? {
-            run(docker(["container", "stop", &Self::name(site.id)]), IN_TIME).await?;
-        }
-        Ok(())
+        self.halt(site).await
     }
 
     async fn keep(&self, site: &Site, now: i64) -> Result<HasBackup> {
         self.stop(site).await?;
         let mut card = self.folder.open(site.id)?;
-        let (name, check) = (Self::name(site.id), Self::check(site.id));
-        let made = self.back_up(site, &card).await;
-        Self::remove(&check).await?;
-        if let Err(trouble) = made {
+        let name = Self::name(site.id);
+        if let Err(trouble) = self.back_up(site, &card).await {
             // Half a backup is worth nothing, and takes room that others need.
             self.folder.clear_backups(site.id)?;
             if card.has_started {
@@ -252,6 +297,8 @@ impl Driver for Docker {
 
         // From here on, the backup is the site.
         card.kept_since = Some(now);
+        // The last one is copied, too.
+        card.backed_up_at = None;
         self.folder.save(site.id, &card)?;
         Self::remove(&name).await?;
         Ok(true)
@@ -259,12 +306,27 @@ impl Driver for Docker {
 
     async fn bring_back(&self, site: &Site) -> Result<()> {
         let mut card = self.folder.open(site.id)?;
-        let name = Self::name(site.id);
-        Self::remove(&name).await?;
-        self.restore_into(site, &card, &name).await?;
+        self.put_back(site, &card).await?;
         card.kept_since = None;
         self.folder.save(site.id, &card)?;
         self.folder.clear_backups(site.id).map(drop)
+    }
+
+    fn is_held(&self) -> Result<bool> {
+        self.folder.is_refused(&self.template.image)
+    }
+
+    async fn upgrade(&self, site: &Site) -> Result<bool> {
+        parts::upgrade(self, site).await
+    }
+
+    async fn copy(&self, site: &Site, now: i64) -> Result<()> {
+        parts::copy(self, site, now).await
+    }
+
+    async fn replace(&self, site: &Site, now: i64) -> Result<()> {
+        self.halt(site).await?;
+        self.folder.take_restored(site.id, now)
     }
 
     async fn erase(&self, site: &Site) -> Result<()> {
@@ -312,7 +374,7 @@ fn free_port() -> Result<u16> {
 }
 
 /// Wait until the site answers.
-async fn answers(port: u16) -> Result<()> {
+async fn answers(port: u16, in_time: Duration) -> Result<()> {
     let client = reqwest::Client::builder()
         .no_proxy()
         .timeout(Duration::from_secs(5))
@@ -326,5 +388,5 @@ async fn answers(port: u16) -> Result<()> {
             }
         }
     };
-    timeout(IN_TIME, ask).await.when("waiting for the site to answer")
+    timeout(in_time, ask).await.when("waiting for the site to answer")
 }

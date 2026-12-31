@@ -234,6 +234,34 @@ async fn guessing_ends_and_locks_nobody_out(app: Application) {
     ann.another().sign_in_with(ANN.1, PASSWORD).await;
 }
 
+/// As a site that we host has it: a front on another machine, then the proxy of the cluster.
+fn behind_two_proxies() -> Application {
+    app::testing::configure()
+        .with_env("TRUSTED_PROXIES", "10.42.0.0/16,192.0.2.10")
+        .create()
+}
+
+/// Each proxy adds who called it. The visitor is the last one who isn't a proxy, whatever they say themselves.
+#[laravel::test(app = behind_two_proxies)]
+async fn behind_two_proxies_each_visitor_has_a_limit_of_their_own(app: Application) {
+    app.freeze_second();
+    ann(&app).await;
+    let guess = async |forwarded: &str, number: u8| {
+        let mut stranger = Browser::new(&app).await;
+        stranger.ip = [10, 42, 0, 7].into();
+        let email = format!("nobody-{number}@example.com");
+        let form = [("email", email.as_str()), ("password", WRONG)];
+        let request = app.post("/dashboard/sign-in/password").form(form);
+        stranger.send(request.header("x-forwarded-for", forwarded)).await
+    };
+    for number in 0..20 {
+        let made_up = format!("198.51.100.{number}, 203.0.113.9, 192.0.2.10");
+        guess(&made_up, number).await.assert_status(422);
+    }
+    guess("203.0.113.9, 192.0.2.10", 20).await.assert_status(429);
+    guess("203.0.113.10, 192.0.2.10", 21).await.assert_status(422);
+}
+
 #[laravel::test]
 async fn a_password_is_added_changed_and_removed(app: Application) {
     let mut ann = ann(&app).await;

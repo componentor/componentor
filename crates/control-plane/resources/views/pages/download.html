@@ -24,7 +24,11 @@
       <li>{{ icon("server") }}<h3>Linux</h3><p>Debian 10, Ubuntu 20.04 and newer, and most others from the same years.</p><p><a class="button button-line" href="/guide/install#on-linux">Install on Linux</a></p></li>
       <li>{{ icon("box") }}<h3>Docker</h3><p>For a server with its own address. Also for Windows, which has no program of its own yet.</p><p><a class="button button-line" href="/guide/install#on-a-server-with-its-own-address">Install on a server</a> <a class="button button-line" href="/guide/install#on-windows">Install on Windows</a></p></li>
     </ul>
-    <div class="files">
+    {% if has_hosting %}<div class="files">
+      <div><h3>Or let us run it</h3><p>You don’t have to install anything to try Componentor. Make an account, choose a name, and get a site that we run for you. It’s free while we’re in alpha, and it’s a test, so keep a copy of what you can’t lose.</p></div>
+      <p><a class="button button-line" href="/sign-in">Make a site</a></p>
+    </div>
+    {% endif %}<div class="files">
       <div><h3>Only the files</h3><p>The guide gets the right one for you, so you don’t need these links. The checksums tell whether a file is whole.</p></div>
       <ul>
         {% for file, what in [("mac.tar.gz", "Mac"), ("linux-x86_64.tar.gz", "Linux, Intel or AMD"), ("linux-arm64.tar.gz", "Linux, ARM")] %}<li><a class="link" href="{{ facts.downloads }}/componentor-{{ facts.version }}-{{ file }}">{{ what }}</a></li>

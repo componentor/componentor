@@ -1,6 +1,7 @@
 //! Complaints about site names (record 0003, Decisions 22, 27 and 52).
 //!
-//! They come to our contact address. Staff write them down here and close each with one decision:
+//! They come to our contact address, and staff write them down here. Reports about sites that we run come from a form that
+//! anybody can fill in ([`report`]). Staff close each with one decision:
 //!
 //! - **Nothing.** The owner isn't told that somebody complained.
 //! - **Warn.** The owner has 14 days to explain, as after a review. That is the usual way.
@@ -24,9 +25,13 @@ use crate::people::{self, Asker};
 use crate::session::now;
 use crate::site_names::by_staff;
 use crate::staff as members;
+use crate::{emails, hosting};
 
 /// The most characters in who complained and how we reach them.
 pub const LONGEST_WHO: usize = 500;
+
+/// Who added a report that came from the form.
+pub const A_VISITOR: Uuid = Uuid::nil();
 
 /// How many the staff page shows, the oldest first.
 pub const SHOWN: u64 = 100;
@@ -40,6 +45,7 @@ pub struct Complaint {
     pub account_id: Option<Uuid>,
     pub complained_by: String,
     pub complaint: String,
+    /// [`A_VISITOR`] when it came from the form.
     pub added_by: Uuid,
     pub added_at: Timestamp,
     pub outcome: Option<String>,
@@ -98,6 +104,35 @@ pub async fn add(staff: Asker, name: &str, who: &str, text: &str) -> laravel::Re
             .await?;
         audit::record(staff.by, Action::ComplaintAdded, Some(account), None).await?;
         Ok(Added::Done(id))
+    })
+    .await
+}
+
+/// Save what a visitor says about a site that we run, and tell staff. `who` and `text` are what
+/// [`words`](crate::words::words) made of them. Says no when there's no site with that name.
+pub async fn report(name: &str, who: &str, text: &str) -> laravel::Result<bool> {
+    let Some((site_name, account)) = by_staff::reservation(name).await? else {
+        return Ok(false);
+    };
+    let mut to = Vec::new();
+    for member in members::list().await? {
+        to.push(member.person_id);
+    }
+    db::transaction_with_attempts(people::TRIES, async |_| {
+        people::lock_account(account).await?;
+        // It can be deleted, or have another name, since we looked.
+        if !by_staff::is_theirs(account, site_name).await? || !hosting::uses(site_name).await? {
+            return Ok(false);
+        }
+        let id = uuid7();
+        complaints()
+            .insert(values! {
+                id: id, name: name, site_name_id: site_name, account_id: account, complained_by: who, complaint: text,
+                added_by: A_VISITOR, added_at: now(),
+            })
+            .await?;
+        emails::site_reported(id, &to).await?;
+        Ok(true)
     })
     .await
 }

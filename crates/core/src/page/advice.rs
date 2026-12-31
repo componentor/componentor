@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value as Json, json};
 
-use super::{BlockId, Element, Lacks, NamedStyle, Page, element, style};
+use super::{BlockId, Element, Lacks, NamedStyle, Page, element, motion, style};
 use crate::design::Design;
 
 /// The most texts that a page should have different sizes of.
@@ -126,6 +126,8 @@ struct Colors {
     text: String,
     behind: String,
     scheme: Option<String>,
+    /// How much of the color of the text comes over what is behind it, when somebody points at it.
+    tint: f64,
 }
 
 impl Default for Colors {
@@ -134,6 +136,7 @@ impl Default for Colors {
             text: "color.text".into(),
             behind: "color.page".into(),
             scheme: None,
+            tint: 0.0,
         }
     }
 }
@@ -172,6 +175,10 @@ impl Looking<'_> {
             return;
         }
         let mut here = around.clone();
+        let tint = element
+            .definition()
+            .and_then(|definition| motion::tint(definition, &element.style))
+            .and_then(|strength| self.design.strength(&strength));
         for (colors, look) in here.widths.iter_mut().zip(&looks) {
             let text = |name: &str| look.get(name).and_then(|value| value.as_str());
             if element.ty == "core/button" && element.props.get("look").is_none_or(|look| look == "main") {
@@ -182,6 +189,9 @@ impl Looking<'_> {
                 colors.scheme = Some(scheme.to_owned());
                 colors.text = "color.text".into();
                 colors.behind = "color.page".into();
+            }
+            if let Some(strength) = tint {
+                colors.tint = (strength * motion::TINT).min(1.0);
             }
             if let Some(color) = text("color") {
                 color.clone_into(&mut colors.text);
@@ -240,6 +250,20 @@ impl Looking<'_> {
                 else {
                     continue;
                 };
+                let pointed_at = color(&colors.text)
+                    .zip(color(&colors.behind))
+                    .and_then(|(text, behind)| text.contrast(behind.under(text, colors.tint)?));
+                if contrast >= enough
+                    && let Some(contrast) = pointed_at.filter(|contrast| *contrast < enough)
+                {
+                    let says = format!(
+                        "when somebody points at it, the text is harder to read. In {scheme} that is a contrast of {:.1}, and it \
+                         should be {enough} or more. Choose a lower `strength`, or `hover: lift`",
+                        (contrast * 10.0).floor() / 10.0,
+                    );
+                    self.all.push(advice(element, "contrast", says));
+                    return;
+                }
                 if contrast < enough {
                     let says = format!(
                         "the text is {} on {}. In {scheme} that is a contrast of {:.1}, and it should be {enough} or more",

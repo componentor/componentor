@@ -47,5 +47,6 @@
 {% elif page.frame.footer %}<footer><nav aria-label="{{ t("site-footer-menu") }}"{% if page.frame.footer.has_levels %} class="has-levels"{% endif %}>
   <ul>{% for link in page.frame.footer.links recursive %}<li>{{ leads(link) }}{% if link.links %}<ul>{{ loop(link.links) }}</ul>{% endif %}</li>{% endfor %}</ul>
 </nav></footer>{% endif %}
-</body>
+{% if script %}<script>{{ script|safe }}</script>
+{% endif %}</body>
 </html>

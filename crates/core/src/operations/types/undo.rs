@@ -33,8 +33,12 @@ pub struct TypeChange {
     pub added: Vec<String>,
     /// Those that went.
     pub removed: Vec<String>,
-    /// Those that were changed or moved.
+    /// Those that were changed.
     pub changed: Vec<String>,
+    /// Those that have another place, among the others or in something else.
+    pub moved: Vec<String>,
+    /// What is different of the type itself: `label`, `hierarchical` or `only_inside`.
+    pub set: Vec<&'static str>,
     /// Who did it.
     pub by: Actor,
     /// When.
@@ -51,7 +55,7 @@ impl TypeChange {
             "by": actor_to_json(&self.by),
             "at": self.at.unix_millis(),
             "version": self.version,
-            "did": { "added": self.added, "removed": self.removed, "changed": self.changed },
+            "did": { "added": self.added, "removed": self.removed, "changed": self.changed, "moved": self.moved, "set": self.set },
         })
     }
 
@@ -63,6 +67,8 @@ impl TypeChange {
             added: Vec::new(),
             removed: Vec::new(),
             changed: Vec::new(),
+            moved: Vec::new(),
+            set: Vec::new(),
             by: info.actor,
             at: info.created_at,
         };
@@ -73,9 +79,21 @@ impl TypeChange {
             Ok((_, row)) => row["label"].as_str().unwrap_or_default().to_owned(),
             Err(_) => String::new(),
         };
+        // A new type is new, and nothing of it is different.
+        if change.action.as_deref() != Some(Action::CreateType.as_str()) {
+            let set = [
+                ("label", was.label != now.label),
+                ("hierarchical", was.hierarchical != now.hierarchical),
+                ("only_inside", was.only_inside != now.only_inside),
+            ];
+            change.set = set.iter().filter(|(_, is)| *is).map(|(name, _)| *name).collect();
+        }
         let mut ids = BTreeSet::new();
         for what in rows::differences(was.form.rows(), now.form.rows()) {
-            let (Difference::At(place) | Difference::Order(place)) = &what;
+            // Another order is about those that moved, and not about what they're in.
+            let Difference::At(place) = &what else {
+                continue;
+            };
             // The field that it's in, by the last id on the way.
             ids.extend(
                 place
@@ -86,10 +104,22 @@ impl TypeChange {
             );
         }
         // From the top of the form, as people see them.
-        for id in now.form.ids().filter(|id| ids.contains(*id)) {
-            match before.contains_key(id) {
-                false => change.added.push(label(&now.form, id)),
-                true => change.changed.push(label(&now.form, id)),
+        let moved = moved(&was.form, &now.form);
+        for id in now.form.ids() {
+            if moved.contains(id) {
+                change.moved.push(label(&now.form, id));
+            }
+            if !ids.contains(id) {
+                continue;
+            }
+            if !before.contains_key(id) {
+                change.added.push(label(&now.form, id));
+                continue;
+            }
+            // In another list, it's new there, and publishing marks it. Neither changes anything in it.
+            let same = |form: &Form| form.get(id).ok().map(|(_, row)| without_marks(row));
+            if same(&was.form) != same(&now.form) {
+                change.changed.push(label(&now.form, id));
             }
         }
         let gone = was
@@ -99,6 +129,49 @@ impl TypeChange {
         change.removed.extend(gone.map(|id| label(&was.form, id)));
         change
     }
+}
+
+/// The ids of the fields that have another place now: those in another list, and as few as can be of those that stand in another
+/// order. So whoever took one field to the top reads about that one, and not about all that it went past.
+fn moved(was: &Form, now: &Form) -> BTreeSet<String> {
+    let mut before = BTreeMap::new();
+    for (index, (id, list)) in was.lists().into_iter().enumerate() {
+        before.insert(id, (index, list));
+    }
+    let mut found = BTreeSet::new();
+    let mut lists: BTreeMap<String, Vec<(usize, String)>> = BTreeMap::new();
+    for (id, list) in now.lists() {
+        match before.get(&id) {
+            Some((index, was)) if *was == list => lists.entry(list).or_default().push((*index, id)),
+            Some(_) => {
+                found.insert(id);
+            }
+            None => {}
+        }
+    }
+    for list in lists.into_values() {
+        let stays = longest_in_order(&list.iter().map(|(index, _)| *index).collect::<Vec<_>>());
+        let gone = list.into_iter().enumerate();
+        found.extend(gone.filter(|(at, _)| !stays.contains(at)).map(|(_, (_, id))| id));
+    }
+    found
+}
+
+/// The places in `all` of the most numbers that stand from the smallest to the largest.
+fn longest_in_order(all: &[usize]) -> BTreeSet<usize> {
+    // For each length, the place of the smallest number that such a series can end with. And what comes before each number.
+    let mut ends: Vec<usize> = Vec::new();
+    let mut before: Vec<Option<usize>> = Vec::with_capacity(all.len());
+    for (at, number) in all.iter().enumerate() {
+        let length = ends.partition_point(|end| all[*end] < *number);
+        before.push(length.checked_sub(1).map(|shorter| ends[shorter]));
+        if length == ends.len() {
+            ends.push(at);
+        } else {
+            ends[length] = at;
+        }
+    }
+    std::iter::successors(ends.last().copied(), |at| before[*at]).collect()
 }
 
 impl<S: Storage, H: Host> Types<'_, S, H> {
@@ -255,4 +328,25 @@ fn without_marks(values: &Map<String, Json>) -> Map<String, Json> {
         .iter()
         .filter(|(key, _)| ![FOLLOWS, LIVE].contains(&key.as_str()));
     kept.map(|(key, value)| (key.clone(), bare(value))).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::longest_in_order;
+
+    #[test]
+    fn as_few_as_can_be_have_moved() {
+        for (order, stays) in [
+            (&[][..], &[][..]),
+            (&[0, 1, 2, 3], &[0, 1, 2, 3]),
+            // The last one went to the top.
+            (&[3, 0, 1, 2], &[1, 2, 3]),
+            // The first one went to the end.
+            (&[1, 2, 3, 0], &[0, 1, 2]),
+            (&[4, 2, 7, 5, 9], &[1, 3, 4]),
+        ] {
+            let found: Vec<usize> = longest_in_order(order).into_iter().collect();
+            assert_eq!(found, stays, "{order:?}");
+        }
+    }
 }

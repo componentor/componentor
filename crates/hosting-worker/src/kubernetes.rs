@@ -14,7 +14,8 @@ use reqwest::{Certificate, Client, Method, StatusCode, redirect};
 use serde_json::{Value, json};
 use tokio::time::{sleep, timeout};
 
-use crate::folder::{BACKUP, Folder};
+use crate::folder::{BACKUP, Card, Folder};
+use crate::parts::{self, Parts};
 use crate::settings::{ForKubernetes, Template};
 use crate::{Driver, Found, HasBackup, Result, Site, Trouble, Uuid, While as _, lost};
 
@@ -242,7 +243,7 @@ impl Kubernetes {
     }
 
     /// A container with our image. `works_on` is the volume that is its site.
-    fn container(&self, site: &Site, name: &str, words: &[&str], works_on: &str, has_backups: bool) -> Value {
+    fn container(&self, site: &Site, image: &str, name: &str, words: &[&str], works_on: &str) -> Value {
         let mut env: Vec<Value> = self
             .template
             .settings_of(site, None)
@@ -254,7 +255,8 @@ impl Kubernetes {
             "valueFrom": { "secretKeyRef": { "name": Self::name(site.id), "key": "APP_KEY" } },
         }));
         let mut mounts = vec![json!({ "name": works_on, "mountPath": "/app/storage" })];
-        if has_backups {
+        // The site itself never sees them.
+        if !words.is_empty() {
             mounts.push(json!({
                 "name": "backups",
                 "mountPath": "/backups",
@@ -263,13 +265,13 @@ impl Kubernetes {
         }
         json!({
             "name": name,
-            "image": self.template.image,
+            "image": image,
             "args": words,
             "env": env,
             "volumeMounts": mounts,
             "resources": {
                 "requests": { "cpu": "10m", "memory": "64Mi" },
-                "limits": { "cpu": "1", "memory": "512Mi" },
+                "limits": { "cpu": "1", "memory": format!("{}Mi", self.template.memory_megabytes) },
             },
             "securityContext": {
                 "allowPrivilegeEscalation": false,
@@ -299,9 +301,9 @@ impl Kubernetes {
         })
     }
 
-    fn deployment(&self, site: &Site, replicas: u8) -> Value {
+    fn deployment(&self, site: &Site, image: &str, replicas: u8) -> Value {
         let name = Self::name(site.id);
-        let mut container = self.container(site, "site", &[], "site", false);
+        let mut container = self.container(site, image, "site", &[], "site");
         container["ports"] = json!([{ "name": "http", "containerPort": 8000 }]);
         let up = json!({ "path": "/up", "port": "http" });
         container["startupProbe"] = json!({ "httpGet": up, "periodSeconds": 1, "failureThreshold": 90 });
@@ -368,15 +370,15 @@ impl Kubernetes {
         Ok(ingress)
     }
 
-    fn job(&self, site: &Site, work: Work) -> Value {
+    fn job(&self, site: &Site, image: &str, work: Work) -> Value {
         let backup = format!("/backups/{BACKUP}");
         let words = ["restore", &backup, "--force"];
         let (first, last) = match work {
             Work::BackUp => (
-                Some(self.container(site, "backup", &["backup", &backup], "site", true)),
-                self.container(site, "check", &words, "empty", true),
+                Some(self.container(site, image, "backup", &["backup", &backup], "site")),
+                self.container(site, image, "check", &words, "empty"),
             ),
-            Work::Restore => (None, self.container(site, "restore", &words, "site", true)),
+            Work::Restore => (None, self.container(site, image, "restore", &words, "site")),
         };
         let mut pod = Self::pod(site, "backup", json!([last]));
         pod["spec"]["initContainers"] = first.map_or_else(|| json!([]), |first| json!([first]));
@@ -399,15 +401,20 @@ impl Kubernetes {
         })
     }
 
+    /// The image that a site's own things are read and written with.
+    fn image<'a>(&'a self, card: &'a Card) -> &'a str {
+        card.image.as_deref().unwrap_or(&self.template.image)
+    }
+
     fn job_name(id: Uuid) -> String {
         format!("{}-backup", Self::name(id))
     }
 
     /// Run a job to its end. One that fails stays for a day, so that somebody can read what it said.
-    async fn work(&self, site: &Site, work: Work, in_time: Duration) -> Result<()> {
+    async fn work(&self, site: &Site, card: &Card, work: Work, in_time: Duration) -> Result<()> {
         let name = Self::job_name(site.id);
         self.delete_and_wait(Kind::Job, &name).await?;
-        self.apply(Kind::Job, self.job(site, work)).await?;
+        self.apply(Kind::Job, self.job(site, self.image(card), work)).await?;
         until(in_time, &format!("{work:?}"), async || {
             let job = self.get(Kind::Job, &name).await?.unwrap_or_default();
             let count = |what: &str| job["status"][what].as_u64().unwrap_or(0);
@@ -440,6 +447,76 @@ impl Kubernetes {
     }
 }
 
+impl Parts for Kubernetes {
+    fn folder(&self) -> &Folder {
+        &self.folder
+    }
+
+    fn newest(&self) -> &str {
+        &self.template.image
+    }
+
+    async fn halt(&self, site: &Site) -> Result<()> {
+        let Some(deployment) = self.get(Kind::Deployment, &Self::name(site.id)).await? else {
+            return Ok(());
+        };
+        // The same image as it had, also when its card can't be read.
+        let image = deployment["spec"]["template"]["spec"]["containers"][0]["image"].as_str();
+        let image = image.unwrap_or(&self.template.image);
+        self.apply(Kind::Deployment, self.deployment(site, image, 0)).await?;
+        let pods = format!(
+            "/api/v1/namespaces/{}/pods?labelSelector={}%3D{}",
+            self.with.namespace,
+            OURS.replace('/', "%2F"),
+            site.id
+        );
+        // Until the last one is really gone, so that nothing is written after the backup.
+        until(IN_TIME, "waiting for the site to stop", async || {
+            let (status, answer) = self.cluster.call(Method::GET, &pods, None).await?;
+            succeeded("looking at the pods", status, &answer)?;
+            let left = answer["items"].as_array().into_iter().flatten();
+            let is_site = |pod: &&Value| pod["metadata"]["labels"][PART] == "site";
+            Ok((left.filter(is_site).count() == 0).then_some(()))
+        })
+        .await
+    }
+
+    async fn back_up(&self, site: &Site, card: &Card) -> Result<()> {
+        // One that never answered can be one whose image can't even be pulled, so nobody waits long for that.
+        let in_time = if card.has_started { FOR_BACKUPS } else { FOR_A_TRY };
+        self.work(site, card, Work::BackUp, in_time).await?;
+        let doing = "looking at the backup";
+        match std::fs::metadata(self.folder.backup(site.id)).when(doing)?.len() {
+            0 => Err(Trouble("the backup is empty".into())),
+            _ => Ok(()),
+        }
+    }
+
+    async fn put_back(&self, site: &Site, card: &Card) -> Result<()> {
+        self.delete_all(site.id).await?;
+        self.apply_key_and_volume(site).await?;
+        self.work(site, card, Work::Restore, FOR_BACKUPS).await
+    }
+
+    async fn start(&self, site: &Site, card: &Card, in_time: Duration) -> Result<()> {
+        self.apply_key_and_volume(site).await?;
+        self.apply(Kind::Deployment, self.deployment(site, self.image(card), 1))
+            .await?;
+        self.apply(Kind::Service, self.service(site)).await?;
+        self.apply(Kind::Ingress, self.ingress(site)?).await?;
+        until(in_time, "waiting for the site to answer", async || {
+            let one = self
+                .get(Kind::Deployment, &Self::name(site.id))
+                .await?
+                .unwrap_or_default();
+            let status = &one["status"];
+            let is_seen = status["observedGeneration"] == one["metadata"]["generation"];
+            Ok((is_seen && status["updatedReplicas"] == 1 && status["availableReplicas"] == 1).then_some(()))
+        })
+        .await
+    }
+}
+
 impl Driver for Kubernetes {
     async fn found(&self) -> Result<Vec<Found>> {
         let deployments = self.list(Kind::Deployment).await?;
@@ -463,7 +540,10 @@ impl Driver for Kubernetes {
                 card.has_started = true;
                 self.folder.save(id, card)?;
             }
-            found.push(Found::from_card(id, card, has_volume(id), runs(id)));
+            let mut one = Found::from_card(id, card, &self.template.image, has_volume(id), runs(id));
+            one.about.is_to_restore = self.folder.is_to_restore(id)?;
+            one.about.is_older &= !self.folder.is_refused_for(id, &self.template.image)?;
+            found.push(one);
         }
         // A site's volume is the site. The folder can be lost, or older than the sites.
         for thing in volumes.iter().chain(&deployments) {
@@ -485,20 +565,11 @@ impl Driver for Kubernetes {
             None if self.get(Kind::Volume, &Self::name(site.id)).await?.is_some() => return Err(lost()),
             None => self.folder.begin(site)?,
         };
-        self.apply_key_and_volume(site).await?;
-        self.apply(Kind::Deployment, self.deployment(site, 1)).await?;
-        self.apply(Kind::Service, self.service(site)).await?;
-        self.apply(Kind::Ingress, self.ingress(site)?).await?;
-        until(IN_TIME, "waiting for the site to answer", async || {
-            let one = self
-                .get(Kind::Deployment, &Self::name(site.id))
-                .await?
-                .unwrap_or_default();
-            let status = &one["status"];
-            let is_seen = status["observedGeneration"] == one["metadata"]["generation"];
-            Ok((is_seen && status["updatedReplicas"] == 1 && status["availableReplicas"] == 1).then_some(()))
-        })
-        .await?;
+        if !card.has_started || card.image.is_none() {
+            card.image = Some(self.template.image.clone());
+            self.folder.save(site.id, &card)?;
+        }
+        self.start(site, &card, IN_TIME).await?;
         if !card.has_started {
             card.has_started = true;
             self.folder.save(site.id, &card)?;
@@ -507,34 +578,14 @@ impl Driver for Kubernetes {
     }
 
     async fn stop(&self, site: &Site) -> Result<()> {
-        if self.get(Kind::Deployment, &Self::name(site.id)).await?.is_none() {
-            return Ok(());
-        }
-        self.apply(Kind::Deployment, self.deployment(site, 0)).await?;
-        let pods = format!(
-            "/api/v1/namespaces/{}/pods?labelSelector={}%3D{}",
-            self.with.namespace,
-            OURS.replace('/', "%2F"),
-            site.id
-        );
-        // Until the last one is really gone, so that nothing is written after the backup.
-        until(IN_TIME, "waiting for the site to stop", async || {
-            let (status, answer) = self.cluster.call(Method::GET, &pods, None).await?;
-            succeeded("looking at the pods", status, &answer)?;
-            let left = answer["items"].as_array().into_iter().flatten();
-            let is_site = |pod: &&Value| pod["metadata"]["labels"][PART] == "site";
-            Ok((left.filter(is_site).count() == 0).then_some(()))
-        })
-        .await
+        self.halt(site).await
     }
 
     async fn keep(&self, site: &Site, now: i64) -> Result<HasBackup> {
         self.stop(site).await?;
         let mut card = self.folder.open(site.id)?;
         self.folder.clear_backups(site.id)?;
-        // One that never answered can be one whose image can't even be pulled, so nobody waits long for that.
-        let in_time = if card.has_started { FOR_BACKUPS } else { FOR_A_TRY };
-        if let Err(trouble) = self.work(site, Work::BackUp, in_time).await {
+        if let Err(trouble) = self.back_up(site, &card).await {
             // Half a backup is worth nothing, and takes room that others need.
             self.folder.clear_backups(site.id)?;
             if card.has_started {
@@ -544,14 +595,10 @@ impl Driver for Kubernetes {
             self.erase(site).await?;
             return Ok(false);
         }
-        let size = std::fs::metadata(self.folder.backup(site.id))
-            .when("looking at the backup")?
-            .len();
-        if size == 0 {
-            return Err(Trouble("the backup is empty".into()));
-        }
         // From here on, the backup is the site.
         card.kept_since = Some(now);
+        // The last one is copied, too.
+        card.backed_up_at = None;
         self.folder.save(site.id, &card)?;
         self.delete_all(site.id).await?;
         Ok(true)
@@ -559,12 +606,27 @@ impl Driver for Kubernetes {
 
     async fn bring_back(&self, site: &Site) -> Result<()> {
         let mut card = self.folder.open(site.id)?;
-        self.delete_all(site.id).await?;
-        self.apply_key_and_volume(site).await?;
-        self.work(site, Work::Restore, FOR_BACKUPS).await?;
+        self.put_back(site, &card).await?;
         card.kept_since = None;
         self.folder.save(site.id, &card)?;
         self.folder.clear_backups(site.id).map(drop)
+    }
+
+    fn is_held(&self) -> Result<bool> {
+        self.folder.is_refused(&self.template.image)
+    }
+
+    async fn upgrade(&self, site: &Site) -> Result<bool> {
+        parts::upgrade(self, site).await
+    }
+
+    async fn copy(&self, site: &Site, now: i64) -> Result<()> {
+        parts::copy(self, site, now).await
+    }
+
+    async fn replace(&self, site: &Site, now: i64) -> Result<()> {
+        self.halt(site).await?;
+        self.folder.take_restored(site.id, now)
     }
 
     async fn erase(&self, site: &Site) -> Result<()> {
@@ -616,13 +678,14 @@ mod tests {
             sign_in_from: "https://main.example".into(),
             sign_in_asks: None,
             trusted_proxies: String::new(),
-            picture_megabytes: 5000,
+            picture_megabytes: 1000,
+            memory_megabytes: 512,
         };
         let with = ForKubernetes {
             namespace: "sites".into(),
             backups_claim: "backups".into(),
             storage_class: None,
-            disk: "10Gi".into(),
+            disk: "2Gi".into(),
             ingress_class: Some("example".into()),
             ingress_annotations: BTreeMap::from([("example.com/a".into(), "b".into())]),
         };
@@ -639,14 +702,14 @@ mod tests {
                 name: "bakery".into(),
             },
         );
-        let deployment = driver.deployment(&site, 1);
+        let deployment = driver.deployment(&site, "image", 1);
         assert!(!deployment.to_string().contains("backups"), "{deployment}");
         for work in [Work::BackUp, Work::Restore] {
-            let pod = &driver.job(&site, work)["spec"]["template"]["spec"];
+            let pod = &driver.job(&site, "image", work)["spec"]["template"]["spec"];
             for volume in pod["volumes"].as_array().unwrap() {
                 let is_backups = volume["persistentVolumeClaim"]["claimName"] == "backups";
                 assert_eq!(is_backups, volume["name"] == "backups");
-                assert!(volume["emptyDir"].is_null() || volume["emptyDir"]["sizeLimit"] == "10Gi");
+                assert!(volume["emptyDir"].is_null() || volume["emptyDir"]["sizeLimit"] == "2Gi");
             }
             let containers = pod["containers"].as_array().unwrap().iter();
             for one in containers.chain(pod["initContainers"].as_array().unwrap()) {

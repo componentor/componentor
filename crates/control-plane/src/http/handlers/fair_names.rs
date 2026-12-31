@@ -20,11 +20,11 @@ use crate::fair_names::complaints::{self, Added, Complaint, LONGEST_WHO};
 use crate::fair_names::reviews::{self, Review};
 use crate::fair_names::signs::{self, Kind};
 use crate::fair_names::{is_member, members, owned_by};
-use crate::organizations;
 use crate::people::Person;
 use crate::session::now;
 use crate::site_names::by_staff;
 use crate::words::{LONGEST_APPEAL, LONGEST_REASON, Unusable, words};
+use crate::{hosting, organizations};
 
 const SIGN_IN_PAGE: &str = "/sign-in";
 
@@ -776,8 +776,19 @@ pub async fn reject(Params(id): Params<Uuid>, session: Session, request: Request
 
 // Complaints.
 
-pub async fn new_complaint(session: Session) -> laravel::Result<Response> {
-    write_down(&session, &NewComplaint::default()).await
+/// The list of sites leads here with a name.
+#[derive(Debug)]
+#[laravel::query]
+pub struct AboutName {
+    name: Option<String>,
+}
+
+pub async fn new_complaint(session: Session, Query(AboutName { name }): Query<AboutName>) -> laravel::Result<Response> {
+    let typed = NewComplaint {
+        name,
+        ..NewComplaint::default()
+    };
+    write_down(&session, &typed).await
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -859,6 +870,8 @@ pub async fn complaint(Params(id): Params<Uuid>, session: Session, request: Requ
         who => complaint.complained_by,
         text => complaint.complaint,
         added_at => complaint.added_at,
+        is_from_the_form => complaint.added_by == complaints::A_VISITOR,
+        has_site => has_site(&complaint).await?,
         closed_at => complaint.closed_at,
         outcome => complaint.outcome,
         note => complaint.note,
@@ -868,6 +881,14 @@ pub async fn complaint(Params(id): Params<Uuid>, session: Session, request: Requ
         longest => LONGEST_REASON,
     };
     page(&session, "staff-complaint", data).await
+}
+
+/// Whether we run a site with the name, which stops when the name is frozen or released.
+async fn has_site(complaint: &Complaint) -> laravel::Result<bool> {
+    match complaint.site_name_id {
+        Some(name) => hosting::uses(name).await,
+        None => Ok(false),
+    }
 }
 
 /// How the name is now: `held`, `frozen` or `gone`.

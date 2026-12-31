@@ -5,9 +5,10 @@ use std::fmt::Write as _;
 use serde_json::{Map, Value as Json};
 
 use super::Lines;
-use super::read::{NARROWER, RESERVED, read_style};
+use super::read::{RESERVED, parts, read_style, takes};
 use crate::content::menu::LOCATIONS;
 use crate::page::element::{DEFAULT_SLOT, Definition, Kind};
+use crate::page::style::Property;
 use crate::page::text::{MarkKind, Text};
 use crate::page::value::FROM;
 use crate::page::{Element, NO_PICTURE, Page, style};
@@ -197,11 +198,11 @@ impl Writing<'_> {
         }
         let style = &style;
         let mut lines = Vec::new();
-        for (width, name) in NARROWER {
+        for (width, name) in parts() {
             let Some(properties) = style.get(width) else { continue };
             let line = properties
                 .as_object()
-                .and_then(|properties| line(properties, definition));
+                .and_then(|properties| line(properties, takes(width, definition).as_deref()));
             lines.push(line.map(|line| (name, line)));
         }
         if lines.len() != style.len() || lines.iter().any(Option::is_none) {
@@ -296,7 +297,7 @@ fn by_name(all: &Map<String, Json>) -> impl Iterator<Item = (&String, &Json)> {
 }
 
 /// The properties of one width. `None` when reading them wouldn't give the same.
-fn line(properties: &Map<String, Json>, definition: Option<&Definition>) -> Option<String> {
+fn line(properties: &Map<String, Json>, takes: Option<&[&'static Property]>) -> Option<String> {
     let mut line = String::new();
     let mut left = properties.clone();
     for (name, value) in by_name(properties) {
@@ -315,7 +316,7 @@ fn line(properties: &Map<String, Json>, definition: Option<&Definition>) -> Opti
         };
         let quoted = format!("'{plain}'");
         let is_same = |written: &String| {
-            let read = read_style(&format!("{name}: {written}"), definition).ok();
+            let read = read_style(&format!("{name}: {written}"), takes).ok();
             read.is_some_and(|read| read.len() == style::single(&name).len() && read.values().all(|one| one == value))
         };
         let written = [plain, quoted].into_iter().find(is_same)?;
@@ -324,7 +325,7 @@ fn line(properties: &Map<String, Json>, definition: Option<&Definition>) -> Opti
         }
         let _ = write!(line, "{name}: {written}");
     }
-    let read = read_style(&line, definition).ok()?;
+    let read = read_style(&line, takes).ok()?;
     (read == *properties).then_some(line)
 }
 

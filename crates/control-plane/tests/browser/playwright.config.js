@@ -49,6 +49,7 @@ const serve = (command, port, env) => ({
     COUNTING_WORDS_FROM: '',
     UPDATE_WORDS_FROM: '',
     APPLE_WORDS_FROM: '',
+    HOSTING_WORDS_FROM: '',
     GUIDE_OPEN: 'false',
     GOOGLE_ANALYTICS_ID: '',
     HOSTING_KEY: '',
@@ -104,6 +105,7 @@ export default defineConfig({
       // Everyone can make sites. hosting.spec.js has a stand-in for the program that makes them.
       HOSTING_PEOPLE: '*',
       HOSTING_MOST_SITES: '1000',
+      HOSTING_NEW_A_DAY: '1000',
     }),
   ],
 });
