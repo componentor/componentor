@@ -106,8 +106,10 @@ test('what somebody looks at while choosing an icon stays there when others brin
   const set = picker.getByRole('region', { name });
   await expect(set.getByRole('button')).toHaveCount(3);
   await expect(set).toBeInViewport({ ratio: 0.9 });
-  await set.evaluate((one) => { one.closest('[data-found]').scrollTop += one.getBoundingClientRect().top - one.closest('[data-found]').getBoundingClientRect().top; });
-  const top = () => set.evaluate((one) => Math.round(one.getBoundingClientRect().top));
+  // The other tests bring icons too, and then the list is made anew. So the set is found in the same step as it's measured.
+  const [found, own] = [picker.locator('[data-found]'), `[aria-label="${name}"]`];
+  await found.evaluate((list, own) => { list.scrollTop += list.querySelector(own).getBoundingClientRect().top - list.getBoundingClientRect().top; }, own);
+  const top = () => found.evaluate((list, own) => Math.round(list.querySelector(own).getBoundingClientRect().top), own);
   const before = await top();
   const other = await context.newPage();
   await other.goto('/dashboard/icons');

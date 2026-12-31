@@ -1277,8 +1277,21 @@ async function unreachable(page, { id }) {
   };
 }
 /** A window with the entry that loses its connection. The answer writes `more` after the line `words`, and closes it after `then`. */
-async function openToClose(page, entry) {
+async function openToClose(page, entry, { takesOver = true } = {}) {
   const window = await page.context().newPage();
+  // It never hears that another window is closed. The first lock is the one for its own words.
+  if (!takesOver) {
+    await window.addInitScript(() => {
+      const { locks } = navigator;
+      const ask = locks?.request.bind(locks);
+      let isFirst = true;
+      if (ask) locks.request = (...all) => {
+        if (!isFirst) return new Promise(() => {});
+        isFirst = false;
+        return ask(...all);
+      };
+    });
+  }
   await window.goto(`/dashboard/entries/${entry.id}`);
   await ready(window);
   await unreachable(window, entry);
@@ -1423,16 +1436,17 @@ test('what a closed window saved without hearing it doesn’t come back over wha
 test('when the browser is full, what closed windows kept stays there until it’s saved', async ({ page, browserName, problems }) => {
   await join(page, browserName, 'editor', 'Kari Writer');
   const entry = await api(page, 'POST', '/content/post', { title: 'Bread', content: { root: three() } });
-  const [one, other] = [await openToClose(page, entry), await openToClose(page, entry)];
+  const [one, other] = [await openToClose(page, entry), await openToClose(page, entry, { takesOver: false })];
   await one('First one', ' more');
   await other('Third one', ' more');
+  expect(await keptHere(page)).toBe(2);
   const before = await page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
   await page.addInitScript(() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
   const reach = await unreachable(page, entry);
   await page.goto(`/dashboard/entries/${entry.id}`);
   await ready(page);
-  await expect(text(page)).toContainText('First one more');
-  await expect(text(page)).toContainText('Third one more');
+  // Each has a save that nobody has answered. Until the site says what became of the first, the other one stays where it is.
+  await expect(text(page)).toContainText(/(First|Third) one more/);
   await expect(problem(page)).toContainText('can’t keep what you write');
   expect(await page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()))).toBe(before);
   await reach();
