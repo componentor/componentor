@@ -1535,6 +1535,25 @@ pub async fn what_happens_right_before_a_write_is_seen<S: Storage>(storage: &S) 
     });
     overtaken(Content::new(&between, office.world()).undo(&ben, id, change).await);
     assert_eq!(office.get(&ada, id).await.title, "Ada");
+
+    // What comes out of the trash gets another address, also when somebody takes its own at the same moment.
+    let [entry, other] = [
+        office.post(&ada, "Buns", &["one"]).await,
+        office.post(&ben, "Buns", &["one"]).await,
+    ];
+    let published = content.publish(&ada, entry.id, entry.version).await.unwrap();
+    content.trash(&ada, entry.id).await.unwrap();
+    let between = Meanwhile::new(storage, async {
+        let took = content.publish(&ben, other.id, other.version).await.unwrap();
+        assert_eq!(took.post.slug, published.post.slug);
+    });
+    let restored = Content::new(&between, office.world())
+        .restore(&ada, entry.id)
+        .await
+        .unwrap();
+    assert!(between.has_happened());
+    assert_eq!(restored.post.status, PostStatus::Draft);
+    assert_eq!(restored.post.slug, format!("{}-2", published.post.slug));
 }
 
 /// The trash, restoring, and deleting for good.

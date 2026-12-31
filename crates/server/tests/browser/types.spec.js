@@ -364,9 +364,17 @@ test('on a phone, fields are added in a window and changed below the form', asyn
   await expect(label(page)).toHaveValue('Days');
   await isAbove();
   await page.evaluate(() => scrollTo(0, 0));
+  // WebKit can run a page's scripts before its styles are there, and without them the form is many times longer.
+  await page.route('**/*.css*', async (route) => { await new Promise((later) => setTimeout(later, 500)); await route.continue(); });
   await page.reload();
   await isAbove();
+  await page.unroute('**/*.css*');
   await page.setViewportSize({ width: 1360, height: 900 });
+  // A browser only says that the window got narrow when it has drawn it wide in between.
+  await page.evaluate(() => new Promise((drawn) => {
+    const wide = () => (innerWidth === 1360 ? requestAnimationFrame(drawn) : requestAnimationFrame(wide));
+    wide();
+  }));
   await page.evaluate(() => scrollTo(0, 0));
   await page.setViewportSize(PHONE);
   await isAbove();

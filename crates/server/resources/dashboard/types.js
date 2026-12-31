@@ -159,4 +159,6 @@ document.addEventListener('refreshed', isHere);
 document.addEventListener('settled', isHere);
 isHere();
 $('.type-frame').inert = false;
-showChosen();
+// Not before the styles are there: without them the form is much longer, and what is chosen is somewhere else.
+if (document.readyState === 'complete') showChosen();
+else addEventListener('load', showChosen, { once: true });

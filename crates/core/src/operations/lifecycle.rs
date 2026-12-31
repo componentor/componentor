@@ -134,7 +134,11 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
             }
             let mut after = before.state.clone();
             Arc::make_mut(&mut after.post).status = PostStatus::Draft;
-            self.change(&access, &before, after, Action::Restore).await
+            match self.change(&access, &before, after, Action::Restore).await {
+                // Someone else took the slug that was free a moment ago. The next one will do.
+                Err(Error::Duplicate { .. }) => Err(conflict(Kind::Post, id)),
+                result => result,
+            }
         })
     }
 

@@ -59,6 +59,8 @@ test('from an empty folder to a post with a picture, then backup, restore and up
       expect(said.code, said.text).toBeUndefined();
       return fetch(`${at}/up`).then(({ status }) => status, () => 0);
     }, { timeout: 120_000 }).toBe(200);
+    // A container's words come through another program, so they can be later than the first answer. This is the last of them.
+    await expect.poll(() => said.text).toContain('Server running at');
     return said;
   };
   /** What a stranger gets, with every picture on it. */
