@@ -149,6 +149,26 @@ impl Actor {
         }
     }
 
+    /// The plugin with this slug, by itself.
+    #[must_use]
+    pub fn plugin(slug: &str) -> Self {
+        Self {
+            kind: ActorKind::Plugin,
+            id: Some(slug.to_owned()),
+            acts_for: None,
+            tool: None,
+        }
+    }
+
+    /// The plugin with this slug, which a person uses.
+    #[must_use]
+    pub fn plugin_for(slug: &str, person: Id) -> Self {
+        Self {
+            acts_for: Some(person),
+            ..Self::plugin(slug)
+        }
+    }
+
     /// The AI tool `connection`, which acts for a person.
     #[must_use]
     pub fn ai(connection: &str, acts_for: Id) -> Self {
@@ -390,8 +410,20 @@ pub struct ChangeSet {
     pub saved: Option<Saved>,
     /// The entries that visitors find somewhere else after it.
     pub moves: Vec<Move>,
+    /// What others keep about the same entries. It's written in the same transaction, or nothing is.
+    pub beside: Vec<Beside>,
     /// When it was made.
     pub at: Timestamp,
+}
+
+/// What somebody else than the core keeps about an entry, such as a plugin the price of a product (record 0019). The core
+/// knows nothing more about it. A storage that can't write it refuses the whole changeset.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Beside {
+    /// Whose it is, such as the slug of a plugin.
+    pub of: String,
+    /// What to write, as they said it.
+    pub changes: Json,
 }
 
 /// A place on the site: under what, and what it's called there. The address of an entry is made of its own place and those
@@ -490,6 +522,7 @@ impl ChangeSet {
                 room: None,
                 saved: None,
                 moves: Vec::new(),
+                beside: Vec::new(),
                 at: clock.now(),
             },
             actions: BTreeMap::new(),
@@ -613,6 +646,11 @@ impl<C: Clock, R: Rng> ChangeSetBuilder<'_, C, R> {
     /// Remember which save this is.
     pub fn save(&mut self, saved: Saved) {
         self.changes.saved = Some(saved);
+    }
+
+    /// Write this too, for somebody else.
+    pub fn beside(&mut self, beside: Beside) {
+        self.changes.beside.push(beside);
     }
 
     /// Say that an entry changes places.

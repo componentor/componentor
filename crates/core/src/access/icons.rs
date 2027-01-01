@@ -92,6 +92,7 @@ mod tests {
                     upload: bits & 16 != 0,
                     publish: bits & 32 != 0,
                     templates: bits & 64 != 0,
+                    plugins: false,
                 };
                 let given = |action: &Action| match action {
                     Action::UseIcon => may.read,

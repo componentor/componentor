@@ -5,14 +5,17 @@
 
 use serde_json::{Value as Json, json};
 
+use super::Post;
 use crate::changeset::ChangeSetBuilder;
 use crate::ports::{Clock, Rng, Storage};
-use crate::query::Query;
+use crate::query::{Filter, Query, Target};
 use crate::record::{Kind, Record, Scalar};
 use crate::{Id, Result};
 
 /// The name of the setting.
 pub(crate) const FRONT_PAGE: &str = "front_page";
+/// The name of the setting with the site's title.
+pub const SITE_TITLE: &str = "site_title";
 /// What the Event log calls a change of it.
 pub const CHANGE: &str = "change_front_page";
 
@@ -63,6 +66,28 @@ pub async fn load<S: Storage>(storage: &S) -> Result<(FrontPage, Option<Record>)
         .limit(1);
     let row = storage.query(&query).await?.records.pop();
     Ok((row.as_ref().map(read).unwrap_or_default(), row))
+}
+
+/// The site's title when `post` is a version of the page that was chosen, also before it's published. `None` for every other one.
+pub(crate) async fn title_of_site<S: Storage>(storage: &S, post: &Post) -> Result<Option<String>> {
+    let names = [FRONT_PAGE, SITE_TITLE].map(|name| Scalar::Text(name.into()));
+    let query = Query::new(Kind::Option).filter(Filter::In {
+        target: Target::Column("name".into()),
+        values: names.into(),
+    });
+    let rows = storage.query(&query).await?.records;
+    let named = |name: &str| {
+        let is_it = |row: &&Record| row.get("name") == Some(&Scalar::Text(name.into()));
+        rows.iter().find(is_it)
+    };
+    if named(FRONT_PAGE).and_then(|row| read(row).page()) != Some(post.translation_group) {
+        return Ok(None);
+    }
+    let title = named(SITE_TITLE).and_then(|row| match row.get("value") {
+        Some(Scalar::Json(Json::String(title))) => Some(title.clone()),
+        _ => None,
+    });
+    Ok(Some(title.unwrap_or_default()))
 }
 
 /// Write `after` over it as it was read.

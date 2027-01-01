@@ -12,7 +12,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tokio::time::Instant;
 
-use crate::http::handlers::visitors::Asks;
+use crate::http::handlers::visitors::{Asks, MadeFor};
 use crate::plugins::given::{self, Opened};
 use crate::plugins::set::Set;
 
@@ -42,14 +42,14 @@ impl Filters {
         })
     }
 
-    /// What elements get, and whether another visitor can get something else.
+    /// What elements get, and who gets the same.
     pub(crate) async fn given(
         &self,
         wanted: Vec<Wanted>,
         elements: &Elements,
         language: &str,
         asks: Asks<'_>,
-    ) -> laravel::Result<(FromPlugins, bool)> {
+    ) -> laravel::Result<(FromPlugins, MadeFor)> {
         let got = given::give(Opened {
             set: &self.set,
             elements,
@@ -58,7 +58,7 @@ impl Filters {
             asks,
         });
         let got = got.await?;
-        Ok((got.given, got.is_for_one))
+        Ok((got.given, got.made_for))
     }
 
     /// Whether there is anybody to ask. What they get isn't made otherwise.

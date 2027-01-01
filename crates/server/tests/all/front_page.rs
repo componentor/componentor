@@ -47,7 +47,8 @@ async fn a_page_becomes_the_front_page(app: Application) {
     ann.get(&build)
         .await
         .assert_dont_see("be the front page?")
-        .assert_see("Once it’s published");
+        .assert_see("You can choose it already.")
+        .assert_see("Use as the front page");
     let page = ann.act(&page, "publish").await;
     ann.get(&build).await.assert_see("Should “Welcome” be the front page?");
     ann.get("/dashboard/content/page")
@@ -226,11 +227,94 @@ async fn links_lead_to_the_front(app: &Application, ann: &mut Browser<'_>) {
     }
 }
 
+/// A page is chosen before it's published, and nobody has to give it an address. What visitors lose by it is asked about first.
+#[laravel::test]
+async fn a_draft_waits_to_be_the_front_page(app: Application) {
+    let mut ann = ann(&app).await;
+    speak_norwegian().await;
+    let mut ben = invited(&mut ann, ("Ben", "ben@example.com"), "editor").await;
+    let page = ann.write("page", "Welcome", "Come in").await;
+    let entry = format!("/dashboard/entries/{}", id(&page));
+    let build = format!("{entry}/build");
+    ann.get(&build).await.assert_dont_see("data-front-at");
+    ann.post(&format!("{entry}/front-page"), &[])
+        .await
+        .assert_redirect_to(&entry);
+    ann.get(&build)
+        .await
+        .assert_see("This will be the front page when it’s published.")
+        .assert_see("The front page isn’t published")
+        .assert_see("data-front-at=\"localhost\"");
+    ann.get("/dashboard/content/page")
+        .await
+        .assert_see("front-tag")
+        .assert_see("Show the newest posts instead");
+    app.get("/").await.assert_ok().assert_dont_see("Come in");
+    // Whoever publishes it sees what happens then, and needn't be somebody who may choose.
+    ben.get(&build)
+        .await
+        .assert_see("The front page isn’t published")
+        .assert_dont_see("Show the newest posts instead");
+    ben.act(&page, "publish").await;
+    app.get("/").await.assert_see("Come in");
+    ann.get(&build).await.assert_dont_see("be the front page?");
+
+    // Another one that isn't published takes it away from visitors, so each way to choose it asks first.
+    let about = ann.write("page", "About", "Since 1998").await;
+    let other = format!("/dashboard/entries/{}", id(&about));
+    ann.get(&format!("{other}/build"))
+        .await
+        .assert_dont_see("data-front-page=");
+    let one = format!("front-page:{}:1", id(&about));
+    let version = ann.get_api("/front-page").await["version"].to_string();
+    let form = [("version", version.as_str()), ("shows", "page"), ("page", id(&about))];
+    for (to, sent) in [
+        // First, because it's about the version that somebody saw.
+        (SETTINGS.to_owned(), &form[..]),
+        (format!("{other}/front-page"), &[][..]),
+        ("/dashboard/content/page".to_owned(), &[("one", one.as_str())][..]),
+    ] {
+        ann.post(&to, sent)
+            .await
+            .assert_ok()
+            .assert_see("Change the front page?")
+            .assert_see("“Welcome” is the front page")
+            .assert_see("until “About” is published there");
+        app.get("/").await.assert_see("Come in");
+        let mut sure = sent.to_vec();
+        sure.push(("sure", "yes"));
+        ann.post(&to, &sure).await.assert_status(303);
+        app.get("/").await.assert_ok().assert_dont_see("Come in");
+        ann.post(&format!("{entry}/front-page"), &[]).await;
+        app.get("/").await.assert_see("Come in");
+    }
+    // Whoever may not choose isn't asked, but told.
+    ben.post(&format!("{other}/front-page"), &[]).await.assert_status(403);
+
+    // The settings have it among the others.
+    ann.get(SETTINGS)
+        .await
+        .assert_see("About (not published)")
+        .assert_dont_see("Welcome (not published)");
+
+    // A translation that isn't published yet is at the address of its language.
+    let new = json!({ "title": "Velkommen", "language": "nb", "translation_of": id(&page) });
+    let velkommen = ann.api("/content/page", new).await;
+    let shown = ann
+        .get(&format!("/dashboard/entries/{}/build", id(&velkommen)))
+        .await
+        .text()
+        .replace("&#x2f;", "/");
+    let part = shown.split("data-live=\"front\"").nth(1).unwrap();
+    let part = part.split("data-field").next().unwrap();
+    assert!(part.contains("data-front-at=\"localhost/nb\""), "{part}");
+}
+
 /// The settings say it in one form, to those who may change them.
 #[laravel::test]
 async fn the_front_page_is_chosen_in_the_settings(app: Application) {
     let mut ann = ann(&app).await;
-    ann.get(SETTINGS).await.assert_ok().assert_see("Publish a page first.");
+    ann.get(SETTINGS).await.assert_ok().assert_see("Make a page first.");
     let page = ann.write("page", "Welcome", "Come in").await;
     let page = ann.act(&page, "publish").await;
     let form = |version: &'static str, shows: &'static str, page: &str| {
@@ -266,4 +350,76 @@ async fn the_front_page_is_chosen_in_the_settings(app: Application) {
         .await
         .assert_dont_see("Use as the front page");
     app.get("/").await.assert_dont_see("Come in");
+}
+
+/// What visitors, search engines and lists get of a page that nobody gave a title: its first heading, and of the front page the
+/// name of the site. Nothing anywhere is empty.
+#[laravel::test]
+async fn a_page_without_a_title_has_a_name_everywhere(app: Application) {
+    let mut ann = ann(&app).await;
+    let words = json!({ "type": "core/paragraph", "props": { "text": "We bake every day." } });
+    let heading = json!({ "type": "core/heading", "props": { "level": 2, "text": "Our <own> bread" } });
+    let root = |all: &[&Json]| json!({ "root": all });
+    // The API gives it an address from the heading.
+    let bread = ann
+        .api(
+            "/content/page",
+            json!({ "title": "", "content": root(&[&words, &heading]) }),
+        )
+        .await;
+    ann.get(&format!("/dashboard/entries/{}/build", id(&bread)))
+        .await
+        .assert_see("placeholder=\"Our &lt;own&gt; bread\"");
+    let bread = ann.act(&bread, "publish").await;
+    assert_eq!((&bread["title"], &bread["slug"]), (&json!(""), &json!("our-own-bread")));
+    let below = json!({ "title": "Rye", "parent": bread["id"], "content": root(&[&words]) });
+    let below = ann.api("/content/page", below).await;
+    ann.act(&below, "publish").await;
+
+    // And without a heading either, one that isn't the front page has to get a title.
+    let home = json!({ "title": "", "content": root(&[&words]) });
+    let home = ann.api("/content/page", home).await;
+    let publish = format!("/entries/{}/publish", id(&home));
+    let (status, answer) = ann.try_api(&publish, json!({ "version": home["version"] })).await;
+    assert_eq!((status, &answer["error"]["code"]), (422, &json!("needs_title")));
+    ann.api("/front-page", json!({ "version": 0, "page": home["id"] }))
+        .await;
+    let home = ann.act(&home, "publish").await;
+    assert_eq!((&home["title"], &home["slug"]), (&json!(""), &json!("the-shop")));
+
+    let shown = app.get("/our-own-bread").await;
+    shown
+        .assert_ok()
+        .assert_see("<title>Our &lt;own&gt; bread · The Shop</title>")
+        .assert_see("<meta property=\"og:title\" content=\"Our &lt;own&gt; bread\">")
+        .assert_see("<h1 class=\"unseen\">")
+        .assert_see(">Our &lt;own&gt; bread</a>")
+        .assert_dont_see("No title");
+    let front = app.get("/").await;
+    front
+        .assert_ok()
+        .assert_see("<title>The Shop</title>")
+        .assert_see("<meta property=\"og:title\" content=\"The Shop\">")
+        .assert_see("<a href=\"/\" aria-current=\"page\">Home</a>")
+        .assert_see("<h1 class=\"unseen\">The Shop</h1>")
+        .assert_dont_see("No title");
+    let data = |page: &str| -> Json {
+        let data = page.split("application/ld+json\">").nth(1).unwrap();
+        serde_json::from_str(data.split("</script>").next().unwrap()).unwrap()
+    };
+    let front = data(&front.text());
+    assert_eq!(front["@graph"][0]["name"], "The Shop");
+    let bread = data(&shown.text());
+    assert_eq!(bread["@graph"][0]["name"], "Our <own> bread");
+    let steps = data(&app.get("/our-own-bread/rye").await.text());
+    let steps = steps["@graph"].as_array().unwrap().last().unwrap()["itemListElement"].clone();
+    let steps: Vec<_> = steps.as_array().unwrap().iter().map(|step| &step["name"]).collect();
+    assert_eq!(steps, ["The Shop", "Our <own> bread", "Rye"]);
+    let for_ai = app.get("/llms.txt").await.text();
+    assert!(for_ai.contains("- [The Shop](http://localhost/)\n"), "{for_ai}");
+    assert!(for_ai.contains("- [Our \\<own\\> bread]("), "{for_ai}");
+    assert!(!for_ai.contains("[]"), "{for_ai}");
+    // Where people work with it, it's still the one without a title.
+    ann.get("/dashboard/content/page").await.assert_see("No title");
+    ann.get(SETTINGS).await.assert_see("<b>No title</b>");
 }

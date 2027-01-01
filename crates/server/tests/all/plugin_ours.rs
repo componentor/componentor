@@ -81,7 +81,10 @@ async fn those_in_the_program_have_its_version(app: Application) {
         .iter()
         .map(|one| (one.slug.as_str(), one.version.to_string()))
         .collect();
-    assert_eq!(all, [("email", VERSION.to_owned()), ("forms", VERSION.to_owned())]);
+    assert_eq!(
+        all,
+        ["email", "forms", "shop", "stripe"].map(|slug| (slug, VERSION.to_owned()))
+    );
     drop(app);
 }
 
@@ -112,7 +115,9 @@ async fn installed_from_the_page_without_a_file(app: &Application, world: &World
         .assert_see("No plugins yet")
         .assert_see("Comes with Componentor")
         .assert_see("Install Email")
-        .assert_see("Install Forms");
+        .assert_see("Install Forms")
+        .assert_see("Install Shop")
+        .assert_see("Install Stripe");
     assert_eq!(
         count("package_versions").await,
         0,
@@ -139,7 +144,7 @@ async fn installed_from_the_page_without_a_file(app: &Application, world: &World
     let set = now(app).await;
     assert!(set.plugins().all(|ready| ready.running().is_some()), "both run");
     let missing = ann
-        .post(&format!("{PAGE}/look"), &[("slug", "shop"), ("ours", "on")])
+        .post(&format!("{PAGE}/look"), &[("slug", "rake"), ("ours", "on")])
         .await;
     missing.assert_not_found();
 }

@@ -7,12 +7,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
+use componentor_core::access::Caller;
 use componentor_core::page::{Elements, Folder};
 use componentor_plugin_host::health::Paused;
 use componentor_plugin_host::limits::Purpose;
 use componentor_plugin_host::{CannotStart, Failed, Plugin};
 use componentor_plugin_package::elements::Own;
-use componentor_plugin_package::{CODE, Hook, Manifest, Package, Permission};
+use componentor_plugin_package::{CODE, ContentType, Does, Hook, Manifest, Package, Permission, Text};
 use laravel::str::Uuid;
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
@@ -33,8 +34,20 @@ pub struct Set {
     /// The elements of those that are off, for the pages that have them.
     off: BTreeMap<String, Arc<Off>>,
     hooks: BTreeMap<Hook, Vec<Handler>>,
+    /// The content types of all plugins that are here, also of those that are off.
+    types: BTreeMap<String, Type>,
     /// Ours and those of the plugins. None when no plugin has any.
     elements: Option<Elements>,
+}
+
+/// A content type that a plugin brings.
+#[derive(Debug, Clone)]
+pub struct Type {
+    /// The name of the plugin's folder, and the one that people read.
+    pub plugin: String,
+    pub plugin_name: Text,
+    version_id: Uuid,
+    pub about: Arc<ContentType>,
 }
 
 /// A plugin that is off, and has elements.
@@ -78,15 +91,19 @@ struct Running {
 }
 
 /// How a function is called.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct How {
     pub purpose: Purpose,
     /// Who set it off, if it was somebody.
     pub person: Option<Uuid>,
+    /// Who uses the plugin right now, and through what. Then it can write entries.
+    pub caller: Option<Caller>,
     /// Somebody only looks at something.
     pub only_reads: bool,
     /// Anybody on the internet can set it off, and make it fail.
     pub is_strangers: bool,
+    /// A plugin that offers a hook asks for it.
+    pub is_asked_by_another: bool,
 }
 
 impl How {
@@ -95,8 +112,10 @@ impl How {
         Self {
             purpose,
             person: None,
+            caller: None,
             only_reads: false,
             is_strangers: false,
+            is_asked_by_another: false,
         }
     }
 }
@@ -212,8 +231,11 @@ impl Ready {
         };
         let answers = Answers {
             person: how.person,
+            caller: how.caller,
             only_reads: how.only_reads,
             is_strangers: how.is_strangers,
+            is_asked_by_another: how.is_asked_by_another,
+            purpose: how.purpose,
             ..Answers::new(Arc::clone(&self.granted), Arc::clone(manifest), Arc::clone(tables))
         };
         let limits = how.purpose.limits();
@@ -229,6 +251,29 @@ impl Ready {
     }
 }
 
+impl Ready {
+    /// What it may do when the site writes something for it. `None` when it doesn't run.
+    pub(super) fn answers(&self) -> Option<Answers> {
+        let State::Runs(Running { manifest, tables, .. }) = &self.state else {
+            return None;
+        };
+        let granted = Arc::clone(&self.granted);
+        Some(Answers::new(granted, Arc::clone(manifest), Arc::clone(tables)))
+    }
+
+    /// Whether it soon can't keep more in its tables.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database does.
+    pub async fn is_nearly_full(&self) -> laravel::Result<bool> {
+        match &self.state {
+            State::Runs(running) => running.tables.is_nearly_full(&self.entry.slug).await,
+            _ => Ok(false),
+        }
+    }
+}
+
 impl Set {
     /// A plugin that is on, by its name.
     #[must_use]
@@ -236,10 +281,47 @@ impl Set {
         self.plugins.get(slug)
     }
 
+    /// A content type, if a plugin brings it.
+    #[must_use]
+    pub fn content_type(&self, name: &str) -> Option<&Type> {
+        self.types.get(name)
+    }
+
+    /// Every content type of a plugin, by its name.
+    pub fn content_types(&self) -> impl Iterator<Item = (&String, &Type)> {
+        self.types.iter()
+    }
+
     /// Who is at this hook, in order.
     #[must_use]
     pub fn at(&self, hook: Hook) -> &[Handler] {
         self.hooks.get(&hook).map_or(&[], Vec::as_slice)
+    }
+
+    /// What the plugins have around the entries of their types, also those that are off: what is live then stays as it is. The
+    /// elements must be there first.
+    fn put_around(&mut self) -> Result<(), String> {
+        let is_here = |slug| self.plugins.contains_key(slug) || self.off.contains_key(slug);
+        let here = self.types.iter().filter(|(_, ty)| is_here(&ty.plugin));
+        let here = here.filter_map(|(name, ty)| Some((name, ty.about.page.as_ref()?)));
+        let mut elements = None;
+        for (name, page) in here {
+            let now = elements.unwrap_or_else(|| self.elements.clone().unwrap_or_else(Elements::built_in));
+            let with = now.with_around(name, page);
+            elements = Some(with.map_err(|error| format!("the `page` of the content type `{name}`: {error}"))?);
+        }
+        for (slug, ready) in &self.plugins {
+            for (name, address) in ready.manifest().iter().flat_map(|manifest| &manifest.addresses) {
+                let Does::Show(page) = &address.does else { continue };
+                let now = elements.unwrap_or_else(|| self.elements.clone().unwrap_or_else(Elements::built_in));
+                let with = now.with_page(&format!("{slug}/{name}"), &page.root);
+                elements = Some(with.map_err(|error| format!("the `page` of the address `{name}`: {error}"))?);
+            }
+        }
+        if elements.is_some() {
+            self.elements = elements;
+        }
+        Ok(())
     }
 
     pub fn plugins(&self) -> impl Iterator<Item = &Arc<Ready>> {
@@ -376,6 +458,7 @@ impl Plugins {
             hooks: in_order(plugins.values()),
             plugins,
             off,
+            types: Self::types_of(content, now).await?,
             elements: None,
         };
         let folders = set.folders();
@@ -387,7 +470,46 @@ impl Plugins {
                 Err(error) => tracing::error!(%error, "the elements of the plugins don't go together"),
             }
         }
+        if let Err(error) = set.put_around()
+            && care != Care::Start
+        {
+            return Ok(Err(Why::new("elements", error)));
+        }
         Ok(Ok(set))
+    }
+
+    /// The content types that these plugins bring. Entries of them can be there whether the plugin is on or not.
+    async fn types_of(content: &Content, now: &Set) -> laravel::Result<BTreeMap<String, Type>> {
+        let mut types = BTreeMap::new();
+        for entry in content.plugins.iter().chain(&content.off).chain(&content.away) {
+            let same = |name| now.types.get(name).filter(|ty| ty.version_id == entry.version_id);
+            let mut manifest = None;
+            for name in &entry.types {
+                if let Some(same) = same(name) {
+                    types.insert(name.clone(), same.clone());
+                    continue;
+                }
+                if manifest.is_none() {
+                    manifest = store::version(entry.version_id)
+                        .await?
+                        .and_then(|version| version.manifest());
+                }
+                let Some(about) = manifest.as_ref().and_then(|manifest| manifest.types.get(name)) else {
+                    continue;
+                };
+                let ty = Type {
+                    plugin: entry.slug.clone(),
+                    plugin_name: manifest
+                        .as_ref()
+                        .map(|manifest| manifest.name.clone())
+                        .unwrap_or_else(|| about.name.clone()),
+                    version_id: entry.version_id,
+                    about: Arc::new(about.clone()),
+                };
+                types.insert(name.clone(), ty);
+            }
+        }
+        Ok(types)
     }
 
     /// The elements of a plugin that doesn't run. Without them, its pages are as if it wasn't there.

@@ -27,7 +27,8 @@ export function download(version, { from = '', port }) {
     return program;
   };
   const program = unpack(version);
-  const env = { HOME: home, PATH: process.env.PATH, COMPONENTOR_CONTACT: 'off', UPDATES_FROM: from };
+  // These programs aren't optimized, and need the stack that .cargo/config.toml gives to what Cargo starts.
+  const env = { HOME: home, PATH: process.env.PATH, COMPONENTOR_CONTACT: 'off', UPDATES_FROM: from, RUST_MIN_STACK: '8388608' };
   const programs = join(home, 'Componentor/storage/programs');
   const running = new Set();
   return {
@@ -42,7 +43,11 @@ export function download(version, { from = '', port }) {
       return one;
     },
     command(...words) {
-      const { status, stdout, stderr } = spawnSync(program, words, { cwd: home, env, encoding: 'utf8' });
+      return this.commandOf(program, ...words);
+    },
+    /** A command of another version, such as the one that runs. */
+    commandOf(which, ...words) {
+      const { status, stdout, stderr } = spawnSync(which, words, { cwd: home, env, encoding: 'utf8' });
       return { ok: status === 0, text: stdout + stderr };
     },
     /** The same while this test goes on. */
@@ -59,6 +64,13 @@ export function download(version, { from = '', port }) {
       } finally {
         database.close();
       }
+    },
+    /** Once it changes to `version`, which `asked` is the command for. The command looks for the version, brings it and has it say
+        what it is first. A Mac looks through a new program before that, in a line with those of others, which can take minutes. */
+    async changesTo(version, asked) {
+      let ended;
+      asked.then(({ text }) => { ended = `The command ended: ${text}`; });
+      await expect.poll(() => this.state()?.switch?.to ?? ended, { timeout: 480_000 }).toBe(version);
     },
     /** As if nobody had changed anything for an hour, and it were time to ask for new versions. */
     async quiet() {

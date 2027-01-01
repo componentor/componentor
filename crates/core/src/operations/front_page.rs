@@ -10,7 +10,7 @@ use crate::access::{Access, Action, Caller};
 use crate::content::{FrontPage, Post, PostStatus, front_page, post};
 use crate::page::Elements;
 use crate::ports::{Seq, Storage, StoredChange};
-use crate::query::{MAX_LIMIT, Query};
+use crate::query::{Filter, MAX_LIMIT, Query, Target};
 use crate::record::{Kind, Scalar};
 use crate::visitors::Visitors;
 use crate::{Actor, ChangeSet, Error, Id, LanguageTag, Result, Row};
@@ -111,6 +111,44 @@ fn page_of(row: &Row) -> Result<ShownPage> {
     })
 }
 
+/// The pages that visitors can open: each once, in the main language if it's there, by title.
+///
+/// # Errors
+///
+/// Returns an error when storage fails.
+pub async fn published_pages<S: Storage>(storage: &S) -> Result<Vec<ShownPage>> {
+    let main = crate::content::language::main(storage).await?;
+    each_once(&pages_with(storage, &[PostStatus::Publish]).await?, &main)
+}
+
+/// The versions of pages that have one of `statuses`.
+async fn pages_with<S: Storage>(storage: &S, statuses: &[PostStatus]) -> Result<Vec<Row>> {
+    let values = statuses.iter().map(|status| Scalar::Text(status.as_str().into()));
+    let is_one_of = Filter::In {
+        target: Target::Column("status".into()),
+        values: values.collect(),
+    };
+    let query = Query::new(Kind::Post)
+        .column_eq("type", Scalar::Text("page".into()))
+        .filter(is_one_of)
+        .limit(MAX_LIMIT);
+    storage.rows(&query, &COLUMNS).await
+}
+
+/// Each page of `rows` once, by title: the version that says [most](rank) about it.
+fn each_once(rows: &[Row], main: &LanguageTag) -> Result<Vec<ShownPage>> {
+    let mut found: BTreeMap<Option<Id>, &Row> = BTreeMap::new();
+    for row in rows {
+        let best = found.entry(row.id_in("translation_group")).or_insert(row);
+        if rank(row, main) > rank(best, main) {
+            *best = row;
+        }
+    }
+    let mut pages: Vec<_> = found.into_values().map(page_of).collect::<Result<_>>()?;
+    pages.sort_by_key(|page| (page.title.to_lowercase(), page.id));
+    Ok(pages)
+}
+
 impl<'a, S: Storage, H: Host> FrontPages<'a, S, H> {
     /// The operations in `storage`.
     #[must_use]
@@ -173,12 +211,8 @@ impl<'a, S: Storage, H: Host> FrontPages<'a, S, H> {
             }
             None => Vec::new(),
         };
-        // The one that says most about it: published, and in the main language.
-        let rank = |row: &&Row| {
-            let is_published = row.text("status") == Some(PostStatus::Publish.as_str());
-            (is_published, row.text("language") == Some(visitors.main().as_str()))
-        };
-        let page = rows.iter().max_by_key(rank).map(page_of).transpose()?;
+        let best = rows.iter().max_by_key(|row| rank(row, visitors.main()));
+        let page = best.map(page_of).transpose()?;
         let mut languages = Vec::new();
         for language in visitors.languages() {
             let tag = &language.tag;
@@ -202,7 +236,8 @@ impl<'a, S: Storage, H: Host> FrontPages<'a, S, H> {
         })
     }
 
-    /// The pages to choose from: each published one once, in the main language if it's there, by title.
+    /// The pages to choose from: each once, by title. Of its versions it's the one that says most about it, as in
+    /// [`get`](Self::get). One that isn't published can be chosen too, and visitors get it when it is.
     ///
     /// # Errors
     ///
@@ -211,29 +246,20 @@ impl<'a, S: Storage, H: Host> FrontPages<'a, S, H> {
         let access = Access::load(self.storage, caller).await?;
         access.check_front_page(Action::ChangeFrontPage)?;
         let main = crate::content::language::main(self.storage).await?;
-        let query = Query::new(Kind::Post)
-            .column_eq("type", Scalar::Text("page".into()))
-            .column_eq("status", Scalar::Text(PostStatus::Publish.as_str().into()))
-            .limit(MAX_LIMIT);
-        let mut found = BTreeMap::new();
-        for row in self.storage.rows(&query, &COLUMNS).await? {
-            let is_main = row.text("language") == Some(main.as_str());
-            let group = row.id_in("translation_group");
-            if is_main || !found.contains_key(&group) {
-                found.insert(group, page_of(&row)?);
-            }
-        }
-        let mut pages: Vec<_> = found.into_values().collect();
-        pages.sort_by_key(|page| (page.title.to_lowercase(), page.id));
-        Ok(pages)
+        // Those that visitors can see have a question of their own, so that no number of drafts takes their place.
+        let mut rows = pages_with(self.storage, &[PostStatus::Publish]).await?;
+        let others: Vec<_> = PostStatus::ALL.into_iter().filter(|status| can_wait(*status)).collect();
+        rows.extend(pages_with(self.storage, &others).await?);
+        each_once(&rows, &main)
     }
 
-    /// Choose the page that the entry `page` is a version of, or the newest posts. Visitors get it at once.
+    /// Choose the page that the entry `page` is a version of, or the newest posts. Visitors get it at once, and in a language
+    /// where the page isn't published, they get the newest posts until it is.
     ///
     /// # Errors
     ///
     /// Returns [`Error::Refused`] when the caller may not, [`Error::NotFound`] when there's no such entry,
-    /// [`Error::Invalid`] when it isn't a published page, and [`Error::ReadAgain`] when someone has chosen something else
+    /// [`Error::Invalid`] when it isn't a page or is in the trash, and [`Error::ReadAgain`] when someone has chosen something else
     /// since `seen`.
     pub async fn change(&self, caller: &Caller, seen: u64, page: Option<Id>) -> Result<FrontPageView> {
         let access = Access::load(self.storage, caller).await?;
@@ -266,15 +292,24 @@ impl<'a, S: Storage, H: Host> FrontPages<'a, S, H> {
     }
 }
 
-/// The translation group of a page that visitors can see.
+/// Whether a page that isn't published can be chosen, and wait for that.
+const fn can_wait(status: PostStatus) -> bool {
+    !matches!(status, PostStatus::Publish | PostStatus::Trash)
+}
+
+/// Which version of a page says most about it: one that is published, and then the one in the main language.
+fn rank(row: &Row, main: &LanguageTag) -> (bool, bool) {
+    let is_published = row.text("status") == Some(PostStatus::Publish.as_str());
+    (is_published, row.text("language") == Some(main.as_str()))
+}
+
+/// The translation group of a page that visitors can see, now or when it's published.
 fn can_be_front(post: &Post) -> Result<Id> {
     if post.post_type != "page" {
         return Err(Error::Invalid("only a page can be the front page".into()));
     }
-    if post.status != PostStatus::Publish {
-        return Err(Error::Invalid(
-            "only a published page can be the front page. Publish it first".into(),
-        ));
+    if post.status == PostStatus::Trash {
+        return Err(Error::Invalid("this page is in the trash. Restore it first".into()));
     }
     Ok(post.translation_group)
 }

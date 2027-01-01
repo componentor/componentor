@@ -1,0 +1,22 @@
+[package]
+name = "componentor-stripe-plugin"
+description = "The Stripe plugin: a way to pay in the shop, on a page of Stripe, in test mode."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+componentor-plugin-sdk.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+
+[lints]
+workspace = true

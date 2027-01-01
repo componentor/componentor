@@ -67,7 +67,11 @@ impl Told {
         let title = shown.title_for_search();
         let is_of_site = Self::is_of_site(visitors, shown, of_site);
         Self {
-            title: title.map_or_else(|| format!("{} · {site}", shown.post.title), ToOwned::to_owned),
+            title: match (title, visitors.name(shown)) {
+                (Some(own), _) => own.to_owned(),
+                (None, Some(name)) => format!("{name} · {site}"),
+                (None, None) => site.to_owned(),
+            },
             description: shown.said_for_search().unwrap_or_else(|| {
                 if is_of_site {
                     of_site.to_owned()
@@ -101,6 +105,7 @@ impl Head {
         site: &str,
     ) -> laravel::Result<Self> {
         let post = &shown.post;
+        let name = visitors.name(shown).unwrap_or(site);
         let own = shown.title_for_search();
         let is_front = visitors.is_front(post);
         let of_site = visitors.search().description(&post.language);
@@ -111,7 +116,7 @@ impl Head {
         }
         let mut head = Self {
             title: told.title,
-            link: own.unwrap_or(&post.title).to_owned(),
+            link: own.unwrap_or(name).to_owned(),
             kind: if is_front { "website" } else { "article" },
             site: site.to_owned(),
             description: told.description,
@@ -141,7 +146,10 @@ impl Head {
             "dateModified": time(shown.changed),
             "isPartOf": { "@type": "WebSite", "name": site, "url": front },
         });
-        about[if is_post { "headline" } else { "name" }] = json!(head.link);
+        // Not even the site has to have a name.
+        if !head.link.is_empty() {
+            about[if is_post { "headline" } else { "name" }] = json!(head.link);
+        }
         if let Some(at) = post.published_at {
             about["datePublished"] = time(at);
         }
@@ -165,7 +173,7 @@ impl Head {
                     .into_iter()
                     .map(|page| (page.title, whole(&encoded(&page.address)))),
             );
-            steps.push((post.title.clone(), head.canonical.clone()));
+            steps.push((name.to_owned(), head.canonical.clone()));
             let step = |(index, (name, item)): (usize, (String, String))| json!({ "@type": "ListItem", "position": index + 1, "name": name, "item": item });
             all.push(json!({
                 "@type": "BreadcrumbList",

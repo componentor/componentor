@@ -14,6 +14,7 @@ use app::safety;
 use app::second_step::{self, SIGNING_IN, Tried, Used};
 use app::session::Proof;
 use app::sign_in::Identity;
+use componentor_accounts::testing::tries;
 use laravel::Application;
 use laravel::crypt::{Cipher, Encrypter};
 use laravel::db::{self, col};
@@ -550,10 +551,10 @@ async fn no_guess_too_many_in_a_day_at_the_same_moment() -> laravel::Result<()> 
             let (secret, codes) = ann.turn_on().await;
             let id = person(one, ANN.email).await;
             let left: u64 = 1 + u64::from(round % 3);
-            for _ in 0..SECOND_STEP_IN_A_DAY.tries - left {
-                let counted = one.scope(async || rate_limits::attempt(SECOND_STEP_IN_A_DAY, Who::Person(id)).await);
-                assert!(counted.await.unwrap().is_ok());
-            }
+            let used = SECOND_STEP_IN_A_DAY.tries - left;
+            one.scope(async || tries::have_been(SECOND_STEP_IN_A_DAY, Who::Person(id), used).await)
+                .await
+                .unwrap();
 
             // One of them is right, and it's counted until that is known.
             let right = next_code(&secret);

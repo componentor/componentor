@@ -50,9 +50,22 @@ You can also [choose what the menu has](menus.md).
 
 ## Settings of the page
 
+<!-- before 0.9.0 -->
 When nothing on the page is chosen, the side has **About this page**: its address, the page that it's under, and the picture that people see where somebody shares a link to it. The button with the same name at the top leads there too.
+<!-- from 0.9.0 -->
+When nothing on the page is chosen, the side has **About this page**: its title, its address, the page that it's under, and the picture that people see where somebody shares a link to it. The button with the same name at the top leads there too.
+
+A page without a title is called what its first heading says, and the front page is called what your site is called. You see it in grey in the title field until you write something else.
+<!-- from 0.4.0 -->
 
 A page that you made with an older version opens in the same way, and looks as it did until you change it. Posts are written as before.
+<!-- from 0.9.0 -->
+
+## Make it the front page
+
+Choose **Use as the front page** in **About this page**. You can do that before the page is published: visitors then see your newest posts until it is. The front page has the address of the site itself, so there is no address to write.
+
+You can choose another page at any time, there or in **Settings** under **Front page**.
 <!-- always -->
 
 ## Change it afterwards

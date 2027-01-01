@@ -34,6 +34,9 @@
 //!
 //! With `each_visitor`, nothing is kept, and the function also gets what stands after the `?` in the address. Then no cache
 //! can keep the page either, so use it only when visitors must see something of their own.
+//!
+//! `remembers` is for what stands on many pages, such as how much is in the cart. It gives something of their own only to those whom
+//! the plugin [remembers](crate::addresses::Answer::remember). Everybody else gets the same, which is kept, and so is their page.
 
 use std::collections::BTreeMap;
 
@@ -64,6 +67,10 @@ pub struct Asked {
     /// What stands after the `?` in the address. Only with `each_visitor`.
     #[serde(default)]
     pub query: BTreeMap<String, String>,
+    /// Whose page it is, when the plugin [remembers](crate::addresses::Answer::remember) this visitor: the same as
+    /// [`Came::key`](crate::addresses::Came::key). Only with `each_visitor` or `remembers`.
+    #[serde(default)]
+    pub key: Option<String>,
 }
 
 impl Asked {

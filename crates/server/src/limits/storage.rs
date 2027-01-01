@@ -61,11 +61,21 @@ fn failed(error: laravel::Error) -> Error {
     }
 }
 
+/// Write it, together with what plugins keep about the same entries.
+async fn apply(store: &LaravelStore, changes: &ChangeSet) -> Result<Applied> {
+    #[cfg(unix)]
+    if !changes.beside.is_empty() {
+        let others = || crate::plugins::types::write(&changes.beside);
+        return store.apply_beside(changes, others).await;
+    }
+    store.apply(changes).await
+}
+
 impl Storage for Counted {
     async fn apply(&self, changes: &ChangeSet) -> Result<Applied> {
         let who = changes.events.first().and_then(|event| limit(&event.actor));
         let Some((amount, person)) = who else {
-            return self.0.apply(changes).await;
+            return apply(&self.0, changes).await;
         };
         let room = laravel::resolve::<Room>().await.map_err(failed)?;
         if !room.is_there(room::may(changes)).await.map_err(failed)? {
@@ -79,7 +89,7 @@ impl Storage for Counted {
                 });
             }
         };
-        let result = self.0.apply(changes).await;
+        let result = apply(&self.0, changes).await;
         if result.is_err() {
             spent.take_back().await.map_err(failed)?;
         }

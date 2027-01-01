@@ -26,6 +26,11 @@ pub struct Setting {
     pub when: Option<(String, String)>,
     /// Where the site may send a secret. Each is a permission of the plugin.
     pub belongs_to: Vec<Permission>,
+    /// Whether the site checks signatures with it. It's never sent anywhere for that.
+    pub checks: bool,
+    /// What a secret can begin with, for one that must be of a certain kind, such as a key for trying something out. Any at all
+    /// when there's nothing here.
+    pub begins_with: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,6 +41,8 @@ pub enum SettingKind {
     Number,
     /// `yes` or `no`.
     Switch,
+    /// A page of the site, by the id that its languages have in common. The site says where it is.
+    Page,
     /// One of these, each with its name.
     Choice(Vec<(String, Text)>),
 }
@@ -47,6 +54,8 @@ pub enum WrongValue {
     NotAChoice,
     NotANumber,
     NotValid,
+    /// A secret that begins with something else than it should.
+    NotThisKind,
 }
 
 #[derive(Deserialize)]
@@ -65,6 +74,10 @@ pub(crate) struct Written {
     when: BTreeMap<String, String>,
     #[serde(default, rename = "for")]
     belongs_to: Vec<String>,
+    #[serde(default)]
+    checks: bool,
+    #[serde(default)]
+    begins_with: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -91,6 +104,10 @@ impl Setting {
         }
         if value.len() > LONGEST_VALUE || value.chars().any(char::is_control) {
             return Err(WrongValue::NotValid);
+        }
+        let begins = |start: &String| value.starts_with(start.as_str());
+        if !self.begins_with.is_empty() && !self.begins_with.iter().any(begins) {
+            return Err(WrongValue::NotThisKind);
         }
         match &self.kind {
             SettingKind::Choice(choices) if !choices.iter().any(|(one, _)| one == value) => Err(WrongValue::NotAChoice),
@@ -123,6 +140,7 @@ impl Setting {
             "secret" => SettingKind::Secret,
             "number" => SettingKind::Number,
             "switch" => SettingKind::Switch,
+            "page" => SettingKind::Page,
             "choice" => {
                 let choices = written.choices.into_iter().map(|WrittenChoice { value, label }| {
                     line("value", &value, LONGEST_NAME)?;
@@ -148,10 +166,24 @@ impl Setting {
         let belongs_to: Vec<Permission> = belongs_to.collect::<Result<_, _>>()?;
         let is_secret = kind == SettingKind::Secret;
         let may_read = permissions.contains(&Permission::ReadSecret(key.clone()));
-        if is_secret && belongs_to.is_empty() && !may_read {
+        if is_secret && belongs_to.is_empty() && !may_read && !written.checks {
             return Err(no("is a secret, and must say what it's `for`"));
         }
-        let leads = |one: &Permission| matches!(one, Permission::Network(_) | Permission::MailServer(_));
+        if !is_secret && (written.checks || !written.begins_with.is_empty()) {
+            return Err(no("isn't a secret, so it has no `checks` and no `begins_with`"));
+        }
+        if written.begins_with.len() > MOST_CHOICES {
+            return Err(no("has too much in `begins_with`"));
+        }
+        for start in &written.begins_with {
+            line("begins_with", start, LONGEST_NAME)?;
+        }
+        let leads = |one: &Permission| {
+            matches!(
+                one,
+                Permission::Network(_) | Permission::MailServer(_) | Permission::Webhook(_)
+            )
+        };
         if !(is_secret || belongs_to.is_empty())
             || !belongs_to.iter().all(|one| leads(one) && permissions.contains(one))
         {
@@ -167,9 +199,14 @@ impl Setting {
             kind,
             when,
             belongs_to,
+            checks: written.checks,
+            begins_with: written.begins_with,
             key: key.clone(),
         };
         let default = match &written.default {
+            Some(_) if setting.kind == SettingKind::Page => {
+                return Err(no("is a page of the site, and can't have a `default`"));
+            }
             Some(_) if is_secret => return Err(no("is a secret, and can't have a `default`")),
             Some(default) => setting
                 .check(default)
@@ -191,14 +228,16 @@ pub(crate) fn read(written: Vec<Written>, permissions: &[Permission]) -> Result<
     }
     for permission in permissions {
         let (key, needs_secret) = match permission {
-            Permission::MailServer(key) | Permission::SendEmail(key) => (key, false),
+            Permission::MailServer(key) | Permission::SendEmail(key) | Permission::Webhook(key) => (key, false),
             Permission::ReadSecret(key) => (key, true),
             _ => continue,
         };
         let setting = settings.iter().find(|one| one.key == *key);
         let kind = setting.map(|one| &one.kind);
-        // Only the owner says who gets emails.
-        if matches!(permission, Permission::SendEmail(_)) && setting.is_some_and(|one| one.default.is_some()) {
+        // Only the owner says who gets something.
+        if matches!(permission, Permission::SendEmail(_) | Permission::Webhook(_))
+            && setting.is_some_and(|one| one.default.is_some())
+        {
             return Err(wrong(format!("the setting for `{permission}` can't have a `default`")));
         }
         let fits = if needs_secret {

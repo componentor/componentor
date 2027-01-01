@@ -38,6 +38,7 @@ const EVERYTHING: Permissions = Permissions {
     types: true,
     upload: true,
     templates: true,
+    plugins: true,
     publish: true,
 };
 
@@ -192,6 +193,7 @@ fn an_ai_tool_never_has_more_than_its_person_or_its_permissions() {
                             types: bits & 32 != 0,
                             upload: bits & 64 != 0,
                             templates: bits & 128 != 0,
+                            plugins: false,
                         };
                         let site = bits & 16 != 0;
                         // What it made itself it takes back with the permission to write.

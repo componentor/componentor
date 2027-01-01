@@ -8,6 +8,7 @@ A plugin adds something to a site: an element for its pages, a page in the dashb
 |---|---|
 | [Everything in `plugin.json`](plugin-json.md) | What a plugin says about itself, and what it can be allowed |
 | [Elements](elements.md) | What people drag to their pages |
+| [Content types](content-types.md) | Something of your own that people write in, such as products |
 | [What your code can ask the site](asking.md) | Settings, tables, other servers, secrets, emails and what is published |
 | [Pages, addresses and AI tools](pages-and-addresses.md) | Pages in the dashboard, forms on the site, and what others send |
 | [Hooks](../api/hooks.md) | Change a title, stop somebody from publishing, or hear what has happened |
@@ -26,8 +27,6 @@ A plugin is a set of functions in WebAssembly. The site calls one of them when i
 
 ## What plugins can't do yet
 
-- Send a visitor on to another website after a form, such as one where they pay
-- Change the site's own content
 - Show their pages in the dashboard to apps, through the API
 - Give their tools to an AI in the browser. They're for AI tools that people have connected.
 - Let people write an element's texts on the page itself in the builder. They write them in the panel at the side.

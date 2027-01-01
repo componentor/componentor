@@ -18,6 +18,7 @@
 {% if one.trouble %}<div class="notice notice-danger">{{ icon("alert") }}<div><b>{{ t("plugin-trouble") }}</b><p>{{ t("plugin-trouble-text") }}</p>{{ holds(one) }}<details><summary>{{ t("plugin-detail") }}</summary><pre class="said" lang="en">{{ one.trouble }}</pre></details></div></div>{% endif %}
 {% if one.lost_key %}<div class="notice">{{ icon("alert") }}<div><b>{{ t("plugin-key-gone", name=one.lost_key) }}</b><p>{{ t("plugin-key-gone-text") }}</p></div>{% if page.may_install and not page.is_off %}<div class="buttons"><a class="button button-line" href="/dashboard/plugins/review/{{ one.version_id }}">{{ t("plugin-look-again") }}</a></div>{% endif %}</div>{% endif %}
 {% if one.needs %}<div class="notice">{{ icon("info") }}<div><b>{{ t("plugin-needs-settings") }}</b><p>{{ t("plugin-needs-settings-text") }}</p></div></div>{% endif %}
+{% if one.is_full %}<div class="notice">{{ icon("info") }}<div><b>{{ t("plugin-nearly-full", name=it.name) }}</b><p>{{ t("plugin-space-text", used=one.keeps, limit=one.limit) }}</p></div>{% if page.may_install %}<div class="buttons"><a class="button button-line" href="/dashboard/plugins/{{ it.slug }}/settings#space">{{ t("plugin-give-space") }}</a></div>{% endif %}</div>{% endif %}
 {% if one.late %}<p class="help">{{ t("plugin-late", count=one.late) }}</p>{% endif %}
 <h3 class="may-title">{{ t("plugin-may") }}</h3>{{ may(one.may) }}
 {% if one.brings %}<h3 class="may-title">{{ t("plugin-brings") }}</h3>{{ brings(one.brings) }}{% endif %}

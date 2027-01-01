@@ -17,22 +17,26 @@ use componentor_accounts::http::{is_from_our_pages, with_session_for_api};
 use componentor_accounts::rate_limits::{self, Limit};
 use componentor_core::content::menu::Viewer;
 use componentor_core::content::template::{Part, Spot};
+use componentor_core::operations::Host as _;
 use componentor_core::page::{Element, Site, Values};
 use componentor_core::visitors::Visitors;
 use componentor_core::{Error, Id, LanguageTag};
 use componentor_plugin_host::Failed;
 use componentor_plugin_host::limits::Purpose;
-use componentor_plugin_package::{Address, Permission, Takes};
+use componentor_plugin_package::{Address, Does, Manifest, Permission, Takes, Text};
 use componentor_plugin_sdk::addresses::{Answer, Came, From, Inside, Page, Visitor, What};
 use componentor_store_laravel::LaravelStore;
+use fluent_bundle::FluentArgs;
 use laravel::http::middleware::LimitBody;
-use laravel::http::{Next, middleware};
+use laravel::http::{Method, Next, middleware};
 use laravel::prelude::*;
+use serde::Serialize;
 use serde_json::Value;
 
 use super::changed::entry;
-use super::{Asks, Changed, Document, Instead, Scene, Who, around, encoded, other, values_of, words};
+use super::{Asks, Changed, Document, Instead, Scene, Who, around, encoded, other, page_of_plugin, values_of, words};
 use crate::api::ServerHost;
+use crate::plugins::remembered::Known;
 use crate::plugins::set::{How, Ready};
 use crate::plugins::{self};
 use crate::{people, site};
@@ -65,17 +69,54 @@ fn plugin_of(request: &Request) -> Option<Arc<Ready>> {
 }
 
 /// For a plugin that may not know who is signed in, nobody is. Then nothing asks the database for it either.
+///
+/// A page made of elements isn't asked for from the plugin. It's as all other pages of the site, which have no session around
+/// them, and is drawn here: a session would take away the cookies that others have made.
 #[middleware]
-async fn without_who(mut request: Request, next: Next) -> Response {
-    let may = plugin_of(&request).is_some_and(|plugin| plugin.may(&Permission::ReadVisitor));
-    if may {
-        return next.run(request).await;
+async fn without_who(mut request: Request, next: Next) -> laravel::Result<Response> {
+    let plugin = plugin_of(&request).filter(|plugin| plugin.running().is_some());
+    if let Some(plugin) = &plugin
+        && matches!(*request.method(), Method::GET | Method::HEAD)
+        && let Some(name) = request.path().strip_prefix("/p/")
+        && let Some(title) = plugin.manifest().and_then(|manifest| title_of(manifest, name))
+    {
+        let elements = laravel::resolve::<ServerHost>().await?.elements();
+        return page_of_plugin(&request, elements, (name, title)).await;
+    }
+    if plugin
+        .as_ref()
+        .is_some_and(|plugin| plugin.may(&Permission::ReadVisitor))
+    {
+        return Ok(next.run(request).await);
+    }
+    if let Some(known) = plugin.and_then(|plugin| Known::read(&plugin, request.headers())) {
+        request.extensions_mut().insert(known);
     }
     request.headers_mut().remove("cookie");
     let mut response = next.run(request).await;
     response.headers_mut().remove("set-cookie");
-    response
+    if let Some(cookie) = response
+        .extensions_mut()
+        .remove::<Remembers>()
+        .and_then(|one| one.0.parse().ok())
+    {
+        response.headers_mut().insert("set-cookie", cookie);
+    }
+    Ok(response)
 }
+
+/// The title of a page that the plugin has here, by its slug and the name of the address.
+fn title_of<'a>(manifest: &'a Manifest, name: &str) -> Option<&'a Text> {
+    let (_, name) = name.split_once('/')?;
+    match &manifest.addresses.get(name)?.does {
+        Does::Show(page) => Some(&page.title),
+        Does::Ask { .. } => None,
+    }
+}
+
+/// The cookie for somebody whom the plugin wants to know again.
+#[derive(Debug, Clone)]
+struct Remembers(String);
 
 /// Why nothing of a form came to the plugin.
 #[derive(Debug, Clone, Copy)]
@@ -124,10 +165,13 @@ async fn answer(
         return other(host, request).await;
     };
     let address = plugin.manifest().and_then(|manifest| manifest.addresses.get(&name));
-    let Some(address) = address.filter(|address| is_post || address.takes == Takes::Call) else {
+    let Some(address) = address else {
         return other(host, request).await;
     };
-    let is_form = address.takes == Takes::Form;
+    let (function, is_form) = match &address.does {
+        Does::Ask { function, takes } if is_post || *takes == Takes::Call => (function, *takes == Takes::Form),
+        _ => return other(host, request).await,
+    };
     let limit = if is_form { FORMS } else { CALLS };
     if rate_limits::attempt(limit, request.ip()).await?.is_err() {
         return match is_form {
@@ -138,7 +182,16 @@ async fn answer(
         };
     }
     let query = form_urlencoded::parse(request.uri().query().unwrap_or_default().as_bytes());
+    let known = request.extension::<Known>().cloned();
+    let known = known.or_else(|| Known::read(plugin, request.headers()));
+    let known = match known {
+        // A call comes from a server, and not from a visitor.
+        _ if !is_form || !plugin.may(&Permission::RememberVisitors) => None,
+        Some(known) => Some(known),
+        None => Some(Known::new(plugin)?),
+    };
     let mut came = Came {
+        key: known.as_ref().map(Known::key),
         method: request.method().to_string(),
         query: query.into_owned().collect(),
         language: words_of(&request).to_owned(),
@@ -175,10 +228,19 @@ async fn answer(
     let input = serde_json::to_value(&came)?;
     let read = |answer: Value| {
         let answer: Answer = serde_json::from_value(answer).map_err(|error| error.to_string())?;
-        check(&answer, plugin, is_form).map(|()| answer)
+        check(&answer, plugin).map(|()| answer)
     };
-    match plugin.ask(how, &address.function, &input, read, |_| {}).await {
-        Ok(answer) => draw(&host, &came.language, back, answer).await,
+    match plugin.ask(how, function, &input, read, |_| {}).await {
+        Ok(answer) => {
+            let cookie = known.filter(|_| answer.remember).map(|known| known.cookie());
+            let mut response = draw(&host, &came.language, back, answer).await?;
+            if let Some(cookie) = cookie {
+                // Whether the site's own cookies go along is decided outside of this.
+                response.extensions_mut().insert(Remembers(cookie.clone()));
+                response.headers_mut().append("set-cookie", cookie.parse()?);
+            }
+            Ok(response)
+        }
         Err(why) => {
             if !matches!(why, Failed::Paused(_) | Failed::CannotStart(_)) {
                 tracing::warn!(plugin = slug, address = name, %why, "a plugin gave no answer");
@@ -271,13 +333,30 @@ fn with_all_inside(element: &Element, entry: Option<&Values>, site: &Site) -> In
 
 /// Where a form says that it was: `<page>/<element>`, or `<page>/<entry>/<element>` for one that is in a list, beside that
 /// entry. The page is the id of its entry. In a template it's `<template>@<page>`, and that page can also be a language, for
-/// one that is about no entry.
+/// one that is about no entry. What a plugin brings has no id, so it's `~<type>` or `~<plugin>.<address>` there.
 #[derive(Debug, PartialEq, Eq)]
 struct Place<'a> {
-    template: Option<Id>,
+    template: Option<Template>,
     page: Result<Id, LanguageTag>,
     listed: Option<Id>,
     element: &'a str,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Template {
+    /// One that the site has made.
+    Own(Id),
+    /// One that a plugin brings, by the type that it's around, or by `<plugin>/<address>`.
+    Brought(String),
+}
+
+impl Template {
+    fn read(name: &str) -> Option<Self> {
+        match name.strip_prefix('~') {
+            Some(name) => Some(Self::Brought(name.replace('.', "/"))),
+            None => name.parse().ok().map(Self::Own),
+        }
+    }
 }
 
 impl<'a> Place<'a> {
@@ -288,7 +367,7 @@ impl<'a> Place<'a> {
             None => (None, rest),
         };
         let (template, page) = match page.split_once('@') {
-            Some((template, page)) => (Some(template.parse().ok()?), page),
+            Some((template, page)) => (Some(Template::read(template)?), page),
             None => (None, page),
         };
         let page = match page.parse::<Id>() {
@@ -337,11 +416,28 @@ async fn find(
         },
         Err(_) => None,
     };
+    let tag = match (&page, place.page) {
+        (Some(page), _) => page.post.language.clone(),
+        (None, Err(tag)) if visitors.front(&tag).is_some() => tag,
+        (None, _) => visitors.main().clone(),
+    };
+    let mut own_page = None;
     let template = match place.template {
-        Some(id) => match seen(visitors.template_with_id(id).await)? {
-            Some(template) => Some(template),
-            None => return Ok(None),
-        },
+        Some(template) => {
+            let found = match &template {
+                Template::Own(id) => seen(visitors.template_with_id(*id).await)?,
+                Template::Brought(name) => {
+                    own_page = title_of_page(slug, name, &tag).await?;
+                    match (&own_page, &page) {
+                        (Some(title), None) => visitors.page_of_plugin(&tag, name, title)?,
+                        (None, Some(page)) if page.post.post_type == *name => visitors.usual_around(&tag, name)?,
+                        _ => None,
+                    }
+                }
+            };
+            let Some(found) = found else { return Ok(None) };
+            Some(found)
+        }
         None => None,
     };
     let Some(holder) = template.as_ref().or(page.as_ref()) else {
@@ -364,14 +460,10 @@ async fn find(
         (None, None) => None,
         _ => return Ok(None),
     };
-    let tag = match (&page, place.page) {
-        (Some(page), _) => page.post.language.clone(),
-        (None, Err(tag)) if visitors.front(&tag).is_some() => tag,
-        (None, _) => visitors.main().clone(),
-    };
-    let href = match &page {
-        Some(page) => page.address.clone(),
-        None => visitors.front(&tag).unwrap_or_else(|| "/".to_owned()),
+    let href = match (&page, &own_page, &template) {
+        (Some(page), ..) => encoded(&page.address),
+        (None, Some(_), Some(shown)) => format!("/p/{}?language={tag}", shown.post.slug),
+        _ => encoded(&visitors.front(&tag).unwrap_or_else(|| "/".to_owned())),
     };
     let about = listed.as_ref().or(page.as_ref());
     // What is above and below every page shows nothing of the one that somebody is on.
@@ -390,17 +482,39 @@ async fn find(
     };
     let from = From {
         entry: about.map(|shown| entry(&shown.post, Some(shown.address.clone()))),
-        title: about.map_or_else(|| site.name.clone(), |shown| shown.post.title.clone()),
+        title: about.map_or_else(
+            || own_page.unwrap_or_else(|| site.name.clone()),
+            |shown| shown.post.title.clone(),
+        ),
+        address: href.clone(),
         element: with_all_inside(element, values.as_ref(), &site),
     };
-    Ok(Some((from, tag, encoded(&href))))
+    Ok(Some((from, tag, href)))
+}
+
+/// The title of the page that a plugin has at an address of its own. A form there goes only to the same plugin.
+async fn title_of_page(slug: &str, name: &str, tag: &LanguageTag) -> laravel::Result<Option<String>> {
+    let Some(name) = name.split_once('/').filter(|(of, _)| *of == slug).map(|(_, name)| name) else {
+        return Ok(None);
+    };
+    let set = plugins::here().await?;
+    let address = set
+        .plugin(slug)
+        .and_then(|plugin| plugin.manifest()?.addresses.get(name));
+    Ok(match address.map(|address| &address.does) {
+        Some(Does::Show(page)) => Some(page.title.in_language(super::words(tag).tag()).to_owned()),
+        _ => None,
+    })
 }
 
 /// Whether the site can say this for a plugin.
-fn check(answer: &Answer, plugin: &Ready, is_form: bool) -> Result<(), String> {
+fn check(answer: &Answer, plugin: &Ready) -> Result<(), String> {
     let status = answer.status;
+    if answer.remember && !plugin.may(&Permission::RememberVisitors) {
+        return Err("the plugin isn't allowed `remember-visitors`".to_owned());
+    }
     match &answer.what {
-        What::Redirect(to) => return goes_to(to, plugin, is_form),
+        What::Redirect(to) => return goes_to(to, plugin),
         What::Page(Page { title, text, list }) => {
             let mut lines = [title].into_iter().chain(text).chain(list);
             if text.len() + list.len() > MOST_LINES || lines.any(|line| line.chars().count() > LONGEST_LINE) {
@@ -419,7 +533,7 @@ fn check(answer: &Answer, plugin: &Ready, is_form: bool) -> Result<(), String> {
     }
 }
 
-fn goes_to(to: &str, plugin: &Ready, is_form: bool) -> Result<(), String> {
+fn goes_to(to: &str, plugin: &Ready) -> Result<(), String> {
     let is_plain = to.len() <= 2_000 && to.bytes().all(|byte| (b'!'..=b'~').contains(&byte) && byte != b'\\');
     if is_plain && to.starts_with('/') && !to.starts_with("//") {
         return Ok(());
@@ -427,8 +541,6 @@ fn goes_to(to: &str, plugin: &Ready, is_form: bool) -> Result<(), String> {
     let host = to.strip_prefix("https://").filter(|_| is_plain);
     let host = host.and_then(|rest| rest.split(['/', '?', '#']).next());
     match host {
-        // The page with the form says that a form stays on this site, and browsers hold on to that.
-        Some(_) if is_form => Err("a form can only go on to a page of this site".to_owned()),
         Some(host) if plugin.may(&Permission::Network(host.to_owned())) => Ok(()),
         _ => Err("it can't send people there".to_owned()),
     }
@@ -452,7 +564,7 @@ async fn draw(
     const NOTHING_ELSE: &str = "default-src 'none'; frame-ancestors 'none'; sandbox";
     let status = StatusCode::from_u16(answer.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     Ok(only_once(match answer.what {
-        What::Page(page) => return draw_page(host, language, back, status, &page).await,
+        What::Page(page) => return draw_page(host, language, back, status, &page, None).await,
         What::Text(text) => text
             .with_status(status)
             .with_headers([
@@ -464,8 +576,54 @@ async fn draw(
             .with_status(status)
             .with_header("content-security-policy", NOTHING_ELSE)
             .into_response(),
+        // A form stays on this site: its page says so, and browsers hold on to that. So the visitor is told where it goes, and
+        // goes there themselves.
+        What::Redirect(to) if back.is_some() && to.starts_with("https://") => {
+            return draw_way_on(host, language, back, &to).await;
+        }
         What::Redirect(to) => Redirect::to(to).status(StatusCode::SEE_OTHER).into_response(),
     }))
+}
+
+/// Where the visitor goes on to, outside this site.
+#[derive(Debug, Serialize)]
+struct On<'a> {
+    to: &'a str,
+    /// Whose place it is.
+    host: &'a str,
+}
+
+/// The page that says where it goes on, with the way there.
+async fn draw_way_on(
+    host: &ServerHost,
+    language: &str,
+    back: Option<(String, String)>,
+    to: &str,
+) -> laravel::Result<Response> {
+    let whose = to
+        .trim_start_matches("https://")
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or_default();
+    let page = {
+        let words = crate::languages::Language::preferred(language);
+        let about = FluentArgs::from_iter([("host", whose.to_owned())]);
+        let text = |name: &str| words.text(name, &about).map_err(laravel::Error::msg);
+        Page {
+            title: text("site-form-on-title")?,
+            text: vec![text("site-form-on-text")?],
+            list: Vec::new(),
+        }
+    };
+    draw_page(
+        host,
+        language,
+        back,
+        StatusCode::OK,
+        &page,
+        Some(On { to, host: whose }),
+    )
+    .await
 }
 
 /// A page with words, in the look of the site.
@@ -475,6 +633,7 @@ async fn draw_page(
     back: Option<(String, String)>,
     status: StatusCode,
     page: &Page,
+    on: Option<On<'_>>,
 ) -> laravel::Result<Response> {
     let storage = LaravelStore::new();
     let elements = componentor_core::operations::Host::elements(host);
@@ -508,7 +667,7 @@ async fn draw_page(
         frame.has_more,
         &rendered,
         data! {
-            title => &page.title, text => &page.text, list => &page.list, back => href, back_to => title,
+            title => &page.title, text => &page.text, list => &page.list, back => href, back_to => title, on,
             frame,
         },
     )?;
@@ -532,16 +691,14 @@ async fn refuse(
     let language = crate::languages::Language::from_tag(tag).unwrap_or_default();
     let text = |end: &str| {
         let name = format!("site-form-{}-{end}", why.name());
-        language
-            .text(&name, &fluent_bundle::FluentArgs::new())
-            .map_err(laravel::Error::msg)
+        language.text(&name, &FluentArgs::new()).map_err(laravel::Error::msg)
     };
     let page = Page {
         title: text("title")?,
         text: vec![text("text")?],
         list: Vec::new(),
     };
-    draw_page(host, tag, back, why.status(), &page).await
+    draw_page(host, tag, back, why.status(), &page, None).await
 }
 
 #[cfg(test)]
@@ -550,8 +707,13 @@ mod tests {
 
     #[test]
     fn only_the_headers_that_are_named_are_told() {
-        let mut address: Address = serde_json::from_str(r#"{ "function": "a", "takes": "call" }"#).unwrap();
-        address.headers = ["x-signature", "x-twice", "x-missing"].map(str::to_owned).into();
+        let address = Address {
+            does: Does::Ask {
+                function: "a".to_owned(),
+                takes: Takes::Call,
+            },
+            headers: ["x-signature", "x-twice", "x-missing"].map(str::to_owned).into(),
+        };
         let mut request = http::Request::post("/p/shop/paid");
         for (name, value) in [
             ("Content-Type", "text/plain"),

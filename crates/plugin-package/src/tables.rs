@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::manifest::{Text, is_key, wrong};
 use crate::{InOrder, Wrong};
 
-const MOST_TABLES: usize = 30;
+const MOST_TABLES: usize = 60;
 const MOST_COLUMNS: usize = 60;
 const MOST_INDEXES: usize = 10;
 /// What fits in an index on every database.

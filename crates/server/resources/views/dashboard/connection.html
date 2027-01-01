@@ -5,7 +5,7 @@
 {% block content %}<div class="page"><h1>{{ page.tool }}</h1>
 <dl class="facts"><div><dt>{{ t("sent-back-to") }}</dt><dd>{{ place(page.it.host, page.it.this_computer) }}</dd></div><div><dt>{{ t("connected-on") }}</dt><dd>{{ date(page.it.agreed_at) }}, {{ t("connection-last-used", date=date(page.it.last_used_at)) }}</dd></div></dl>
 <form class="form" method="post" action="/dashboard/settings/connections/{{ page.it.id }}/rights">
-  {{ rights(page.rights, page.can, page.may_change_site) }}
+  {{ rights(page.rights, page.can, page.may_change_site, page.for_api) }}
   <p class="help">{{ t("rights-limits") }}</p>
   <div class="form-end"><button class="button button-solid">{{ t("save") }}</button></div>
 </form>

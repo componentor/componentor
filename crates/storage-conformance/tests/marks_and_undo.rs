@@ -25,6 +25,7 @@ const EVERYTHING: Permissions = Permissions {
     types: true,
     upload: true,
     templates: true,
+    plugins: true,
     publish: true,
 };
 /// So many that they can't all be compared one by one when the first and the last differ.

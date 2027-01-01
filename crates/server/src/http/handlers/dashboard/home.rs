@@ -5,13 +5,14 @@ use std::collections::BTreeMap;
 use componentor_accounts::audit::ENTRIES_FOR;
 use componentor_accounts::session::now;
 use componentor_accounts::{passkeys, proxies, second_step};
-use componentor_core::access::roles::{CREATE_USERS, MANAGE_OPTIONS};
+use componentor_core::access::roles::{CREATE_USERS, INSTALL_PLUGINS, MANAGE_OPTIONS};
 use componentor_core::content::PostStatus;
 use componentor_core::operations::{Content, Find, FoundEntry};
 use componentor_core::ports::{ChangeQuery, Storage as _, StoredChange};
 use componentor_core::{ActorKind, Timestamp};
 use componentor_store_laravel::LaravelStore;
 use laravel::prelude::*;
+use laravel::view::ViewData;
 use serde::Serialize;
 
 use super::content::{Names, Row, When, Who, caller, did, list_of, name_of, types_for};
@@ -85,8 +86,9 @@ pub async fn show(host: Inject<ServerHost>, session: Session, request: Request) 
     } else {
         None
     };
+    let full = nearly_full(&visit, person).await?;
     let data = data! {
-        lost, newer, version => contact::VERSION, proxy, by_ai, was_here => person.away_since.is_some(),
+        lost, newer, full, version => contact::VERSION, proxy, by_ai, was_here => person.away_since.is_some(),
         log => event_log::may_read(&person.access).then(|| format!("{}?through={}", super::log::LOG, Through::Ai.as_str())),
         needs_way_in => !has_password && !passwords::can_go(person.id).await?, passkeys_work => passkeys_work(),
         needs_codes => has_own && codes_left <= second_step::FEW,
@@ -96,6 +98,30 @@ pub async fn show(host: Inject<ServerHost>, session: Session, request: Request) 
         buttons, recent => rows(&recent), waiting => rows(&waiting),
     };
     visit.page("home", data).await
+}
+
+/// The plugins that soon can't keep more, for those who can do something about it.
+#[cfg(unix)]
+async fn nearly_full(visit: &Visit, person: &Person) -> laravel::Result<Vec<ViewData>> {
+    let mut all = Vec::new();
+    if !person.access.has(INSTALL_PLUGINS) {
+        return Ok(all);
+    }
+    for plugin in crate::plugins::of(&visit.request).plugins() {
+        if plugin.is_nearly_full().await?
+            && let Some(manifest) = plugin.manifest()
+        {
+            let name = manifest.name.in_language(visit.language.tag()).to_owned();
+            all.push(data! { name, slug => manifest.slug.clone() });
+        }
+    }
+    Ok(all)
+}
+
+/// It has no plugins here.
+#[cfg(not(unix))]
+async fn nearly_full(_: &Visit, _: &Person) -> laravel::Result<Vec<ViewData>> {
+    Ok(Vec::new())
 }
 
 /// What one AI tool did to one entry since someone was last here.

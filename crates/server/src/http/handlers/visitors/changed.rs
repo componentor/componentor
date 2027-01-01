@@ -5,10 +5,10 @@ use componentor_core::content::Post;
 use componentor_core::page::{About, Elements, FromPlugins, Given, Page, Value as Shows, Values, Wanted};
 use componentor_core::visitors::Shown;
 use componentor_plugin_sdk::hooks::{self, Content, DocumentTitle, Excerpt, Head, Hook, Tag, Title};
-use laravel::http::Request;
+use laravel::http::{HeaderMap, Request};
 use serde_json::Value;
 
-use super::tags;
+use super::{MadeFor, tags};
 #[cfg(unix)]
 use crate::plugins::hooks::Filters;
 #[cfg(not(unix))]
@@ -86,9 +86,21 @@ pub struct Asks<'a> {
     pub query: Option<&'a str>,
     /// Whether everybody gets this page. What is made for a draft isn't kept.
     pub is_public: bool,
+    /// What the browser sent, for the plugins that know this visitor.
+    pub headers: Option<&'a HeaderMap>,
 }
 
-impl Asks<'_> {
+impl<'a> Asks<'a> {
+    /// Whoever sent this, for a page about this entry.
+    pub fn of(request: &'a Request, entry: Option<hooks::Entry>) -> Self {
+        Self {
+            entry,
+            query: request.uri().query(),
+            is_public: true,
+            headers: Some(request.headers()),
+        }
+    }
+
     /// Somebody who works on this entry. Its draft has no address.
     pub fn draft(post: &Post) -> Self {
         Self {
@@ -134,14 +146,14 @@ impl Changed {
         Ok(Self(Filters::here().await?))
     }
 
-    /// What elements get from their plugins, and whether another visitor can get something else.
+    /// What elements get from their plugins, and who gets the same.
     pub async fn given(
         &self,
         wanted: Vec<Wanted>,
         elements: &Elements,
         language: &str,
         asks: Asks<'_>,
-    ) -> laravel::Result<(FromPlugins, bool)> {
+    ) -> laravel::Result<(FromPlugins, MadeFor)> {
         self.0.given(wanted, elements, language, asks).await
     }
 

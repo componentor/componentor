@@ -77,6 +77,7 @@ macro_rules! for_each_case {
         $callback!(a_stale_delete_is_a_conflict);
         $callback!(a_taken_id_is_a_conflict);
         $callback!(a_taken_unique_value_is_a_duplicate);
+        $callback!(one_of_many_that_is_taken_is_named);
         $callback!(a_failing_write_undoes_the_whole_changeset);
         $callback!(the_change_log_is_ordered_and_read_by_position);
         $callback!(every_write_keeps_a_revision);
@@ -195,6 +196,8 @@ macro_rules! for_each_operation_case {
         $callback!(an_address_belongs_to_one_thing);
         $callback!(visitors_see_each_language_apart);
         $callback!(a_page_can_be_the_front_page);
+        $callback!(a_draft_can_wait_to_be_the_front_page);
+        $callback!(a_page_without_a_title_is_called_something);
         $callback!(a_menu_reads_no_content);
     };
 }

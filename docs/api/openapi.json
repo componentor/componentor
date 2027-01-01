@@ -3,7 +3,7 @@
   "info": {
     "title": "Componentor",
     "version": "1",
-    "description": "Read and change the content of a site. Everything is JSON, and times are milliseconds since 1970. Everyone works on one working copy of an entry, and publishing is a step of its own."
+    "description": "Read and change the content of a site. Everything is JSON, and times are milliseconds since 1970. Everyone works on one working copy of an entry, and publishing is a step of its own. A program begins at `/.well-known/oauth-protected-resource/api/v1`: a person of the site lets it in and chooses what it may do, and it sends its token as `Authorization: Bearer`. What the plugins of a site have is under `/plugins/<plugin>/`, and each plugin describes its own."
   },
   "servers": [
     {
@@ -134,7 +134,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -211,7 +211,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -340,7 +340,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -410,7 +410,7 @@
             "description": "It's gone."
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -529,7 +529,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -608,7 +608,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -737,7 +737,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -816,7 +816,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -945,7 +945,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1074,7 +1074,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1193,7 +1193,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1312,7 +1312,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1431,7 +1431,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1528,7 +1528,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1607,7 +1607,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1736,7 +1736,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1815,7 +1815,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1944,7 +1944,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2063,7 +2063,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2182,7 +2182,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2249,7 +2249,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2378,7 +2378,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2448,7 +2448,7 @@
             "description": "It's gone."
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2567,7 +2567,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2696,7 +2696,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2775,7 +2775,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2904,7 +2904,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3033,7 +3033,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3112,7 +3112,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3291,7 +3291,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3430,7 +3430,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3527,7 +3527,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3673,7 +3673,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3752,7 +3752,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3821,7 +3821,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3940,7 +3940,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4010,7 +4010,7 @@
             "description": "It's gone."
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4129,7 +4129,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4263,7 +4263,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4419,7 +4419,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4548,7 +4548,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4667,7 +4667,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4796,7 +4796,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4894,7 +4894,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4976,7 +4976,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5043,7 +5043,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5162,7 +5162,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5229,7 +5229,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5358,7 +5358,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5428,7 +5428,7 @@
             "description": "It's gone."
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5547,7 +5547,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5676,7 +5676,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5805,7 +5805,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5934,7 +5934,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6053,7 +6053,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6172,7 +6172,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6251,7 +6251,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6370,7 +6370,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6437,7 +6437,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6575,7 +6575,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6657,7 +6657,7 @@
             "description": "It's gone."
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6776,7 +6776,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6905,7 +6905,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6974,7 +6974,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7041,7 +7041,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7160,7 +7160,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7213,7 +7213,7 @@
       },
       "post": {
         "operationId": "changeFrontPage",
-        "summary": "Choose a published page as the front page, or the newest posts. Visitors see it at once. It takes the right to change the site's settings, and of an AI tool also the permission to publish.",
+        "summary": "Choose a page as the front page, or the newest posts. Visitors see it at once. A page that isn't published can be chosen too: visitors then get the newest posts until it is, also when another page was the front page. It takes the right to change the site's settings, and of an AI tool also the permission to publish.",
         "parameters": [],
         "responses": {
           "200": {
@@ -7227,7 +7227,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7346,7 +7346,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7413,7 +7413,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7542,7 +7542,7 @@
             }
           },
           "401": {
-            "description": "Nobody is signed in.",
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7595,6 +7595,13 @@
       }
     }
   },
+  "security": [
+    {
+      "program": [
+        "site"
+      ]
+    }
+  ],
   "components": {
     "schemas": {
       "Entry": {
@@ -8337,7 +8344,7 @@
           },
           "slug": {
             "type": "string",
-            "description": "Otherwise it's made from the title when it's published."
+            "description": "Otherwise it's made from the title or the first heading when it's published."
           },
           "parent": {
             "type": "string"
@@ -14588,7 +14595,7 @@
               "string",
               "null"
             ],
-            "description": "The id of a published page, in any language. Each language shows its own version. `null` for the newest posts."
+            "description": "The id of a page, in any language. Each language shows its own version when it's published. `null` for the newest posts."
           }
         },
         "required": [
@@ -14661,6 +14668,22 @@
           "version"
         ],
         "additionalProperties": false
+      }
+    },
+    "securitySchemes": {
+      "program": {
+        "type": "oauth2",
+        "description": "With PKCE, and `resource` as the address of this API. A program introduces itself at `/oauth/register`, or with a document at an address of its own.",
+        "flows": {
+          "authorizationCode": {
+            "authorizationUrl": "/oauth/authorize",
+            "tokenUrl": "/oauth/token",
+            "refreshUrl": "/oauth/token",
+            "scopes": {
+              "site": "What the person has switched on for this program."
+            }
+          }
+        }
       }
     }
   }

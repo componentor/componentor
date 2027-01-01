@@ -157,6 +157,17 @@ async fn a_tool_does_only_what_it_was_given(app: Application) {
     let all = Tool::connect(&mut ann, &EVERYTHING).await;
     all.call("publish_content", publish()).await;
     app.get("/draft").await.assert_ok();
+    // One without a title gets its address from the first heading, and one with neither has to get a title.
+    let nameless = |text: &str| json!({ "type": "page", "content": { "root": [{ "type": "core/heading", "props": { "level": 1, "text": text } }] } });
+    let made = all.call("create_content", nameless("When we close")).await;
+    let version = json!({ "id": made["id"], "version": made["version"] });
+    let made = all.call("publish_content", version).await;
+    assert_eq!(made["slug"], "when-we-close");
+    app.get("/when-we-close").await.assert_see("<title>When we close · ");
+    let made = all.call("create_content", nameless("")).await;
+    let version = json!({ "id": made["id"], "version": made["version"] });
+    let error = all.try_call("publish_content", version).await.unwrap_err();
+    assert_eq!(error["code"], "needs_title");
     // What the site says to search engines counts at once too.
     let said = all.call("get_site", json!({})).await["search_engines"].clone();
     assert_eq!((&said["version"], &said["hidden"]), (&json!(0), &json!(false)));
@@ -169,9 +180,21 @@ async fn a_tool_does_only_what_it_was_given(app: Application) {
     // The front page counts at once too, and it doesn't go to the trash without a word.
     let front = all.call("get_site", json!({})).await["front_page"].clone();
     assert_eq!((&front["version"], &front["page"]), (&json!(0), &json!(null)));
-    let choice = json!({ "version": 0, "page": live["id"] });
+    // One that isn't published waits for that, and the answer says so.
+    let new = json!({ "type": "page", "title": "Soon" });
+    let soon = all.call("create_content", new).await;
+    let front = all
+        .call("choose_front_page", json!({ "version": 0, "page": soon["id"] }))
+        .await;
+    assert_eq!(front["page"]["status"], "draft");
+    let note = front["note"].as_str().unwrap();
+    assert!(note.contains("as soon as it's published"), "{note}");
+    let choice = json!({ "version": 1, "page": live["id"] });
     let front = all.call("choose_front_page", choice.clone()).await;
-    assert_eq!(front["languages"][0]["posts"], "/post");
+    assert_eq!(
+        (&front["languages"][0]["posts"], &front["note"]),
+        (&json!("/post"), &json!(null))
+    );
     app.get("/").await.assert_ok().assert_see("Open");
     let error = all.try_call("choose_front_page", choice).await.unwrap_err();
     assert_eq!(error["code"], "read_again");

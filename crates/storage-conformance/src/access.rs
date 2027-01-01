@@ -21,7 +21,9 @@ impl<'a, S: Storage> Team<'a, S> {
     pub async fn start(storage: &'a S) -> Self {
         let world = World::default();
         let mut builder = world.builder();
-        roles::install(&mut builder).expect("the roles are valid");
+        roles::install(storage, &mut builder)
+            .await
+            .expect("the roles are valid");
         apply(storage, &builder.build()).await;
         Self { world, storage }
     }
@@ -164,7 +166,7 @@ pub async fn a_new_site_has_the_familiar_roles<S: Storage>(storage: &S) {
 
     // A site gets them once.
     let mut builder = team.world.builder();
-    roles::install(&mut builder).unwrap();
+    roles::install(storage, &mut builder).await.unwrap();
     let again = storage.apply(&builder.build()).await;
     assert!(matches!(again, Err(Error::Duplicate { .. })), "{again:?}");
 }

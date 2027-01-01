@@ -12,7 +12,7 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 
 use super::visit::{HOME, Visit, confirm_first, go};
-use crate::connections::addresses::Site;
+use crate::connections::addresses::{Door, Site};
 use crate::connections::clients::{Client, Kind, Unknown, find};
 use crate::connections::documents::Documents;
 use crate::connections::requests::{self, Asked, Checked, Wrong};
@@ -96,8 +96,8 @@ async fn open(
     }
 }
 
-/// Which rights a person can give at all. The core has the last word at each call.
-pub async fn can_give(person: &Person) -> laravel::Result<Permissions> {
+/// Which rights a person can give at all, for this. The core has the last word at each call.
+pub async fn can_give(person: &Person, door: Door) -> laravel::Result<Permissions> {
     Ok(Permissions {
         read: true,
         write: true,
@@ -105,6 +105,7 @@ pub async fn can_give(person: &Person) -> laravel::Result<Permissions> {
         types: person.access.has(MANAGE_OPTIONS),
         upload: person.access.has(UPLOAD),
         templates: person.access.has(design::CHANGE),
+        plugins: door == Door::Api,
         publish: site::ai_may_publish().await?,
     })
 }
@@ -132,7 +133,7 @@ async fn show(
         name => client.name, tool => client.tool(to), pretends => client.pretends(to),
         vouched_by => client.vouched_by(), registered => client.kind == Kind::Registered,
         host => redirects::host(to), this_computer => redirects::leads_to_this_computer(to),
-        rights => switches(Permissions::default()), can => switches(can_give(person).await?),
+        rights => switches(Permissions::default()), can => switches(can_give(person, checked.door).await?), for_api => checked.door == Door::Api,
         may_change_site => person.access.has(MANAGE_OPTIONS),
     };
     visit.page("connect", data).await
@@ -142,7 +143,7 @@ async fn show(
 pub fn switches(may: Permissions) -> impl serde::Serialize {
     data! {
         read => may.read, write => may.write, trash => may.trash, types => may.types, upload => may.upload,
-        templates => may.templates, publish => may.publish,
+        templates => may.templates, plugins => may.plugins, publish => may.publish,
     }
 }
 
@@ -155,6 +156,7 @@ pub struct Rights {
     types: Option<String>,
     upload: Option<String>,
     templates: Option<String>,
+    plugins: Option<String>,
     publish: Option<String>,
     answer: Option<String>,
 }
@@ -169,6 +171,7 @@ impl Rights {
             types: self.types.is_some() && can.types,
             upload: self.upload.is_some() && can.upload,
             templates: self.templates.is_some() && can.templates,
+            plugins: self.plugins.is_some() && can.plugins,
             publish: self.publish.is_some() && can.publish,
         }
     }
@@ -209,7 +212,8 @@ async fn decide(
         client: &client,
         redirect_uri: &checked.redirect_uri,
         code_challenge: &checked.code_challenge,
-        may: form.given(can_give(person).await?),
+        may: form.given(can_give(person, checked.door).await?),
+        door: checked.door,
     };
     match connections::agree(visit.by(person.id), agreement).await? {
         Agreed::Done(code) => {

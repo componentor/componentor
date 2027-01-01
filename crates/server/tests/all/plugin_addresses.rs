@@ -59,9 +59,12 @@ fn between<'a>(text: &'a str, before: &str, after: &str) -> &'a str {
 async fn a_form_comes_from_its_page_and_nothing_else_does(app: Application) {
     let world = World::new();
     app.swap(world.plugins("one"));
-    install(&app, &world.with_elements(&shop("shop", &[]), &elements()))
-        .await
-        .unwrap();
+    install(
+        &app,
+        &world.with_elements(&shop("shop", &["network:pay.example"]), &elements()),
+    )
+    .await
+    .unwrap();
     let mut ann = ann(&app).await;
     let content = json!({ "root": [{ "type": "shop/form", "slots": { "default": [
         { "type": "shop/field", "props": { "label": "Your name" } },
@@ -137,10 +140,20 @@ async fn a_form_comes_from_its_page_and_nothing_else_does(app: Application) {
         (next.status().as_u16(), next.header("location")),
         (303, Some("/order?thanks"))
     );
+    // To an approved host it's the visitor who goes, and the page says where.
+    let away = answered(json!({ "redirect": "https://pay.example/7?a=b&c" })).await;
+    away.assert_ok();
+    let html = away.text();
+    assert!(
+        html.contains("href=\"https://pay.example/7?a=b&amp;c\" rel=\"noreferrer\"")
+            && between(&html, "<h1>", "</h1>").contains("pay.example"),
+        "{html}"
+    );
     // What it can't answer is as if it had failed. Its page says so, with the way back.
     for bad in [
         json!({ "redirect": "//evil.example" }),
         json!({ "redirect": "https://evil.example/" }),
+        json!({ "redirect": "https://pay.example.evil.example/" }),
         json!({ "redirect": "javascript:alert(1)" }),
         json!({ "redirect": "/\\evil.example" }),
         json!({ "html": "<script>" }),
@@ -473,4 +486,131 @@ async fn a_form_in_a_template_or_a_list_says_where_it_was(app: Application) {
 
 fn page_id(from: &str) -> String {
     from.split('/').next().unwrap().to_owned()
+}
+
+/// A plugin with pages of its own, that knows visitors again who have sent it something.
+#[laravel::test]
+async fn a_plugin_has_pages_and_knows_visitors_again(app: Application) {
+    let world = World::new();
+    app.swap(world.plugins("one"));
+    let form = json!({ "type": "shop/form", "slots": { "default": [
+        { "type": "shop/field", "props": { "label": "How many" } }, { "type": "shop/mine" },
+    ] } });
+    let mut all = shop("shop", &["remember-visitors"]);
+    let example = json!({ "element": { "type": "shop/mine" }, "language": "en", "entry": null });
+    all["functions"]["gives"] = json!({ "example": example });
+    all["elements"]["mine"] = json!({ "function": "gives", "remembers": true });
+    all["addresses"]["cart"] = json!({ "title": { "en": "Your cart", "nb": "Handlekurven" }, "page": [form] });
+    all["types"] = json!({ "ware": { "name": { "en": "Wares", "nb": "Varer" }, "icon": "package", "page": [{ "type": "core/content" }, form] } });
+    let elements_of_the_other = elements();
+    let mut elements = elements();
+    elements.push((
+        "mine",
+        json!({ "given": { "said": "text", "name": "text", "page": "text" }, "example": { "given": { "name": "Bo" } } }),
+        "<p>Known as {{ given.name }}.</p>",
+    ));
+    let mut ann = ann(&app).await;
+    install(&app, &world.with_elements(&all, &elements)).await.unwrap();
+    let bread = ann.write("ware", "Bread", "Rye").await;
+    let bread = ann.act(&bread, "publish").await;
+
+    let from = |html: &str| between(&html.replace("&#x2f;", "/"), "name=\"_from\" value=\"", "\"").to_owned();
+    let page = app.get("/p/shop/cart").await;
+    page.assert_ok();
+    page.assert_header("x-robots-tag", "noindex");
+    assert_eq!(page.header("set-cookie"), None, "nobody is known for looking");
+    let html = page.text();
+    assert!(
+        html.contains("<title>Your cart") && html.contains("Known as ."),
+        "{html}"
+    );
+    let norwegian = app.get("/p/shop/cart?language=nb").await.text();
+    assert!(norwegian.contains("<title>"), "{norwegian}");
+    let (cart, ware) = (from(&html), from(&app.get("/ware/bread").await.text()));
+    assert!(cart.starts_with("~shop.cart@en/"), "{cart}");
+    assert!(
+        ware.starts_with(&format!("~ware@{}/", bread["id"].as_str().unwrap())),
+        "{ware}"
+    );
+
+    // What came says which page it was, and where that is.
+    let came: Value = send(&app, &[("_from", &cart)]).await.json();
+    assert_eq!(
+        (&came["from"]["entry"], &came["from"]["title"]),
+        (&Value::Null, &json!("Your cart"))
+    );
+    assert_eq!(came["from"]["address"], "/p/shop/cart?language=en");
+    let came: Value = send(&app, &[("_from", &ware)]).await.json();
+    assert_eq!(
+        (&came["from"]["entry"]["id"], &came["from"]["address"]),
+        (&bread["id"], &json!("/ware/bread"))
+    );
+    // A made-up place is none.
+    let element = cart.rsplit_once('/').unwrap().1;
+    for wrong in [
+        format!("~shop.other@en/{element}"),
+        format!("~other.cart@en/{element}"),
+        cart.replace("@en", &format!("@{}", bread["id"].as_str().unwrap())),
+        ware.replace("~ware", "~page"),
+        cart.replace("~shop.cart", "~ware"),
+    ] {
+        let status = send(&app, &[("_from", &wrong)]).await.status().as_u16();
+        assert_eq!(status, 409, "{wrong}");
+    }
+
+    // The key is new each time, until the plugin wants to know them again.
+    let first = came["key"].as_str().unwrap().to_owned();
+    assert_eq!(first.len(), 64);
+    let ask = [("_from", ware.as_str())];
+    assert_ne!(send(&app, &ask).await.json()["key"], first.as_str());
+    let remember = json!({ "text": "ok", "remember": true }).to_string();
+    let answer = send(&app, &[ask[0], ("answer", &remember)]).await;
+    answer.assert_ok();
+    let Some(cookie) = answer.header("set-cookie").map(str::to_owned) else {
+        panic!("no cookie: {:?} {}", answer.headers(), answer.text());
+    };
+    assert!(
+        cookie.contains("visitor-shop=") && cookie.contains("; HttpOnly; SameSite=Lax"),
+        "{cookie}"
+    );
+    let cookie = cookie.split(';').next().unwrap().to_owned();
+    let known = send(&app, &ask).header("cookie", cookie.clone()).await;
+    let key = known.json()["key"].as_str().unwrap().to_owned();
+    assert_eq!(known.header("set-cookie"), None);
+    assert!(!cookie.contains(&key), "the plugin doesn't get the cookie itself");
+    assert_eq!(
+        send(&app, &ask).header("cookie", cookie.clone()).await.json()["key"],
+        key.as_str()
+    );
+
+    // Their page has something of their own, which no cache gives to others. Everybody else's is the same.
+    let own = app.get("/ware/bread").header("cookie", cookie.clone()).await;
+    assert!(own.text().contains(&format!("Known as {key}.")), "{}", own.text());
+    own.assert_header("cache-control", "private, no-store");
+    let others = app.get("/ware/bread").await;
+    assert!(others.text().contains("Known as ."));
+    assert!(
+        others
+            .header("vary")
+            .unwrap_or_default()
+            .to_lowercase()
+            .contains("cookie")
+    );
+    let page = app.get("/p/shop/cart").header("cookie", cookie.clone()).await.text();
+    assert!(page.contains(&key), "{page}");
+
+    // One that may not know anybody gets no key, and can't ask for it.
+    install(&app, &world.with_elements(&shop("other", &[]), &elements_of_the_other))
+        .await
+        .unwrap();
+    let called: Value = app
+        .post("/p/other/reports")
+        .header("cookie", cookie)
+        .json(json!({}))
+        .await
+        .json();
+    assert_eq!(called["key"], Value::Null);
+    let body = json!({ "answer": { "text": "ok", "remember": true } });
+    let answer = app.post("/p/other/reports").json(body).await;
+    assert_eq!(answer.status().as_u16(), 503);
 }

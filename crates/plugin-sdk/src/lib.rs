@@ -27,7 +27,7 @@
 //! - other servers, over the [network], with secrets that it can use and not read
 //! - [emails] to the owner
 //! - whether a [signature](signatures) is right
-//! - the [time](now)
+//! - the [time](now), and something that [nobody can guess](random)
 //!
 //! What it can bring:
 //!
@@ -35,24 +35,30 @@
 //! - [pages] of its own in the dashboard
 //! - [addresses] that forms and other servers send to
 //! - [tools] for the AI that people have connected
+//! - [types] of content, with fields of their own
 //!
 //! Its tests run without a site: [testing] has a stand-in. `docs/plugins/` in the repository says how to begin.
 #![allow(unsafe_code)]
 
 pub mod addresses;
+pub mod api;
 pub mod elements;
 pub mod emails;
 pub mod entries;
 pub mod hooks;
 pub mod network;
+pub mod offers;
 pub mod pages;
 pub mod settings;
 pub mod signatures;
 pub mod tables;
 #[cfg(not(target_family = "wasm"))]
 pub mod testing;
+pub mod times;
 pub mod tools;
+pub mod types;
 pub mod users;
+pub mod webhooks;
 
 use std::fmt;
 
@@ -101,6 +107,36 @@ pub fn now() -> Result<i64, Error> {
     ask(&serde_json::json!({ "ask": "now" }))
 }
 
+/// What the site says about itself.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
+pub struct Site {
+    pub name: String,
+    /// Such as `https://example.com`, without a `/` at the end, for a link in an email or for a server that leads people back.
+    /// `None` when it's nowhere on the internet and not on this computer either.
+    pub address: Option<String>,
+    /// Its main language, such as `en`.
+    pub language: String,
+}
+
+/// What the site is called, and where it is.
+///
+/// # Errors
+///
+/// When there is no site to ask.
+pub fn site() -> Result<Site, Error> {
+    ask(&serde_json::json!({ "ask": "site" }))
+}
+
+/// 64 letters and digits that nobody can guess, such as for the address of something that only one visitor may see. A plugin has
+/// no chance of its own either.
+///
+/// # Errors
+///
+/// When there is no site to ask.
+pub fn random() -> Result<String, Error> {
+    ask(&serde_json::json!({ "ask": "random" }))
+}
+
 /// Say which functions the site can call, and by which names. Once in each plugin.
 #[macro_export]
 macro_rules! plugin {
@@ -121,6 +157,16 @@ macro_rules! plugin {
                 _ => None,
             })
         }
+
+        /// One of them by its name, for `Site::try_examples` of the stand-in.
+        #[cfg(test)]
+        #[allow(dead_code)]
+        fn call_by_name(name: &str, input: $crate::inside::Value) -> Option<Result<Vec<u8>, $crate::Error>> {
+            match name {
+                $($name => Some($crate::inside::run($function, input)),)*
+                _ => None,
+            }
+        }
     };
 }
 
@@ -129,7 +175,7 @@ macro_rules! plugin {
 pub mod inside {
     use serde::de::DeserializeOwned;
     use serde::{Deserialize, Serialize};
-    use serde_json::Value;
+    pub use serde_json::Value;
 
     use super::Error;
 
@@ -225,6 +271,8 @@ pub mod inside {
 mod documentation {
     #[doc = include_str!("../../../docs/plugins/asking.md")]
     struct Asking;
+    #[doc = include_str!("../../../docs/plugins/content-types.md")]
+    struct ContentTypes;
     #[doc = include_str!("../../../docs/plugins/pages-and-addresses.md")]
     struct PagesAndAddresses;
 }

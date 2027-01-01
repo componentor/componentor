@@ -1,6 +1,6 @@
 // Asks for the descriptions that are missing, once, before something is published. They are written right there, and nobody
 // has to.
-import { $, $$, counted } from '../media/common.js';
+import { $, $$, counted, reword } from '../media/common.js';
 import { copyOfShot } from './dragging.js';
 
 export class Reminder {
@@ -46,6 +46,6 @@ export class Reminder {
   }
 
   count() {
-    this.button.textContent = this.pictures.missing().length ? this.button.dataset.without : this.button.dataset.with;
+    reword(this.button, this.pictures.missing().length ? this.button.dataset.without : this.button.dataset.with);
   }
 }

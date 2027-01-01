@@ -1,0 +1,25 @@
+{
+  "type": "shop/small-cart",
+  "version": 1,
+  "group": "basic",
+  "icon": "M3 4.500h2.500l2 11h10l2-8h-13M9 19.500h.010M16 19.500h.010",
+  "styles": [
+    "typography",
+    "margin",
+    "padding",
+    "background",
+    "border",
+    "size",
+    "place"
+  ],
+  "given": {
+    "address": "link",
+    "count": "text"
+  },
+  "example": {
+    "given": {
+      "address": "/",
+      "count": "2"
+    }
+  }
+}

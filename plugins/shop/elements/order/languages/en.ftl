@@ -1,0 +1,15 @@
+name = Your order
+description = One order, for the customer who has the link to it. The shop has a page with it already.
+thanks = Thank you for your order!
+waits = This order waits for payment
+waits-help = Pay to finish the order. If you have paid already, press the button, and we look again.
+pay = Pay now
+check = I have paid
+again = Try to pay again
+number = Order
+date = Date
+status = State
+payment = Payment
+billing = Address
+shipping = Sent to
+gone = There is no order here. Open the link in the email that you got.

@@ -6,6 +6,7 @@ use serde_json::{Map, Value as Json, json};
 
 use super::endpoints::{ENDPOINTS, Endpoint, Method, OnIcons, OnMenus, OnPictures, OnTypes, Operation};
 use super::schemas::schemas;
+use crate::connections::addresses::{AUTHORIZE, SCOPE, TOKEN};
 
 /// The whole document.
 #[must_use]
@@ -22,11 +23,26 @@ pub fn document() -> Json {
             "version": "1",
             "description": "Read and change the content of a site. Everything is JSON, and times are \
                             milliseconds since 1970. Everyone works on one working copy of an entry, and \
-                            publishing is a step of its own.",
+                            publishing is a step of its own. A program begins at \
+                            `/.well-known/oauth-protected-resource/api/v1`: a person of the site lets it in and \
+                            chooses what it may do, and it sends its token as `Authorization: Bearer`. What the \
+                            plugins of a site have is under `/plugins/<plugin>/`, and each plugin describes its own.",
         },
         "servers": [{ "url": "/api/v1" }],
         "paths": paths,
-        "components": { "schemas": schemas(&Elements::built_in()) },
+        "security": [{ "program": [SCOPE] }],
+        "components": {
+            "schemas": schemas(&Elements::built_in()),
+            "securitySchemes": { "program": {
+                "type": "oauth2",
+                "description": "With PKCE, and `resource` as the address of this API. A program introduces itself at \
+                                `/oauth/register`, or with a document at an address of its own.",
+                "flows": { "authorizationCode": {
+                    "authorizationUrl": AUTHORIZE, "tokenUrl": TOKEN, "refreshUrl": TOKEN,
+                    "scopes": { SCOPE: "What the person has switched on for this program." },
+                } },
+            } },
+        },
     })
 }
 
@@ -106,7 +122,10 @@ fn describe(endpoint: &Endpoint) -> Json {
             json!({ "description": about, "content": refer("Error") }),
         );
     };
-    wrong("401", "Nobody is signed in.");
+    wrong(
+        "401",
+        "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
+    );
     wrong("403", "The caller may not do this. `allowed` says what they may do.");
     wrong("404", "There is no such thing for the caller.");
     wrong("422", "Something that was sent is wrong. `message` says what.");

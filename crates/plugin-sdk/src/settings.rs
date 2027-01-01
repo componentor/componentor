@@ -9,8 +9,8 @@
 //! ]
 //! ```
 //!
-//! The kinds are `text`, `secret`, `number`, `switch` and `choice`. A plugin never gets a secret. It writes in a
-//! [request](crate::network) where one goes, and the site puts it in.
+//! The kinds are `text`, `secret`, `number`, `switch`, `choice` and `page`. [`pages`] says where a page is. A plugin never gets a
+//! secret. It writes in a [request](crate::network) where one goes, and the site puts it in.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -57,6 +57,17 @@ impl Settings {
     pub fn has_secret(&self, key: &str) -> bool {
         self.secrets.contains(key)
     }
+}
+
+/// Where the pages are that the owner has chosen in settings of the kind `page`, such as `/terms`, by the names of the settings.
+/// It's the page in this language if there is one, and otherwise in the main language of the site. One that visitors can't open
+/// isn't there.
+///
+/// # Errors
+///
+/// When the site can't answer.
+pub fn pages(language: &str) -> Result<BTreeMap<String, String>, Error> {
+    ask(&json!({ "ask": "pages", "language": language }))
 }
 
 /// A secret itself, such as to sign something with it. This needs the permission `read-secret:<key>`. Using one in a

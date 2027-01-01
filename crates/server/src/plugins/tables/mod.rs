@@ -25,8 +25,8 @@ use laravel::str::{Uuid, uuid};
 use serde_json::{Map, Value as Json, json};
 use sha2::{Digest as _, Sha256};
 
-pub use asking::{change, count, rows, sum};
-pub use space::{limit, measure};
+pub use asking::{Beside, change, count, groups, person, rows, sum, write_beside};
+pub use space::{is_nearly_full, limit, measure};
 
 /// The names in the database of all these tables begin like this, and those of the site don't.
 pub const BEGINS: &str = "plugin_";
@@ -318,6 +318,18 @@ impl Tables {
             names,
             ..Self::default()
         }
+    }
+
+    /// Whether the plugin has little space left.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database does.
+    pub async fn is_nearly_full(&self, slug: &str) -> laravel::Result<bool> {
+        if self.names.is_empty() {
+            return Ok(false);
+        }
+        self.space.is_nearly_full(slug).await
     }
 }
 

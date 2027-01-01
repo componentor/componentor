@@ -11,8 +11,8 @@ use serde_json::{Map, Value as Json, json};
 
 use super::{Definition, Elements, LANGUAGES, one_line};
 use crate::page::text::check_href;
-use crate::page::{Element, ListedEntry};
-use crate::{Error, Result};
+use crate::page::{Element, ListedEntry, Pictures};
+use crate::{Error, Id, Result};
 
 /// The most things in one list.
 const MOST: usize = 200;
@@ -27,6 +27,8 @@ pub(crate) enum Gift {
     /// Where a link goes.
     Link,
     TrueFalse,
+    /// One of the site's own pictures, by its id. What it shows is said in words beside it.
+    Picture,
     /// Any number of the same, each with these. There's no list in a list.
     List(Gifts),
 }
@@ -47,6 +49,7 @@ pub(super) fn read(json: &Json) -> std::result::Result<Gifts, String> {
                 (Some("text"), _) => Some(Gift::Text),
                 (Some("link"), _) => Some(Gift::Link),
                 (Some("true_false"), _) => Some(Gift::TrueFalse),
+                (Some("picture"), _) => Some(Gift::Picture),
                 (None, Json::Object(_)) if may_have_lists => Some(Gift::List(gifts(kind, false)?)),
                 _ => None,
             };
@@ -71,7 +74,7 @@ fn check(gifts: &Gifts, json: &Json) -> std::result::Result<Json, String> {
     for (name, gift) in gifts {
         let wrong = |must: &str| format!("`{name}` must be {must}");
         let value = match (gift, given.get(name).unwrap_or(&Json::Null)) {
-            (Gift::Text | Gift::Link, Json::Null) => "".into(),
+            (Gift::Text | Gift::Link | Gift::Picture, Json::Null) => "".into(),
             (Gift::Text, Json::Number(number)) => number.to_string().into(),
             (Gift::Text, Json::String(text)) if text.chars().count() <= LONGEST => one_line(text).into(),
             (Gift::Text, _) => return Err(wrong(&format!("a text of at most {LONGEST} characters"))),
@@ -85,6 +88,8 @@ fn check(gifts: &Gifts, json: &Json) -> std::result::Result<Json, String> {
             (Gift::TrueFalse, Json::Null) => false.into(),
             (Gift::TrueFalse, Json::Bool(is_so)) => (*is_so).into(),
             (Gift::TrueFalse, _) => return Err(wrong("true or false")),
+            (Gift::Picture, Json::String(id)) if id.is_empty() || id.parse::<Id>().is_ok() => id.as_str().into(),
+            (Gift::Picture, _) => return Err(wrong("the id of a picture")),
             (Gift::List(_), Json::Null) => Json::Array(Vec::new()),
             (Gift::List(gifts), Json::Array(list)) if list.len() <= MOST => {
                 let list = list.iter().map(|one| check(gifts, one));
@@ -95,6 +100,17 @@ fn check(gifts: &Gifts, json: &Json) -> std::result::Result<Json, String> {
         checked.insert(name.clone(), value);
     }
     Ok(checked.into())
+}
+
+/// The pictures in what [`check`] has checked.
+fn pictures(gifts: &Gifts, given: &Json, found: &mut Vec<Id>) {
+    for (name, gift) in gifts {
+        match (gift, &given[name]) {
+            (Gift::Picture, Json::String(id)) => found.extend(id.parse::<Id>().ok()),
+            (Gift::List(gifts), Json::Array(list)) => list.iter().for_each(|one| pictures(gifts, one, found)),
+            _ => {}
+        }
+    }
 }
 
 /// What an element is shown for.
@@ -116,6 +132,8 @@ pub struct FromPlugins {
     last: BTreeMap<(String, u32), Json>,
     /// Those that nobody gave anything show their example. For the place where somebody builds.
     pub or_examples: bool,
+    /// The pictures in all of it, as they are now.
+    pub pictures: Pictures,
 }
 
 /// On a page where nobody gives anything.
@@ -123,6 +141,7 @@ pub(crate) static NOTHING: FromPlugins = FromPlugins {
     all: BTreeMap::new(),
     last: BTreeMap::new(),
     or_examples: false,
+    pictures: Pictures::NONE,
 };
 
 /// An element that a plugin must give something, before all of it can be shown.
@@ -229,6 +248,16 @@ impl Elements {
     pub fn check_given(&self, ty: &str, version: u32, given: &Json) -> Result<Json> {
         let definition = self.get(ty, version).ok_or(Error::NotFound)?;
         check(&definition.given, given).map_err(Error::Invalid)
+    }
+
+    /// The pictures in what [`check_given`](Self::check_given) has checked, for whoever shows it.
+    #[must_use]
+    pub fn pictures_given(&self, ty: &str, version: u32, given: &Json) -> Vec<Id> {
+        let mut found = Vec::new();
+        if let Some(definition) = self.get(ty, version) {
+            pictures(&definition.given, given, &mut found);
+        }
+        found
     }
 
     /// What [`Wanted::to_json`] wrote, for the site. `about` says what its entry is.

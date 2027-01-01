@@ -102,6 +102,7 @@ pub(super) async fn call(using: &Using<'_>, name: &str, arguments: Option<&Json>
     let input = Json::Object(arguments);
     let how = How {
         person: Some(using.person),
+        caller: Some(using.caller.clone()),
         only_reads: !one.tool.changes,
         ..How::new(Purpose::Saving)
     };

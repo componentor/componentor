@@ -164,11 +164,16 @@ kbd { display: inline-grid; place-items: center; min-width: 1.375rem; height: 1.
 .numbers-row { display: flex; flex-wrap: wrap; gap: var(--space-3); } .numbers-row > div { flex: 1 1 10rem; max-width: 16rem; padding: .75rem 1rem; } .numbers-row dt { color: var(--soft); font-size: var(--size-small); } .numbers-row dd { font-size: var(--size-title); font-weight: 500; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .table .cell-any { max-width: 14rem; overflow: hidden; color: var(--soft); text-overflow: ellipsis; white-space: nowrap; } .table thead .cell-any { color: inherit; }
 .table .cell-do { width: 1%; } .cell-do > .buttons { flex-wrap: nowrap; justify-content: flex-end; }
-@container list (max-width: 40rem) { .table .cell-any { display: none; } .cell-title > .row-more > span { overflow: hidden; text-overflow: ellipsis; } }
+.has-top .list-filter { display: flex; flex-wrap: wrap; align-items: end; } .has-top .list-filter > .input-icon:first-child { flex: 1 1 12rem; max-width: 18rem; }
+.filter-day { display: grid; gap: .125rem; color: var(--soft); font-size: var(--size-small); }
+@container list (max-width: 40rem) { .has-top .list-filter > * { display: grid; flex: 1 1 8rem; max-width: none; } .has-top .list-filter > .input-icon:first-child { flex-basis: 100%; max-width: none; } .has-top .list-filter > .button { display: inline-flex; flex: none; } .has-top .list-chosen { flex-wrap: wrap; align-self: start; } .has-top .list-chosen p { flex: 1 1 5rem; } .table .cell-any { display: none; } .cell-title > .row-more > span { overflow: hidden; text-overflow: ellipsis; } }
 
 /* What plugins have about a person. */
 .page > .person-found { margin-top: var(--space-6); } .person-found { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 1rem; } .person-row { display: grid; gap: var(--space-3); padding: 1rem; } .person-row + .person-row { margin-top: var(--space-3); } .person-row .person-pairs { display: grid; gap: var(--space-3); margin-top: var(--space-2); padding-inline-start: var(--space-3); border-inline-start: 1px solid var(--rule); } .person-pairs small { display: block; color: var(--faint); } .person-row > h3 { color: var(--soft); font-size: var(--size-small); font-weight: 500; } .person-row .facts { white-space: pre-line; } .person-row dd { min-width: 0; overflow-wrap: anywhere; } .plugin-used { padding-inline-start: 1.25rem; list-style: disc; }
-/* The front page. */
+/* The front page. It's at the address of the site, so nobody has to write one. What the site doesn't take has to be seen, and nothing
+   goes away under somebody who writes in it. */
+.build-page .fields > [data-live="front"] { display: grid; gap: inherit; } .build-page .fields > [data-live="front"]:empty { display: none; } .front-address { overflow-wrap: anywhere; }
+[data-live="front"]:has([data-front-at]) ~ .fields > [data-field="slug"]:not(:has([aria-invalid="true"]), :focus-within) { display: none; }
 .front-mark { display: flex; align-items: center; gap: .5rem; font-weight: 550; }
 .front-tag { gap: .25rem; } .front-tag > .icon { width: .875rem; height: .875rem; }
 .front-offer { margin-bottom: var(--space-4); }

@@ -74,7 +74,7 @@ pub async fn to_hash() -> Result<Turn, TooMany> {
 pub async fn enter(caller: &Caller) -> laravel::Result<Result<Vec<Turn>, TooMany>> {
     let person = uuid(caller.user);
     let calls = match &caller.through {
-        Through::Dashboard | Through::Program(_) => CALLS,
+        Through::Dashboard | Through::Program(_) | Through::Plugin { .. } => CALLS,
         Through::Ai(_) => TOOL_CALLS,
     };
     if let Err(too_many) = amounts::spend(calls, person, 1).await? {
@@ -117,7 +117,7 @@ pub async fn received(caller: &Caller, bytes: u64) -> laravel::Result<()> {
 
 const fn uploaded(caller: &Caller) -> Amount {
     match &caller.through {
-        Through::Dashboard | Through::Program(_) => UPLOADED,
+        Through::Dashboard | Through::Program(_) | Through::Plugin { .. } => UPLOADED,
         Through::Ai(_) => TOOL_UPLOADED,
     }
 }
@@ -126,7 +126,7 @@ const fn uploaded(caller: &Caller) -> Amount {
 fn lines(caller: &Caller) -> Vec<(Key, Line)> {
     let person = uuid(caller.user);
     match &caller.through {
-        Through::Dashboard | Through::Program(_) => vec![(Key::Person(person), AT_ONCE)],
+        Through::Dashboard | Through::Program(_) | Through::Plugin { .. } => vec![(Key::Person(person), AT_ONCE)],
         // Always in this order, so that no two wait for each other.
         Through::Ai(connection) => vec![
             (Key::Connection(connection.id.clone()), AT_ONCE_FOR_A_CONNECTION),

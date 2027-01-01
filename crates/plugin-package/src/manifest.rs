@@ -5,9 +5,10 @@ use componentor_plugin_sdk::hooks::Hook;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::parts::{self, Address, AdminPage, Brought, Tool};
+use crate::parts::{self, Address, AdminPage, Brought, Heard, Resource, Time, Tool};
 use crate::settings::{self, Setting};
 use crate::tables::{self, Table};
+use crate::types::{self, ContentType};
 use crate::{InOrder, Permission, Wrong};
 
 /// The format that this version writes and reads.
@@ -113,6 +114,20 @@ pub struct Manifest {
     /// In the order of the menu.
     pub pages: Vec<AdminPage>,
     pub tools: BTreeMap<String, Tool>,
+    /// By the name that addresses and code have for them.
+    pub types: BTreeMap<String, ContentType>,
+    /// Its own in the site's API, by the name in the address.
+    pub api: BTreeMap<String, Resource>,
+    /// What it does by itself, by its name.
+    pub times: BTreeMap<String, Time>,
+    /// The hooks that other plugins can answer, and what people call them.
+    pub offers: BTreeMap<String, Text>,
+    /// The hooks of other plugins that it answers, as `<plugin>:<hook>`.
+    pub answers: BTreeMap<String, Hooked>,
+    /// What other plugins can tell it, by its name.
+    pub hears: BTreeMap<String, Heard>,
+    /// What it tells other plugins, as `<plugin>:<name>`.
+    pub tells: BTreeSet<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -167,11 +182,23 @@ struct Written {
     #[serde(default)]
     elements: InOrder<Brought>,
     #[serde(default)]
-    addresses: BTreeMap<String, Address>,
+    addresses: BTreeMap<String, parts::WrittenAddress>,
     #[serde(default)]
     pages: Vec<parts::WrittenPage>,
     #[serde(default)]
     tools: BTreeMap<String, parts::WrittenTool>,
+    #[serde(default)]
+    types: BTreeMap<String, types::Written>,
+    #[serde(default)]
+    api: BTreeMap<String, parts::WrittenResource>,
+    #[serde(default)]
+    times: BTreeMap<String, parts::WrittenTime>,
+    #[serde(default)]
+    offers: BTreeMap<String, parts::WrittenOffer>,
+    #[serde(default)]
+    hears: BTreeMap<String, parts::WrittenHeard>,
+    #[serde(default)]
+    tells: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -254,8 +281,18 @@ impl Manifest {
             return Err(wrong("it has too many permissions or functions"));
         }
         line("author", &written.author, LONGEST_NAME)?;
-        let mut hooks = BTreeMap::new();
+        let (mut hooks, mut answers) = (BTreeMap::new(), BTreeMap::new());
         for (name, hooked) in written.hooks {
+            if let Some((plugin, hook)) = name.split_once(':') {
+                if !is_slug(plugin) || !is_key(hook) || plugin == written.slug {
+                    let name = name.escape_debug();
+                    return Err(wrong(format!("`{name}` can't be the hook of another plugin")));
+                }
+                // Nobody else has an example of what that plugin gives.
+                parts::is_there(&written.functions, &format!("the hook `{name}`"), &hooked.function)?;
+                answers.insert(name, hooked);
+                continue;
+            }
             let hook = Hook::find(&name).ok_or_else(|| Wrong::Newer(format!("the hook `{name}`")))?;
             line(&format!("function` of `{name}"), &hooked.function, LONGEST_NAME)?;
             hooks.insert(hook, hooked);
@@ -265,13 +302,28 @@ impl Manifest {
         let permissions: BTreeSet<Permission> = permissions.collect::<Result<_, _>>()?;
         let all: Vec<_> = permissions.iter().cloned().collect();
         tables::check(&written.tables)?;
+        for permission in &all {
+            if let Permission::EmailPeople(table) = permission {
+                let table = written.tables.get(table);
+                if !table.is_some_and(|table| table.columns.values().any(|column| column.person)) {
+                    return Err(wrong(format!("`{permission}` needs a table with a `person` in it")));
+                }
+            }
+        }
         Ok(Self {
             settings: settings::read(written.settings, &all)?,
             tables: written.tables,
-            elements: parts::elements(written.elements, &written.functions)?,
+            elements: parts::elements(written.elements, &written.functions, &all)?,
             addresses: parts::addresses(written.addresses, &written.functions)?,
             pages: parts::pages(written.pages, &written.functions)?,
             tools: parts::tools(&written.slug, written.tools, &written.functions)?,
+            types: types::read(written.types, &written.functions)?,
+            api: parts::api(written.api, &written.functions)?,
+            times: parts::times(written.times, &written.functions)?,
+            offers: parts::offers(written.offers)?,
+            hears: parts::hears(written.hears, &written.functions)?,
+            tells: parts::tells(written.tells, &written.slug)?,
+            answers,
             slug: written.slug,
             name: text("name", written.name, LONGEST_NAME)?,
             description: text("description", written.description, LONGEST_TEXT)?,
@@ -361,6 +413,14 @@ mod tests {
         assert!(key.is_secret() && key.belongs_to.len() == 2);
         assert_eq!(key.check(" abc\n"), Ok(Some("abc".into())));
         assert_eq!(key.check("a\r\nb"), Err(WrongValue::NotValid));
+        let mut all = mail();
+        let kept =
+            json!({ "key": "signs", "label": "S", "kind": "secret", "checks": true, "begins_with": ["test_", "try_"] });
+        all["settings"].as_array_mut().unwrap().push(kept);
+        let signs = read(&all).unwrap().settings.remove(3);
+        assert!(signs.checks);
+        assert_eq!(signs.check(" test_abc"), Ok(Some("test_abc".into())));
+        assert_eq!(signs.check("live_abc"), Err(WrongValue::NotThisKind));
         assert!(manifest.tables["people"].columns["email"].person);
     }
 
@@ -370,6 +430,8 @@ mod tests {
             |all: &mut Value| all["permissions"] = json!(["mail-server:host"]),
             |all: &mut Value| all["permissions"] = json!(["network:api.example.com"]),
             |all: &mut Value| all["settings"][2]["for"] = json!([]),
+            |all: &mut Value| all["settings"][1]["checks"] = json!(true),
+            |all: &mut Value| all["settings"][1]["begins_with"] = json!(["a"]),
             |all: &mut Value| all["settings"][2]["for"] = json!(["read-users"]),
             |all: &mut Value| all["settings"][2]["default"] = json!("abc"),
             |all: &mut Value| all["settings"][0]["for"] = json!(["network:api.example.com"]),
@@ -401,6 +463,64 @@ mod tests {
             json!({ "key": "other", "label": "To", "kind": "text" }),
         ] {
             assert!(matches!(with(wrong.clone()), Err(Wrong::Manifest(_))), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn what_it_does_with_programs_the_clock_and_other_plugins_is_read() {
+        let good = || {
+            let mut all = good();
+            all["functions"]["nothing"] = json!({ "example": null });
+            all["api"] = json!({ "products": { "reads": "greet", "changes": "nothing", "needs": "edit_posts" } });
+            all["times"] = json!({
+                "often": { "function": "nothing", "every": 15 }, "nightly": { "function": "nothing", "at": "03:30" },
+            });
+            all["offers"] = json!({ "ways": { "name": { "en": "Ways to pay", "nb": "Betalingsmåter" } } });
+            all["hooks"] = json!({ "shop:shipping": { "function": "greet" } });
+            all["api"]["cart"] = json!({ "reads": "greet", "open": true });
+            all["hears"] = json!({ "paid": { "name": { "en": "Paid", "nb": "Betalt" }, "function": "greet" } });
+            all["tells"] = json!(["shop:payment"]);
+            all
+        };
+        let manifest = read(&good()).unwrap();
+        assert_eq!(manifest.api["products"].reads.as_deref(), Some("greet"));
+        assert_eq!((manifest.times["often"].every, manifest.times["often"].at), (15, None));
+        assert_eq!(
+            (manifest.times["nightly"].every, manifest.times["nightly"].at),
+            (1440, Some(210))
+        );
+        assert_eq!(manifest.offers["ways"].in_language("nb"), "Betalingsmåter");
+        assert_eq!(manifest.answers["shop:shipping"].function, "greet");
+        assert!(manifest.hooks.is_empty());
+        assert_eq!(manifest.api["cart"].needs, None);
+        assert_eq!(manifest.hears["paid"].function, "greet");
+        assert!(manifest.tells.contains("shop:payment"));
+        for (at, value) in [
+            ("/api/products", json!({})),
+            ("/api/products/reads", json!("missing")),
+            ("/api/products/needs", json!("everything")),
+            ("/api/cart/needs", json!("edit_posts")),
+            ("/hears/paid/function", json!("missing")),
+            ("/tells", json!(["shop"])),
+            ("/tells", json!(["garden-notes:own"])),
+            ("/times/often/every", json!(4)),
+            ("/times/often/function", json!("missing")),
+            ("/times/nightly/at", json!("24:00")),
+            ("/times/nightly", json!({ "function": "nothing" })),
+            (
+                "/times/nightly",
+                json!({ "function": "nothing", "at": "03:30", "every": 90 }),
+            ),
+            ("/offers", json!({ "Ways": { "name": "Ways" } })),
+            ("/hooks", json!({ "shop:shipping": { "function": "missing" } })),
+            ("/hooks", json!({ "garden-notes:own": { "function": "greet" } })),
+        ] {
+            let mut all = good();
+            match all.pointer_mut(at) {
+                Some(place) => *place = value.clone(),
+                None => all["api"]["cart"]["needs"] = value.clone(),
+            }
+            assert!(read(&all).is_err(), "{at}: {value}");
         }
     }
 
@@ -587,6 +707,54 @@ mod tests {
             let mut all = whole();
             all.pointer_mut(at).unwrap()["needs"] = json!(value);
             assert!(matches!(read(&all), Err(Wrong::Newer(_))), "{at}");
+        }
+    }
+
+    #[test]
+    fn a_content_type_is_read_in_every_language() {
+        let mut all = good();
+        all["types"] = json!({ "product": {
+            "name": { "en": "Products", "nb": "Produkter" }, "icon": "package", "saves": "greet",
+            "fields": [
+                { "name": "price", "type": "number", "label": { "en": "Price", "nb": "Pris" } },
+                { "name": "kind", "type": "select", "label": "Kind", "choices": [
+                    { "value": "simple", "label": { "en": "Simple", "nb": "Enkelt" } },
+                    { "value": "other", "label": "Other" },
+                ] },
+            ],
+            "sections": [{ "key": "general", "name": { "en": "General", "nb": "Generelt" }, "fields": ["price"] }],
+            "panel": { "name": { "en": "Stock", "nb": "Lager" }, "function": "greet", "actions": { "add": "greet" } },
+        } });
+        let manifest = read(&all).unwrap();
+        let ty = &manifest.types["product"];
+        assert_eq!(ty.sections[0].name.in_language("nb"), "Generelt");
+        let label = |tag: &str| ty.fields(tag).get("price").unwrap().label.clone();
+        assert_eq!([label("nb"), label("en"), label("de")], ["Pris", "Price", "Price"]);
+        let nb = ty.fields("nb").get("kind").unwrap().to_json();
+        assert_eq!(nb["choices"][0]["label"], "Enkelt");
+        for (at, value) in [
+            ("/fields/0/label", json!({ "nb": "Pris" })),
+            ("/fields/0/name", json!("kind")),
+            ("/fields/0/name", json!("content")),
+            ("/fields/0/type", json!("money")),
+            ("/fields/1/choices/0/label", json!({ "en": "Simple", "nb": "" })),
+            ("/saves", json!("nothing")),
+            ("/panel", json!({ "name": "Stock", "function": "nothing" })),
+            (
+                "/panel",
+                json!({ "name": "Stock", "function": "greet", "actions": { "add": "nothing" } }),
+            ),
+            ("/sections/0/fields", json!(["other"])),
+        ] {
+            let mut all = all.clone();
+            *all.pointer_mut(&format!("/types/product{at}")).unwrap() = value;
+            assert!(matches!(read(&all), Err(Wrong::Manifest(_))), "{at}");
+        }
+        for name in ["post", "_template", "Product", "a-name-that-is-too-long"] {
+            let mut all = all.clone();
+            let ty = all["types"]["product"].take();
+            all["types"] = json!({ name: ty });
+            assert!(matches!(read(&all), Err(Wrong::Manifest(_))), "{name}");
         }
     }
 

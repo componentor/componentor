@@ -1,6 +1,8 @@
 //! What a request is answered with, also when it goes wrong.
 
+use componentor_accounts::rate_limits::{self, Who};
 use componentor_core::Error;
+use componentor_core::access::{Caller, Through};
 use laravel::http::StatusCode;
 use laravel::prelude::*;
 use serde_json::{Value as Json, json};
@@ -10,8 +12,71 @@ use super::endpoints::{Endpoint, Method, OnIcons, OnMenus, OnTypes, Operation};
 use super::host::ServerHost;
 use super::perform::{Asked, perform};
 use super::pictures;
-use crate::limits::{self, Counted};
+use crate::connections::addresses::{Door, Site};
+use crate::connections::limits::CALL;
+use crate::limits::{self, Counted, Turn};
 use crate::refusals;
+
+/// Somebody who may use the API now.
+pub(super) struct Admitted {
+    pub(super) caller: Caller,
+    /// It counts until this is dropped.
+    _turns: Vec<Turn>,
+}
+
+/// Who is calling, and whether they may do something now. Otherwise the answer that says why not.
+pub(super) async fn admit(
+    callers: &dyn Callers,
+    request: &Request,
+    only_reads: bool,
+) -> laravel::Result<Result<Admitted, Response>> {
+    let Some(caller) = callers.caller(request).await? else {
+        let response = signed_out();
+        let had_a_token = request.header("authorization").is_some();
+        let challenge = Site::current().map(|site| site.challenge(Door::Api, had_a_token));
+        return Ok(Err(match challenge {
+            Some(challenge) => response.with_header("www-authenticate", challenge),
+            None => response,
+        }));
+    };
+    if let Through::Ai(connection) = &caller.through
+        && let Ok(id) = connection.id.parse()
+        && let Err(too_many) = rate_limits::attempt(CALL, Who::Person(id)).await?
+    {
+        let wait = too_many.wait.as_secs();
+        return Ok(Err(refused(&Error::TooMuch { wait })));
+    }
+    // A window that stays open while somebody else signs in still has the words of the person before. Nothing that it
+    // sends is done in another name.
+    let is_for = request.header("x-person");
+    if is_for.is_some_and(|person| person != caller.user.to_string()) {
+        let error =
+            json!({ "code": "other_person", "message": "somebody else is signed in now, and nothing was done" });
+        return Ok(Err(respond(StatusCode::CONFLICT, Some(&json!({ "error": error })))));
+    }
+    if !only_reads && !is_json(request) {
+        // A page of another site can't send this type without asking the browser first, so it can't make the
+        // browser of someone who is signed in do something here.
+        let message = "send `content-type: application/json` with everything that changes something";
+        let error = json!({ "code": "not_json", "message": message });
+        return Ok(Err(respond(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            Some(&json!({ "error": error })),
+        )));
+    }
+    let turns = if only_reads {
+        limits::enter_to_read(&caller).await?
+    } else {
+        limits::enter(&caller).await?
+    };
+    Ok(match turns {
+        Ok(turns) => Ok(Admitted { caller, _turns: turns }),
+        Err(too_many) => {
+            let wait = too_many.wait.as_secs();
+            Err(refused(&Error::TooMuch { wait }))
+        }
+    })
+}
 
 /// Answer a request to `endpoint`. Who is calling comes first, before anything in the request is looked at.
 pub(super) async fn to(
@@ -20,45 +85,17 @@ pub(super) async fn to(
     host: &ServerHost,
     request: Request,
 ) -> laravel::Result<Response> {
-    let Some(caller) = callers.caller(&request).await? else {
-        return Ok(signed_out());
+    let admitted = match admit(callers, &request, endpoint.method == Method::Get).await? {
+        Ok(admitted) => admitted,
+        Err(response) => return Ok(response),
     };
-    // A window that stays open while somebody else signs in still has the words of the person before. Nothing that it
-    // sends is done in another name.
-    let is_for = request.header("x-person");
-    if is_for.is_some_and(|person| person != caller.user.to_string()) {
-        let error =
-            json!({ "code": "other_person", "message": "somebody else is signed in now, and nothing was done" });
-        return Ok(respond(StatusCode::CONFLICT, Some(&json!({ "error": error }))));
-    }
-    if endpoint.method != Method::Get && !is_json(&request) {
-        // A page of another site can't send this type without asking the browser first, so it can't make the
-        // browser of someone who is signed in do something here.
-        let message = "send `content-type: application/json` with everything that changes something";
-        let error = json!({ "code": "not_json", "message": message });
-        return Ok(respond(
-            StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            Some(&json!({ "error": error })),
-        ));
-    }
-    let turns = if endpoint.method == Method::Get {
-        limits::enter_to_read(&caller).await?
-    } else {
-        limits::enter(&caller).await?
-    };
-    let _turns = match turns {
-        Ok(turns) => turns,
-        Err(too_many) => {
-            let wait = too_many.wait.as_secs();
-            return Ok(refused(&Error::TooMuch { wait }));
-        }
-    };
+    let caller = &admitted.caller;
     let asked = Asked::read(endpoint, &request);
     if let Operation::Pictures(wanted) = endpoint.operation
         && endpoint.gives_file
     {
         let file = match asked {
-            Ok(asked) => pictures::send(&Counted::new(), host, &caller, wanted, &asked).await,
+            Ok(asked) => pictures::send(&Counted::new(), host, caller, wanted, &asked).await,
             Err(error) => Err(error),
         };
         return Ok(match file {
@@ -73,7 +110,7 @@ pub(super) async fn to(
     let is_save = matches!(endpoint.operation, Operation::Edit)
         && asked.as_ref().map_or(true, |asked| asked.body.get("save").is_some());
     let result = match asked {
-        Ok(asked) => perform(&Counted::new(), host, &caller, endpoint.operation, &asked).await,
+        Ok(asked) => perform(&Counted::new(), host, caller, endpoint.operation, &asked).await,
         Err(error) => Err(error),
     };
     Ok(match result {

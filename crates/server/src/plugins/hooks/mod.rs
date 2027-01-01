@@ -19,6 +19,7 @@ use std::sync::Arc;
 use componentor_plugin_package::Hook;
 
 pub(crate) use checks::objections;
+pub(super) use checks::short;
 pub use filters::Filters;
 
 use super::set::Ready;

@@ -7,7 +7,7 @@ use componentor_plugin_host::limits::LONGEST;
 use componentor_plugin_package::{Column, ColumnKind, Table};
 use componentor_plugin_sdk::tables::{self as sdk, Change, Changes, Condition, Is, Rows, Set};
 use futures_util::TryStreamExt as _;
-use laravel::db::{self, Builder, Driver, IntoExpr as _, Value, Values, col};
+use laravel::db::{self, AssertSqlSafe, Builder, Driver, IntoExpr as _, Value, Values, col};
 use laravel::str::{Uuid, uuid7};
 use serde_json::{Map, Value as Json, json};
 
@@ -24,6 +24,10 @@ const MOST: usize = 200;
 const MOST_TO_CHANGE: usize = 1_000;
 /// So many rows, when nobody says how many.
 const USUALLY: u32 = 20;
+/// So many columns added up at once.
+const MOST_SUMS: usize = 10;
+/// In minutes. No clock on earth is further from the world's.
+const MOST_AHEAD: i32 = 14 * 60;
 /// So many conditions, and columns to sort by.
 const MOST_PARTS: usize = 20;
 
@@ -197,6 +201,23 @@ async fn read(rows: Builder, room: &mut usize) -> Answer<Vec<Map<String, Json>>>
     Ok(Ok(all))
 }
 
+/// Who is in this column of a row.
+pub async fn person(call: &Answers, table: &str, row: &str, column: &str) -> Answer<Option<String>> {
+    let (described, name) = right!(self::table(call, table));
+    if !described.columns.get(column).is_some_and(|column| column.person) {
+        return Ok(Err(format!("`{}` isn't a column with a person", column.escape_debug())));
+    }
+    if call.is_a_try {
+        return Ok(Ok(None));
+    }
+    let Ok(id) = row.parse::<Uuid>() else {
+        return Ok(Err("there is no such row".to_owned()));
+    };
+    let _turn = call.tables.turns.to_ask(call).await;
+    let found: Option<Option<String>> = db::table(name.as_str()).filter(col("id").eq(id)).value(column).await?;
+    Ok(found.ok_or_else(|| "there is no such row".to_owned()))
+}
+
 pub async fn count(call: &Answers, rows: &Rows) -> Answer<Json> {
     let (table, name) = right!(self::table(call, &rows.table));
     let found = right!(to_change(table, &name, rows));
@@ -212,6 +233,77 @@ pub async fn sum(call: &Answers, rows: &Rows, column: &str) -> Answer<Json> {
     }
     let _turn = call.tables.turns.to_ask(call).await;
     Ok(Ok(found.sum::<i64>(column).await?.unwrap_or(0).into()))
+}
+
+/// Rows that have something in common, counted and added up.
+pub async fn groups(call: &Answers, rows: &Rows, wanted: &sdk::Groups) -> Answer<Json> {
+    let (table, name) = right!(self::table(call, &rows.table));
+    let only_conditions = Rows {
+        limit: None,
+        ..rows.clone()
+    };
+    let found = right!(to_change(table, &name, &only_conditions));
+    if wanted.sums.len() > MOST_SUMS {
+        return Ok(Err(format!("at most {MOST_SUMS} sums at once")));
+    }
+    for column in &wanted.sums {
+        if right!(kind(table, column)) != ColumnKind::Number {
+            return Ok(Err("only numbers can be added up".to_owned()));
+        }
+    }
+    let limit = rows.limit.map_or(MOST, |limit| limit as usize).min(MOST);
+    let (quote, whole) = match db::default_connection()?.driver() {
+        Driver::MySql | Driver::MariaDb => ('`', "SIGNED"),
+        _ => ('"', "BIGINT"),
+    };
+    // The names are checked above: small letters, digits and `_`. The rest are numbers.
+    let raw = |sql: String| db::raw!(AssertSqlSafe(sql));
+    let (by, letter) = match &wanted.by {
+        sdk::By::Same(column) => {
+            let letter = match right!(kind(table, column)) {
+                ColumnKind::LongText => return Ok(Err("a long text can't be what rows have in common".to_owned())),
+                ColumnKind::Text => 't',
+                ColumnKind::Number | ColumnKind::Time => 'n',
+                ColumnKind::Switch => 's',
+                ColumnKind::Row => 'r',
+            };
+            (format!("{quote}{column}{quote}"), letter)
+        }
+        sdk::By::Every(column, length, ahead) => {
+            if right!(kind(table, column)) != ColumnKind::Time || *length == 0 || ahead.abs() > MOST_AHEAD {
+                return Ok(Err("only times are in periods".to_owned()));
+            }
+            let (length, ahead) = (i64::from(*length) * 60_000, i64::from(*ahead) * 60_000);
+            let at = format!("({quote}{column}{quote} + ({ahead}))");
+            // What is before 1970 has a rest below zero.
+            let rest = format!("((({at} % {length}) + {length}) % {length})");
+            (format!("({quote}{column}{quote} - {rest})"), 'n')
+        }
+    };
+    let sum = |column: &String| format!("CAST(COALESCE(SUM({quote}{column}{quote}), 0) AS {whole})");
+    let mut all = vec![
+        raw(by.clone()).alias(format!("{letter}_by")),
+        raw("COUNT(*)".to_owned()).alias("n_count"),
+    ];
+    let sums = wanted.sums.iter().enumerate();
+    all.extend(sums.map(|(at, column)| raw(sum(column)).alias(format!("n_{at}"))));
+    let mut found = found.group_by([raw(by.clone())]);
+    if wanted.highest_first {
+        let highest = wanted.sums.first().map_or_else(|| "COUNT(*)".to_owned(), sum);
+        found = found.order_by(raw(highest).desc());
+    }
+    if db::default_connection()?.driver() == Driver::Postgres {
+        // The others have what is empty before everything else.
+        found = found.order_by(raw(format!("{by} IS NULL")).desc());
+    }
+    let found = found.order_by(raw(by).asc()).limit(u64::try_from(limit)?);
+    let _turn = call.tables.turns.to_ask(call).await;
+    let found = right!(read(found.select(all), &mut (LONGEST - 1_000)).await?);
+    let group = |mut row: Map<String, Json>| {
+        let sums = (0..wanted.sums.len()).filter_map(|at| row.remove(&at.to_string()));
+        json!({ "sums": sums.collect::<Vec<_>>(), "by": row["by"], "count": row["count"] })
+    };
+    Ok(Ok(found.into_iter().map(group).collect()))
 }
 
 /// Why nothing was changed.
@@ -379,7 +471,14 @@ async fn make(ready: &[Ready]) -> laravel::Result<Vec<String>> {
     Ok(ids)
 }
 
-pub async fn change(call: &Answers, Changes(changes): Changes) -> Answer<Json> {
+/// Changes that are checked, and that there's room for.
+struct Checked {
+    ready: Vec<Ready>,
+    /// What the site keeps of an answer that was made from these isn't right any more, whichever version it's from.
+    touched: BTreeSet<String>,
+}
+
+async fn check(call: &Answers, Changes(changes): &Changes) -> Answer<Checked> {
     if changes.is_empty() || changes.len() > MOST {
         return Ok(Err(format!("between 1 and {MOST} changes at once")));
     }
@@ -400,23 +499,59 @@ pub async fn change(call: &Answers, Changes(changes): Changes) -> Answer<Json> {
     if writes && !laravel::resolve::<Room>().await?.is_there(May::Nothing).await? {
         return Ok(Err("the disk that the site is on is almost full".to_owned()));
     }
+    let touched = changes.iter().map(|change| change.table().to_owned()).collect();
+    Ok(Ok(Checked { ready, touched }))
+}
+
+/// Make them, in a transaction that has begun.
+async fn write(call: &Answers, Checked { ready, touched }: &Checked) -> laravel::Result<sdk::Made> {
+    let all = async {
+        let ids = make(ready).await?;
+        for table in touched {
+            given::has_changed(&call.manifest.slug, &given::of_table(table)).await?;
+        }
+        Ok::<_, laravel::Error>(sdk::Made::All(ids))
+    };
+    let why = "these changes take too long. Do it in several steps, and with an index";
+    let made = tokio::time::timeout(HOLDS, all).await;
+    made.unwrap_or_else(|_| Err(Stopped::Wrong(why.to_owned()).into()))
+}
+
+/// What the plugin keeps about an entry, in the transaction that writes the entry. When its rows aren't as they were, somebody
+/// else was faster, and all of it must be worked out again.
+pub async fn write_beside(call: &Answers, changes: &Changes) -> laravel::Result<Result<(), Beside>> {
+    if changes.0.is_empty() {
+        return Ok(Ok(()));
+    }
+    let checked = match check(call, changes).await? {
+        Ok(checked) => checked,
+        Err(why) => return Ok(Err(Beside::Wrong(why))),
+    };
+    match write(call, &checked).await {
+        Ok(_) => Ok(Ok(())),
+        Err(error) => match error.downcast_ref::<Stopped>() {
+            Some(Stopped::Made(_)) => Ok(Err(Beside::Moved)),
+            Some(Stopped::Wrong(why)) => Ok(Err(Beside::Wrong(why.clone()))),
+            None => Err(error),
+        },
+    }
+}
+
+/// Why it can't be written with an entry.
+#[derive(Debug)]
+pub enum Beside {
+    /// The rows are others than the plugin saw.
+    Moved,
+    /// The plugin has made a mistake, or has no space left.
+    Wrong(String),
+}
+
+pub async fn change(call: &Answers, changes: Changes) -> Answer<Json> {
+    let checked = right!(check(call, &changes).await?);
     let is_a_try = call.is_a_try;
-    // What the site keeps of an answer that was made from these isn't right any more, whichever version it's from.
-    let touched: BTreeSet<&str> = changes.iter().map(Change::table).collect();
     let _turn = call.tables.turns.to_change(call).await;
     let made = db::transaction_with_attempts(TRIES, async |_| {
-        let all = async {
-            let ids = make(&ready).await?;
-            for table in &touched {
-                given::has_changed(&call.manifest.slug, &given::of_table(table)).await?;
-            }
-            Ok::<_, laravel::Error>(sdk::Made::All(ids))
-        };
-        let Ok(made) = tokio::time::timeout(HOLDS, all).await else {
-            let why = "these changes take too long. Do it in several steps, and with an index";
-            return Err(Stopped::Wrong(why.to_owned()).into());
-        };
-        let made = made?;
+        let made = write(call, &checked).await?;
         if is_a_try {
             Err(Stopped::Made(made).into())
         } else {

@@ -1,0 +1,11 @@
+Nå kan Componentor drive en nettbutikk. Du skriver produkter som alt annet på nettstedet, og besøkende legger dem i en handlekurv, betaler og får en e-post.
+
+- Butikken er en utvidelse som følger med Componentor. Den er gratis, og den er av til du slår den på under Utvidelser.
+- Et produkt har priser, bilder, lager og varianter som størrelser og farger. En ny pris er et utkast til du publiserer den, akkurat som en ny tekst.
+- Handlekurv, kasse, kuponger, avgifter og frakt er der fra starten. Delene av butikken er elementer i sidebyggeren, så den ser ut som resten av nettstedet ditt.
+- Kundene kan betale på faktura. Med utvidelsen for Stripe kan du prøve hvordan kortbetaling fungerer, med Stripes testnøkler. Ekte kortbetaling kommer i en senere versjon. Ingen betaling er på før du setter den opp.
+- Du velger sidene for salgsvilkår og for retur. Kassen og e-postene om en bestilling lenker til dem.
+- Bestillingene har en egen liste, med lager, refusjon og notater. Butikken er også i API-et, med navnene og feltene som utviklere kjenner.
+- Tittelen på en side er lett å finne i sidebyggeren. En side uten tittel får navn etter den første overskriften, i nettleserfanen, i søkemotorer og i menyer.
+- Du kan velge en forside før den er publisert, og den trenger verken tittel eller adresse. Besøkende ser de nyeste innleggene dine til den er klar.
+- Installerer du nye versjoner for hånd, blir de tre nyeste tatt vare på nå, og ikke alle.

@@ -171,6 +171,13 @@ fn is_older(manifest: &Manifest, used: &store::Version) -> bool {
 fn in_words(one: &Adds<'_>) -> String {
     match one {
         Adds::Elements(count) => format!("elements for the website builder: {count}"),
+        Adds::Types(names) => {
+            let names: Vec<_> = names
+                .iter()
+                .map(|name| format!("`{}`", plain(name.in_language("en"))))
+                .collect();
+            format!("content types, which it calls {}", names.join(", "))
+        }
         Adds::Page(name) => format!(
             "a page in the dashboard, which it calls `{}`",
             plain(name.in_language("en"))
@@ -184,6 +191,22 @@ fn in_words(one: &Adds<'_>) -> String {
             let what = if *changes { "changes something" } else { "only reads" };
             format!("a tool for AI that {what}, which it calls `{}`", plain(description))
         }
+        Adds::Resource { path, changes, is_open } => {
+            let who = if *is_open { "everybody" } else { "programs" };
+            let what = if *changes { "read and change" } else { "read" };
+            format!("{path}, where {who} can {what} something of it")
+        }
+        Adds::Times(count) => format!("things that it does by itself at set times: {count}"),
+        Adds::Offers(name) => format!(
+            "a hook for other plugins, which it calls `{}`",
+            plain(name.in_language("en"))
+        ),
+        Adds::Answers { plugin, hook } => format!("answers for the plugin `{plugin}` at its hook `{hook}`"),
+        Adds::Tells { plugin, what } => format!("tells the plugin `{plugin}` something, at `{what}`"),
+        Adds::Hears(name) => format!(
+            "something that other plugins can tell it, which it calls `{}`",
+            plain(name.in_language("en"))
+        ),
         Adds::People => "tables with something about people".to_owned(),
     }
 }

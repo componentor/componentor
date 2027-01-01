@@ -4,12 +4,15 @@
 //! was read with. When elements come, go or get a new version, somebody makes another set, looks whether it's right, and
 //! puts it in the place of the old one. Those who are busy with the old one aren't disturbed (record 0001, decision 86).
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::sync::{Arc, LazyLock};
 
 use serde_json::{Value as Json, json};
 
 use super::{Definition, LANGUAGES};
+use crate::page::Page;
+use crate::ports::Rng;
 use crate::{Error, Result};
 
 /// The files of an element, as they are.
@@ -85,6 +88,26 @@ struct Set {
     all: Vec<Arc<Definition>>,
     /// The versions of each type, by its name.
     by_name: BTreeMap<String, Vec<Arc<Definition>>>,
+    /// What plugins bring as whole pages: what is around the entries of a type until the site has a template for it, by the name
+    /// of the type, and pages at addresses of their own, by `<plugin>/<address>`.
+    brought: BTreeMap<String, Json>,
+}
+
+/// Numbers that are the same each time, so every copy of a site gives the same element the same id.
+struct Same(Cell<u64>);
+
+impl Rng for Same {
+    fn fill_bytes(&self, buffer: &mut [u8]) -> Result<()> {
+        for byte in buffer {
+            // SplitMix64. It only has to be different from one element to the next.
+            self.0.set(self.0.get().wrapping_add(0x9E37_79B9_7F4A_7C15));
+            let word = self.0.get();
+            let word = (word ^ (word >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            let word = (word ^ (word >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            *byte = (word ^ (word >> 31)).to_le_bytes()[3];
+        }
+        Ok(())
+    }
 }
 
 macro_rules! folders {
@@ -142,6 +165,7 @@ impl Elements {
         let mut set = Set {
             all: self.0.all.clone(),
             by_name: self.0.by_name.clone(),
+            brought: self.0.brought.clone(),
         };
         for folder in folders {
             let definition = Arc::new(Definition::read(folder).map_err(Error::Invalid)?);
@@ -184,7 +208,62 @@ impl Elements {
         Self(Arc::new(Set {
             all: all.collect(),
             by_name: by_name.map(|(name, all)| (name.clone(), all.clone())).collect(),
+            brought: self.0.brought.clone(),
         }))
+    }
+
+    /// Another set, where a page with these elements in its root is around the entries of the type `ty`, until the site has a
+    /// template for them. The ids of the elements are always the same.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] when it isn't a page of these elements, or has no place for the content.
+    pub fn with_around(&self, ty: &str, root: &Json) -> Result<Self> {
+        self.with_brought(ty, root, true)
+    }
+
+    /// Another set, where a plugin has a page of its own with these elements in its root: `name` is `<plugin>/<address>`. The ids
+    /// of the elements are always the same.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] when it isn't a page of these elements, or has a place for the content of another.
+    pub fn with_page(&self, name: &str, root: &Json) -> Result<Self> {
+        self.with_brought(name, root, false)
+    }
+
+    fn with_brought(&self, name: &str, root: &Json, has_content: bool) -> Result<Self> {
+        let seed = name
+            .bytes()
+            .fold(7_u64, |seed, byte| seed.wrapping_mul(31).wrapping_add(byte.into()));
+        let page = Page::from_new_json(&json!({ "root": root }), self, &Same(Cell::new(seed)))?;
+        if page.elements().any(|element| element.ty() == "core/content") != has_content {
+            let why = if has_content {
+                "it has no `core/content`, so nobody would see what is written"
+            } else {
+                "it has `core/content`, and there is no entry whose content that could be"
+            };
+            return Err(Error::Invalid(why.into()));
+        }
+        let mut brought = self.0.brought.clone();
+        brought.insert(name.to_owned(), page.to_json());
+        Ok(Self(Arc::new(Set {
+            all: self.0.all.clone(),
+            by_name: self.0.by_name.clone(),
+            brought,
+        })))
+    }
+
+    /// What is around the entries of this type until the site has a template for it, when a plugin has something for that.
+    #[must_use]
+    pub fn around(&self, ty: &str) -> Option<&Json> {
+        self.0.brought.get(ty)
+    }
+
+    /// The page that a plugin has at an address of its own, by `<plugin>/<address>`.
+    #[must_use]
+    pub fn page_at(&self, name: &str) -> Option<&Json> {
+        self.0.brought.get(name).filter(|_| name.contains('/'))
     }
 
     /// The definition of an element type in the version that a page has.

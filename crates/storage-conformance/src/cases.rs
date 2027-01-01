@@ -223,6 +223,56 @@ pub async fn a_taken_unique_value_is_a_duplicate<S: Storage>(storage: &S) {
     assert_eq!(stored(storage, Kind::Role, author.id).await, author);
 }
 
+/// Of many new records, the one that can't be there is named, and none of them is.
+pub async fn one_of_many_that_is_taken_is_named<S: Storage>(storage: &S) {
+    let world = World::default();
+    let role = |name: &str| {
+        Record::new(Kind::Role, world.id())
+            .with("name", text(name))
+            .with("label", text(name))
+    };
+    let editor = world.insert(storage, role("editor")).await;
+    let mut taken = role("taken");
+    taken.id = editor.id;
+    let same_name = role("editor");
+    for (wrong, is_the_id) in [(taken, true), (same_name, false)] {
+        let around = [role("one"), role("two"), wrong.clone(), role("three")];
+        let changes = world.changes(|builder| {
+            for record in &around {
+                builder.insert(record.clone())?;
+            }
+            Ok(())
+        });
+        let named = match storage.apply(&changes).await {
+            Err(Error::Conflict { kind: "role", id }) if is_the_id => id,
+            Err(Error::Duplicate { kind: "role", id }) if !is_the_id => id,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(named, wrong.id.to_string());
+        let left = storage.query(&Query::new(Kind::Role)).await.unwrap().records;
+        assert_eq!(left, std::slice::from_ref(&editor));
+    }
+
+    // Without it, all of them are there, also when there are more than fit in one question.
+    let many: Vec<_> = (0..1_200).map(|number| role(&format!("role-{number}"))).collect();
+    let changes = world.changes(|builder| {
+        for record in &many {
+            builder.insert(record.clone())?;
+        }
+        Ok(())
+    });
+    apply(storage, &changes).await;
+    assert_eq!(storage.count(&Query::new(Kind::Role)).await, Ok(1_201));
+    for write in [
+        &changes.writes[0],
+        &changes.writes[499],
+        &changes.writes[500],
+        &changes.writes[1_199],
+    ] {
+        assert_eq!(stored(storage, Kind::Role, write.record.id).await, write.record);
+    }
+}
+
 /// One transaction: when the last write fails, the first ones are gone too.
 pub async fn a_failing_write_undoes_the_whole_changeset<S: Storage>(storage: &S) {
     let world = World::default();

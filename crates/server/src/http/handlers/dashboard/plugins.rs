@@ -12,7 +12,7 @@ use componentor_core::record::{Kind, Scalar};
 use componentor_core::{Filter, Id, Query};
 use componentor_plugin_host::health::Paused;
 use componentor_plugin_host::{Wall, WallName};
-use componentor_plugin_package::{Hook, Manifest, Permission, SignedBy};
+use componentor_plugin_package::{Hook, Manifest, Permission, SignedBy, Table};
 use componentor_store_laravel::LaravelStore;
 use fluent_bundle::FluentArgs;
 use laravel::http::UploadedFile;
@@ -38,7 +38,9 @@ use crate::plugins::tables;
 use crate::plugins::{Plugins, Why};
 use crate::refusals::Place;
 
+mod drawn;
 pub mod pages;
+pub mod panel;
 mod settings;
 
 pub const PLUGINS: &str = "/dashboard/plugins";
@@ -62,6 +64,7 @@ pub fn routes(route: &mut Router) {
     route.post("/dashboard/plugins/{slug}/space", settings::give_space);
     route.post("/dashboard/plugins/{slug}/test-email", settings::send_test);
     route.get("/dashboard/plugins/{slug}/copy", settings::copy);
+    route.post("/dashboard/entries/{id}/panel", panel::act);
     route.get("/dashboard/plugins/{slug}/pages/{page}", pages::show);
     route.post("/dashboard/plugins/{slug}/pages/{page}", pages::act);
     route.post("/dashboard/plugins/{slug}/{what}", change);
@@ -91,13 +94,41 @@ struct Reach {
     hooks: BTreeSet<Hook>,
     /// What its settings are called, in the person's language.
     labels: BTreeMap<String, String>,
+    /// And its tables.
+    tables: BTreeMap<String, String>,
+    /// And the content types that it brings.
+    types: BTreeMap<String, String>,
+}
+
+fn tables_of(manifest: &Manifest, language: &str) -> BTreeMap<String, String> {
+    let name = |table: &Table| table.name.as_ref().map(|name| name.in_language(language).to_owned());
+    let all = manifest.tables.iter();
+    all.filter_map(|(key, table)| Some((key.clone(), name(table)?)))
+        .collect()
+}
+
+fn types_of(manifest: &Manifest, language: &str) -> BTreeMap<String, String> {
+    let all = manifest.types.iter();
+    all.map(|(key, ty)| (key.clone(), ty.name.in_language(language).to_owned()))
+        .collect()
 }
 
 impl Reach {
+    /// To write in the types that it brings itself. That is why somebody wants them, and nobody else has written there.
+    fn own_types(&self) -> BTreeMap<&Permission, &str> {
+        let own = self.permissions.iter().filter_map(|permission| match permission {
+            Permission::WriteEntries(ty) => Some((permission, self.types.get(ty)?.as_str())),
+            _ => None,
+        });
+        own.collect()
+    }
+
     /// What a version wants.
     fn of(manifest: Option<Manifest>, visit: &Visit) -> Self {
         manifest.map_or_else(Self::default, |manifest| Self {
+            tables: tables_of(&manifest, visit.language.tag()),
             labels: settings::labels(&manifest, visit.language.tag()),
+            types: types_of(&manifest, visit.language.tag()),
             permissions: manifest.permissions,
             hooks: manifest.hooks.into_keys().collect(),
         })
@@ -119,14 +150,34 @@ fn hook_in_words(visit: &Visit, hook: Hook) -> laravel::Result<String> {
 /// It in words, what is new first and then what is sensitive.
 async fn in_words(visit: &Visit, all: &Reach, had: &Reach) -> laravel::Result<Vec<May>> {
     let types = post_type::list(&LaravelStore::new()).await?;
-    let mut may = Vec::new();
-    for permission in &all.permissions {
+    let (mut may, own_types) = (Vec::new(), all.own_types());
+    if !own_types.is_empty() {
+        let names: Vec<_> = own_types.values().copied().collect();
+        may.push(May {
+            text: visit.text("may-write-own-entries")?,
+            own: Some(names.join(", ")),
+            is_sensitive: false,
+            is_new: own_types.keys().any(|one| !had.permissions.contains(*one)),
+        });
+    }
+    for permission in all.permissions.iter().filter(|one| !own_types.contains_key(one)) {
         let (mut args, mut own) = (FluentArgs::new(), None);
         if let Some(of) = permission.of() {
             let ty = types.iter().find(|ty| ty.name == of);
             match (permission, ty) {
-                (Permission::ReadPublished(_), Some(ty)) => args.set("type", content::name_of(visit, ty)?),
-                (Permission::ReadSecret(_) | Permission::MailServer(_) | Permission::SendEmail(_), _) => {
+                (Permission::ReadPublished(_) | Permission::WriteEntries(_), Some(ty)) => {
+                    args.set("type", content::name_of(visit, ty)?)
+                }
+                (Permission::EmailPeople(_), _) => {
+                    own = Some(all.tables.get(of).cloned().unwrap_or_else(|| of.to_owned()));
+                }
+                (
+                    Permission::ReadSecret(_)
+                    | Permission::MailServer(_)
+                    | Permission::SendEmail(_)
+                    | Permission::Webhook(_),
+                    _,
+                ) => {
                     own = Some(all.labels.get(of).cloned().unwrap_or_else(|| of.to_owned()));
                 }
                 _ => args.set("type", of.to_owned()),
@@ -161,6 +212,15 @@ fn brings(visit: &Visit, manifest: &Manifest, had: &Manifest) -> laravel::Result
                 args.set("count", count);
                 "plugin-brings-elements"
             }
+            Adds::Types(names) => {
+                args.set("count", names.len());
+                let names: Vec<_> = names
+                    .iter()
+                    .map(|name| name.in_language(visit.language.tag()))
+                    .collect();
+                own = Some(names.join(", "));
+                "plugin-brings-types"
+            }
             Adds::Page(name) => {
                 own = Some(name.in_language(visit.language.tag()).to_owned());
                 "plugin-brings-page"
@@ -183,6 +243,37 @@ fn brings(visit: &Visit, manifest: &Manifest, had: &Manifest) -> laravel::Result
                 } else {
                     "plugin-brings-tool"
                 }
+            }
+            Adds::Resource { path, changes, is_open } => {
+                args.set("address", path);
+                match (is_open, changes) {
+                    (true, true) => "plugin-brings-open-that-changes",
+                    (true, false) => "plugin-brings-open",
+                    (false, true) => "plugin-brings-resource-that-changes",
+                    (false, false) => "plugin-brings-resource",
+                }
+            }
+            Adds::Times(count) => {
+                args.set("count", count);
+                "plugin-brings-times"
+            }
+            Adds::Offers(name) => {
+                own = Some(name.in_language(visit.language.tag()).to_owned());
+                "plugin-brings-offer"
+            }
+            Adds::Answers { plugin, hook } => {
+                own = Some(hook.to_owned());
+                args.set("plugin", plugin.to_owned());
+                "plugin-brings-answer"
+            }
+            Adds::Tells { plugin, what } => {
+                own = Some(what.to_owned());
+                args.set("plugin", plugin.to_owned());
+                "plugin-brings-telling"
+            }
+            Adds::Hears(name) => {
+                own = Some(name.in_language(visit.language.tag()).to_owned());
+                "plugin-brings-hearing"
             }
             Adds::People => "plugin-brings-people",
         };
@@ -364,10 +455,19 @@ async fn show(plugins: Inject<Plugins>, session: Session, request: Request) -> l
         };
         let keeps = match &manifest {
             Some(manifest) if !manifest.tables.is_empty() => {
-                Some(settings::in_mb(tables::measure(&tables::made(&one.slug).await?).await?))
+                let used = tables::measure(&tables::made(&one.slug).await?).await?;
+                let limit = tables::limit(&one.slug).await?;
+                Some((
+                    settings::in_mb(used),
+                    tables::is_nearly_full(used, limit),
+                    settings::in_mb(limit),
+                ))
             }
             _ => None,
         };
+        let (keeps, is_full, limit) = keeps.map_or((None, false, None), |(used, is_full, limit)| {
+            (Some(used), is_full, Some(limit))
+        });
         let used = match &manifest {
             Some(manifest) if !manifest.elements.is_empty() => used_on(&one.slug).await?,
             _ => BTreeMap::new(),
@@ -396,7 +496,7 @@ async fn show(plugins: Inject<Plugins>, session: Session, request: Request) -> l
             may => in_words(&visit, &reach, &reach).await?, before => before.map(|before| before.version), late => late.remove(&one.slug),
             holds_publish => holds(Hook::PrePublishPost), holds_trash => holds(Hook::PreTrashPost),
             lost_key => key_is_gone(&one.signer).then(|| version.key().map(|key| store::name_of(&key))).flatten(),
-            update => newer(&offered, &version), follows => other_inside(&inside, &version), has_settings, needs, keeps, used, used_more,
+            update => newer(&offered, &version), follows => other_inside(&inside, &version), has_settings, needs, keeps, is_full, limit, used, used_more,
             brings => manifest.as_ref().map(|manifest| brings(&visit, manifest, manifest)).transpose()?,
         });
     }

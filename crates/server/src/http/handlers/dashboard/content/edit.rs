@@ -17,6 +17,8 @@ use laravel::config::config;
 use laravel::prelude::*;
 use serde_json::{Value as Json, json};
 
+#[cfg(unix)]
+use super::super::plugins::panel;
 use super::super::visit::{Visit, go};
 use super::details::Details;
 use super::{Desk, build_of, caller, list_of, no, page_of, sent, type_for, value};
@@ -235,18 +237,34 @@ pub async fn show(
     if opened.ty.editor == Editor::Builds && opened.can_be_changed() {
         return go(&visit.with_query(&build_of(opened.entry.id)));
     }
-    let details = match Details::of(&visit, person, &desk, &opened).await? {
+    #[cfg(unix)]
+    let panel = panel::of(&visit, &opened.entry, None).await?;
+    #[cfg(not(unix))]
+    let panel = Json::Null;
+    draw(&visit, person, &desk, &opened, panel).await
+}
+
+/// The page, with what a plugin has beside the entry.
+pub(in super::super) async fn draw(
+    visit: &Visit,
+    person: &Person,
+    desk: &Desk,
+    opened: &Opened,
+    panel: Json,
+) -> laravel::Result<Response> {
+    let details = match Details::of(visit, person, desk, opened).await? {
         Ok(details) => details,
         Err(response) => return Ok(response),
     };
-    let mut texts = texts(&visit, TEXTS.into_iter().chain(ROW_TEXTS))?;
-    texts.extend(review_texts(&visit)?);
-    let uploading = json!({ "mayUpload": person.access.has("upload_files"), "files": files(&visit)? });
+    let mut texts = texts(visit, TEXTS.into_iter().chain(ROW_TEXTS))?;
+    texts.extend(review_texts(visit)?);
+    let uploading = json!({ "mayUpload": person.access.has("upload_files"), "files": files(visit)? });
     let mut data = details.for_page;
+    data.insert("panel", panel);
     data.insert(
         "for_script",
         json!({
-            "entry": opened.entry.to_json(), "me": id(person.id).to_string(), "names": details.names.for_script(&visit), "labels": details.labels,
+            "entry": opened.entry.to_json(), "me": id(person.id).to_string(), "names": details.names.for_script(visit), "labels": details.labels,
             "marks": details.marks, "texts": texts, "uploading": uploading,
         }),
     );

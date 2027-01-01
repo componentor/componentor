@@ -176,6 +176,7 @@ pub fn show(asked: Asked) -> Result<Page, Error> {
             text: words.say(["Older ones", "Eldre"]).to_owned(),
             after: (from + AT_ONCE).to_string(),
         }),
+        ..Table::default()
     };
     Ok(Page::new()
         .with(Part::Text(words.say(says).to_owned()))

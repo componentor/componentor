@@ -27,7 +27,7 @@ macro_rules! inside {
 }
 
 /// Made by `build.rs`.
-const INSIDE: [(&str, &[u8]); 2] = inside!["email", "forms"];
+const INSIDE: [(&str, &[u8]); 4] = inside!["email", "forms", "shop", "stripe"];
 
 /// Another copy of the site can be an older program, which can't run it. It's tried again so much later.
 const LATER: Duration = Duration::from_hours(1);

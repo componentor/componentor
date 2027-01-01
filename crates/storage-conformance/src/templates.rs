@@ -168,6 +168,7 @@ pub async fn templates_are_for_those_who_change_the_design<S: Storage>(storage: 
     // An AI tool needs a permission of its own, and gets no further than its person with it.
     let without = Permissions {
         templates: false,
+        plugins: false,
         ..EVERYTHING
     };
     let tool = ai(&ada, "one", without);

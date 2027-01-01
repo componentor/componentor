@@ -30,7 +30,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 /// Who has the page open.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Asked {
     /// The language of the person, such as `nb`.
     pub language: String,
@@ -39,8 +39,32 @@ pub struct Asked {
     pub query: BTreeMap<String, String>,
 }
 
+/// [`Asked`] or [`Done`], for a function that is the panel of a content type.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Beside<T> {
+    #[serde(flatten)]
+    pub what: T,
+    /// The entry that it's beside. A page of its own is beside none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<About>,
+}
+
+/// An entry of one of the plugin's own content types.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct About {
+    pub id: String,
+    /// The id that all its languages have in common.
+    pub group: String,
+    /// The name of its type.
+    #[serde(rename = "type")]
+    pub ty: String,
+    pub language: String,
+    /// Whether visitors see it.
+    pub is_live: bool,
+}
+
 /// Somebody has pressed a button or sent a form.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Done {
     pub language: String,
     /// The row that the button is in, if it's in one.
@@ -48,6 +72,13 @@ pub struct Done {
     /// What stands in the fields of the form. A switch is `yes` or `no`.
     #[serde(default)]
     pub values: BTreeMap<String, String>,
+    /// What stood in the fields for numbers when the person got the form. Something else can have changed the number since, such
+    /// as a sale: then add how much the person has changed, and don't write over it.
+    #[serde(default)]
+    pub seen: BTreeMap<String, String>,
+    /// The rows that somebody has chosen in a table with [`Table::picks`].
+    #[serde(default)]
+    pub picked: Vec<String>,
 }
 
 /// What came of it.
@@ -109,6 +140,8 @@ impl Page {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Part {
+    /// Links to the same page with something else after the `?`, such as one for each state of an order.
+    Tabs(Vec<Tab>),
     Heading(String),
     Text(String),
     /// Numbers that people look at first.
@@ -120,6 +153,20 @@ pub enum Part {
     Buttons(Vec<Button>),
     /// A link to this page with something else after the `?`, such as back to the list.
     Link(Link),
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Tab {
+    pub text: String,
+    /// What then stands after the `?`.
+    #[serde(default)]
+    pub query: BTreeMap<String, String>,
+    /// How many there are behind it.
+    #[serde(default)]
+    pub number: Option<u64>,
+    #[serde(default)]
+    pub is_here: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -156,6 +203,26 @@ pub struct Table {
     pub empty: String,
     /// The words of a link to older rows, and what the page then gets as `after`.
     pub older: Option<Older>,
+    /// What people can look for in it.
+    #[serde(default)]
+    pub filter: Option<Filter>,
+    /// What can be done to several rows at once. People choose rows that have [`Row::opens`], and the action gets those in
+    /// [`Done::picked`].
+    #[serde(default)]
+    pub picks: Vec<Button>,
+}
+
+/// Fields above a table. What somebody chooses stands after the `?`, by the key of each field, and the page is asked again.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Filter {
+    /// The first is what people type, and the others are choices or days.
+    pub fields: Vec<Field>,
+    /// The words on the button.
+    pub button: String,
+    /// What also stands after the `?`, such as the tab that somebody is on.
+    #[serde(default)]
+    pub query: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -184,6 +251,25 @@ pub enum Cell {
     Time {
         time: i64,
     },
+    /// The state of something, with a drawing that goes with it.
+    State {
+        state: String,
+        is: Is,
+    },
+}
+
+/// How far something has come.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Is {
+    /// Nobody has to do anything yet.
+    #[default]
+    Waiting,
+    /// Somebody has to do something.
+    Begun,
+    Done,
+    /// It came to nothing.
+    Off,
 }
 
 impl From<String> for Cell {

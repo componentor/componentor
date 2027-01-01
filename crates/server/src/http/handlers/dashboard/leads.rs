@@ -104,7 +104,10 @@ async fn found(host: Inject<ServerHost>, session: Session, request: Request) -> 
     let mut fronts = Vec::new();
     if let Some(address) = visitors.front(&tag) {
         let page = match chosen {
-            Some(id) => post::load(desk.storage(), id).await?.map(|(page, _)| page.title),
+            Some(id) => post::load(desk.storage(), id)
+                .await?
+                .map(|(page, _)| page.title)
+                .filter(|title| !title.trim().is_empty()),
             None => None,
         };
         let (home, kind) = front(&visit, &tag)?;
@@ -249,11 +252,16 @@ async fn at_address(visit: &Visit, visitors: &Visitors<'_, Counted>, address: &s
     let (name, kind) = match found {
         Ok(At::Newest(tag)) if visitors.front_page(&tag).is_some() => posts(visit, &tag)?,
         Ok(At::Newest(tag)) => front(visit, &tag)?,
-        Ok(At::Entry(shown)) if visitors.is_front(&shown.post) => (shown.post.title, visit.text("menu-item-front")?),
+        Ok(At::Entry(shown)) if visitors.is_front(&shown.post) => match visitors.name(&shown) {
+            Some(name) => (name.to_owned(), visit.text("menu-item-front")?),
+            None => front(visit, &shown.post.language)?,
+        },
         Ok(At::Entry(shown)) => {
             let kind = kind_of(visit, &shown.post.post_type)?;
             (
-                shown.post.title,
+                visitors
+                    .name(&shown)
+                    .map_or_else(|| visit.text("no-title"), |name| Ok(name.to_owned()))?,
                 kind.map_or_else(|| visit.text("menu-item-entry"), Ok)?,
             )
         }

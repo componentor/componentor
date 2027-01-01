@@ -48,8 +48,6 @@ impl Template {
             ("COMPONENTOR_CONTACT", "off".to_owned()),
             // This program does that, and makes a backup first.
             ("COMPONENTOR_UPDATES_BY_HOST", "on".to_owned()),
-            // Strangers' programs would share a computer with the sites of others.
-            ("COMPONENTOR_PLUGINS_FROM_OTHERS", "off".to_owned()),
             ("TRUSTED_PROXIES", self.trusted_proxies.clone()),
             ("PICTURE_TOTAL_MAX_MEGABYTES", self.picture_megabytes.to_string()),
             ("SIGN_IN_FROM", self.sign_in_from.clone()),

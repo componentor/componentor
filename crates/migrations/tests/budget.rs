@@ -19,6 +19,9 @@ const BUDGET: [(&str, &str, i64); 2] = [
     // Raised from 750,000 when organizations got theirs: 792,000. Raised from 900,000 when backups got theirs, 901,000,
     // of which only 4,400 is theirs, and pictures in pages, with two people who write and tidy at once: 920,000.
     // It was 940,000 before the tests looked at all tables at once and copied a migrated database, and 798,000 after.
+    // The shop took it to 1,000,500. Then new rows of one table were sent together, and only an AI tool's request reads
+    // whether they may publish: 940,000. Tests that need many earlier tries write them at once: 934,000. Tests of who
+    // may say how many of a product there are: 946,000.
     ("queries", "'Questions'", 1_000_000),
 ];
 

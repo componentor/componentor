@@ -1,0 +1,10 @@
+name = Handlekurv
+description = Det en besøkende har i handlekurven, med antall, kuponger og veien til kassen. Butikken har en side med den fra før. Bruk dette på en egen side.
+empty = Handlekurven er tom.
+quantity = Antall
+update = Oppdater
+update-of = Oppdater antallet av
+remove = Fjern
+coupon = Kupong
+use = Bruk den
+checkout = Gå til kassen

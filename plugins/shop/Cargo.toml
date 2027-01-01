@@ -1,0 +1,22 @@
+[package]
+name = "componentor-shop-plugin"
+description = "The shop plugin: products with prices, stock and variations, for the website builder, the API and AI tools."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+componentor-plugin-sdk.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+
+[lints]
+workspace = true

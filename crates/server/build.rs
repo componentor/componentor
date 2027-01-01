@@ -12,7 +12,7 @@ use tar::{Builder, EntryType, Header};
 const TARGET: &str = "wasm32-unknown-unknown";
 
 /// Everything that is read here, in the folder of the repository. `opening/included.mjs` reads this list.
-const READS: [&str; 18] = [
+const READS: [&str; 25] = [
     "Cargo.toml",
     "crates/core/Cargo.toml",
     "crates/core/src",
@@ -31,10 +31,17 @@ const READS: [&str; 18] = [
     "plugins/forms/elements",
     "plugins/forms/plugin.json",
     "plugins/forms/src",
+    "plugins/shop/Cargo.toml",
+    "plugins/shop/elements",
+    "plugins/shop/plugin.json",
+    "plugins/shop/src",
+    "plugins/stripe/Cargo.toml",
+    "plugins/stripe/plugin.json",
+    "plugins/stripe/src",
 ];
 
 /// The plugins that come with the program, by the names of their folders.
-const PLUGINS: [&str; 2] = ["email", "forms"];
+const PLUGINS: [&str; 4] = ["email", "forms", "shop", "stripe"];
 
 fn of_cargo(name: &str) -> String {
     env::var(name).unwrap_or_else(|_| panic!("cargo says what {name} is"))

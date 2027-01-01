@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 use componentor_accounts::audit::{self, Action, By};
 use componentor_accounts::people::TRIES;
 use componentor_accounts::session::now;
+use componentor_core::Error;
 use componentor_core::access::roles::{ACTIVATE_PLUGINS, INSTALL_PLUGINS};
 use componentor_core::access::users::Standing;
 use componentor_plugin_host::health::Paused;
@@ -34,7 +35,7 @@ use super::hooks::actions::keep_places;
 use super::set::{Care, Set, paused_to_text};
 use super::store::{self, Content, Entry, Installed, SetRow, Version};
 use super::tools;
-use super::{Plugins, Why, ours, settings, tables};
+use super::{Plugins, Why, ours, settings, tables, times, types};
 use crate::changes::id;
 
 /// Somebody who prepares a set and is gone doesn't hold up the others for longer. It's more than preparing ever takes.
@@ -581,8 +582,8 @@ impl Plugins {
                 Err(why) => return Ok(Err(why)),
             }
         }
-        if !self.commit(row, plan, by).await? {
-            return Ok(Err(Why::new("interrupted", "")));
+        if let Err(why) = self.commit(row, plan, by).await? {
+            return Ok(Err(why));
         }
         if !now_here.is_known || self.is_off() {
             return Ok(Ok(()));
@@ -624,8 +625,25 @@ impl Plugins {
         }
     }
 
-    /// Make it the current one. Says no when somebody has given up on it meanwhile.
-    async fn commit(&self, row: &SetRow, plan: &Plan, by: Option<By>) -> laravel::Result<bool> {
+    /// Make it the current one. Says why not, such as when somebody has given up on it meanwhile.
+    async fn commit(&self, row: &SetRow, plan: &Plan, by: Option<By>) -> laravel::Result<Result<(), Why>> {
+        // Somebody can change the roles or the content types at the same moment.
+        for _ in 0..TRIES {
+            match self.try_commit(row, plan, by).await {
+                Err(error) if error.downcast_ref::<Error>().is_some_and(is_conflict) => {}
+                Err(error) => {
+                    return match error.downcast_ref::<Lost>() {
+                        Some(Lost(why)) => Ok(Err(why.clone())),
+                        None => Err(error),
+                    };
+                }
+                Ok(()) => return Ok(Ok(())),
+            }
+        }
+        Ok(Err(Why::new("interrupted", "")))
+    }
+
+    async fn try_commit(&self, row: &SetRow, plan: &Plan, by: Option<By>) -> laravel::Result<()> {
         db::transaction_with_attempts(TRIES, async |_| {
             store::sets()
                 .filter(col("state").eq(store::CURRENT))
@@ -636,7 +654,7 @@ impl Plugins {
                 .update(values! { state: store::CURRENT })
                 .await?;
             if taken == 0 {
-                return Err(Lost.into());
+                return Err(Lost(Why::new("interrupted", "")).into());
             }
             if let (Some(version), Some(granted)) = (&plan.version, &plan.approves) {
                 store::approve(version, granted).await?;
@@ -654,19 +672,21 @@ impl Plugins {
                     tools::turn_all_off(&one.slug).await?;
                 }
             }
+            for entry in plan.content.plugins.iter().filter(|entry| !entry.types.is_empty()) {
+                let is_changed = plan.changed.iter().any(|one| one.slug == entry.slug);
+                let version = plan.version.as_ref().filter(|version| version.id == entry.version_id);
+                if let Some(manifest) = version.filter(|_| is_changed).and_then(Version::manifest)
+                    && let Err(why) = types::bring(&entry.slug, &manifest).await?
+                {
+                    return Err(Lost(Why::new("types", why)).into());
+                }
+            }
             keep_places(&plan.content).await?;
+            times::keep(&plan.content).await?;
             store::copies().delete().await?;
             record(by, plan.action, row.id).await
         })
         .await
-        .map(|()| true)
-        .or_else(|error| {
-            if error.downcast_ref::<Lost>().is_some() {
-                Ok(false)
-            } else {
-                Err(error)
-            }
-        })
     }
 
     /// Follow what the database says: prepare what is being prepared, and use what is the current one. Safe to call often.
@@ -768,13 +788,17 @@ impl Plugins {
 /// The set that this copy has prepared for a number, or nothing if it couldn't.
 pub(super) type Prepared = Option<(i64, Option<Set>)>;
 
-/// Somebody else has given up on a set.
+/// Somebody else has given up on a set, or the site can't have it.
 #[derive(Debug)]
-struct Lost;
+struct Lost(Why);
+
+const fn is_conflict(error: &Error) -> bool {
+    matches!(error, Error::Conflict { .. })
+}
 
 impl std::fmt::Display for Lost {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("another copy of the site has given up on this set of plugins")
+        write!(f, "this set of plugins can't be used: {}", self.0.what)
     }
 }
 
@@ -931,6 +955,7 @@ pub async fn clean_up(plugins: Arc<Plugins>) -> laravel::Result<()> {
 async fn forget(slug: &str) -> laravel::Result<()> {
     settings::delete(slug).await?;
     given::delete(slug).await?;
+    types::leave(slug).await?;
     tables::drop_all(slug).await
 }
 

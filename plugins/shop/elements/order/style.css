@@ -1,0 +1,19 @@
+.shop--order { display: grid; gap: var(--space-6); }
+.shop--order p { margin: 0; overflow-wrap: anywhere; }
+.shop--order .thanks { font-size: var(--size-l); }
+.shop--order .open, .shop--order .how { display: grid; gap: var(--space-2); padding: var(--space-5); border: 1px solid var(--color-rule); border-radius: var(--radius-l); background-color: var(--color-surface); }
+.shop--order .ways { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-block-start: var(--space-2); }
+.shop--order button { min-height: 3rem; padding: .5rem 1rem; border: 1px solid var(--color-line); border-radius: var(--radius-m); background-color: transparent; color: var(--color-text); font: inherit; font-weight: 550; line-height: 1.25; cursor: pointer; }
+.shop--order button:hover { background-color: var(--color-surface); }
+.shop--order .main { min-height: 3rem; padding: .5rem 1.375rem; border: 1px solid transparent; border-radius: var(--radius-m); background-color: var(--color-accent); color: var(--color-on-accent); font-weight: 550; text-decoration: none; }
+.shop--order .main:hover { background-color: var(--color-accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .25em; }
+.shop--order small { display: block; color: var(--color-soft); font-weight: 400; }
+.shop--order .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--space-4); margin: 0; padding: 0; list-style: none; } .shop--order .facts li { margin: 0; }
+.shop--order .lines { margin: 0; padding: 0; list-style: none; border-block: 1px solid var(--color-rule); }
+.shop--order .lines li { display: flex; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) 0; }
+.shop--order .totals { margin: 0; padding: 0; list-style: none; }
+.shop--order .totals li { display: flex; justify-content: space-between; gap: var(--space-4); padding: var(--space-1) 0; color: var(--color-soft); font-variant-numeric: tabular-nums; }
+.shop--order .totals .is-total { margin-block: var(--space-1); padding-block: var(--space-3); border-block: 1px solid var(--color-rule); color: var(--color-text); font-size: var(--size-l); font-weight: 600; }
+.shop--order .amount { white-space: nowrap; text-align: end; font-variant-numeric: tabular-nums; }
+.shop--order .places { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--space-6); }
+.shop--order h2 { margin: 0 0 var(--space-2); font-size: var(--size-m); font-weight: 600; }

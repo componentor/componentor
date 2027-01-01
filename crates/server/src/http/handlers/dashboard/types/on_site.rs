@@ -7,7 +7,7 @@ use componentor_core::content::template::{self, On, Part, Rule, WHERE};
 use componentor_core::content::{PostStatus, PostType};
 use componentor_core::operations::types::TypeDetails;
 use componentor_core::operations::{Find, FoundEntry, NewEntry, slug_from};
-use componentor_core::page::{design_of_all, design_of_one};
+use componentor_core::page::{design_for, design_of_all};
 use componentor_core::schema::{Fields, Location};
 use componentor_core::{Error, Id};
 use serde::Serialize;
@@ -99,7 +99,7 @@ pub async fn fields_of(desk: &Desk, ty: &str) -> componentor_core::Result<Fields
 /// A new template around the entries of `ty`, with each of its fields in it.
 pub async fn new_design(desk: &Desk, ty: &PostType, title: String) -> componentor_core::Result<NewEntry> {
     let fields = fields_of(desk, &ty.name).await?;
-    let page = design_of_one(&fields.offers(), desk.elements(), &SystemRandom)?;
+    let page = design_for(&ty.name, &fields.offers(), desk.elements(), &SystemRandom)?;
     let rule = Rule {
         is_there: true,
         on: On::Type(ty.name.clone()),

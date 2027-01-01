@@ -1,0 +1,116 @@
+{
+  "type": "shop/cart",
+  "version": 1,
+  "group": "basic",
+  "icon": "M3 4.500h2.500l2 11h10l2-8h-13M9 19.500h.010M16 19.500h.010",
+  "styles": [
+    "typography",
+    "margin",
+    "padding",
+    "background",
+    "border",
+    "size",
+    "place"
+  ],
+  "given": {
+    "said": "text",
+    "is_fine": "true_false",
+    "has_lines": "true_false",
+    "lines": {
+      "id": "text",
+      "picture": "picture",
+      "name": "text",
+      "options": "text",
+      "quantity": "text",
+      "is_one": "true_false",
+      "price": "text",
+      "total": "text",
+      "problem": "text"
+    },
+    "totals": {
+      "name": "text",
+      "amount": "text",
+      "is_total": "true_false"
+    },
+    "coupons": {
+      "code": "text",
+      "problem": "text"
+    },
+    "coupon_wrong": "text",
+    "checkout": "link"
+  },
+  "example": {
+    "given": {
+      "has_lines": true,
+      "lines": [
+        {
+          "id": "1",
+          "name": {
+            "en": "Wool mittens",
+            "nb": "Ullvotter"
+          },
+          "options": {
+            "en": "Size: Large",
+            "nb": "Størrelse: Stor"
+          },
+          "quantity": "2",
+          "price": {
+            "en": "NOK 249.00",
+            "nb": "249,00 kr"
+          },
+          "total": {
+            "en": "NOK 498.00",
+            "nb": "498,00 kr"
+          }
+        }
+      ],
+      "totals": [
+        {
+          "name": {
+            "en": "Subtotal",
+            "nb": "Delsum"
+          },
+          "amount": {
+            "en": "NOK 498.00",
+            "nb": "498,00 kr"
+          },
+          "is_total": false
+        },
+        {
+          "name": {
+            "en": "By post",
+            "nb": "I posten"
+          },
+          "amount": {
+            "en": "NOK 59.00",
+            "nb": "59,00 kr"
+          },
+          "is_total": false
+        },
+        {
+          "name": {
+            "en": "Total",
+            "nb": "Totalt"
+          },
+          "amount": {
+            "en": "NOK 557.00",
+            "nb": "557,00 kr"
+          },
+          "is_total": true
+        },
+        {
+          "name": {
+            "en": "Of which VAT 25%",
+            "nb": "Herav mva. 25 %"
+          },
+          "amount": {
+            "en": "NOK 111.40",
+            "nb": "111,40 kr"
+          },
+          "is_total": false
+        }
+      ],
+      "checkout": "/"
+    }
+  }
+}

@@ -1,9 +1,10 @@
 // The page Plugins. A site changes one plugin at a time, so each browser has a site of its own, and one test after another.
 import { readFileSync } from 'node:fs';
 import { api, build, element, go, on } from './building.js';
+import { photo } from './pictures.js';
 import { pack } from './plugin.js';
 import { designPort } from './servers.js';
-import { alsoNorwegian, anHourLater, check, choosesFiles, expect, heading, join, notice, PHONE, press, somebody, test } from './support.js';
+import { alsoNorwegian, anHourLater, check, choosesFiles, expect, forgetLostRequests, heading, join, notice, PHONE, press, somebody, test } from './support.js';
 
 const about = (browserName) => ({
   slug: `opening-hours-${browserName}`,
@@ -480,6 +481,369 @@ test('a form is put on a page, a visitor answers, and the answers are in the das
   await page.goto('/dashboard/plugins');
   await section.getByText('Remove', { exact: true }).click();
   await expect(section).toContainText('Ask us');
+  await section.getByRole('button', { name: /^Remove/ }).click();
+  await expect(section).toHaveCount(0);
+});
+
+test('a product is written, gets its variations beside its fields, and a visitor sees it', async ({ page, browser, browserName, baseURL }, info) => {
+  test.setTimeout(240_000);
+  const port = designPort(info);
+  await join(page, browserName, 'administrator', 'Kari Owner', port);
+  await page.goto('/dashboard/plugins');
+  await page.getByRole('button', { name: 'Install Shop' }).click();
+  await heading(page, 'Install Shop?');
+  await check(page, 'plugin-review-shop');
+  await press(page, 'Approve and install');
+  const section = page.getByRole('region', { name: 'Shop' });
+  await expect(section.getByRole('button', { name: 'Turn off' })).toBeVisible({ timeout: 30_000 });
+
+  // What it brings is together in the menu, under its own name.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/dashboard');
+  const menu = page.locator('.app-body > .side');
+  await expect(menu.getByText('Shop', { exact: true })).toBeVisible();
+  await menu.getByRole('link', { name: 'Home', exact: true }).click();
+  await expect(page.getByRole('main')).toContainText('Turn on a way to pay');
+  await check(page, 'shop-home');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await menu.getByRole('link', { name: 'Products', exact: true }).click();
+  await page.getByRole('main').or(page.locator('.topbar')).getByRole('button', { name: 'New', exact: true }).first().click();
+  // The site has two languages when the test of forms was here first.
+  const english = page.getByRole('menuitem', { name: 'English' });
+  await expect(english.or(page.locator('c-editor'))).toBeAttached();
+  if (await english.count()) await english.click();
+
+  await expect(page.locator('c-editor[data-ready]')).toBeAttached();
+  await page.getByLabel('Title', { exact: true }).fill('Shirt');
+  const tab = (name) => page.locator('.write-sections > details > summary', { hasText: new RegExp(`^\\s*${name}\\s*$`) });
+  const panel = page.locator('#panel');
+  const picture = page.getByRole('figure', { name: /^Main picture/ });
+  await picture.getByLabel('Choose a file').setInputFiles(photo('shirt.png', { width: 600, height: 800 }));
+  await expect(picture).toHaveAttribute('data-state', 'placed');
+  await picture.getByRole('button', { name: 'No description' }).click();
+  await picture.getByRole('textbox', { name: 'Description' }).fill('A blue shirt');
+  await expect(page.getByLabel('Price', { exact: true }).first()).toBeVisible();
+  await page.getByLabel('Kind of product').selectOption({ label: 'With variations, such as sizes' });
+  // One is open at a time, and the keyboard opens them too.
+  await tab('Attributes').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('Kind of product')).toBeHidden();
+  await page.getByRole('button', { name: 'Add an attribute' }).click();
+  await page.getByLabel('Or a name of its own').fill('Size');
+  await page.getByLabel('Choices, one on each line').fill('Small\nLarge');
+  await page.getByLabel('Use it for variations').check();
+  // The panel is about what is saved, and follows it by itself.
+  await panel.getByRole('button', { name: 'Make every variation' }).click();
+  await notice(page).toContainText('2 variations are in the draft.');
+  await panel.getByLabel('Price').fill('249');
+  await panel.getByRole('button', { name: 'Give all of them this price' }).click();
+  await notice(page).toContainText('All variations have the price now');
+  await tab('Variations').click();
+  await expect(page.locator('.write-sections')).toContainText('Size: Large');
+  await check(page, 'shop-product');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await press(page, 'Publish');
+  await notice(page).toHaveText(/It’s published\./);
+
+  // Nothing of the plugin's own runs in the browser of a visitor.
+  const visitor = await (await browser.newContext({ baseURL, javaScriptEnabled: false })).newPage();
+  await visitor.goto('/product/shirt');
+  await expect(visitor.getByRole('main')).toContainText('249.00');
+  await expect(visitor.getByRole('main').getByRole('listitem').filter({ hasText: 'Large' }).first()).toContainText('249.00');
+  // Nobody can buy before somebody has turned on a way to pay.
+  await expect(visitor.getByRole('button', { name: 'Put in the cart' })).toHaveCount(0);
+  await visitor.context().close();
+  const looker = await (await browser.newContext({ baseURL, reducedMotion: 'reduce' })).newPage();
+  await looker.goto('/product/shirt');
+  await check(looker, 'shop-visitor');
+  await looker.context().close();
+
+});
+
+/** A product with one attribute, open to somebody who writes, and what its page and the plugin's panel have sent: a list that
+ * grows, with `edits` when what is written is stored and `panel` when a button of the plugin is pressed. */
+async function writesProduct(page, browserName, info, fields) {
+  await join(page, browserName, 'administrator', 'Kari Owner', designPort(info));
+  await page.goto('/dashboard');
+  const { id } = await api(page, 'POST', '/content/product', { title: 'Cap', fields });
+  await page.goto(`/dashboard/entries/${id}`);
+  await expect(page.locator('c-editor[data-ready]')).toBeAttached();
+  const sent = [];
+  page.on('response', (answer) => answer.request().method() === 'POST' && answer.url().endsWith('/edits') && sent.push('edits'));
+  page.on('request', (request) => request.method() === 'POST' && request.url().endsWith('/panel') && sent.push('panel'));
+  const section = (name) => page.locator('.write-sections > details > summary', { hasText: new RegExp(`^\\s*${name}\\s*$`) });
+  return { id, sent, section, panel: page.locator('#panel') };
+}
+const SIZES = { product_type: 'variable', attributes: [{ name: 'Size', options: 'Small\nLarge' }] };
+
+test('a button of a plugin is sent when what was written before it is stored', async ({ page, browserName }, info) => {
+  const { id, sent, section, panel } = await writesProduct(page, browserName, info, SIZES);
+  // What is written is on its way for as long as this says.
+  let arrives;
+  const hold = async () => {
+    const held = new Promise((done) => { arrives = done; });
+    const isSent = page.waitForRequest('**/edits');
+    await page.route('**/edits', async (route) => {
+      await held;
+      await route.continue();
+    });
+    return isSent;
+  };
+  let isSent = hold();
+  await section('Attributes').click();
+  await page.getByRole('button', { name: /^Size/ }).first().click();
+  await page.getByLabel('Use it for variations').check();
+  await isSent;
+  const make = panel.getByRole('button', { name: 'Make every variation' });
+  await make.click();
+  // It shows that it works, and a second press is no second one.
+  await expect(make).toHaveAttribute('aria-busy', 'true');
+  await expect(make.locator('svg')).toBeVisible();
+  await make.click();
+  expect(sent).toEqual([]);
+  arrives();
+  await notice(page).toContainText('2 variations are in the draft.');
+  expect(sent).toEqual(['edits', 'panel']);
+  expect((await api(page, 'GET', `/entries/${id}`)).fields.variations).toHaveLength(2);
+
+  // The same goes for a number in the panel: it's sent as it was when it was pressed, and the plugin reads the newest product.
+  await page.unroute('**/edits');
+  await expect(page.locator('c-editor[data-ready]')).toBeAttached();
+  await section('Inventory').click();
+  await page.getByRole('switch', { name: 'Count how many there are', exact: true }).check();
+  const many = panel.getByLabel('All variations without a number of their own');
+  await many.fill('7');
+  sent.length = 0;
+  isSent = hold();
+  await page.getByLabel('Title', { exact: true }).fill('Warm cap');
+  await isSent;
+  await panel.getByRole('button', { name: 'Save the number' }).first().click();
+  await expect(panel.getByRole('button', { name: 'Save the number' }).first()).toHaveAttribute('aria-busy', 'true');
+  expect(sent).toEqual([]);
+  arrives();
+  await expect.poll(() => sent).toEqual(['edits', 'panel']);
+  await expect(page.locator('c-editor[data-ready]')).toBeAttached();
+  await expect(many).toHaveValue('7');
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Warm cap');
+});
+
+test('a button of a plugin is not sent when what was written before it can’t be stored', async ({ page, browserName, problems }, info) => {
+  const { sent, section, panel } = await writesProduct(page, browserName, info, SIZES);
+  const make = panel.getByRole('button', { name: 'Make every variation' });
+  const said = page.locator('[data-notice="saving"]');
+  await page.route('**/edits', (route) => route.abort());
+  await section('Attributes').click();
+  await page.getByRole('button', { name: /^Size/ }).first().click();
+  await page.getByLabel('Use it for variations').check();
+  await make.click();
+  await expect(said).toBeVisible();
+  await expect(make).not.toHaveAttribute('aria-busy');
+  await expect(page.getByLabel('Use it for variations')).toBeChecked();
+  expect(sent).toEqual([]);
+  // Without a connection nothing is sent either, also when nothing was written.
+  await page.unroute('**/edits');
+  await said.getByRole('button', { name: 'Try again' }).click();
+  await expect(said).toBeHidden();
+  await page.route('**/api/v1/entries/**', (route) => route.abort());
+  await make.click();
+  await expect(said).toBeVisible();
+  await expect(make).not.toHaveAttribute('aria-busy');
+  expect(sent).toEqual(['edits']);
+  await page.unroute('**/api/v1/entries/**');
+  await make.click();
+  await notice(page).toContainText('2 variations are in the draft.');
+  expect(sent).toEqual(['edits', 'panel']);
+  forgetLostRequests(problems);
+});
+
+test('the shop is set up: where it sends to, what the taxes are, and how people pay', async ({ page, browserName }, info) => {
+  test.setTimeout(180_000);
+  await join(page, browserName, 'administrator', 'Kari Owner', designPort(info));
+  const main = page.getByRole('main');
+  const to = (name) => page.goto(`/dashboard/plugins/shop/pages/${name}`);
+  // The owner's own pages, which the checkout leads to.
+  await to('home');
+  await expect(main).toContainText('Choose your pages about terms and returns');
+  for (const title of ['Terms of sale', 'Returns']) {
+    const made = await api(page, 'POST', '/content/page', { title, content: { root: [element('paragraph', { text: `Our ${title.toLowerCase()}.` })] } });
+    await api(page, 'POST', `/entries/${made.id}/publish`, { version: made.version });
+  }
+  await page.goto('/dashboard/plugins/shop/settings');
+  await page.getByLabel('Your terms of sale').selectOption({ label: 'Terms of sale' });
+  await page.getByLabel('Your page about returns and the right to cancel').selectOption({ label: 'Returns' });
+  await page.getByLabel('The shop charges VAT').check();
+  await page.getByRole('button', { name: 'Save', exact: true }).first().click();
+  await notice(page).toBeVisible();
+
+  await to('shipping');
+  await main.getByRole('link', { name: 'New zone' }).click();
+  await main.getByLabel('Name', { exact: true }).fill('Norway');
+  await main.getByLabel('Countries').fill('Norway');
+  await main.getByRole('button', { name: 'Save the zone' }).click();
+  await to('shipping');
+  await main.getByRole('link', { name: 'Norway' }).click();
+  await main.getByRole('link', { name: 'New way of sending' }).click();
+  await main.getByLabel('Name', { exact: true }).fill('By post');
+  await main.getByLabel(/^Price/).fill('99');
+  await main.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(main).toContainText('By post');
+  await check(page, 'shop-shipping');
+
+  await to('taxes');
+  await main.getByRole('button', { name: 'Fill in the usual rates' }).click();
+  await expect(main).toContainText('25');
+  await check(page, 'shop-taxes');
+
+  await to('coupons');
+  await main.getByRole('link', { name: 'New coupon' }).click();
+  await main.getByLabel('Code').fill('summer');
+  await main.getByLabel(/^How much/).fill('10');
+  await check(page, 'shop-coupon');
+  await main.getByRole('button', { name: 'Save', exact: true }).click();
+  await to('coupons');
+  await expect(main).toContainText('summer');
+
+  await to('payments');
+  await expect(main).toContainText('Nobody can buy anything yet.');
+  await main.getByRole('button', { name: 'Turn it on' }).click();
+  await expect(main).toContainText('Visitors can buy with the ways to pay that are on.');
+  await check(page, 'shop-payments');
+});
+
+/** From the product to the receipt. `use` presses something, `choose` chooses one of several, and `write` types in a field. */
+async function buys(page, { use, choose, write, look = async () => {} }) {
+  const main = page.getByRole('main');
+  await page.goto('/product/shirt');
+  await choose(main.getByRole('radio', { name: /Large/ }));
+  await use(main.getByRole('button', { name: 'Put in the cart' }));
+  await expect(page).toHaveURL(/\/p\/shop\/cart/);
+  await expect(main).toContainText('is in the cart');
+  // Nothing here may run a script in the page: one of the visitors has them off, and then Firefox never answers.
+  const picture = main.locator('.picture img');
+  await expect(picture).toBeVisible();
+  const file = await page.request.get(await picture.getAttribute('src'));
+  expect([file.status(), file.headers()['content-type']]).toEqual([200, 'image/webp']);
+  // What stands beside each other is as high. Firefox says 47.99997 of some.
+  const fields = await main.locator('.shop--cart').locator('input:not([type=hidden]), button, .on').all();
+  const heights = await Promise.all(fields.map(async (one) => Math.round((await one.boundingBox()).height)));
+  expect(new Set(heights)).toEqual(new Set([48]));
+  await write(main.getByRole('spinbutton', { name: 'How many: Shirt' }), '2');
+  await use(main.getByRole('button', { name: /^Update how many/ }));
+  await expect(main).toContainText('498.00');
+  await write(main.getByLabel('Coupon'), 'Summer');
+  await use(main.getByRole('button', { name: 'Use it' }));
+  await expect(main).toContainText('49.80');
+  await look('cart');
+  await use(main.getByRole('link', { name: 'Go to the checkout' }));
+  await expect(page).toHaveURL(/\/p\/shop\/checkout/);
+  for (const [field, value] of [['Email', 'visitor@example.com'], ['First name', 'Vera'], ['Last name', 'Visitor'], ['Address', '1 Harbour Street'], ['Postcode', '0150'], ['City', 'Oslo']]) {
+    await write(main.getByRole('textbox', { name: field, exact: true }).first(), value);
+  }
+  await choose(main.getByRole('radio', { name: /By post/ }));
+  await choose(main.getByRole('radio', { name: /Pay on invoice/ }));
+  await expect(main.getByRole('link', { name: 'Returns and the right to cancel' })).toHaveAttribute('href', '/returns');
+  await expect(main.getByRole('link', { name: 'terms of sale' })).toHaveAttribute('href', '/terms-of-sale');
+  await choose(main.getByRole('checkbox', { name: /I have read and agree to the/ }));
+  await look('checkout');
+  // 498 less 49.80, and 99 for the post.
+  await expect(main).toContainText('547.20');
+  await use(main.getByRole('button', { name: 'Order and pay' }));
+  await expect(page).toHaveURL(/\/p\/shop\/order\?key=/);
+  await expect(main).toContainText('Thank you for your order!');
+  await expect(main).toContainText('547.20');
+  await look('order');
+}
+
+test('a visitor buys without scripts', async ({ browser, baseURL }) => {
+  const plain = await (await browser.newContext({ baseURL, javaScriptEnabled: false })).newPage();
+  await buys(plain, { use: (what) => what.click(), choose: (what) => what.check(), write: (field, text) => field.fill(text) });
+  // Whoever has the link sees the order, and nobody else.
+  await plain.goto('/p/shop/order?key=made-up');
+  await expect(plain.getByRole('main')).toContainText('There is no order here.');
+  await plain.context().close();
+});
+
+test('a visitor buys with a finger on a phone', async ({ browser, baseURL }) => {
+  test.setTimeout(120_000);
+  const phone = await (await browser.newContext({ baseURL, viewport: PHONE, hasTouch: true, reducedMotion: 'reduce' })).newPage();
+  await buys(phone, {
+    use: (what) => what.tap(),
+    choose: (what) => what.tap(),
+    write: async (field, text) => { await field.tap(); await field.fill(text); },
+    look: (name) => check(phone, `shop-phone-${name}`, { widths: [PHONE.width] }),
+  });
+  await phone.context().close();
+});
+
+test('a visitor buys with the keyboard alone', async ({ browser, browserName, baseURL }) => {
+  test.setTimeout(120_000);
+  const keys = await (await browser.newContext({ baseURL, reducedMotion: 'reduce' })).newPage();
+  const next = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
+  const isOn = (what) => what.evaluate((element) => element === document.activeElement);
+  const reach = async (what) => {
+    await expect(what).toBeVisible();
+    for (let turn = 0; turn < 80; turn += 1) {
+      if (await isOn(what)) return expect(await what.evaluate((element) => element.matches(':focus-visible'))).toBe(true);
+      await keys.keyboard.press(next);
+    }
+    throw new Error(`nobody gets to ${what} with the keyboard`);
+  };
+  await buys(keys, {
+    use: async (what) => { await reach(what); await keys.keyboard.press('Enter'); },
+    // One stop for all that belong together, and the arrows inside.
+    choose: async (what) => {
+      const group = await what.getAttribute('name');
+      const first = keys.locator(`input[name="${group}"]`);
+      for (let turn = 0; turn < 80 && !(await first.evaluateAll((all) => all.includes(document.activeElement))); turn += 1) await keys.keyboard.press(next);
+      for (let turn = 0; turn < 5 && !(await isOn(what)); turn += 1) await keys.keyboard.press('ArrowDown');
+      if (!(await what.isChecked())) await keys.keyboard.press('Space');
+      await expect(what).toBeChecked();
+    },
+    write: async (field, text) => { await reach(field); await keys.keyboard.press('ControlOrMeta+a'); await keys.keyboard.type(text); },
+  });
+  await keys.context().close();
+});
+
+test('the orders are in the dashboard, and one is paid, sent and paid back', async ({ page, browser, browserName, baseURL }, info) => {
+  test.setTimeout(180_000);
+  await join(page, browserName, 'administrator', 'Kari Owner', designPort(info));
+  const main = page.getByRole('main');
+  const looker = await (await browser.newContext({ baseURL, reducedMotion: 'reduce' })).newPage();
+  await buys(looker, {
+    use: (what) => what.click(), choose: (what) => what.check(), write: (field, text) => field.fill(text),
+    look: (name) => check(looker, `shop-${name}`, { widths: [1440] }),
+  });
+  await page.goto('/dashboard/plugins/shop/pages/orders');
+  await expect(main).toContainText('1004 Vera Visitor');
+  await check(page, 'shop-orders');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // Several at once.
+  await main.getByRole('checkbox', { name: /1001/ }).check();
+  await main.getByRole('checkbox', { name: /1002/ }).check();
+  await main.getByRole('button', { name: 'Mark as done' }).click();
+  await notice(page).toBeVisible();
+  await main.getByRole('link', { name: /1004/ }).first().click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Order 1004');
+  await main.getByRole('button', { name: 'The money has come' }).click();
+  await notice(page).toContainText('To be sent');
+  await main.getByLabel('A new note').fill('Sent today');
+  await main.getByLabel('Send it to the customer').check();
+  await main.getByRole('button', { name: 'Add the note' }).click();
+  await expect(main).toContainText('Sent today');
+  await main.getByLabel(/^Amount/).fill('100');
+  await main.getByRole('button', { name: 'Pay back', exact: true }).click();
+  await notice(page).toContainText('It’s paid back.');
+  await check(page, 'shop-order-in-the-dashboard');
+  await looker.reload();
+  await expect(looker.getByRole('main')).toContainText('100.00');
+  await looker.context().close();
+});
+
+test('the shop is taken away', async ({ page, browserName }, info) => {
+  await join(page, browserName, 'administrator', 'Kari Owner', designPort(info));
+  const section = page.getByRole('region', { name: 'Shop' });
+  await page.goto('/dashboard/plugins');
+  await section.getByText('Remove', { exact: true }).click();
   await section.getByRole('button', { name: /^Remove/ }).click();
   await expect(section).toHaveCount(0);
 });

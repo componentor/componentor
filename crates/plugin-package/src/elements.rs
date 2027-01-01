@@ -44,6 +44,7 @@ impl Example {
             language: "en".to_owned(),
             entry: None,
             query: BTreeMap::new(),
+            key: None,
         }
     }
 }
@@ -97,7 +98,10 @@ impl Own {
         }
         for (ty, forms) in set.forms_in(&manifest.slug) {
             for to in forms {
-                let is_there = manifest.addresses.get(to).is_some_and(|one| one.takes == Takes::Form);
+                let is_there = manifest
+                    .addresses
+                    .get(to)
+                    .is_some_and(|one| one.takes() == Some(Takes::Form));
                 if !is_there {
                     return Err(format!("the form of `{ty}` goes to `{to}`, which takes no form"));
                 }

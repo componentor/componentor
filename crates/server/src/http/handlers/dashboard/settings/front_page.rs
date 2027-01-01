@@ -95,7 +95,7 @@ pub async fn change(host: Inject<ServerHost>, session: Session, request: Request
         Err(response) => return Ok(response),
     };
     let sent = sent(&visit.request);
-    let Some(seen) = value(&sent, "version").and_then(|version| version.parse().ok()) else {
+    let Some(seen) = value(&sent, "version").and_then(|version| version.parse::<u64>().ok()) else {
         return visit.missing().await;
     };
     let page = match value(&sent, "shows") {
@@ -109,14 +109,31 @@ pub async fn change(host: Inject<ServerHost>, session: Session, request: Request
         },
         _ => return visit.missing().await,
     };
+    if let Some(page) = page
+        && value(&sent, "sure").is_none()
+    {
+        let front = front::replacing(&desk, person, page).await?;
+        if !front.is_empty() {
+            let (version, page) = (seen.to_string(), page.to_string());
+            let fields = vec![
+                ("version", version.as_str()),
+                ("shows", "page"),
+                ("page", page.as_str()),
+                ("sure", "yes"),
+            ];
+            let asked = front::Asked {
+                action: "front-page",
+                to: FRONT_PAGE,
+                fields,
+                back: FRONT_PAGE,
+            };
+            return front::ask(&visit, front, asked).await;
+        }
+    }
     let pages = FrontPages::new(desk.storage(), desk.host());
     match pages.change(&caller(person), seen, page).await {
-        Ok(_) => {
-            visit.say(if page.is_some() {
-                "one-front-page"
-            } else {
-                "one-front-posts"
-            })?;
+        Ok(view) => {
+            visit.say(front::chose(&view, page))?;
             go(FRONT_PAGE)
         }
         Err(error) => no(&visit, error, FRONT_PAGE).await,

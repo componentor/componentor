@@ -10,16 +10,22 @@ use super::past::Past;
 use super::{Content, Host, slug_from, until_written};
 use crate::access::{Access, Action, Caller};
 use crate::changeset::conflict;
-use crate::content::{MayEdit, Post, PostStatus, post, template};
+use crate::content::{MayEdit, Post, PostStatus, front_page, post, template};
+use crate::page::Page;
 use crate::ports::Storage;
 use crate::record::Kind;
+use crate::visitors::called;
 use crate::{Error, Id, Result};
+
+/// The address that is kept for a front page when not even the site has a title that gives one.
+const HOME: &str = "home";
 
 impl<S: Storage, H: Host> Content<'_, S, H> {
     /// Put the working copy live. `seen` is the version the caller looked at: nobody publishes changes they
     /// haven't seen.
     ///
-    /// An entry without a slug gets one from its title.
+    /// An entry without a slug gets one from its title, or else from the first heading on its page. The front page has the address of
+    /// the site, so it can be without both: then the one that is kept for it comes from the site's title.
     ///
     /// # Errors
     ///
@@ -54,10 +60,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         }
         let makes_slug = post.slug.is_empty();
         if makes_slug {
-            post.slug = slug_from(&post.title);
-            if post.slug.is_empty() {
-                return Err(Error::NeedsTitle);
-            }
+            post.slug = self.first_slug(&post, &before.state.body.page).await?;
             post = post::with_a_free_slug(self.storage, &post).await?;
         }
         let body = Body::of_post(&post, &self.elements)?;
@@ -70,6 +73,26 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
             Err(Error::Duplicate { .. }) if makes_slug => Err(conflict(Kind::Post, id)),
             result => result,
         }
+    }
+
+    /// What the address of an entry is made of, when nobody has written one.
+    async fn first_slug(&self, post: &Post, page: &Page) -> Result<String> {
+        // What a template is called is only for those who make the site, and nothing on it says that.
+        let is_shown = post.post_type != template::TYPE;
+        let name = if is_shown { called(&post.title, page) } else { None };
+        let mut slug = slug_from(name.as_deref().unwrap_or(&post.title));
+        if slug.is_empty()
+            && let Some(title) = front_page::title_of_site(self.storage, post).await?
+        {
+            slug = slug_from(&title);
+            if slug.is_empty() {
+                HOME.clone_into(&mut slug);
+            }
+        }
+        if slug.is_empty() {
+            return Err(Error::NeedsTitle);
+        }
+        Ok(slug)
     }
 
     /// Take an entry off the site. It becomes a draft, and nothing in it is lost.

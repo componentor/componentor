@@ -238,6 +238,7 @@ Connecting:
 - **The address is `/mcp` on the site's own address, `APP_URL`.** That has to be HTTPS or `localhost`. Otherwise the settings say why nothing can connect. The server refuses requests for any other host, so a proxy in front must pass on the host that the visitor asked for.
 - **A name that people know, such as Claude, ChatGPT or Gemini, gets a warning when it comes from another address than its own.** The history then uses the address instead of the name. For every other tool, the page says where the answer goes and whether anybody has checked the name.
 - **The AI tool's own page about itself is read only when someone who is signed in connects it.** It's read over HTTPS from public addresses only, in at most 5 seconds and 5 KB. *Why:* otherwise strangers could make the server call other computers.
+- **Programs can use the API in the same way since 0.9.0** (0019, Decision 21), at `/api/v1` instead of `/mcp`. A connection is for one of the two, and a token for one opens nothing in the other. What plugins have, such as orders, is a switch of its own.
 - **There is one scope, `site`.** The person chooses the rights on our page. A tool that lacks a right gets an answer that says so, and isn't asked to sign in again.
 - **Reading is a switch, too.** Without it, a tool can only write.
 - **A code works for 5 minutes, and only once.** One wrong try uses it up. If a code or a refresh token that was used comes again, the whole connection ends.

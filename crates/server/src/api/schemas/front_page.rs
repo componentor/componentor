@@ -60,8 +60,8 @@ pub(super) fn schemas() -> Vec<(&'static str, Json)> {
                     "page",
                     about(
                         text_or_null(),
-                        "The id of a published page, in any language. Each language shows its own version. `null` for the \
-                         newest posts.",
+                        "The id of a page, in any language. Each language shows its own version when it's published. `null` for \
+                         the newest posts.",
                     ),
                 ),
             ]),

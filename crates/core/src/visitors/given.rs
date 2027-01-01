@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use super::called::{called_in, end_of};
 use super::fields::{Pointed, Saying, Wanted as Points};
 use super::{Spot, Visitors, main_picture, published, start_of};
 use crate::content::fields::CONTENT;
@@ -285,7 +286,11 @@ impl<S: Storage> Visitors<'_, S> {
         };
         put(ENTRY_ID, Some(Value::Text(post.id.to_string())));
         put(ENTRY_TYPE, Some(Value::Text(post.post_type.clone())));
-        put("entry.title", Some(Value::Text(post.title.clone())));
+        // In a list something has to say what it is. On its own page, a template only shows a title that is there.
+        let is_listed = wanted.about.is_none_or(|about| about.id != post.id);
+        let end = || address.filter(|_| is_listed).map(end_of);
+        let name = called_in(post, &self.elements).or_else(end);
+        put("entry.title", Some(Value::Text(name.unwrap_or_default())));
         put(
             "entry.link",
             address.map(|address| Value::Link((wanted.wording.link)(address))),

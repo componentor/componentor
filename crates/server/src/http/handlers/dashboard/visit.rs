@@ -1,5 +1,6 @@
 //! What every page of the dashboard shares: who asks, in which language, and what the next page says.
 
+use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use componentor_accounts::audit::By;
@@ -70,7 +71,7 @@ pub struct Done {
     pub fields: Vec<(String, String)>,
 }
 
-/// A place in the menu.
+/// A place in the menu, or several under one name.
 #[derive(Debug, Serialize)]
 struct Item {
     name: String,
@@ -78,6 +79,7 @@ struct Item {
     icon: &'static str,
     /// What waits there, in words.
     mark: Option<String>,
+    items: Vec<Self>,
 }
 
 impl Item {
@@ -87,7 +89,19 @@ impl Item {
             link: link.into(),
             icon,
             mark: None,
+            items: Vec::new(),
         }
+    }
+
+    /// Those that belong together. One alone needs no name above it.
+    fn together(name: String, mut items: Vec<Self>) -> Option<Self> {
+        if items.len() < 2 {
+            return items.pop();
+        }
+        Some(Self {
+            items,
+            ..Self::new(name, "", "")
+        })
     }
 }
 
@@ -365,13 +379,29 @@ impl Visit {
             return Ok(Vec::new());
         };
         let mut menu = vec![Item::new(self.text("menu-dashboard")?, HOME, "dashboard")];
+        #[cfg(unix)]
+        let set = crate::plugins::of(&self.request);
+        // What a plugin brings is written in its own part of the menu, by the name of its folder.
+        let mut brought: BTreeMap<String, (String, Vec<Item>)> = BTreeMap::new();
         for ty in content::types_for(person).await? {
             let icon = if ty.name == "page" { "pages" } else { "posts" };
-            menu.push(Item::new(
-                content::name_of(self, &ty)?,
-                content::list_of(&ty.name),
-                icon,
-            ));
+            let mut item = Item::new(content::name_of(self, &ty)?, content::list_of(&ty.name), icon);
+            #[cfg(unix)]
+            if let Some(of) = set.content_type(&ty.name) {
+                item.icon = super::plugins::pages::icon_of(of.about.icon.as_deref()).unwrap_or(icon);
+                let name = of.plugin_name.in_language(self.language.tag()).to_owned();
+                let plugin = brought.entry(of.plugin.clone()).or_insert((name, Vec::new()));
+                plugin.1.push(item);
+                continue;
+            }
+            menu.push(item);
+        }
+        #[cfg(unix)]
+        for plugin in super::plugins::pages::for_person(&set, person, self.language) {
+            let pages = plugin.pages.into_iter();
+            let pages = pages.map(|page| Item::new(page.name, page.link, page.icon));
+            let (_, items) = brought.entry(plugin.slug).or_insert((plugin.name, Vec::new()));
+            items.splice(0..0, pages);
         }
         if media::may_open(person) {
             menu.push(Item::new(self.text("menu-media")?, media::LIBRARY, "media"));
@@ -385,10 +415,13 @@ impl Visit {
         if templates::may_open(person) {
             menu.push(Item::new(self.text("menu-templates")?, templates::PAGE, "templates"));
         }
-        #[cfg(unix)]
-        for page in super::plugins::pages::for_person(person, self.language).await? {
-            menu.push(Item::new(page.name, page.link, page.icon));
-        }
+        let brought = brought.into_values();
+        let mut brought: Vec<_> = brought
+            .filter_map(|(name, items)| Item::together(name, items))
+            .collect();
+        // One place alone would look like a part of the group above it.
+        brought.sort_by_key(|item| !item.items.is_empty());
+        menu.extend(brought);
         if person.access.has(LIST_USERS) {
             menu.push(Item::new(self.text("menu-users")?, "/dashboard/users", "users"));
         }

@@ -7,6 +7,13 @@ export const words = (name) => $('[data-words-for-script]').dataset[name];
 /** `#` in a text about many is the number. */
 export const counted = (one, many, count) => (count === 1 ? one : many.replace('#', () => count));
 
+/** Other words on a button, which somebody may be pressing at that moment. The text stays the same text: when what was under the
+ * pointer is gone when it's let go, Safari doesn't take it for a press. */
+export function reword(element, text) {
+  if (element.firstChild instanceof Text && element.childNodes.length === 1) element.firstChild.data = text;
+  else element.textContent = text;
+}
+
 /** What to say about a picture that was made anew here: a drawing that is an ordinary picture now, or one that is smaller. */
 export function madeText({ width, height, isDrawn }) {
   if (isDrawn) return words('drawn');

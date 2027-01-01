@@ -26,6 +26,9 @@ const USUAL_WIDTH: u32 = 1280;
 pub struct Pictures(BTreeMap<Id, Option<Picture>>);
 
 impl Pictures {
+    /// Where nothing is used.
+    pub(crate) const NONE: Self = Self(BTreeMap::new());
+
     /// What became of the pictures `ids`, of which `there` are left.
     #[must_use]
     pub fn new(ids: impl IntoIterator<Item = Id>, there: impl IntoIterator<Item = Picture>) -> Self {

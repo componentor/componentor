@@ -15,6 +15,14 @@ pub enum Permission {
     ReadUsers,
     /// Who is signed in, when they come to one of its addresses.
     ReadVisitor,
+    /// To know a visitor again who has done something with it, such as put something in a cart. Not who it is.
+    RememberVisitors,
+    /// To read and write the entries of one type, also drafts, while somebody uses the plugin who may do it.
+    WriteEntries(String),
+    /// Emails to the people whom it has in this table of its own.
+    EmailPeople(String),
+    /// Something to each address that the owner types in this setting.
+    Webhook(String),
     /// The secret in this setting itself, and not only to use it.
     ReadSecret(String),
     /// Connections to the mail server that the owner types in this setting.
@@ -29,6 +37,10 @@ pub enum Permission {
 
 const READ_USERS: &str = "read-users";
 const READ_VISITOR: &str = "read-visitor";
+const REMEMBER_VISITORS: &str = "remember-visitors";
+const WRITE_ENTRIES: &str = "write-entries";
+const EMAIL_PEOPLE: &str = "email-people";
+const WEBHOOK: &str = "webhook";
 const READ_SECRET: &str = "read-secret";
 const MAIL_SERVER: &str = "mail-server";
 const NETWORK: &str = "network";
@@ -40,8 +52,15 @@ impl Permission {
     #[must_use]
     pub const fn is_sensitive(&self) -> bool {
         match self {
-            Self::ReadUsers | Self::ReadVisitor | Self::ReadSecret(_) => true,
-            Self::MailServer(_) | Self::Network(_) | Self::SendEmail(_) | Self::ReadPublished(_) => false,
+            Self::ReadUsers
+            | Self::ReadVisitor
+            | Self::RememberVisitors
+            | Self::ReadSecret(_)
+            | Self::WriteEntries(_)
+            | Self::EmailPeople(_) => true,
+            Self::Webhook(_) | Self::MailServer(_) | Self::Network(_) | Self::SendEmail(_) | Self::ReadPublished(_) => {
+                false
+            }
         }
     }
 
@@ -51,6 +70,10 @@ impl Permission {
         match self {
             Self::ReadUsers => READ_USERS,
             Self::ReadVisitor => READ_VISITOR,
+            Self::RememberVisitors => REMEMBER_VISITORS,
+            Self::WriteEntries(_) => WRITE_ENTRIES,
+            Self::EmailPeople(_) => EMAIL_PEOPLE,
+            Self::Webhook(_) => WEBHOOK,
             Self::ReadSecret(_) => READ_SECRET,
             Self::MailServer(_) => MAIL_SERVER,
             Self::Network(_) => NETWORK,
@@ -63,8 +86,11 @@ impl Permission {
     #[must_use]
     pub fn of(&self) -> Option<&str> {
         match self {
-            Self::ReadUsers | Self::ReadVisitor => None,
-            Self::ReadSecret(of)
+            Self::ReadUsers | Self::ReadVisitor | Self::RememberVisitors => None,
+            Self::WriteEntries(of)
+            | Self::EmailPeople(of)
+            | Self::Webhook(of)
+            | Self::ReadSecret(of)
             | Self::MailServer(of)
             | Self::Network(of)
             | Self::SendEmail(of)
@@ -110,12 +136,16 @@ impl FromStr for Permission {
         match text.split_once(':') {
             None if text == READ_USERS => Ok(Self::ReadUsers),
             None if text == READ_VISITOR => Ok(Self::ReadVisitor),
+            None if text == REMEMBER_VISITORS => Ok(Self::RememberVisitors),
             Some((READ_SECRET, key)) if is_key(key) => Ok(Self::ReadSecret(key.to_owned())),
             Some((MAIL_SERVER, key)) if is_key(key) => Ok(Self::MailServer(key.to_owned())),
             Some((NETWORK, host)) if is_host(host) => Ok(Self::Network(host.to_owned())),
+            Some((EMAIL_PEOPLE, table)) if is_key(table) => Ok(Self::EmailPeople(table.to_owned())),
+            Some((WEBHOOK, key)) if is_key(key) => Ok(Self::Webhook(key.to_owned())),
             Some((SEND_EMAIL, key)) if is_key(key) => Ok(Self::SendEmail(key.to_owned())),
             // The types that begin with _ are the program's own, such as the templates.
             Some((READ_PUBLISHED, ty)) if is_name(ty) && !ty.starts_with('_') => Ok(Self::ReadPublished(ty.to_owned())),
+            Some((WRITE_ENTRIES, ty)) if is_name(ty) && !ty.starts_with('_') => Ok(Self::WriteEntries(ty.to_owned())),
             _ => Err(format!("the permission `{text}`")),
         }
     }

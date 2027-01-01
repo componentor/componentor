@@ -1,5 +1,6 @@
 //! What is published, as lists for programs that read the site: search engines, and those that answer questions (record 0016).
-//! What somebody keeps out of search engines isn't in them. None of this reads what is on the pages.
+//! What somebody keeps out of search engines isn't in them. None of this reads what is on the pages, except to call one without a
+//! title something.
 
 use std::collections::BTreeSet;
 
@@ -19,7 +20,7 @@ const SHORT: (u32, u32) = (200, 100);
 /// A published entry in a list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Listed {
-    /// The title.
+    /// What it's called. Empty for a front page without a title, which is called what the site is.
     pub title: String,
     /// The name of its type.
     pub post_type: String,
@@ -71,7 +72,7 @@ impl<S: Storage> Visitors<'_, S> {
             query = query.filter(bound(Comparison::Lt, to));
         }
         let mut groups: Vec<(Id, Vec<Listed>)> = Vec::new();
-        for (group, listed) in self.for_programs(&query).await? {
+        for (group, listed) in self.for_programs(&query, false).await? {
             match groups.last_mut() {
                 Some((last, versions)) if *last == group => versions.push(listed),
                 _ => groups.push((group, vec![listed])),
@@ -136,13 +137,14 @@ impl<S: Storage> Visitors<'_, S> {
             .limit(others);
         let only = |listed: Vec<(Id, Listed)>| listed.into_iter().map(|(_, one)| one).collect();
         Ok(Listing {
-            pages: only(self.for_programs(&pages).await?),
-            others: only(self.for_programs(&others).await?),
+            pages: only(self.for_programs(&pages, true).await?),
+            others: only(self.for_programs(&others, true).await?),
         })
     }
 
-    /// What search engines may know of what `query` finds, each with its translation group.
-    async fn for_programs(&self, query: &Query) -> Result<Vec<(Id, Listed)>> {
+    /// What search engines may know of what `query` finds, each with its translation group. Only a list with names says what one is
+    /// called that has no title.
+    async fn for_programs(&self, query: &Query, has_names: bool) -> Result<Vec<(Id, Listed)>> {
         let columns = [
             "title",
             "type",
@@ -160,9 +162,18 @@ impl<S: Storage> Visitors<'_, S> {
         rows.retain(|row| !hidden.contains(&row.id));
         let spots = rows.iter().map(|row| Ok(Spot::of(row, language_of(row)?)));
         let addresses = self.addresses(spots.collect::<Result<_>>()?).await?;
+        let there = rows.iter().zip(&addresses);
+        let there: Vec<_> = there
+            .filter_map(|(row, address)| Some((row, address.as_deref()?)))
+            .collect();
+        let names = if has_names {
+            self.names(there.iter().copied()).await?
+        } else {
+            vec![None; there.len()]
+        };
         let mut listed = Vec::new();
-        for (row, address) in rows.iter().zip(addresses) {
-            let (Some(address), Some(group)) = (address, row.id_in("translation_group")) else {
+        for ((row, address), name) in there.into_iter().zip(names) {
+            let Some(group) = row.id_in("translation_group") else {
                 continue;
             };
             let text = |column| row.text(column).unwrap_or_default().to_owned();
@@ -171,10 +182,10 @@ impl<S: Storage> Visitors<'_, S> {
                 _ => continue,
             };
             let one = Listed {
-                title: text("title"),
+                title: name.unwrap_or_else(|| text("title")),
                 post_type: text("type"),
                 language: language_of(row)?,
-                address,
+                address: address.to_owned(),
                 changed,
             };
             listed.push((group, one));

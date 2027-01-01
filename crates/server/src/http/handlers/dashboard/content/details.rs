@@ -9,7 +9,7 @@ use componentor_core::content::{Post, PostStatus, PostType, fields, language};
 use componentor_core::operations::{EntryView, Find};
 use componentor_core::page::Look;
 use componentor_core::schema::{Field, FieldType, Fields, Layout, Location, MAIN_PICTURE, Target};
-use componentor_core::visitors::{Visitors, description_of};
+use componentor_core::visitors::{Visitors, called, description_of};
 use componentor_core::{Error, Id};
 use laravel::config::config;
 use laravel::prelude::*;
@@ -25,6 +25,8 @@ use crate::address;
 use crate::http::handlers::visitors;
 use crate::limits::Counted;
 use crate::people::Person;
+#[cfg(unix)]
+use crate::plugins;
 use crate::site;
 
 /// The most pages to choose from as the one above.
@@ -51,9 +53,18 @@ impl Details {
         opened: &Opened,
     ) -> laravel::Result<Result<Self, Response>> {
         let Opened { entry, ty } = opened;
-        let schema = fields::of(&desk.storage, &Location::PostType(ty.name.clone())).await?;
+        #[cfg_attr(not(unix), expect(unused_mut, reason = "only plugins change it"))]
+        let mut schema = fields::of(&desk.storage, &Location::PostType(ty.name.clone())).await?;
+        #[cfg(unix)]
+        plugins::types::translate(
+            &plugins::of(&visit.request),
+            &ty.name,
+            visit.language.tag(),
+            &mut schema,
+        );
         let (fields, later) = shown(visit, ty, &schema, entry)?;
         let (for_search, fields): (Vec<_>, Vec<_>) = fields.into_iter().partition(|field| field.is_for_search);
+        let (sections, fields) = in_sections(visit, ty, fields);
         let has_rows = fields.iter().any(|field| field.is_wide);
         let visitors = Visitors::new(&desk.storage, desk.elements().clone())
             .await?
@@ -97,6 +108,11 @@ impl Details {
         let may = |action| entry.allowed.contains(&action);
         let state = state(entry.post.status, entry.unpublished_changes);
         let is_in_trash = entry.post.status == PostStatus::Trash;
+        // What it's called when nobody has given it a title. The front page is the site, and a template is nothing that visitors see.
+        let instead = match visitors.is_chosen(&entry.post) {
+            true => Some(site::title().await?).filter(|site| !site.is_empty()),
+            false => called("", &entry.page).filter(|_| entry.post.post_type != template::TYPE),
+        };
         let for_page = data! {
             id => entry.id.to_string(), version => entry.version.to_string(), title => entry.title, slug => entry.slug,
             state, base, site => whole.split_once("://").map_or(whole.as_str(), |(_, host)| host),
@@ -107,7 +123,8 @@ impl Details {
             author => entry.post.author_id.map(|id| author.get(id)),
             published => entry.post.published_at.filter(|_| state != "draft").map(|at| When::new(visit, at)),
             hierarchical => ty.hierarchical, only_inside => ty.only_inside, parent => entry.parent.map(|id| id.to_string()), parents,
-            fields, for_search, has_rows, later, live, front, start => description_of(&entry.page),
+            fields, sections, for_search, has_rows, later, live, front, start => description_of(&entry.page),
+            heading => instead,
             site_title => site::title().await?,
             site_is_hidden => visitors.search().hidden, site_about => visitors.search().description(&entry.post.language),
             in_trash => is_in_trash,
@@ -172,6 +189,44 @@ struct RowKind {
     name: String,
     label: String,
     fields: Vec<Shown>,
+}
+
+/// Fields under a name of their own. Where a plugin brings the type, it says which belong together.
+#[derive(Debug, Serialize)]
+struct Section {
+    key: String,
+    name: String,
+    fields: Vec<Shown>,
+}
+
+/// The sections, and the fields that are in none.
+#[cfg(unix)]
+fn in_sections(visit: &Visit, ty: &PostType, mut fields: Vec<Shown>) -> (Vec<Section>, Vec<Shown>) {
+    let set = plugins::of(&visit.request);
+    let brought = set.content_type(&ty.name);
+    let mut sections = Vec::new();
+    for section in brought.iter().flat_map(|ty| &ty.about.sections) {
+        // In the order of the section.
+        let mut own = Vec::new();
+        for name in &section.fields {
+            if let Some(at) = fields.iter().position(|field| field.name == *name) {
+                own.push(fields.remove(at));
+            }
+        }
+        if !own.is_empty() {
+            sections.push(Section {
+                key: section.key.clone(),
+                name: section.name.in_language(visit.language.tag()).to_owned(),
+                fields: own,
+            });
+        }
+    }
+    (sections, fields)
+}
+
+#[cfg(not(unix))]
+fn in_sections(_: &Visit, _: &PostType, fields: Vec<Shown>) -> (Vec<Section>, Vec<Shown>) {
+    (Vec::new(), fields)
 }
 
 /// The fields that can be filled in here, and the names of the others that hold something.

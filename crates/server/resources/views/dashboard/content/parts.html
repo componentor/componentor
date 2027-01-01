@@ -37,14 +37,14 @@
 {% macro mark_template() %}<template data-mark><div class="mark" role="group"><span class="edit-who" aria-hidden="true">{{ t("ai") }}</span><div class="mark-room"></div><div class="mark-end"><p class="words"></p><ul class="mark-links"></ul><div class="edit-end"><span><span data-did></span> <small data-by></small></span><div class="buttons"></div></div></div></div></template>{% endmacro %}
 
 {# The front page, in what is known about a page. The buttons belong to the form `entry`, and the builder does it without
-   leaving the page. #}
+   leaving the page, unless there's something to ask first. Its address is that of the site, so there's none to write. #}
 {% macro front_page(page) %}{% set front = page.front %}<div class="as-is" data-live="front">{% if front %}<div class="field"><span class="field-label">{{ t("front-page") }}</span>
-  {% if front.state == "is" %}<p class="front-mark" data-front-at="{{ front.address }}">{{ icon("home") }}{{ t("front-page-is") }}</p><p class="help">{{ t("front-page-is-help", address=front.address) }}</p>
+  {% if front.state == "is" %}<p class="front-mark">{{ icon("home") }}{{ t("front-page-is") }}</p>
   {% elif front.state == "waits" %}<p class="front-mark">{{ icon("home") }}{{ t("front-page-waits") }}</p><p class="help">{{ t("front-page-waits-help") }}</p>
-  {% elif front.state == "can" %}<p class="help">{{ t("front-page-use-help", address=front.address) }}</p>
-  {% else %}<p class="help">{{ t("front-page-later") }}</p>{% endif %}
-  {% if front.may and front.state == "can" %}<div class="buttons"><button class="button button-line button-small" form="entry" formaction="{{ page.page }}/front-page" data-front-page="{{ page.id }}">{{ icon("home") }}{{ t("front-page-use") }}</button></div>
-  {% elif front.may and front.state in ["is", "waits"] %}<div class="buttons"><button class="button button-line button-small" form="entry" formaction="{{ page.page }}/front-posts" data-front-page="">{{ t("front-page-posts") }}</button></div>{% endif %}</div>{% endif %}</div>{% endmacro %}
+  {% else %}<p class="help">{{ t("front-page-use-help" if front.is_published else "front-page-use-draft-help", address=front.address) }}</p>{% endif %}
+  {% if front.may and front.state == "can" %}<div class="buttons"><button class="button button-line button-small" form="entry" formaction="{{ page.page }}/front-page"{% if not front.asks %} data-front-page="{{ page.id }}"{% endif %}>{{ icon("home") }}{{ t("front-page-use") }}</button></div>
+  {% elif front.may %}<div class="buttons"><button class="button button-line button-small" form="entry" formaction="{{ page.page }}/front-posts" data-front-page="">{{ t("front-page-posts") }}</button></div>{% endif %}</div>
+{% if front.state != "can" %}<div class="field" data-front-at="{{ front.address }}"><span class="field-label">{{ t("address") }}</span><p class="front-address">{{ front.address }}</p><p class="help">{{ t("front-page-address-help") }}</p></div>{% endif %}{% endif %}</div>{% endmacro %}
 
 {# Asks about the first page of a site, once it's published. Whatever is answered, it isn't asked again. `use` and `keep` are
    what the two buttons do. #}

@@ -71,7 +71,7 @@ pub(crate) async fn objections(proposal: &Proposal<'_>) -> laravel::Result<Vec<O
 }
 
 /// On one line, not too long, and without what turns a text around.
-fn short(why: &str) -> String {
+pub(in crate::plugins) fn short(why: &str) -> String {
     let words: Vec<_> = why.split_whitespace().collect();
     let turns = |sign: char| matches!(sign, '\u{61c}' | '\u{200e}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
     let shown = |sign: &char| !sign.is_control() && !turns(*sign);

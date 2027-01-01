@@ -1,6 +1,6 @@
 // The page where someone writes: the text, the tools above it, what is known about it at the side, and saving.
 import { at } from './actions.js';
-import { toast } from '../media/common.js';
+import { reword, toast } from '../media/common.js';
 import { refresh, steady } from '../refresh.js';
 import { Details, Field } from './details.js';
 import { copyOfShot } from './dragging.js';
@@ -43,6 +43,7 @@ class Editor extends HTMLElement {
     this.pictures = new Pictures(this, uploading);
     this.details = new Details(this, {
       labels,
+      stands: (name) => { this.headline.placeholder = name ?? this.headline.dataset.hint; },
       say: (...what) => this.say(...what),
       changed: () => {
         this.changed();
@@ -90,6 +91,7 @@ class Editor extends HTMLElement {
       isWithoutLost: (read) => this.pictures.isWithoutLost(read),
       stranded: (words, letGo) => this.notice({ kind: 'stranded', title: this.say('stranded-title'), text: this.say('stranded-text'), quote: words, closed: letGo }),
     });
+    this.isBeside = JSON.stringify([entry.status, entry.fields]);
     this.pictures.learn(entry.pictures);
     this.show(this.entry);
     this.reminder = new Reminder(this.querySelector('#reminder'), this.pictures);
@@ -151,13 +153,19 @@ class Editor extends HTMLElement {
     this.details.show(entry);
   }
 
+  /** The words of the first heading, which it's called when nobody gives it a title. */
+  heading() {
+    const words = this.surface.page.lines.filter(({ type }) => type === 'heading').map(({ text }) => oneLine(text).trim());
+    return words.find(Boolean);
+  }
+
   /** What people see when someone shares it. A drawing can't be shown there. */
   shared() {
     // The one that was chosen for that, or else the main picture.
     const figures = ['search_picture', 'main_picture'].map((name) => this.details.at(`field:${name}`)?.element.querySelector('[data-picture]'));
     const figure = figures.find((one) => one?.dataset.state === 'placed');
     const isShown = figure && !figure.querySelector('.is-drawing');
-    this.details.share(this.headline.value, isShown ? copyOfShot(figure) : null);
+    this.details.share(this.headline.value, isShown ? copyOfShot(figure) : null, this.heading());
   }
 
   /** Change what is on the screen, and leave what the person looks at where it is: the line with the cursor, or else
@@ -259,12 +267,21 @@ class Editor extends HTMLElement {
     this.marks?.settled(version);
     this.leaving?.sayVersion();
     this.details.saved(entry);
+    this.beside(entry);
     const isLive = entry.status === 'publish';
     const publish = page.querySelector('[data-publish]');
     if (publish) {
       publish.disabled = isLive && !entry.unpublished_changes;
-      publish.textContent = this.say(isLive ? 'publish-changes' : 'publish');
+      reword(publish, this.say(isLive ? 'publish-changes' : 'publish'));
     }
+  }
+
+  /** What a plugin has beside the entry says something about its fields. So it's asked again when others are saved. */
+  beside({ status, fields }) {
+    if (!page.querySelector('[data-live="panel"]')) return;
+    const about = JSON.stringify([status, fields]);
+    if (this.isBeside !== about) refresh();
+    this.isBeside = about;
   }
 
   way(name) {
@@ -319,12 +336,13 @@ class Editor extends HTMLElement {
     this.text.addEventListener('focus', () => this.surface.chosenPicture() || this.surface.select());
     this.leaving = new Leaving(this.saver, {
       isDone: () => this.saver.isSaved() && !this.pictures.onTheirWay().length,
-      leave: (go, isPublishing) => this.leave(go, isPublishing),
+      leave: (...what) => this.leave(...what),
     });
   }
 
-  /** Do `go` when everything is on the site. Before publishing, it asks for the descriptions that are missing. */
-  async leave(go, isPublishing = false) {
+  /** Do `go` when everything is on the site. Before publishing, it asks for the descriptions that are missing. For a plugin, which
+   * answers with a page of its own, it asks the site for the entry first: without an answer, the person stays here and is told. */
+  async leave(go, isPublishing, isForPlugin) {
     // The page would take the files with it.
     if (this.pictures.onTheirWay().length) this.notice({ kind: 'waiting', text: this.say('waiting-for-pictures') });
     const isUploaded = await this.pictures.finish();
@@ -334,6 +352,7 @@ class Editor extends HTMLElement {
       return;
     }
     if (isPublishing && !(await this.reminder.ask())) return;
+    if (isForPlugin) await this.saver.pull();
     if (await this.saver.flush()) go();
     else (this.querySelector('[aria-invalid="true"]') ?? this.querySelector('[data-notices]')).focus();
   }

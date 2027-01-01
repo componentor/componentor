@@ -895,8 +895,9 @@ pub static ENDPOINTS: &[Endpoint] = &[
         path: "/front-page",
         operation: Operation::ChangeFrontPage,
         name: "changeFrontPage",
-        about: "Choose a published page as the front page, or the newest posts. Visitors see it at once. It takes the right to \
-                change the site's settings, and of an AI tool also the permission to publish.",
+        about: "Choose a page as the front page, or the newest posts. Visitors see it at once. A page that isn't published can be \
+                chosen too: visitors then get the newest posts until it is, also when another page was the front page. It takes \
+                the right to change the site's settings, and of an AI tool also the permission to publish.",
         takes: Some("FrontPageEdit"),
         gives: Some("FrontPage"),
         can_clash: true,

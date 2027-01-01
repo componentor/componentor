@@ -42,7 +42,7 @@ use laravel::prelude::*;
 use serde_json::{Value as Json, json};
 
 use crate::api::ServerHost;
-use crate::connections::addresses::{MCP, Site};
+use crate::connections::addresses::{Door, MCP, Site};
 use crate::connections::{self, Connection, limits};
 use crate::media::Uploads;
 use crate::outside::Outside;
@@ -56,9 +56,6 @@ const LARGEST_BODY: usize = 4 * 1024 * 1024;
 
 /// For how many minutes a call may take. Nearly all are done at once, but a picture from the web can wait behind others.
 const PATIENCE: i64 = 5;
-
-/// The one permission there is. What a tool may do is chosen by a person, on the page where they connect it.
-pub const SCOPE: &str = "site";
 
 /// What the tools need of this copy of the server.
 struct Server {
@@ -104,7 +101,7 @@ async fn answer(
     }
     // Who is calling comes before anything in the request is looked at.
     let connection = match request.bearer_token() {
-        Some(token) => connections::with_token(token).await?,
+        Some(token) => connections::with_token(token, Door::Mcp).await?,
         None => None,
     };
     let Some(connection) = connection else {
@@ -193,15 +190,9 @@ fn unknown(name: &str) -> String {
     format!("there is no tool {name:?}. The tools are {}", names.join(", "))
 }
 
-/// The answer that makes a tool send its person here to sign in (RFC 6750 and RFC 9728).
+/// The answer that makes a tool send its person here to sign in.
 fn sign_in_first(site: &Site, had_a_token: bool) -> Response {
-    let mut challenge = format!(
-        "Bearer resource_metadata=\"{}\", scope=\"{SCOPE}\"",
-        site.resource_metadata()
-    );
-    if had_a_token {
-        challenge.push_str(", error=\"invalid_token\", error_description=\"the token has expired or was taken back\"");
-    }
+    let challenge = site.challenge(Door::Mcp, had_a_token);
     let says = "sign in first";
     refuse(StatusCode::UNAUTHORIZED, code::REFUSED, says).with_header("www-authenticate", challenge)
 }

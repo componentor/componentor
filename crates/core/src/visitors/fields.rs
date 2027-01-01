@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value as Json};
 
+use super::called::{called_in, end_of};
 use super::{Spot, Visitors, Wording, main_picture};
 use crate::content::{Post, PostStatus};
 use crate::page::{Offer, Page, Placed, Shows, Value, Values};
@@ -120,8 +121,9 @@ impl<S: Storage> Visitors<'_, S> {
             let addresses = self.addresses(posts.iter().map(Spot::from).collect()).await?;
             for (post, address) in posts.into_iter().zip(addresses) {
                 let picture = main_picture(&post.fields).map(super::given::picture);
-                let link = address.map(|address| (wording.link)(&address));
-                let title = post.title;
+                let link = address.as_deref().map(wording.link);
+                let name = called_in(&post, &self.elements).or_else(|| address.as_deref().map(end_of));
+                let title = name.unwrap_or_default();
                 found.insert(post.id, One { title, link, picture });
             }
         }

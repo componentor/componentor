@@ -9,7 +9,9 @@ use componentor_plugin_sdk::hooks::{
     self, Happened, Sent, Tag, Verdict, document_title, head_tags, pre_publish_post, pre_trash_post, send_email,
     the_content, the_excerpt, the_title,
 };
-use componentor_plugin_sdk::{Error, ask, pages, plugin};
+use componentor_plugin_sdk::tables::{Changes, col, table};
+use componentor_plugin_sdk::types::{Saved, Saving};
+use componentor_plugin_sdk::{Error, api, ask, pages, plugin, times};
 use serde_json::{Value, json};
 
 plugin! {
@@ -89,6 +91,9 @@ plugin! {
     // It says why, so that a test can read the email.
     "never sends" => send_email(|email| Ok(Sent::Refused(format!("{}|{}|{}", email.to, email.subject, email.text)))),
 
+    // Keeps the price of what is live in a table of its own.
+    "keep price" => keep_price,
+
     // For its elements, addresses, pages and tools. Whoever sets them up says what they do.
     "gives" => gives,
     "answers" => |came: Came| match came.field("answer") {
@@ -98,20 +103,30 @@ plugin! {
         "" => Ok(json!({ "json": came })),
         answer => Ok(serde_json::from_str(answer)?),
     },
-    "page" => |asked: pages::Asked| match asked.query.get("show") {
+    "page" => |asked: pages::Beside<pages::Asked>| match asked.what.query.get("show") {
         Some(show) => Ok(serde_json::from_str(show)?),
         None => {
-            let said = match asked.query.get("question") {
+            let said = match asked.what.query.get("question") {
                 Some(question) => ask::<Value>(&serde_json::from_str::<Value>(question)?)?.to_string(),
                 None => serde_json::to_string(&asked)?,
             };
             Ok(json!({ "parts": [{ "text": said }] }))
         }
     },
-    "act" => |done: pages::Done| match done.values.get("outcome") {
-        Some(outcome) => Ok(serde_json::from_str(outcome)?),
-        None => Ok(json!({ "says": serde_json::to_string(&done)? })),
+    "act" => |done: pages::Beside<pages::Done>| match (done.what.values.get("outcome"), done.what.values.get("question")) {
+        (Some(outcome), _) => Ok(serde_json::from_str(outcome)?),
+        (None, Some(question)) => {
+            Ok(json!({ "says": ask::<Value>(&serde_json::from_str::<Value>(question)?)?.to_string() }))
+        }
+        _ => Ok(json!({ "says": serde_json::to_string(&done)? })),
     },
+    // In the site's API. The body says what to answer, and otherwise it's what came.
+    "resource" => |asked: api::Asked| Ok(match &asked.body["answer"] {
+        Value::Null => json!({ "status": 200, "body": asked, "total": [41, 5] }),
+        answer => answer.clone(),
+    }),
+    // Writes down that it did.
+    "due" => |due: times::Due| Changes::new().insert("done", |row| row.set("name", due.name.as_str()).set("at", due.at)).make(),
     "tool" => |given: Value| match given["question"].as_str() {
         Some(question) => ask::<Value>(&serde_json::from_str::<Value>(question)?),
         None => Ok(given),
@@ -131,7 +146,11 @@ fn gives(asked: Asked) -> Result<Value, Error> {
     } else {
         ask(&serde_json::from_str::<Value>(question)?)?
     };
-    let calls = asked.query.get("name").map_or("", String::as_str);
+    let calls = asked
+        .query
+        .get("name")
+        .or(asked.key.as_ref())
+        .map_or("", String::as_str);
     let entry = asked.entry.map(|entry| entry.ty).unwrap_or_default();
     Ok(json!({ "said": said.to_string(), "name": calls, "page": format!("{entry} in {}", asked.language) }))
 }
@@ -175,4 +194,33 @@ fn endless() -> u64 {
 #[inline(never)]
 fn deeper(depth: u64) -> u64 {
     black_box(deeper(black_box(depth) + 1)) + 1
+}
+
+fn keep_price(saving: Saving) -> Result<Saved, Error> {
+    let row = || table("prices").filter(col("product").is(saving.group.as_str()));
+    let Some(live) = saving.after.first() else {
+        return Ok(Changes::new().delete(row()).must_change(1).into());
+    };
+    let price = match live.fields.get("price").and_then(Value::as_f64) {
+        _ if live.title == "Broken" => panic!("a mistake"),
+        // The site says no to this one.
+        _ if live.title == "Too much" => return Ok(Changes::new().insert("others", |row| row).into()),
+        #[expect(clippy::cast_possible_truncation)]
+        Some(price) => price as i64,
+        None => return Ok(Saved::No(format!("it has no price ({})", saving.language))),
+    };
+    let languages = i64::try_from(saving.after.len())?;
+    let is_there = row().count()? == 1;
+    Ok(if is_there {
+        let set = |row: componentor_plugin_sdk::tables::Set| row.set("price", price).set("languages", languages);
+        Changes::new().update(row(), set).must_change(1)
+    } else {
+        let product = saving.group.as_str();
+        Changes::new().insert("prices", |row| {
+            row.set("product", product)
+                .set("price", price)
+                .set("languages", languages)
+        })
+    }
+    .into())
 }

@@ -111,6 +111,12 @@ export class Design extends EventTarget {
   /** What the site has now. Whoever tries out something that somebody else has just changed hears `overtaken`. */
   arrived(stored, isMine = false) {
     if (stored.version < this.stored.version) return;
+    // It's read whenever something can have been missed. The same once more is no news, and nothing is made anew for it.
+    const isKnown = isSame({ ...stored, version: 0 }, { ...this.stored, version: 0 });
+    if (isKnown) {
+      this.stored = stored;
+      return;
+    }
     const isOvertaken = !isMine && !isSame(sameOf(this.stored.changed, this.draft), sameOf(stored.changed, this.draft));
     this.stored = stored;
     if (isOvertaken) this.dispatchEvent(new Event('overtaken'));

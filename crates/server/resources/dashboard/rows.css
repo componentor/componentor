@@ -10,6 +10,26 @@
 .write-fields:not(:has(> .field:not([hidden]))) { display: none; }
 /* The text leaves room for them. */
 .write-page:has(> .write-fields > .field:not([hidden])) .text[contenteditable] { min-height: 10rem; padding-bottom: var(--space-4); }
+/* The sections of a content type, of which one is open. With room for it, their names stand beside what is open. */
+.write-sections, .write-panel { margin-top: var(--space-6); border: 1px solid var(--rule); border-radius: 10px; background: var(--panel); }
+.write-page .write-panel { max-width: 40rem; margin-inline: auto; padding: var(--space-4) var(--space-5) var(--space-5); }
+.write-sections summary { display: flex; align-items: center; min-height: 2.75rem; padding: .5rem var(--space-4); font-weight: 500; cursor: pointer; }
+.write-sections summary:hover { background: var(--raised); } .write-sections summary:focus-visible { outline-offset: -2px; }
+.write-sections details + details { border-top: 1px solid var(--rule); }
+.write-sections .fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); padding: var(--space-4); }
+@supports selector(::details-content) {
+  @container page (min-width: 36rem) {
+    /* A row for each of the names, of which there are 20 at most, and one for the rest of what is open. */
+    .write-sections { position: relative; display: grid; grid-template-columns: 11rem minmax(0, 1fr); grid-template-rows: repeat(20, min-content) 1fr; overflow: clip; }
+    .write-sections::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 11rem; border-right: 1px solid var(--rule); background: var(--raised); }
+    .write-sections details { display: contents; }
+    .write-sections summary { position: relative; grid-column: 1; list-style: none; } .write-sections summary::-webkit-details-marker { display: none; }
+    .write-sections [open] > summary { background: var(--panel); box-shadow: inset 2px 0 var(--focus); }
+    .write-sections details::details-content { grid-column: 2; grid-row: 1 / -1; min-width: 0; }
+    /* They all stand in one place, and an empty one would take what is pressed in the one that is open. */
+    .write-sections details:not([open])::details-content { display: none; }
+  }
+}
 .group-fields { padding-left: var(--in); border-left: 2px solid var(--rule); }
 
 /* A text with formatting: a field like the others, with the tools of the main text above what is written. */

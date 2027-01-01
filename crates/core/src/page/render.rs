@@ -8,7 +8,7 @@ use std::fmt::Write as _;
 
 use serde_json::{Map, Value as Json, json};
 
-use super::element::template::{Around, EMPTY, Node, Piece, Put, Tag, Test, When};
+use super::element::template::{Around, EMPTY, Node, Of, Piece, Put, Tag, Test, When};
 use super::element::{About, Definition, HEADING, Kind, LIST_ITEM, LOGO, SECTION, Setting, Video, Wanted, closest};
 use super::motion;
 use super::site::{self, MenuWords};
@@ -794,7 +794,7 @@ impl<'a> Writing<'a> {
                 Piece::Put(Put::SiteName) => escape_all(&self.look.site.name, &mut text),
                 Piece::Put(Put::SiteHome) => escape_all(self.look.site.home(), &mut text),
                 // Reading the template refuses these here.
-                Piece::Put(Put::Inside | Put::Around(_) | Put::Symbol(_)) => {}
+                Piece::Put(Put::Inside | Put::Around(_) | Put::Symbol(_) | Put::Picture(_)) => {}
                 Piece::If(when, one, other) => {
                     let which = if self.holds(when, subject) { one } else { other };
                     text.push_str(&self.attribute(which, subject));
@@ -817,6 +817,25 @@ impl<'a> Writing<'a> {
             Put::Site(name) => self.html.push_str(subject.video(name).map_or("", Video::site)),
             Put::Given(name) => escape_all(subject.given[name].as_str().unwrap_or_default(), &mut self.html),
             Put::Item(name) => escape_all(subject.item[name].as_str().unwrap_or_default(), &mut self.html),
+            Put::Picture(of) => {
+                if let Some(id) = self.pictured(of, subject) {
+                    let placed = Placed {
+                        id,
+                        description: "",
+                        decorative: true,
+                        caption: "",
+                        wide: false,
+                    };
+                    // Small, and beside the words that say what it is. The same can be there many times, and none of them moves.
+                    let look = Look {
+                        pictures: &self.look.from_plugins.pictures,
+                        sizes: ["12rem"; 2],
+                        stop: None,
+                        ..self.look
+                    };
+                    self.html.push_str(&picture_html(&placed, &look, "", Fetch::WithPage));
+                }
+            }
             Put::Cover(_) | Put::SiteHome | Put::Id | Put::ParentId => {}
             Put::SiteName => escape_all(&self.look.site.name, &mut self.html),
             Put::Setting(name) => match subject.definition.setting(name).map(|setting| &setting.kind) {
@@ -906,11 +925,22 @@ impl<'a> Writing<'a> {
         self.look.icons.find(subject.words(name))
     }
 
+    /// A picture that the element is given, if it has a file that can be shown.
+    fn pictured(&self, of: &Of, subject: Subject<'_, '_>) -> Option<Id> {
+        let id = match of {
+            Of::Given(name) => &subject.given[name],
+            Of::Item(name) => &subject.item[name],
+        };
+        let id = id.as_str()?.parse().ok()?;
+        self.look.from_plugins.pictures.file(id).map(|_| id)
+    }
+
     fn holds(&self, when: &When, subject: Subject<'_, '_>) -> bool {
         let is_so = match &when.what {
             Test::Is(name, choice) => subject.words(name) == choice,
             Test::Given(name) => says(&subject.given[name]),
             Test::Item(name) => says(&subject.item[name]),
+            Test::Pictured(of) => self.pictured(of, subject).is_some(),
             Test::Drawn(name) => self.icon(name, subject).is_some(),
             Test::File => {
                 let placed = subject.picture();

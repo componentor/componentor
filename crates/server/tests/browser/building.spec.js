@@ -5,10 +5,11 @@ import { complete } from '../../resources/dashboard/builder/complete.js';
 import { linesOf } from '../../resources/dashboard/builder/highlight.js';
 import { moveMarks } from '../../resources/dashboard/builder/marks.js';
 import { Stood } from '../../resources/dashboard/editor/stood.js';
-import { MOD, api, build, carry, element, go, hear, letGoLate, letters, on } from './building.js';
+import { MOD, api, build, carry, element, go, hear, isMac, letGoLate, letters, on } from './building.js';
 import { put } from './pictures.js';
 import { check, expect, forgetLostRequests, heading, join, PHONE, reach, test, unheard } from './support.js';
 
+const [START, END] = isMac ? ['Meta+ArrowLeft', 'Meta+ArrowRight'] : ['Home', 'End'];
 const heading1 = (text, level = 2) => element('heading', { level, text });
 const text = (words, more) => element('paragraph', { text: words, ...more });
 const section = (...inside) => element('section', { width: 'wide' }, inside);
@@ -536,13 +537,20 @@ test('on a phone, a finger chooses where a button leads', async ({ browser, brow
 
 test('what stands in the way of publishing is said, and a missing title is where the cursor goes', async ({ page, browserName, problems }) => {
   await join(page, browserName, 'administrator', 'Kari Baker');
-  const { id } = await api(page, 'POST', '/content/page', { title: '', content: { root: [section(heading1('Loaves', 1))] } });
+  const { id } = await api(page, 'POST', '/content/page', { title: '', content: { root: [section(text('We bake every morning.'))] } });
   await go(page, id);
   const toasts = page.locator('c-toasts');
   const publish = () => page.getByRole('button', { name: 'Publish', exact: true }).click();
   await publish();
-  await expect(toasts).toContainText('It needs a title with letters or numbers before it can be published.');
+  await expect(toasts).toContainText('It needs a title or a heading with letters or numbers before it can be published.');
   await expect(page.locator('.build-title')).toBeFocused();
+  // It's said where the title is too, until somebody writes one.
+  const problem = page.locator('.build-page').getByText('It needs a title');
+  await expect(problem).toBeVisible();
+  await expect(page.locator('.build-title')).toHaveAttribute('aria-invalid', 'true');
+  await page.keyboard.type('!');
+  await expect(problem).toBeHidden();
+  await expect(page.locator('.build-title')).toHaveAttribute('aria-invalid', 'false');
   for (const [status, error, says] of [
     [422, { code: 'above_unpublished' }, 'The page above this one has no address yet.'],
     [422, { code: 'in_trash' }, 'This is in the trash. Restore it first.'],
@@ -561,6 +569,105 @@ test('what stands in the way of publishing is said, and a missing title is where
   await page.locator('.build-title').fill(`Loaves ${crypto.randomUUID()}`);
   await publish();
   await expect(toasts).toContainText('It’s published');
+});
+
+test('the title is in the settings of the page too, and both fields are one', async ({ page, browserName, problems }) => {
+  const it = await build(page, browserName, { title: '', root: [section(heading1('Loaves', 1))] });
+  const [top, here] = [page.locator('.build-title'), page.locator('.build-page').getByLabel('Title', { exact: true })];
+  // An empty one looks like something to write in, and one that is written in doesn't.
+  const edge = () => top.evaluate((field) => getComputedStyle(field).borderTopColor);
+  expect(await edge()).not.toBe('rgba(0, 0, 0, 0)');
+  await here.fill('Our loaves');
+  await expect(top).toHaveValue('Our loaves');
+  await here.press('Tab');
+  await expect.poll(edge).toBe('rgba(0, 0, 0, 0)');
+  await top.click();
+  await page.keyboard.press(END);
+  await page.keyboard.type(' today');
+  await expect(here).toHaveValue('Our loaves today');
+  await expect(page.locator('[data-found-title]')).toContainText('Our loaves today');
+  const titleOf = async () => (await api(page, 'GET', `/entries/${it.id}`)).title;
+  await expect.poll(titleOf).toBe('Our loaves today');
+  await it.saved();
+  await page.keyboard.press(`${MOD}+z`);
+  await expect(top).not.toHaveValue('Our loaves today');
+  expect(await here.inputValue()).toBe(await top.inputValue());
+  await here.fill('Our loaves today');
+  await it.saved();
+  // What somebody else makes of it comes in both, and the cursor stays where it was.
+  await here.press(START);
+  const { version } = await api(page, 'GET', `/entries/${it.id}`);
+  await api(page, 'POST', `/entries/${it.id}/edits`, { version, edits: [{ do: 'set_title', title: 'Our loaves tomorrow' }] });
+  await expect(here).toHaveValue('Our loaves tomorrow');
+  await expect(top).toHaveValue('Our loaves tomorrow');
+  await page.keyboard.type('Eat ');
+  await expect(here).toHaveValue('Eat Our loaves tomorrow');
+  await it.saved();
+  await expect.poll(titleOf).toBe('Eat Our loaves tomorrow');
+  // What can't be sent is kept in the browser, whichever field it's from.
+  await page.route('**/api/v1/entries/*/edits', (route) => route.abort());
+  await here.fill('Kept here');
+  await expect(page.locator('[data-save]')).not.toHaveAttribute('data-save', /^sav/);
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.unroute('**/api/v1/entries/*/edits');
+  await page.reload();
+  await expect(here).toHaveValue('Kept here');
+  await expect(top).toHaveValue('Kept here');
+  await expect.poll(titleOf).toBe('Kept here');
+  forgetLostRequests(problems);
+});
+
+test('without a title a page is called what its first heading says, and whoever makes it sees that', async ({ page, browserName }) => {
+  const name = `Loaves ${crypto.randomUUID().slice(0, 8)}`;
+  const it = await build(page, browserName, { title: '', slug: null, root: [section(text('We bake every morning.'), heading1('Bread'))] });
+  const [top, here] = [page.locator('.build-title'), page.locator('.build-page').getByLabel('Title', { exact: true })];
+  const looks = page.locator('[data-found-title]');
+  for (const field of [top, here]) await expect(field).toHaveAttribute('placeholder', 'Bread');
+  // It's on the page already, so nothing says it again above it.
+  const above = it.canvas.locator('article > h1');
+  await expect(above).toHaveCount(0);
+  await it.canvas.locator('h2').dblclick();
+  await page.keyboard.press(`${MOD}+a`);
+  await page.keyboard.type(name);
+  for (const field of [top, here]) await expect(field).toHaveAttribute('placeholder', name);
+  await expect(looks).toHaveText(new RegExp(`^${name} · `));
+  await check(page, 'title-hint', { widths: [1440, PHONE.width] });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // A title counts more, and when it's gone the heading is there again.
+  await top.fill('Our bread');
+  await expect(above).toHaveText('Our bread');
+  await expect(looks).toHaveText(/^Our bread · /);
+  await top.fill('');
+  await expect(above).toHaveCount(0);
+  await expect(looks).toHaveText(new RegExp(`^${name} · `));
+  await it.saved();
+  await page.getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(page.locator('c-toasts')).toContainText('It’s published');
+  const { slug, title } = await api(page, 'GET', `/entries/${it.id}`);
+  expect([slug, title]).toEqual([name.toLowerCase().replace(' ', '-'), '']);
+  await page.goto(`/${slug}`);
+  await expect(page).toHaveTitle(new RegExp(`^${name} · `));
+  await expect(page.locator('h1')).toHaveText(name);
+  await expect(page.locator('h1')).toHaveClass('unseen');
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: PHONE });
+  test('a title that is missing is where whoever publishes comes to', async ({ page, browserName }) => {
+    await join(page, browserName, 'administrator', 'Kari Baker');
+    const { id } = await api(page, 'POST', '/content/page', { title: '', content: { root: [section(text('We bake every morning.'))] } });
+    await go(page, id);
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await expect(page.locator('.build-page').getByLabel('Title', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Publish', exact: true }).click();
+    await expect(page.locator('c-toasts')).toContainText('It needs a title');
+    await expect(page.locator('.build-title')).toBeFocused();
+    await expect(page.locator('.build-title')).toBeInViewport({ ratio: 1 });
+    await check(page, 'title-missing', { widths: [PHONE.width] });
+    await page.locator('.build-title').fill(`Loaves ${id}`);
+    await page.getByRole('button', { name: 'Publish', exact: true }).click();
+    await expect(page.locator('c-toasts')).toContainText('It’s published');
+  });
 });
 
 test('what others change arrives while somebody writes, and nobody loses a word', async ({ page, browserName }) => {

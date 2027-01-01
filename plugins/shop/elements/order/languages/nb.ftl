@@ -1,0 +1,15 @@
+name = Ordren din
+description = Én ordre, for kunden som har lenken til den. Butikken har en side med den fra før.
+thanks = Takk for bestillingen!
+waits = Denne ordren venter på betaling
+waits-help = Betal for å fullføre ordren. Har du alt betalt, trykker du på knappen, så ser vi etter igjen.
+pay = Betal nå
+check = Jeg har betalt
+again = Prøv å betale igjen
+number = Ordre
+date = Dato
+status = Tilstand
+payment = Betaling
+billing = Adresse
+shipping = Sendes til
+gone = Det er ingen ordre her. Åpne lenken i e-posten du fikk.

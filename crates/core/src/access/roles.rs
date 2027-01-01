@@ -145,34 +145,47 @@ pub fn for_type(role: &str, post_type: &str) -> Vec<String> {
     verbs.iter().map(|verb| capability(verb, post_type)).collect()
 }
 
-/// Give a new site the built-in roles, with what they may do with posts and pages. Returns their ids, in the
-/// order of [`BUILT_IN`].
+/// Give a new site the built-in roles, with what they may do with posts, pages and the content types that it has already: a plugin
+/// can bring some before anybody has set up the site. Returns their ids, in the order of [`BUILT_IN`].
 ///
 /// # Errors
 ///
-/// Returns an error when the random source fails. A site that has them already refuses the changeset.
-pub fn install<C: Clock, R: Rng>(builder: &mut ChangeSetBuilder<'_, C, R>) -> Result<Vec<Id>> {
+/// Returns an error when storage or the random source fails. A site that has them already refuses the changeset.
+pub async fn install<S: Storage, C: Clock, R: Rng>(
+    storage: &S,
+    builder: &mut ChangeSetBuilder<'_, C, R>,
+) -> Result<Vec<Id>> {
+    let mut types: BTreeSet<String> = post_type::BUILT_IN
+        .iter()
+        .map(|(name, ..)| (*name).to_owned())
+        .collect();
+    for record in all(storage, Query::new(Kind::PostType)).await? {
+        types.insert(text(&record, "name")?);
+    }
     let mut ids = Vec::new();
+    // All the roles before what they may do, so that storage can write each of the two at once.
     for (name, label) in BUILT_IN {
         let id = builder.new_id()?;
         let role = Record::new(Kind::Role, id)
             .with("name", Scalar::Text(name.into()))
             .with("label", Scalar::Text(label.into()));
         builder.insert(role)?;
+        ids.push(id);
+    }
+    for ((name, _), id) in BUILT_IN.into_iter().zip(ids.iter().copied()) {
         for capability in general(name) {
             grant(builder, id, (*capability).to_owned())?;
         }
-        for (post_type, ..) in post_type::BUILT_IN {
+        for post_type in &types {
             for capability in for_type(name, post_type) {
                 grant(builder, id, capability)?;
             }
         }
-        ids.push(id);
     }
     Ok(ids)
 }
 
-/// Let the built-in roles work with a new post type as they do with posts.
+/// Let the built-in roles work with a post type as they do with posts. What they may already stays.
 ///
 /// # Errors
 ///
@@ -182,9 +195,9 @@ pub async fn add_type<S: Storage, C: Clock, R: Rng>(
     builder: &mut ChangeSetBuilder<'_, C, R>,
     post_type: &str,
 ) -> Result<()> {
-    for role in all(storage, Query::new(Kind::Role)).await? {
-        if let Some(Scalar::Text(name)) = role.get("name") {
-            for capability in for_type(name, post_type) {
+    for role in list(storage).await? {
+        for capability in for_type(&role.name, post_type) {
+            if !role.capabilities.contains(&capability) {
                 grant(builder, role.id, capability)?;
             }
         }

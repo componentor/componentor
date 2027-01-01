@@ -1,0 +1,10 @@
+name = Cart
+description = What a visitor has in the cart, with how many, coupons and the way to the checkout. The shop has a page with it already. Use this for a page of your own.
+empty = The cart is empty.
+quantity = How many
+update = Update
+update-of = Update how many of
+remove = Remove
+coupon = Coupon
+use = Use it
+checkout = Go to the checkout

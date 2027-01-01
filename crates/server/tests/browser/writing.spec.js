@@ -136,7 +136,7 @@ test('without a title it isn’t published, and the cursor is where the title go
   await join(page, browserName, 'editor', 'Tove Title');
   await open(page, { title: '', root: [paragraph('We bake every morning.')] });
   await press(page, 'Publish');
-  await notice(page).toContainText('It needs a title with letters or numbers before it can be published.');
+  await notice(page).toContainText('It needs a title or a heading with letters or numbers before it can be published.');
   await ready(page);
   await expect(page.getByRole('textbox', { name: 'Title' })).toBeFocused();
   await page.keyboard.type(`Bread ${crypto.randomUUID().slice(0, 8)}`);
@@ -1282,13 +1282,14 @@ async function openToClose(page, entry, { takesOver = true } = {}) {
   // It never hears that another window is closed. The first lock is the one for its own words.
   if (!takesOver) {
     await window.addInitScript(() => {
-      const { locks } = navigator;
-      const ask = locks?.request.bind(locks);
+      // On the class: WebKit throws `navigator.locks` away when nobody holds it and makes a new one, without what was put on it.
+      const { prototype } = globalThis.LockManager ?? {};
+      const ask = prototype?.request;
       let isFirst = true;
-      if (ask) locks.request = (...all) => {
+      if (ask) prototype.request = function (...all) {
         if (!isFirst) return new Promise(() => {});
         isFirst = false;
-        return ask(...all);
+        return ask.apply(this, all);
       };
     });
   }

@@ -14,3 +14,13 @@ use crate::{Error, ask};
 pub fn is_signed(public_key: &str, text: &str, signature: &str) -> Result<bool, Error> {
     ask(&json!({ "ask": "signed", "public_key": public_key, "text": text, "signature": signature }))
 }
+
+/// Whether somebody who knows a secret made `signature` for `text`: HMAC with SHA-256, in hexadecimal. `key` is the name of a
+/// setting of the kind `secret` with `"checks": true`. The plugin never sees the secret itself.
+///
+/// # Errors
+///
+/// When `plugin.json` has no such secret, or nobody has typed it.
+pub fn is_signed_with(key: &str, text: &str, signature: &str) -> Result<bool, Error> {
+    ask(&json!({ "ask": "signed-with", "key": key, "text": text, "signature": signature }))
+}

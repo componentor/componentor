@@ -47,9 +47,9 @@
 <!-- always -->
 
 ## In use on componentor.com
-- Accounts with Google or GitHub sign-in, an optional second step, passkeys, and organizations
+- Accounts with Google, GitHub or Apple sign-in, an optional second step, passkeys, and organizations
 - Reserving a site name
-- Connections use the hybrid post-quantum key exchange X25519MLKEM768 (X25519 with ML-KEM-768, FIPS 203) when the browser supports it, so that traffic recorded today is harder to open with a future quantum computer
+- Connections use the hybrid post-quantum key exchange X25519MLKEM768 (X25519 with ML-KEM-768, FIPS 203) when the browser supports it, so that traffic recorded today is harder to open with a future quantum computer. Sign-in with other services relies on the providers' and devices' own cryptography, which is outside Componentor's control
 <!-- before 0.6.0 -->
 
 ## Being built now
@@ -63,7 +63,6 @@
 - An importer for bringing an existing site along
 - Every dashboard action also available to AI tools
 - Translation built into the core: by AI, by hand, or by AI and then checked by a person, with outdated translations found automatically
-- Sign-in to componentor.com with Apple too. Sign-in with other services relies on the providers' and devices' own cryptography, which is outside Componentor's control
 - Algorithms that can be replaced when better ones arrive
 - A marketplace for plugins and element packs
 <!-- before 0.3.0 -->

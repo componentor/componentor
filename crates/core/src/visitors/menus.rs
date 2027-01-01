@@ -51,8 +51,9 @@ pub struct Target {
     pub new_tab: bool,
 }
 
-/// The entries that items lead to in one language, by their translation groups: title and address.
-type Found = BTreeMap<Id, (String, String)>;
+/// The entries that items lead to in one language, by their translation groups: what each is called and its address. The front page
+/// has no name here when it has no title.
+type Found = BTreeMap<Id, (Option<String>, String)>;
 
 /// What each location shows, before anyone looks at it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -144,7 +145,7 @@ impl<S: Storage> Visitors<'_, S> {
                     if let Usual::Pages(limit) = location.usual {
                         let pages = self.pages(tag, limit).await?.into_iter();
                         let link = |(name, address)| Link {
-                            name: Some(name),
+                            name,
                             to: Some(Target {
                                 address,
                                 is_ours: true,
@@ -256,9 +257,14 @@ impl<S: Storage> Visitors<'_, S> {
         let columns = ["type", "title", "slug", "parent_id", "translation_group"];
         let rows = self.storage.rows(&query, &columns).await?;
         let places = rows.iter().map(|row| Spot::of(row, tag.clone())).collect();
-        for (row, address) in rows.iter().zip(self.addresses(places).await?) {
-            if let (Some(address), Some(group)) = (address, row.id_in("translation_group")) {
-                found.insert(group, (row.text("title").unwrap_or_default().to_owned(), address));
+        let addresses = self.addresses(places).await?;
+        let there = rows.iter().zip(&addresses);
+        let there: Vec<_> = there
+            .filter_map(|(row, address)| Some((row, address.as_deref()?)))
+            .collect();
+        for ((row, address), name) in there.iter().zip(self.names(there.iter().copied()).await?) {
+            if let Some(group) = row.id_in("translation_group") {
+                found.insert(group, (name, (*address).to_owned()));
             }
         }
         Ok(found)
@@ -285,7 +291,7 @@ impl<S: Storage> Visitors<'_, S> {
             let link = match &item.to {
                 Goes::Entry(group) => found
                     .get(group)
-                    .map(|(title, address)| (own.or_else(|| Some(title.clone())), target(address, true))),
+                    .map(|(name, address)| (own.or_else(|| name.clone()), target(address, true))),
                 Goes::Front => self.front(tag).map(|address| (own, target(&address, true))),
                 // It was checked when it was written here. What came with a restore or an import wasn't.
                 Goes::Address(address) if !is_link(address) => None,

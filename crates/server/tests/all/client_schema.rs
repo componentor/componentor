@@ -25,7 +25,7 @@ const ROWS: &str = "INSERT INTO change_log_head (id, seq) VALUES (1, 0);\n";
 /// The tables that no client has: how people and AI tools get in to this server and how
 /// much they do there, what this server sends to componentor.com, what waits for a newer version, and those that keep track of
 /// migrations and tests.
-const ONLY_HERE: [&str; 35] = [
+const ONLY_HERE: [&str; 36] = [
     "amounts",
     "audit_log",
     "changes_for_later",
@@ -46,6 +46,7 @@ const ONLY_HERE: [&str; 35] = [
     "package_sets",
     "package_settings",
     "package_tables",
+    "package_times",
     "package_given",
     "package_stamps",
     "package_versions",

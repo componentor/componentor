@@ -5,6 +5,7 @@ use componentor_accounts::people::TRIES;
 use componentor_core::access::AI_MAY_PUBLISH;
 use componentor_core::access::roles::MANAGE_OPTIONS;
 use componentor_core::access::users::Standing;
+use componentor_core::content::front_page::SITE_TITLE as TITLE;
 use componentor_core::ports::Storage;
 use componentor_core::{Actor, Error, Kind, Query, Record, Result, Scalar};
 use componentor_store_laravel::LaravelStore;
@@ -12,9 +13,6 @@ use laravel::db;
 use serde_json::Value;
 
 use crate::changes::{self, Changes, id, retry};
-
-/// The option that holds the site's title.
-const TITLE: &str = "site_title";
 
 /// The site's title. Empty before it's set up.
 pub async fn title() -> Result<String> {

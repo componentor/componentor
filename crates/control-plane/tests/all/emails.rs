@@ -622,12 +622,17 @@ async fn a_supplier_that_is_down_is_tried_for_three_days(app: Application) {
         .unwrap();
     let began = laravel::now().timestamp();
     let mut minutes = Vec::new();
-    for _ in 0..(3 * 24 * 60 + 10) {
+    loop {
+        let minute = laravel::now().timestamp().duration_since(began).as_mins();
+        if minute >= 3 * 24 * 60 + 10 {
+            break;
+        }
         send_due().await.unwrap();
         if mailbox.tries() > 0 {
-            minutes.push(laravel::now().timestamp().duration_since(began).as_mins());
+            minutes.push(minute);
         }
-        app.travel(1.minutes());
+        // Every minute while it matters which one it is.
+        app.travel(if minute < 840 { 1.minutes() } else { 10.minutes() });
     }
     let first: Vec<_> = minutes.iter().take(9).copied().collect();
     assert_eq!(first, [0, 1, 6, 21, 51, 111, 231, 471, 831]);

@@ -15,6 +15,7 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
 use componentor_accounts::session::now;
+use componentor_core::content::media;
 use componentor_core::page::{Elements, FromPlugins, Wanted};
 use componentor_core::ports::Seq;
 use componentor_plugin_host::Failed;
@@ -22,15 +23,17 @@ use componentor_plugin_host::limits::Purpose;
 use componentor_plugin_package::Brought;
 use componentor_plugin_sdk::elements::{Asked, Element};
 use componentor_plugin_sdk::hooks::Entry;
+use componentor_store_laravel::LaravelStore;
 use futures_util::future::join_all;
 use laravel::db::{self, FromRow, col, values};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
+use super::remembered::Known;
 use super::set::{How, Ready, Set};
 use super::store;
-use crate::http::handlers::visitors::Asks;
+use crate::http::handlers::visitors::{Asks, MadeFor};
 
 /// So long an answer is good that comes from elsewhere, when the plugin says nothing.
 const USUALLY: u32 = 300;
@@ -134,8 +137,8 @@ pub struct Opened<'a> {
 #[derive(Debug, Default)]
 pub struct Got {
     pub given: FromPlugins,
-    /// Whether something on it is only for this visitor.
-    pub is_for_one: bool,
+    /// Who gets the same.
+    pub made_for: MadeFor,
 }
 
 /// An element with what is known about how to give it something.
@@ -148,6 +151,8 @@ struct One<'a> {
     brought: Brought,
     function: String,
     id: String,
+    /// What the plugin calls whoever has opened the page, when it knows them.
+    key: Option<String>,
 }
 
 impl One<'_> {
@@ -235,6 +240,17 @@ pub async fn give(mut opened: Opened<'_>) -> laravel::Result<Got> {
         let Some((brought, function)) = own.and_then(|own| own.gives(&wanted.ty, wanted.version)) else {
             continue;
         };
+        let known = plugin
+            .zip(opened.asks.headers)
+            .filter(|_| brought.each_visitor || brought.remembers);
+        let key = known.and_then(|(plugin, headers)| Some(Known::read(plugin, headers)?.key()));
+        let made_for = match (brought.each_visitor, brought.remembers) {
+            (true, _) => MadeFor::OneUser,
+            (_, true) if key.is_some() => MadeFor::OneUser,
+            // Whoever is remembered from tomorrow on gets another page here then.
+            (_, true) => MadeFor::Visitors,
+            _ => MadeFor::Everyone,
+        };
         let entry = opened.asks.entry_for(&wanted.about, opened.language);
         // Everything that the function gets, so an answer to anything else is another one.
         let about = json!([wanted.ty, wanted.version, wanted.props, opened.language, entry]);
@@ -246,26 +262,33 @@ pub async fn give(mut opened: Opened<'_>) -> laravel::Result<Got> {
             plugin,
             entry,
             wanted,
+            key,
         };
-        if one.brought.each_visitor {
+        got.made_for = got.made_for.max(made_for);
+        if made_for == MadeFor::OneUser {
             each.push(one);
         } else {
             kept.push(one);
         }
     }
-    got.is_for_one = !each.is_empty();
     let own = join_all(each.iter().map(|one| async {
         let answer = ask(one.plugin?, one, &opened, Purpose::Visitor).await;
-        Some((one.wanted.key.clone(), answer?.0))
+        Some((&one.wanted, answer?.0))
     }));
-    let (own, kept) = tokio::join!(own, give_kept(kept, &opened));
-    for (key, given) in own.into_iter().flatten().chain(kept?) {
-        got.given.put(key, given);
+    let (own, kept) = tokio::join!(own, give_kept(&kept, &opened));
+    let mut pictures = Vec::new();
+    for (Wanted { key, ty, version, .. }, given) in own.into_iter().flatten().chain(kept?) {
+        pictures.extend(opened.elements.pictures_given(ty, *version, &given));
+        got.given.put(key.clone(), given);
+    }
+    // They aren't kept with the answer: one that somebody replaces or deletes is another one here at once.
+    if !pictures.is_empty() {
+        got.given.pictures = media::with_ids(&LaravelStore::new(), pictures).await?;
     }
     Ok(got)
 }
 
-async fn give_kept(all: Vec<One<'_>>, opened: &Opened<'_>) -> laravel::Result<Vec<(String, Value)>> {
+async fn give_kept<'a>(all: &'a [One<'_>], opened: &Opened<'_>) -> laravel::Result<Vec<(&'a Wanted, Value)>> {
     if all.is_empty() {
         return Ok(Vec::new());
     }
@@ -273,7 +296,7 @@ async fn give_kept(all: Vec<One<'_>>, opened: &Opened<'_>) -> laravel::Result<Ve
     let rows = rows(all.iter().map(|one| one.id.clone()).collect()).await?;
     let mut now = Now::read(&slugs).await?;
     let mut found = Vec::new();
-    for one in &all {
+    for one in all {
         let row = rows.get(&one.id);
         let content = row.and_then(|row| read(one, opened.elements, &row.content));
         let is = match (row, &content) {
@@ -300,7 +323,7 @@ async fn give_kept(all: Vec<One<'_>>, opened: &Opened<'_>) -> laravel::Result<Ve
             }
             Is::Wrong => make(one.plugin?, one, opened, now).await?,
         };
-        Some((one.wanted.key.clone(), given))
+        Some((&one.wanted, given))
     });
     Ok(join_all(made).await.into_iter().flatten().collect())
 }
@@ -350,6 +373,7 @@ fn input(one: &One<'_>, opened: &Opened<'_>) -> Asked {
         language: opened.language.to_owned(),
         entry: one.entry.clone(),
         query: query.into_owned().collect(),
+        key: one.key.clone(),
     }
 }
 
@@ -357,7 +381,7 @@ fn input(one: &One<'_>, opened: &Opened<'_>) -> Asked {
 async fn ask(plugin: &Ready, one: &One<'_>, opened: &Opened<'_>, purpose: Purpose) -> Option<(Value, Value, What)> {
     let how = How {
         // Whoever opens the page has written the query, and whoever builds one can try anything. Neither may pause a plugin.
-        is_strangers: one.brought.each_visitor || !opened.asks.is_public,
+        is_strangers: one.brought.each_visitor || one.key.is_some() || !opened.asks.is_public,
         ..How::new(purpose)
     };
     ask_for(plugin, one, opened.elements, &input(one, opened), how).await
@@ -462,6 +486,7 @@ fn make_soon(plugin: &Arc<Ready>, one: &One<'_>, opened: &Opened<'_>) {
         brought: one.brought.clone(),
         function: one.function.clone(),
         id: one.id.clone(),
+        key: None,
     };
     let work = async move {
         let turn = turn(&one.id);

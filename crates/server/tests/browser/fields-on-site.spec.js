@@ -139,6 +139,38 @@ test('fields are dragged, pressed and brought with the keys, and a list takes wh
   await expect(canvas.locator('.c-rows > ol').first()).toBeVisible();
 });
 
+test('a press in the panel counts, also when the page reads what the site has in the middle of it', async ({ page, browserName }) => {
+  const { name } = await open(page, browserName);
+  const { canvas, tile, panel } = await empty(page, name, [element('heading', { text: 'Tour', level: 3 })]);
+  await canvas.locator('h3').first().click();
+  await tile('Days').focus();
+  await page.keyboard.press('Enter');
+  await expect(panel.getByLabel('Which list', { exact: true })).toHaveValue('field.days');
+  // The page says when it has read what the design is.
+  await page.evaluate(() => {
+    const { fetch } = window;
+    window.isRead = new Promise((done) => {
+      window.fetch = async (...asked) => {
+        const answer = await fetch(...asked);
+        if (!String(asked[0]).endsWith('/design')) return answer;
+        const json = answer.json.bind(answer);
+        answer.json = () => json().finally(() => setTimeout(done));
+        return answer;
+      };
+    });
+  });
+  const asked = new Promise((done) => { page.route('**/api/v1/design', done, { times: 1 }); });
+  // Something can have been missed, such as when a new type gives everybody more to do. Then all of it is read once more.
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('live', { detail: { name: 'end', why: 'rights' }, cancelable: true })));
+  const route = await asked;
+  await panel.getByText('Numbers', { exact: true }).hover();
+  await page.mouse.down();
+  await route.continue();
+  await page.evaluate(() => window.isRead);
+  await page.mouse.up();
+  await expect(canvas.locator('.c-rows > ol').first()).toBeVisible();
+});
+
 test('on a phone, a field is put in from the window below', async ({ page, browserName }) => {
   const { name } = await open(page, browserName);
   const { canvas, tile, saved, stored } = await empty(page, name, [element('heading', { text: 'Tour', level: 3 })]);

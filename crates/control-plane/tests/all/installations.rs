@@ -8,6 +8,8 @@ use crate::support::providers::{ANN, Browser, honest};
 use crate::support::staff::{CY, staff};
 use crate::support::stand_in::SETTINGS;
 use app::installations::{self, CALLS, LONGEST, NEW, Numbers};
+use app::rate_limits;
+use componentor_accounts::testing::tries;
 use laravel::db::{self, col, values};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
@@ -215,9 +217,10 @@ async fn one_address_can_not_make_up_many_and_is_not_stored(app: Application) {
     assert_eq!(send(&app, [192, 0, 2, 2], body(new + 2, "0.1.0")).await.status(), 200);
     assert_eq!(numbers().await.known, new + 1);
     // Until there are too many calls altogether.
-    for _ in new + 2..CALLS.tries {
-        assert_eq!(send(&app, HOME, body(1, "0.1.0")).await.status(), 200);
-    }
+    let ip = std::net::IpAddr::from(HOME);
+    tries::have_been(CALLS, ip, CALLS.tries - (new + 3)).await.unwrap();
+    assert_eq!(rate_limits::is_reached(CALLS, ip).await.unwrap(), None);
+    assert_eq!(send(&app, HOME, body(1, "0.1.0")).await.status(), 200);
     let more = send(&app, HOME, body(1, "0.3.0")).await;
     assert_eq!(more.text(), r#"{"newest":"0.2.0"}"#);
     assert_eq!(numbers().await.versions.len(), 1, "it wasn't counted");
@@ -229,7 +232,7 @@ async fn one_address_can_not_make_up_many_and_is_not_stored(app: Application) {
     }
     // And even the hashes are gone after a day.
     app.travel(25.hours());
-    app::rate_limits::clean_up().await.unwrap();
+    rate_limits::clean_up().await.unwrap();
     assert_eq!(db::table("rate_limits").count().await.unwrap(), 0);
 }
 
@@ -262,9 +265,13 @@ async fn a_flood_costs_the_database_nothing(app: Application) {
         counter.fetch_add(1, Ordering::Relaxed);
     });
     let flood = async |ip: [u8; 4]| {
-        for number in 0..=CALLS.tries {
-            send(&app, ip, body(number % 7, "0.1.0")).await.assert_ok();
+        for number in 0..7 {
+            send(&app, ip, body(number, "0.1.0")).await.assert_ok();
         }
+        tries::have_been(CALLS, std::net::IpAddr::from(ip), CALLS.tries - 7)
+            .await
+            .unwrap();
+        send(&app, ip, body(0, "0.1.0")).await.assert_ok();
         let before = asked.load(Ordering::Relaxed);
         for number in 0..20 {
             let answer = send(&app, ip, body(1_000 + number, "0.1.0")).await;

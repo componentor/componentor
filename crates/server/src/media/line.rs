@@ -49,7 +49,7 @@ impl Whose {
     #[must_use]
     pub fn of(caller: &Caller) -> Self {
         match caller.through {
-            Through::Dashboard | Through::Program(_) => Self::Person(uuid(caller.user)),
+            Through::Dashboard | Through::Program(_) | Through::Plugin { .. } => Self::Person(uuid(caller.user)),
             Through::Ai(_) => Self::Tools(uuid(caller.user)),
         }
     }

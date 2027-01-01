@@ -250,7 +250,7 @@ impl Upload {
         let path = self.key.file(ORIGINAL)?;
         let longest = match self.caller.through {
             Through::Ai(_) => LONGEST_FOR_TOOLS,
-            Through::Dashboard | Through::Program(_) => LONGEST,
+            Through::Dashboard | Through::Program(_) | Through::Plugin { .. } => LONGEST,
         };
         let written = tokio::time::timeout(longest, self.files.receive(&path, stream)).await;
         drop(over);

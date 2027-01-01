@@ -27,15 +27,21 @@ export function drawing(path) {
 
 /** A button with a section in it that is made already. */
 export function sectionTile(section, { sample, look, isPart }) {
-  const shot = make('span', 'build-shot');
+  const shot = make('span', isPart ? 'build-shot is-low' : 'build-shot');
   const tile = make('button', 'build-section', shot, make('span', '', section.label));
   tile.type = 'button';
   tile.dataset.section = section.name;
-  // Only those that somebody comes to are drawn.
+  const drawn = () => draw(shot, { ...sample({ text: section.text, is_ready: section.is_ready }), look, width: WINDOW, isPart });
+  // A header is as high as it is, and that's known when it's drawn. There are few of them, so they're drawn at once.
+  if (isPart) {
+    drawn();
+    return tile;
+  }
+  // The others have the same height before and after. Only those that somebody comes to are drawn.
   const seen = new IntersectionObserver(([{ isIntersecting }]) => {
     if (!isIntersecting) return;
     seen.disconnect();
-    draw(shot, { ...sample({ text: section.text, is_ready: section.is_ready }), look, width: WINDOW, isPart });
+    drawn();
   });
   seen.observe(tile);
   return tile;

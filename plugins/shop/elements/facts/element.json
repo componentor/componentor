@@ -1,0 +1,44 @@
+{
+  "type": "shop/facts",
+  "version": 1,
+  "group": "basic",
+  "icon": "M4 6h6M13 6h7M4 12h6M13 12h7M4 18h6M13 18h7",
+  "styles": [
+    "typography",
+    "margin",
+    "size",
+    "place"
+  ],
+  "given": {
+    "facts": {
+      "name": "text",
+      "text": "text"
+    }
+  },
+  "example": {
+    "given": {
+      "facts": [
+        {
+          "name": {
+            "en": "Color",
+            "nb": "Farge"
+          },
+          "text": {
+            "en": "Red, Blue",
+            "nb": "Rød, Blå"
+          }
+        },
+        {
+          "name": {
+            "en": "Weight",
+            "nb": "Vekt"
+          },
+          "text": {
+            "en": "0.5 kg",
+            "nb": "0,5 kg"
+          }
+        }
+      ]
+    }
+  }
+}

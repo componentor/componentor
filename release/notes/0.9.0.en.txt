@@ -1,0 +1,11 @@
+Componentor can now run a shop. You write products like everything else on the site, and visitors put them in a cart, pay and get an email.
+
+- The shop is a plugin that comes with Componentor. It's free, and it's off until you turn it on under Plugins.
+- A product has prices, pictures, stock and variations such as sizes and colors. A new price is a draft until you publish it, just like a new text.
+- The cart, the checkout, coupons, taxes and shipping are there from the start. The parts of the shop are elements in the page builder, so it looks like the rest of your site.
+- People can pay on invoice. With the plugin for Stripe you can try how paying by card works, with Stripe's keys for testing. Real card payments come in a later version. No payment is on until you set it up.
+- You choose the pages for your terms of sale and for returns. The checkout and the emails about an order link to them.
+- Orders are in a list of their own, with stock, refunds and notes. The shop is in the API too, with the names and fields that developers know.
+- The title of a page is easy to find in the page builder. A page without one is called what its first heading says, in the browser tab, in search engines and in menus.
+- You can choose a front page before it's published, and it needs no title and no address. Visitors see your newest posts until it's ready.
+- If you install new versions by hand, the three newest are kept now, and not every one.

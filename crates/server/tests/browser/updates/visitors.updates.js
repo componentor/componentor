@@ -70,13 +70,13 @@ for (const [index, kind] of ALL.entries()) {
     const port = PORTS + 700 + index * 10;
     const folder = empty(join(work, `visitors-${kind}`));
     const github = await serve(folder, port + 5);
-    const site = download('0.8.0', { from: github.address, port });
+    const site = download('0.9.0', { from: github.address, port });
     const release = (version, more) => {
       cpSync(join(work, 'files', `v${version}`), join(folder, `v${version}`), { recursive: true });
       sign(folder, version, more);
     };
-    release('0.8.1');
-    release('0.9.0', { database: '0.9.0' });
+    release('0.9.1');
+    release('0.10.0', { database: '0.10.0' });
     const server = kind === 'sqlite' ? null : await database(kind);
     if (server) {
       site.settings({ DATABASE_URL: server.url, MIGRATE_ON_START: 'true', APP_KEY: `base64:${randomBytes(32).toString('base64')}`, APP_BASE_PATH: join(site.home, 'Componentor'), APP_URL: `http://localhost:${port}`, DB_CONNECTION: 'default' });
@@ -125,21 +125,21 @@ for (const [index, kind] of ALL.entries()) {
         const { pages } = visitors.counts;
         await expect.poll(() => visitors.counts.pages, { timeout: 120_000 }).toBeGreaterThan(pages + 200);
       };
-      await change('0.8.1', 'update', '0.8.1');
-      await change('0.9.0', 'update', '--copy-exists');
-      await change('0.8.1', 'rollback', '--copy-exists');
-      await change('0.9.0', 'update', '--copy-exists');
+      await change('0.9.1', 'update', '0.9.1');
+      await change('0.10.0', 'update', '--copy-exists');
+      await change('0.9.1', 'rollback', '--copy-exists');
+      await change('0.10.0', 'update', '--copy-exists');
 
       // One that answers with errors never gets a visitor.
-      const program = join(site.programs, '0.9.9/componentor-server');
-      mkdirSync(join(site.programs, '0.9.9'), { recursive: true });
+      const program = join(site.programs, '0.10.9/componentor-server');
+      mkdirSync(join(site.programs, '0.10.9'), { recursive: true });
       writeFileSync(program, `#!/bin/sh\n${NO(port + 6)}\n`);
       chmodSync(program, 0o755);
       const state = site.state();
-      state.versions.push({ version: '0.9.9', sha256: createHash('sha256').update(readFileSync(program)).digest('hex') });
-      state.switch = { id: crypto.randomUUID(), from: '0.9.0', to: '0.9.9', step: 'planned', by_hand: true, migrates: false, undo: false, beside: true };
+      state.versions.push({ version: '0.10.9', sha256: createHash('sha256').update(readFileSync(program)).digest('hex') });
+      state.switch = { id: crypto.randomUUID(), from: '0.10.0', to: '0.10.9', step: 'planned', by_hand: true, migrates: false, undo: false, beside: true };
       writeFileSync(join(site.programs, 'state.json'), JSON.stringify(state));
-      await expect.poll(() => { const { last, switch: now } = site.state(); return !now && [last.to, last.worked, last.why?.what]; }, { timeout: 120_000 }).toEqual(['0.9.9', false, 'bad_answer']);
+      await expect.poll(() => { const { last, switch: now } = site.state(); return !now && [last.to, last.worked, last.why?.what]; }, { timeout: 120_000 }).toEqual(['0.10.9', false, 'bad_answer']);
 
       // Everything that was made is heard about, by the one who listens all the time.
       const { length } = visitors.made;

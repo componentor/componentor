@@ -76,6 +76,7 @@ fn row(visit: &Visit, one: &Connection, person: Option<String>) -> laravel::Resu
         (may.trash, "right-trash-short"),
         (may.upload, "right-upload-short"),
         (may.templates, "right-templates-short"),
+        (may.plugins, "right-plugins-short"),
         (may.types, "right-types-short"),
         (may.publish, "right-publish-short"),
     ] {
@@ -216,7 +217,7 @@ async fn show(Params(id): Params<Uuid>, session: Session, request: Request) -> l
     };
     let data = data! {
         it => row(&visit, &connection, None)?, tool => connection.tool,
-        rights => switches(connection.may()), can => switches(can_give(person).await?),
+        rights => switches(connection.may()), can => switches(can_give(person, connection.door()).await?), for_api => connection.is_for_api,
         may_change_site => person.access.has(MANAGE_OPTIONS),
     };
     visit.page("connection", data).await
@@ -231,7 +232,10 @@ async fn change(Params(id): Params<Uuid>, session: Session, request: Request) ->
         return confirm_first(&page_of(id));
     }
     let form: Rights = visit.request.parse()?;
-    let may = form.given(can_give(person).await?);
+    let Some(connection) = connections::get(id).await? else {
+        return visit.missing().await;
+    };
+    let may = form.given(can_give(person, connection.door()).await?);
     if connections::change(visit.by(person.id), id, may).await? {
         visit.say("saved")?;
         go(&page_of(id))

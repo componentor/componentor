@@ -1,11 +1,13 @@
 //! Connecting an AI tool, and everything that someone who shouldn't could try (record 0006, Decisions 11 to 14, 21
 //! and 26).
 
+use app::connections::addresses::Door;
 use app::connections::requests::LONGEST;
 use app::connections::{self, limits};
 use app::people::links;
-use componentor_accounts::rate_limits::{self, Who};
+use componentor_accounts::rate_limits::Who;
 use componentor_accounts::testing::copies::with_two_copies;
+use componentor_accounts::testing::tries;
 use laravel::db::{self, col, values};
 use laravel::testing::prelude::*;
 use laravel::time::{Timestamp, ToSpan};
@@ -383,7 +385,7 @@ async fn a_connection_that_was_just_used_goes_on_before_that_is_written() {
         };
         let began = last_used().await;
         let find = async || {
-            one.scope(async || connections::with_token(&tool.access).await.unwrap())
+            one.scope(async || connections::with_token(&tool.access, Door::Mcp).await.unwrap())
                 .await
         };
         let written = two.scope(async || {
@@ -670,7 +672,7 @@ async fn a_token_counts_only_in_its_header(app: Application) {
     let expired = app.post("/mcp").json(json!({})).token("componentor_access_0").await;
     assert_eq!(expired.status(), 401);
     expired.assert_header_contains("www-authenticate", "error=\"invalid_token\"");
-    // It opens nothing but the MCP server, and the browser's session doesn't open that.
+    // It opens nothing but the MCP server, for which it was made, and the browser's session doesn't open that.
     let api = app.get("/api/v1/content/page").token(&tool.access).await;
     assert_eq!(api.status(), 401);
     let request = app.post("/mcp").json(json!({})).header("sec-fetch-site", "same-origin");
@@ -757,12 +759,11 @@ async fn calls_and_fetches_have_limits(app: Application) {
     let mut ann = ann(&app).await;
     let tool = Tool::connect(&mut ann, &USUAL).await;
     let connection = only_connection().await;
-    for _ in 0..limits::CALL.tries {
-        rate_limits::attempt(limits::CALL, Who::Person(connection))
-            .await
-            .unwrap()
-            .unwrap();
-    }
+    let before = limits::CALL.tries - 1;
+    tries::have_been(limits::CALL, Who::Person(connection), before)
+        .await
+        .unwrap();
+    assert_eq!(tool.request("tools/list", json!({})).await.status(), 200);
     let response = tool.request("tools/list", json!({})).await;
     assert_eq!(response.status(), 429);
     response.assert_header("retry-after", "300");

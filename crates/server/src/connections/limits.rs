@@ -39,5 +39,5 @@ pub const MOST_UPLOAD_ADDRESSES: u64 = 20;
 
 /// Asking for tokens, for each address. One AI service may ask for many people from one address.
 pub const TOKEN: Limit = Limit::new("client-token", 300, Duration::from_mins(10));
-/// Calling a tool, for each connection.
+/// Calling a tool or the API, for each connection.
 pub const CALL: Limit = Limit::new("mcp-call", 300, Duration::from_mins(5));

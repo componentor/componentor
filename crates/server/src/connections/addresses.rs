@@ -11,14 +11,37 @@ use super::redirects::is_this_computer;
 
 /// Where the MCP server is.
 pub const MCP: &str = "/mcp";
+/// Where the API is.
+pub const API: &str = "/api/v1";
 pub const AUTHORIZE: &str = "/oauth/authorize";
 pub const TOKEN: &str = "/oauth/token";
 pub const REGISTER: &str = "/oauth/register";
 pub const REVOKE: &str = "/oauth/revoke";
-/// What there is to know about the MCP server: how to sign in to it.
+/// What there is to know about the MCP server and the API: how to sign in to them.
 pub const RESOURCE_METADATA: &str = "/.well-known/oauth-protected-resource";
+/// The one permission there is. What a tool may do is chosen by a person, on the page where they connect it.
+pub const SCOPE: &str = "site";
 /// What there is to know about signing in.
 pub const SERVER_METADATA: &str = "/.well-known/oauth-authorization-server";
+
+/// What a token opens. It's for one of these and never for the other (RFC 8707): whoever let an AI tool work with their texts has
+/// let nobody into the API.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Door {
+    Mcp,
+    Api,
+}
+
+impl Door {
+    /// Where it is.
+    #[must_use]
+    pub const fn path(self) -> &'static str {
+        match self {
+            Self::Mcp => MCP,
+            Self::Api => API,
+        }
+    }
+}
 
 /// A site that AI tools can connect to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,16 +80,22 @@ impl Site {
         format!("{}{path}", self.name())
     }
 
-    /// The address to paste into an AI tool. Every token is only for this.
+    /// The address to paste into an AI tool.
     #[must_use]
     pub fn mcp(&self) -> String {
         self.address(MCP)
     }
 
-    /// Where a refused tool finds out how to sign in.
+    /// What makes a refused program send its person here to sign in (RFC 6750 and RFC 9728).
     #[must_use]
-    pub fn resource_metadata(&self) -> String {
-        self.address(&format!("{RESOURCE_METADATA}{MCP}"))
+    pub fn challenge(&self, door: Door, had_a_token: bool) -> String {
+        let metadata = self.address(&format!("{RESOURCE_METADATA}{}", door.path()));
+        let mut challenge = format!("Bearer resource_metadata=\"{metadata}\", scope=\"{SCOPE}\"");
+        if had_a_token {
+            challenge
+                .push_str(", error=\"invalid_token\", error_description=\"the token has expired or was taken back\"");
+        }
+        challenge
     }
 
     /// Whether only programs on this computer reach the site.
@@ -75,11 +104,15 @@ impl Site {
         is_this_computer(&self.url)
     }
 
-    /// Whether this names our MCP server, as a tool says it when it asks for tokens (RFC 8707).
+    /// What this names, as a tool says it when it asks for tokens (RFC 8707).
     #[must_use]
-    pub fn is_mcp(&self, resource: &str) -> bool {
+    pub fn door(&self, resource: &str) -> Option<Door> {
         // Reading it as an address makes the scheme and host lowercase, as the MCP specification asks for.
-        Url::parse(resource).is_ok_and(|url| url.as_str().trim_end_matches('/') == self.mcp())
+        let url = Url::parse(resource).ok()?;
+        let named = url.as_str().trim_end_matches('/');
+        [Door::Mcp, Door::Api]
+            .into_iter()
+            .find(|door| named == self.address(door.path()))
     }
 
     /// Whether a request was made to this site's own address, and not from a page of another site.
@@ -99,7 +132,7 @@ impl Site {
 
 #[cfg(test)]
 mod tests {
-    use super::Site;
+    use super::{Door, Site};
 
     #[test]
     fn a_site_needs_https_or_this_computer() {
@@ -125,19 +158,21 @@ mod tests {
     }
 
     #[test]
-    fn a_token_is_for_the_mcp_server_of_this_site_only() {
+    fn a_token_is_for_one_thing_on_this_site_only() {
         let site = Site::at("https://example.com").unwrap();
         for ours in [
             "https://example.com/mcp",
             "HTTPS://Example.COM/mcp",
             "https://example.com/mcp/",
         ] {
-            assert!(site.is_mcp(ours), "{ours}");
+            assert_eq!(site.door(ours), Some(Door::Mcp), "{ours}");
         }
+        assert_eq!(site.door("https://example.com/api/v1/"), Some(Door::Api));
         for other in [
             "",
             "https://example.com",
             "https://example.com/api",
+            "https://example.com/api/v1/content",
             "https://example.com/mcp?x=1",
             "https://example.com/mcp#x",
             "https://example.com/MCP",
@@ -146,7 +181,7 @@ mod tests {
             "https://example.com@evil.example/mcp",
             "http://example.com/mcp",
         ] {
-            assert!(!site.is_mcp(other), "{other}");
+            assert_eq!(site.door(other), None, "{other}");
         }
     }
 }

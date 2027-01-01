@@ -48,6 +48,7 @@ It depends on what the function is for. The types of the SDK say it, in the modu
 |---|---|
 | `{ "ask": "now" }` | Milliseconds since 1970 |
 | `{ "ask": "settings" }` | `{ "values": { "hours": "24" }, "secrets": ["key"] }` |
+| `{ "ask": "pages", "language": "en" }` | `{ "terms": "/terms" }`: where the pages are that the owner has chosen in settings of the kind `page` |
 | `{ "ask": "secret", "key": "key" }` | The secret |
 | `{ "ask": "rows", "rows": { "table": "things", "where": [["at", ">", 5]], "sort": [["at", true]], "limit": 50, "skip": 0, "with": [] } }` | A list of rows. The `true` puts the highest first. |
 | `{ "ask": "count", "rows": { "table": "things", "where": [] } }` | A number |
@@ -57,6 +58,10 @@ It depends on what the function is for. The types of the SDK say it, in the modu
 | `{ "ask": "email", "letter": { "to": "to", "subject": "Hi", "text": "Hello" } }` | `true` or `false` |
 | `{ "ask": "published", "type": "post", "language": "en", "limit": 5, "after": null }` | `{ "entries": [], "older": null }` |
 | `{ "ask": "users" }` | `{ "users": [] }` |
+| `{ "ask": "site" }` | `{ "name": "The stall", "address": "https://stall.example", "language": "en" }` |
+| `{ "ask": "random" }` | 64 letters and digits that nobody can guess |
+| `{ "ask": "tell", "what": "shop:payment", "about": {} }` | `{ "plugin": "shop", "name": "Shop", "said": { "Ok": null } }`, or `null` when nobody hears it |
+| `{ "ask": "signed-with", "key": "signing_key", "text": "", "signature": "" }` | `true` or `false` |
 | `{ "ask": "signed", "public_key": "", "text": "", "signature": "" }` | `true` or `false` |
 
 How a column is compared in `where`: `=`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `begins` and `empty`.

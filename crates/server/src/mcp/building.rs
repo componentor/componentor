@@ -8,7 +8,7 @@ use componentor_core::access::{Access, Action, Caller, Subject};
 use componentor_core::content::template::{self, Part};
 use componentor_core::content::{design, fields, language, post_type};
 use componentor_core::operations::{Changes, Content, Designs, EditedEntry, EntryView, Host as _};
-use componentor_core::page::{Elements, Page, design_of_all, design_of_one, ready_parts, ready_sections, value_names};
+use componentor_core::page::{Elements, Page, design_for, design_of_all, ready_parts, ready_sections, value_names};
 use componentor_core::schema::Location;
 use serde_json::{Map, Value as Json, json};
 
@@ -164,7 +164,7 @@ async fn of_types(storage: &Counted, elements: &Elements) -> componentor_core::R
     let at: Vec<_> = types.iter().map(|ty| Location::PostType(ty.name.clone())).collect();
     let (mut around, mut lists) = (Vec::new(), Vec::new());
     for (ty, fields) in types.iter().zip(fields::of_each(storage, &at).await?) {
-        let one = design_of_one(&fields.offers(), elements, &SystemRandom)?;
+        let one = design_for(&ty.name, &fields.offers(), elements, &SystemRandom)?;
         let all = design_of_all(&ty.name, &ty.label, &fields, elements, &SystemRandom)?;
         around.push(json!({ "name": format!("fields-{}", ty.name), "text": one.to_text(false) }));
         lists.push(json!({ "name": format!("list-{}", ty.name), "text": all.to_text(false) }));

@@ -1,6 +1,6 @@
 //! Who may do what with the front page (record 0017). Whoever writes can see what it shows, because that says where their
 //! pages are. Choosing takes the right to change the site's settings, and of an AI tool everything that publishing takes:
-//! visitors see it at once.
+//! visitors see it at once, or as soon as anybody publishes the page.
 
 use super::{Access, Action, Refusal, Through, roles};
 use crate::{Error, Result};
@@ -80,6 +80,7 @@ mod tests {
             upload: true,
             publish: true,
             templates: true,
+            plugins: true,
         };
         for (role, _) in roles::BUILT_IN {
             let expected: &[Action] = match role {

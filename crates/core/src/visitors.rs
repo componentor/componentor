@@ -9,17 +9,19 @@
 //!
 //! Anything else, and everything that isn't published, isn't there. Nothing here says which of the two it is.
 
+mod called;
 mod fields;
 mod given;
 mod listed;
 mod menus;
 mod parts;
 
+pub use called::called;
 pub use fields::made_up;
 pub use given::{Wanted, Wording, is_place};
 pub use listed::{Listed, Listing};
 pub use menus::{Link, Target as LinkTarget, Trees};
-pub use parts::Parts;
+pub use parts::{NOBODYS, Parts};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -132,8 +134,10 @@ pub struct Shared<'a> {
 /// A published entry, as visitors get it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Shown {
-    /// The entry.
+    /// The entry. One without a title has the first heading of its page here, as [`called`] says.
     pub post: Post,
+    /// Whether somebody gave it a title.
+    pub has_own_title: bool,
     /// Its content.
     pub page: Page,
     /// Its one address on the site, such as `/about/history`. Not encoded.
@@ -487,6 +491,12 @@ impl<'a, S: Storage> Visitors<'a, S> {
     #[must_use]
     pub fn front_page(&self, tag: &LanguageTag) -> Option<Id> {
         self.fronts.get(tag).copied()
+    }
+
+    /// Whether an entry is a version of the page that was chosen, also when it isn't published.
+    #[must_use]
+    pub fn is_chosen(&self, post: &Post) -> bool {
+        self.chosen.page() == Some(post.translation_group)
     }
 
     /// Whether an entry is the front page in its language now.
@@ -959,19 +969,20 @@ impl<'a, S: Storage> Visitors<'a, S> {
         Ok(false)
     }
 
-    /// The published pages that are under no other: title and address, in their order.
-    async fn pages(&self, tag: &LanguageTag, limit: u32) -> Result<Vec<(String, String)>> {
+    /// The published pages that are under no other: what each is called and its address, in their order. The front page has no
+    /// name here when it has no title.
+    async fn pages(&self, tag: &LanguageTag, limit: u32) -> Result<Vec<(Option<String>, String)>> {
         let query = top_pages(tag, limit);
         let rows = self
             .storage
             .rows(&query, &["type", "title", "slug", "parent_id"])
             .await?;
         let spots = rows.iter().map(|row| Spot::of(row, tag.clone())).collect();
-        let pages = rows.iter().zip(self.addresses(spots).await?);
-        let title = |row: &Row| row.text("title").unwrap_or_default().to_owned();
-        Ok(pages
-            .filter_map(|(row, address)| Some((title(row), address?)))
-            .collect())
+        let addresses = self.addresses(spots).await?;
+        let pages = rows.iter().zip(&addresses);
+        let pages = pages.filter_map(|(row, address)| Some((row, address.as_deref()?)));
+        let names = self.names(pages).await?;
+        Ok(names.into_iter().zip(addresses.into_iter().flatten()).collect())
     }
 
     /// Whether visitors can choose between languages.
@@ -1004,8 +1015,9 @@ impl<'a, S: Storage> Visitors<'a, S> {
             // The front page is above everything already.
             let is_front = self.fronts.get(&shown.post.language) == Some(&id);
             if row.text("status") == Some(PostStatus::Publish.as_str()) && !is_front {
+                let name = self.names([(&row, address)]).await?.pop();
                 above.push(Above {
-                    title: row.text("title").unwrap_or_default().to_owned(),
+                    title: name.flatten().unwrap_or_default(),
                     address: address.to_owned(),
                 });
             }
@@ -1082,13 +1094,16 @@ fn published(post_type: &str, tag: &LanguageTag) -> Query {
         .column_eq("language", Scalar::Text(tag.as_str().to_owned()))
 }
 
-fn shown((post, changed): (Post, Timestamp), address: String, elements: &Elements) -> Result<Shown> {
+fn shown((mut post, changed): (Post, Timestamp), address: String, elements: &Elements) -> Result<Shown> {
     let page = match post.fields.get(CONTENT) {
         Some(page) => Page::from_json(page, elements)?,
         None => Page::empty(elements.clone()),
     };
+    let has_own_title = !post.title.trim().is_empty();
+    post.title = called(&post.title, &page).unwrap_or_default();
     Ok(Shown {
         post,
+        has_own_title,
         page,
         address,
         pictures: Pictures::default(),

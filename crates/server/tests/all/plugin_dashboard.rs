@@ -34,6 +34,9 @@ fn at(key: &str, value: &Value) -> String {
 fn all_of_it() -> Value {
     let button = json!({ "text": "Delete", "action": "delete", "row": "7", "confirm": "It can’t be undone." });
     json!({ "title": "All <b>", "parts": [
+        { "tabs": [
+            { "text": "All", "number": 12, "is_here": true }, { "text": "On hold", "query": { "status": "on-hold" }, "number": 0 },
+        ] },
         { "heading": "New ones" },
         { "text": "Nobody has seen these." },
         { "numbers": [{ "label": "Today", "number": 12 }] },
@@ -48,7 +51,16 @@ fn all_of_it() -> Value {
             { "key": "who", "label": "Email", "kind": "email", "required": true },
             { "key": "done", "label": "Done", "kind": "switch", "value": "yes" },
             { "key": "size", "label": "Size", "kind": "choice", "choices": [["s", "Small"], ["l", "Large"]], "value": "l" },
+            { "key": "left", "label": "Left", "kind": "number", "value": "5" },
         ] } },
+        { "table": {
+            "name": "To send", "columns": ["Number", "State"], "empty": "None",
+            "rows": [{ "cells": ["1001", { "state": "On hold", "is": "begun" }], "opens": "41" }],
+            "picks": [{ "text": "Mark as sent", "action": "save" }],
+            "filter": { "button": "Find", "query": { "status": "on-hold" }, "fields": [
+                { "key": "search", "label": "Find an order", "value": "10" }, { "key": "from", "label": "From", "kind": "date" },
+            ] },
+        } },
         { "buttons": [{ "text": "Look again", "action": "save" }] },
         { "link": { "text": "All orders" } },
     ] })
@@ -100,6 +112,14 @@ async fn a_page_of_a_plugin_is_drawn_by_the_site(app: Application) {
         "<option value=\"l\" selected>Large</option>",
         "Look again</button>",
         "href=\"/dashboard/plugins/shop/pages/orders\">All orders</a>",
+        "pages/orders\" aria-current=\"page\">All <small>12</small></a>",
+        "pages/orders?status=on-hold\">On hold <small>0</small></a>",
+        "name=\"was-left\" value=\"5\"",
+        "<span class=\"status status-changed\">On hold</span>",
+        "name=\"pick\" value=\"41\" data-row",
+        "<button class=\"button button-line\" name=\"action\" value=\"save\">Mark as sent</button>",
+        "<input type=\"hidden\" name=\"status\" value=\"on-hold\">",
+        "type=\"search\" name=\"search\" maxlength=\"200\" value=\"10\"",
     ] {
         assert!(main.contains(part), "{part}: {main}");
     }
@@ -158,6 +178,8 @@ async fn a_button_and_a_form_reach_the_plugin(app: Application) {
         ("do-note", "Hi"),
         ("do-done", "no"),
         ("do-done", "yes"),
+        ("was-left", "5"),
+        ("pick", "41"),
         ("other", "x"),
     ];
     let done = ann.post(&page, &typed).await;
@@ -165,7 +187,9 @@ async fn a_button_and_a_form_reach_the_plugin(app: Application) {
     let html = ann.follow(&done).await.text();
     let said = html.replace("&quot;", "\"");
     assert!(
-        said.contains(r#"{"language":"en","row":"7","values":{"done":"yes","note":"Hi"}}"#),
+        said.contains(
+            r#"{"language":"en","row":"7","values":{"done":"yes","note":"Hi"},"seen":{"left":"5"},"picked":["41"]}"#
+        ),
         "{html}"
     );
 

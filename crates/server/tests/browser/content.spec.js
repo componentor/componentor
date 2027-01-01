@@ -69,7 +69,7 @@ test('the trail and the window say what something is called as soon as it is sav
   const { id } = await send(page, 'POST', '/content/page', { title: '' });
   await go(page, id);
   await expect(page).toHaveTitle(`No title · ${site}`);
-  await page.getByRole('textbox', { name: 'Title', exact: true }).fill('Our bakery');
+  await page.locator('.build-title').fill('Our bakery');
   await expect(page).toHaveTitle(`Our bakery · ${site}`);
 });
 

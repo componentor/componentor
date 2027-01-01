@@ -55,9 +55,21 @@ pub async fn act(
     }
     if let "front-page" | "front-posts" = action.as_str() {
         let wanted = (action == "front-page").then_some(id);
+        if wanted.is_some() && value(&sent, "sure").is_none() {
+            let front = front::replacing(&desk, person, id).await?;
+            if !front.is_empty() {
+                let asked = front::Asked {
+                    action: &action,
+                    to: &format!("{page}/{action}"),
+                    fields: vec![("sure", "yes")],
+                    back: &page,
+                };
+                return front::ask(&visit, front, asked).await;
+            }
+        }
         return match front::choose(&desk, person, wanted).await {
-            Ok(_) => {
-                visit.say(&format!("one-{action}"))?;
+            Ok(says) => {
+                visit.say(says)?;
                 go(&page)
             }
             Err(error) => no(&visit, error, &page).await,

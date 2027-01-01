@@ -1,0 +1,956 @@
+{
+  "format": 1,
+  "slug": "shop",
+  "name": { "en": "Shop", "nb": "Butikk" },
+  "description": {
+    "en": "Sell on your site: products with stock and variations, a cart and a checkout, orders, taxes, shipping and coupons.",
+    "nb": "Selg på nettstedet ditt: produkter med lager og varianter, handlekurv og kasse, ordrer, avgifter, frakt og kuponger."
+  },
+  "version": "0.9.0",
+  "author": "Componentor",
+  "license": "MIT",
+  "componentor": "0.9.0",
+  "permissions": [
+    "remember-visitors",
+    "email-people:order_addresses",
+    "send-email:orders_to",
+    "write-entries:product",
+    "write-entries:product_category",
+    "write-entries:product_tag",
+    "write-entries:product_brand",
+    "write-entries:product_attribute"
+  ],
+  "settings": [
+    {
+      "key": "country", "kind": "choice", "default": "NO",
+      "label": { "en": "The shop is in", "nb": "Butikken er i" },
+      "choices": [
+        { "value": "AU", "label": { "en": "Australia", "nb": "Australia" } },
+        { "value": "AT", "label": { "en": "Austria", "nb": "Østerrike" } },
+        { "value": "BE", "label": { "en": "Belgium", "nb": "Belgia" } },
+        { "value": "BG", "label": { "en": "Bulgaria", "nb": "Bulgaria" } },
+        { "value": "CA", "label": { "en": "Canada", "nb": "Canada" } },
+        { "value": "HR", "label": { "en": "Croatia", "nb": "Kroatia" } },
+        { "value": "CY", "label": { "en": "Cyprus", "nb": "Kypros" } },
+        { "value": "CZ", "label": { "en": "Czechia", "nb": "Tsjekkia" } },
+        { "value": "DK", "label": { "en": "Denmark", "nb": "Danmark" } },
+        { "value": "EE", "label": { "en": "Estonia", "nb": "Estland" } },
+        { "value": "FI", "label": { "en": "Finland", "nb": "Finland" } },
+        { "value": "FR", "label": { "en": "France", "nb": "Frankrike" } },
+        { "value": "DE", "label": { "en": "Germany", "nb": "Tyskland" } },
+        { "value": "GR", "label": { "en": "Greece", "nb": "Hellas" } },
+        { "value": "HU", "label": { "en": "Hungary", "nb": "Ungarn" } },
+        { "value": "IS", "label": { "en": "Iceland", "nb": "Island" } },
+        { "value": "IE", "label": { "en": "Ireland", "nb": "Irland" } },
+        { "value": "IT", "label": { "en": "Italy", "nb": "Italia" } },
+        { "value": "JP", "label": { "en": "Japan", "nb": "Japan" } },
+        { "value": "LV", "label": { "en": "Latvia", "nb": "Latvia" } },
+        { "value": "LT", "label": { "en": "Lithuania", "nb": "Litauen" } },
+        { "value": "LU", "label": { "en": "Luxembourg", "nb": "Luxembourg" } },
+        { "value": "MT", "label": { "en": "Malta", "nb": "Malta" } },
+        { "value": "NL", "label": { "en": "Netherlands", "nb": "Nederland" } },
+        { "value": "NZ", "label": { "en": "New Zealand", "nb": "New Zealand" } },
+        { "value": "NO", "label": { "en": "Norway", "nb": "Norge" } },
+        { "value": "PL", "label": { "en": "Poland", "nb": "Polen" } },
+        { "value": "PT", "label": { "en": "Portugal", "nb": "Portugal" } },
+        { "value": "RO", "label": { "en": "Romania", "nb": "Romania" } },
+        { "value": "SK", "label": { "en": "Slovakia", "nb": "Slovakia" } },
+        { "value": "SI", "label": { "en": "Slovenia", "nb": "Slovenia" } },
+        { "value": "ES", "label": { "en": "Spain", "nb": "Spania" } },
+        { "value": "SE", "label": { "en": "Sweden", "nb": "Sverige" } },
+        { "value": "CH", "label": { "en": "Switzerland", "nb": "Sveits" } },
+        { "value": "GB", "label": { "en": "United Kingdom", "nb": "Storbritannia" } },
+        { "value": "US", "label": { "en": "United States", "nb": "USA" } }
+      ]
+    },
+    {
+      "key": "currency", "kind": "choice", "default": "NOK",
+      "label": { "en": "Currency", "nb": "Valuta" },
+      "help": {
+        "en": "Prices keep their number when you change it. Nothing is exchanged.",
+        "nb": "Prisene beholder tallet sitt når du endrer den. Ingenting blir regnet om."
+      },
+      "choices": [
+        { "value": "NOK", "label": { "en": "Norwegian kroner (NOK)", "nb": "Norske kroner (NOK)" } },
+        { "value": "SEK", "label": { "en": "Swedish kronor (SEK)", "nb": "Svenske kroner (SEK)" } },
+        { "value": "DKK", "label": { "en": "Danish kroner (DKK)", "nb": "Danske kroner (DKK)" } },
+        { "value": "EUR", "label": { "en": "Euros (EUR)", "nb": "Euro (EUR)" } },
+        { "value": "GBP", "label": { "en": "Pounds (GBP)", "nb": "Pund (GBP)" } },
+        { "value": "USD", "label": { "en": "US dollars (USD)", "nb": "Amerikanske dollar (USD)" } },
+        { "value": "CHF", "label": { "en": "Swiss francs (CHF)", "nb": "Sveitsiske franc (CHF)" } },
+        { "value": "PLN", "label": { "en": "Polish zloty (PLN)", "nb": "Polske zloty (PLN)" } },
+        { "value": "CZK", "label": { "en": "Czech koruna (CZK)", "nb": "Tsjekkiske koruna (CZK)" } },
+        { "value": "CAD", "label": { "en": "Canadian dollars (CAD)", "nb": "Kanadiske dollar (CAD)" } },
+        { "value": "AUD", "label": { "en": "Australian dollars (AUD)", "nb": "Australske dollar (AUD)" } },
+        { "value": "ISK", "label": { "en": "Icelandic kronur (ISK)", "nb": "Islandske kroner (ISK)" } },
+        { "value": "JPY", "label": { "en": "Yen (JPY)", "nb": "Yen (JPY)" } }
+      ]
+    },
+    {
+      "key": "weight_unit", "kind": "choice", "default": "kg",
+      "label": { "en": "Weight is in", "nb": "Vekt er i" },
+      "choices": [
+        { "value": "kg", "label": "kg" }, { "value": "g", "label": "g" },
+        { "value": "lbs", "label": "lbs" }, { "value": "oz", "label": "oz" }
+      ]
+    },
+    {
+      "key": "dimension_unit", "kind": "choice", "default": "cm",
+      "label": { "en": "Sizes are in", "nb": "Mål er i" },
+      "choices": [
+        { "value": "m", "label": "m" }, { "value": "cm", "label": "cm" },
+        { "value": "mm", "label": "mm" }, { "value": "in", "label": "in" }
+      ]
+    },
+    {
+      "key": "low_stock", "kind": "number", "default": "2",
+      "label": { "en": "Stock is low at", "nb": "Lageret er lavt ved" },
+      "help": {
+        "en": "A product can have a number of its own.",
+        "nb": "Et produkt kan ha sitt eget tall."
+      }
+    },
+    {
+      "key": "show_stock", "kind": "choice", "default": "low",
+      "label": { "en": "Show visitors how many are left", "nb": "Vis besøkende hvor mange som er igjen" },
+      "choices": [
+        { "value": "always", "label": { "en": "Always", "nb": "Alltid" } },
+        { "value": "low", "label": { "en": "When few are left", "nb": "Når det er få igjen" } },
+        { "value": "never", "label": { "en": "Never", "nb": "Aldri" } }
+      ]
+    },
+    {
+      "key": "charges_tax", "kind": "switch", "default": "no",
+      "label": { "en": "The shop charges VAT", "nb": "Butikken tar merverdiavgift" },
+      "help": {
+        "en": "Only when the business is registered for it. The rates are on the page Taxes.",
+        "nb": "Bare når virksomheten er registrert for det. Satsene er på siden Avgifter."
+      }
+    },
+    {
+      "key": "prices_include_tax", "kind": "switch", "default": "yes",
+      "label": { "en": "Prices are with VAT in them", "nb": "Prisene er med merverdiavgift" },
+      "help": {
+        "en": "Prices for consumers must be. Turn it off only when you sell to businesses.",
+        "nb": "Priser til forbrukere må være det. Slå det bare av når du selger til bedrifter."
+      }
+    },
+    {
+      "key": "orders_to", "kind": "text",
+      "label": { "en": "Send an email about new orders to", "nb": "Send e-post om nye ordrer til" }
+    },
+    {
+      "key": "hold_minutes", "kind": "number", "default": "60",
+      "label": { "en": "Keep things for somebody who is paying, in minutes", "nb": "Hold av varer for den som betaler, i minutter" },
+      "help": {
+        "en": "From 35 to 1440. Then an order that nobody has paid is cancelled, and the things can be sold to others.",
+        "nb": "Fra 35 til 1440. Deretter blir en ordre som ingen har betalt, avbrutt, og varene kan selges til andre."
+      }
+    },
+    {
+      "key": "terms_page", "kind": "page",
+      "label": { "en": "Your terms of sale", "nb": "Salgsvilkårene dine" },
+      "help": {
+        "en": "A page that you have written. People then agree to it before they order, and emails about the order lead to it.",
+        "nb": "En side du har skrevet. Folk godtar den da før de bestiller, og e-post om ordren viser til den."
+      }
+    },
+    {
+      "key": "returns_page", "kind": "page",
+      "label": { "en": "Your page about returns and the right to cancel", "nb": "Siden din om retur og angrerett" },
+      "help": {
+        "en": "The checkout and emails about the order lead to it.",
+        "nb": "Kassen og e-post om ordren viser til den."
+      }
+    },
+    {
+      "key": "cart_page", "kind": "text",
+      "label": { "en": "A page of your own for the cart", "nb": "En egen side for handlekurven" },
+      "help": {
+        "en": "Such as /cart, for a page with the element Cart. The shop has a page of its own otherwise.",
+        "nb": "For eksempel /handlekurv, for en side med elementet Handlekurv. Ellers har butikken sin egen."
+      }
+    },
+    {
+      "key": "checkout_page", "kind": "text",
+      "label": { "en": "A page of your own for the checkout", "nb": "En egen side for kassen" }
+    }
+  ],
+  "functions": {
+    "keep_product": { "example": {
+      "group": "0", "type": "product", "language": "en",
+      "after": [{ "id": "0", "language": "en", "title": "Bread", "slug": "bread", "parent": null, "published_at": 0, "fields": {} }]
+    } },
+    "keep_attribute": { "example": {
+      "group": "0", "type": "product_attribute", "language": "en",
+      "after": [{ "id": "0", "language": "en", "title": "Size", "slug": "size", "parent": null, "published_at": 0, "fields": {} }]
+    } },
+    "stock": { "example": { "language": "en" } },
+    "save_stock": { "example": { "language": "en", "row": null } },
+    "make_variations": { "example": { "language": "en", "row": null } },
+    "price_variations": { "example": { "language": "en", "row": null } },
+    "home": { "example": { "language": "en" } },
+    "price": { "example": { "element": { "type": "shop/price" }, "language": "en", "entry": null } },
+    "in_stock": { "example": { "element": { "type": "shop/stock" }, "language": "en", "entry": null } },
+    "choices": { "example": { "element": { "type": "shop/choices" }, "language": "en", "entry": null } },
+    "facts": { "example": { "element": { "type": "shop/facts" }, "language": "en", "entry": null } },
+    "buy": { "example": { "element": { "type": "shop/buy" }, "language": "en", "entry": null } },
+    "read_products": { "example": { "method": "GET", "resource": "products", "language": "en" } },
+    "change_products": { "example": { "method": "DELETE", "resource": "products", "language": "en" } },
+    "find_products": { "example": {} },
+    "get_product": { "example": { "id": "0" } },
+    "save_product": { "example": { "name": "Bread" } },
+    "set_stock": { "example": { "id": "0", "quantity": 1 } },
+    "add_to_cart": { "example": { "method": "POST", "language": "en" } },
+    "change_cart": { "example": { "method": "POST", "language": "en" } },
+    "order": { "example": { "method": "POST", "language": "en" } },
+    "pay": { "example": { "method": "POST", "language": "en" } },
+    "cart": { "example": { "element": { "type": "shop/cart" }, "language": "en", "entry": null } },
+    "small_cart": { "example": { "element": { "type": "shop/small-cart" }, "language": "en", "entry": null } },
+    "checkout": { "example": { "element": { "type": "shop/checkout" }, "language": "en", "entry": null } },
+    "show_order": { "example": { "element": { "type": "shop/order" }, "language": "en", "entry": null } },
+    "paid": { "example": { "by": "nobody", "about": { "order": "0", "state": "open" } } },
+    "tidy": { "example": { "name": "tidy", "at": 0 } },
+    "orders": { "example": { "language": "en" } },
+    "turn_order": { "example": { "language": "en", "row": null } },
+    "turn_orders": { "example": { "language": "en", "row": null } },
+    "pay_back": { "example": { "language": "en", "row": null } },
+    "add_note": { "example": { "language": "en", "row": null } },
+    "customers": { "example": { "language": "en" } },
+    "coupons": { "example": { "language": "en" } },
+    "save_coupon": { "example": { "language": "en", "row": null } },
+    "delete_coupon": { "example": { "language": "en", "row": null } },
+    "shipping": { "example": { "language": "en" } },
+    "save_zone": { "example": { "language": "en", "row": null } },
+    "delete_zone": { "example": { "language": "en", "row": null } },
+    "save_method": { "example": { "language": "en", "row": null } },
+    "delete_method": { "example": { "language": "en", "row": null } },
+    "taxes": { "example": { "language": "en" } },
+    "usual_taxes": { "example": { "language": "en", "row": null } },
+    "save_tax": { "example": { "language": "en", "row": null } },
+    "delete_tax": { "example": { "language": "en", "row": null } },
+    "payments": { "example": { "language": "en" } },
+    "save_payment": { "example": { "language": "en", "row": null } },
+    "turn_payment": { "example": { "language": "en", "row": null } },
+    "read_cart": { "example": { "method": "GET", "resource": "cart", "key": "nobody", "language": "en" } },
+    "write_cart": { "example": { "method": "DELETE", "resource": "cart", "key": "nobody", "language": "en" } },
+    "read_orders": { "example": { "method": "GET", "resource": "orders", "language": "en" } },
+    "change_orders": { "example": { "method": "DELETE", "resource": "orders", "language": "en" } },
+    "read_people": { "example": { "method": "GET", "resource": "customers", "language": "en" } },
+    "read_rules": { "example": { "method": "GET", "resource": "coupons", "language": "en" } },
+    "change_rules": { "example": { "method": "DELETE", "resource": "none", "language": "en" } },
+    "find_orders": { "example": {} },
+    "get_order": { "example": { "id": "0" } },
+    "update_order": { "example": { "id": "0" } }
+  },
+  "types": {
+    "product": {
+      "name": { "en": "Products", "nb": "Produkter" }, "icon": "package", "saves": "keep_product",
+      "fields": [
+        { "name": "main_picture", "type": "image", "label": { "en": "Picture", "nb": "Bilde" } },
+        { "name": "gallery", "type": "gallery", "label": { "en": "More pictures", "nb": "Flere bilder" } },
+        {
+          "name": "short_description", "type": "text", "multiline": true, "max_length": 2000,
+          "label": { "en": "Short description", "nb": "Kort beskrivelse" }
+        },
+        {
+          "name": "categories", "type": "relation", "to": "posts", "only": ["product_category"], "multiple": true, "max": 20,
+          "same_in_every_language": true, "label": { "en": "Categories", "nb": "Kategorier" }
+        },
+        {
+          "name": "tags", "type": "relation", "to": "posts", "only": ["product_tag"], "multiple": true, "max": 30,
+          "same_in_every_language": true, "label": { "en": "Tags", "nb": "Stikkord" }
+        },
+        {
+          "name": "brands", "type": "relation", "to": "posts", "only": ["product_brand"], "multiple": true, "max": 5,
+          "same_in_every_language": true, "label": { "en": "Brands", "nb": "Merker" }
+        },
+        {
+          "name": "product_type", "type": "select", "default": "simple", "same_in_every_language": true,
+          "label": { "en": "Kind of product", "nb": "Produkttype" },
+          "choices": [
+            { "value": "simple", "label": { "en": "Simple", "nb": "Enkelt" } },
+            { "value": "variable", "label": { "en": "With variations, such as sizes", "nb": "Med varianter, som størrelser" } },
+            { "value": "grouped", "label": { "en": "Several products together", "nb": "Flere produkter sammen" } },
+            { "value": "external", "label": { "en": "Sold at another address", "nb": "Selges på en annen adresse" } }
+          ]
+        },
+        {
+          "name": "regular_price", "type": "text", "max_length": 30, "same_in_every_language": true,
+          "show_when": { "field": "product_type", "is": ["simple", "external"] },
+          "label": { "en": "Price", "nb": "Pris" },
+          "help": { "en": "Such as 249 or 249.50.", "nb": "For eksempel 249 eller 249,50." }
+        },
+        {
+          "name": "sale_price", "type": "text", "max_length": 30, "same_in_every_language": true,
+          "show_when": { "field": "product_type", "is": ["simple", "external"] },
+          "label": { "en": "Price on sale", "nb": "Tilbudspris" }
+        },
+        {
+          "name": "date_on_sale_from", "type": "date", "time": true, "same_in_every_language": true,
+          "show_when": { "field": "product_type", "is": ["simple", "external"] },
+          "label": { "en": "The sale begins", "nb": "Tilbudet begynner" }
+        },
+        {
+          "name": "date_on_sale_to", "type": "date", "time": true, "same_in_every_language": true,
+          "show_when": { "field": "product_type", "is": ["simple", "external"] },
+          "label": { "en": "The sale ends", "nb": "Tilbudet slutter" }
+        },
+        {
+          "name": "external_url", "type": "text", "max_length": 2000, "same_in_every_language": true,
+          "show_when": { "field": "product_type", "is": ["external"] },
+          "label": { "en": "Where it’s sold", "nb": "Hvor det selges" },
+          "help": { "en": "An address that begins with https://", "nb": "En adresse som begynner med https://" }
+        },
+        {
+          "name": "button_text", "type": "text", "max_length": 100,
+          "show_when": { "field": "product_type", "is": ["external"] },
+          "label": { "en": "What the button says", "nb": "Teksten på knappen" }
+        },
+        {
+          "name": "virtual", "type": "true_false", "same_in_every_language": true,
+          "show_when": { "field": "product_type", "is": ["simple", "variable"] },
+          "label": { "en": "Nothing is sent, such as for a course", "nb": "Ingenting sendes, som for et kurs" }
+        },
+        {
+          "name": "tax_status", "type": "select", "default": "taxable", "same_in_every_language": true,
+          "show_when": { "field": "product_type", "is": ["simple", "variable"] },
+          "label": { "en": "VAT", "nb": "Merverdiavgift" },
+          "choices": [
+            { "value": "taxable", "label": { "en": "On the product and the shipping", "nb": "På varen og frakten" } },
+            { "value": "shipping", "label": { "en": "Only on the shipping", "nb": "Bare på frakten" } },
+            { "value": "none", "label": { "en": "None", "nb": "Ingen" } }
+          ]
+        },
+        {
+          "name": "tax_class", "type": "select", "default": "standard", "same_in_every_language": true,
+          "show_when": { "field": "product_type", "is": ["simple", "variable"] },
+          "label": { "en": "Rate of VAT", "nb": "Avgiftssats" },
+          "choices": [
+            { "value": "standard", "label": { "en": "The usual one", "nb": "Den vanlige" } },
+            { "value": "reduced-rate", "label": { "en": "Reduced, such as for food", "nb": "Redusert, som for mat" } },
+            { "value": "low-rate", "label": { "en": "Low", "nb": "Lav" } },
+            { "value": "zero-rate", "label": { "en": "Zero", "nb": "Null" } }
+          ]
+        },
+        {
+          "name": "sku", "type": "text", "max_length": 100, "same_in_every_language": true,
+          "label": { "en": "SKU", "nb": "Varenummer" },
+          "help": { "en": "Your own number for it. No two products have the same.", "nb": "Ditt eget nummer på varen. Ingen andre produkter har det samme." }
+        },
+        {
+          "name": "global_unique_id", "type": "text", "max_length": 100, "same_in_every_language": true,
+          "label": { "en": "GTIN, EAN or ISBN", "nb": "GTIN, EAN eller ISBN" }
+        },
+        {
+          "name": "manage_stock", "type": "true_false", "same_in_every_language": true,
+          "show_when": { "field": "product_type", "is": ["simple", "variable"] },
+          "label": { "en": "Count how many there are", "nb": "Tell hvor mange det er" },
+          "help": { "en": "Then you write the number under Stock and variations.", "nb": "Da skriver du antallet under Lager og varianter." }
+        },
+        {
+          "name": "stock_status", "type": "select", "default": "instock", "same_in_every_language": true,
+          "show_when": { "field": "manage_stock", "is": [false] },
+          "label": { "en": "In stock", "nb": "På lager" },
+          "choices": [
+            { "value": "instock", "label": { "en": "In stock", "nb": "På lager" } },
+            { "value": "outofstock", "label": { "en": "Sold out", "nb": "Utsolgt" } },
+            { "value": "onbackorder", "label": { "en": "Can be ordered", "nb": "Kan bestilles" } }
+          ]
+        },
+        {
+          "name": "backorders", "type": "select", "default": "no", "same_in_every_language": true,
+          "show_when": { "field": "manage_stock", "is": [true] },
+          "label": { "en": "When there are none left", "nb": "Når det er tomt" },
+          "choices": [
+            { "value": "no", "label": { "en": "It’s sold out", "nb": "Er det utsolgt" } },
+            { "value": "notify", "label": { "en": "It can be ordered, and people see that they wait", "nb": "Kan det bestilles, og folk ser at de må vente" } },
+            { "value": "yes", "label": { "en": "It can be ordered as usual", "nb": "Kan det bestilles som vanlig" } }
+          ]
+        },
+        {
+          "name": "low_stock_amount", "type": "number", "whole": true, "min": 0, "same_in_every_language": true,
+          "show_when": { "field": "manage_stock", "is": [true] },
+          "label": { "en": "Stock is low at", "nb": "Lageret er lavt ved" },
+          "help": { "en": "Empty follows the settings of the shop.", "nb": "Tomt følger innstillingene for butikken." }
+        },
+        {
+          "name": "sold_individually", "type": "true_false", "same_in_every_language": true,
+          "show_when": { "field": "product_type", "is": ["simple", "variable"] },
+          "label": { "en": "Only one in each order", "nb": "Bare én i hver ordre" }
+        },
+        {
+          "name": "weight", "type": "number", "min": 0, "same_in_every_language": true,
+          "label": { "en": "Weight", "nb": "Vekt" }
+        },
+        {
+          "name": "length", "type": "number", "min": 0, "same_in_every_language": true,
+          "label": { "en": "Length", "nb": "Lengde" }
+        },
+        {
+          "name": "width", "type": "number", "min": 0, "same_in_every_language": true,
+          "label": { "en": "Width", "nb": "Bredde" }
+        },
+        {
+          "name": "height", "type": "number", "min": 0, "same_in_every_language": true,
+          "label": { "en": "Height", "nb": "Høyde" }
+        },
+        {
+          "name": "upsells", "type": "relation", "to": "posts", "only": ["product"], "multiple": true, "max": 20,
+          "same_in_every_language": true, "label": { "en": "Something better", "nb": "Noe bedre" },
+          "help": { "en": "Products to show beside this one.", "nb": "Produkter som vises ved siden av dette." }
+        },
+        {
+          "name": "grouped_products", "type": "relation", "to": "posts", "only": ["product"], "multiple": true, "max": 50,
+          "same_in_every_language": true, "show_when": { "field": "product_type", "is": ["grouped"] },
+          "label": { "en": "Products in the group", "nb": "Produkter i gruppen" }
+        },
+        {
+          "name": "attributes", "type": "repeater", "max": 20, "same_in_every_language": true,
+          "label": { "en": "Attributes", "nb": "Egenskaper" },
+          "add_label": { "en": "Add an attribute", "nb": "Legg til en egenskap" },
+          "help": { "en": "Such as size or color.", "nb": "For eksempel størrelse eller farge." },
+          "fields": [
+            {
+              "name": "attribute", "type": "relation", "to": "posts", "only": ["product_attribute"],
+              "label": { "en": "One that the shop has", "nb": "En som butikken har" }
+            },
+            {
+              "name": "name", "type": "text", "max_length": 80,
+              "label": { "en": "Or a name of its own", "nb": "Eller et eget navn" }
+            },
+            {
+              "name": "options", "type": "text", "multiline": true, "max_length": 4000,
+              "label": { "en": "Choices, one on each line", "nb": "Valg, ett på hver linje" },
+              "help": { "en": "Empty means all that the shop has.", "nb": "Tomt betyr alle som butikken har." }
+            },
+            { "name": "hidden", "type": "true_false", "label": { "en": "Don’t show it on the page", "nb": "Ikke vis den på siden" } },
+            { "name": "variation", "type": "true_false", "label": { "en": "Use it for variations", "nb": "Bruk den til varianter" } }
+          ]
+        },
+        {
+          "name": "variations", "type": "repeater", "max": 100, "same_in_every_language": true,
+          "show_when": { "field": "product_type", "is": ["variable"] },
+          "label": { "en": "Variations", "nb": "Varianter" },
+          "add_label": { "en": "Add a variation", "nb": "Legg til en variant" },
+          "help": {
+            "en": "The button under Stock and variations makes all of them from the attributes.",
+            "nb": "Knappen under Lager og varianter lager alle ut fra egenskapene."
+          },
+          "fields": [
+            {
+              "name": "options", "type": "text", "multiline": true, "max_length": 2000,
+              "label": { "en": "Which one", "nb": "Hvilken" },
+              "help": { "en": "One attribute on each line, such as Size: Large", "nb": "Én egenskap på hver linje, for eksempel Størrelse: Stor" }
+            },
+            { "name": "regular_price", "type": "text", "max_length": 30, "label": { "en": "Price", "nb": "Pris" } },
+            { "name": "sale_price", "type": "text", "max_length": 30, "label": { "en": "Price on sale", "nb": "Tilbudspris" } },
+            { "name": "sku", "type": "text", "max_length": 100, "label": { "en": "SKU", "nb": "Varenummer" } },
+            { "name": "global_unique_id", "type": "text", "max_length": 100, "label": { "en": "GTIN, EAN or ISBN", "nb": "GTIN, EAN eller ISBN" } },
+            { "name": "manage_stock", "type": "true_false", "label": { "en": "Count how many there are of this one", "nb": "Tell hvor mange det er av denne" } },
+            { "name": "sold_out", "type": "true_false", "label": { "en": "Sold out", "nb": "Utsolgt" } },
+            { "name": "weight", "type": "number", "min": 0, "label": { "en": "Weight, when it’s another", "nb": "Vekt, når den er en annen" } },
+            { "name": "picture", "type": "image", "label": { "en": "Picture", "nb": "Bilde" } },
+            { "name": "hidden", "type": "true_false", "label": { "en": "Not for sale", "nb": "Ikke til salgs" } }
+          ]
+        }
+      ],
+      "sections": [
+        {
+          "key": "general", "name": { "en": "General", "nb": "Generelt" },
+          "fields": [
+            "product_type", "regular_price", "sale_price", "date_on_sale_from", "date_on_sale_to", "external_url", "button_text", "virtual",
+            "tax_status", "tax_class"
+          ]
+        },
+        {
+          "key": "inventory", "name": { "en": "Inventory", "nb": "Beholdning" },
+          "fields": ["sku", "global_unique_id", "manage_stock", "stock_status", "backorders", "low_stock_amount", "sold_individually"]
+        },
+        { "key": "shipping", "name": { "en": "Weight and size", "nb": "Vekt og mål" }, "fields": ["weight", "length", "width", "height"] },
+        { "key": "linked", "name": { "en": "Linked products", "nb": "Tilknyttede produkter" }, "fields": ["upsells", "grouped_products"] },
+        { "key": "attributes", "name": { "en": "Attributes", "nb": "Egenskaper" }, "fields": ["attributes"] },
+        { "key": "variations", "name": { "en": "Variations", "nb": "Varianter" }, "fields": ["variations"] }
+      ],
+      "page": [
+        { "type": "core/section", "slots": { "default": [
+          {
+            "type": "core/grid",
+            "style": { "base": { "columns": 2, "gap": "space.12" }, "phone": { "columns": 1, "gap": "space.6" } },
+            "slots": { "default": [
+              {
+                "type": "core/picture",
+                "style": { "from": { "picture": "{entry.picture}" }, "base": { "ratio": "1:1" } }
+              },
+              { "type": "core/container", "style": { "base": { "gap": "space.4" } }, "slots": { "default": [
+                { "type": "core/heading", "props": { "level": 1, "text": "" }, "style": { "from": { "text": "{entry.title}" } } },
+                { "type": "shop/price", "style": { "base": { "fontSize": "size.l" } } },
+                { "type": "core/paragraph", "props": { "text": "" }, "style": { "from": { "text": "{field.short_description}" } } },
+                { "type": "shop/stock" },
+                { "type": "shop/buy" }
+              ] } }
+            ] }
+          },
+          { "type": "core/container", "style": { "base": { "maxWidth": "width.text", "gap": "space.8" } }, "slots": { "default": [
+            { "type": "core/content" },
+            { "type": "shop/facts" }
+          ] } }
+        ] } }
+      ],
+      "panel": {
+        "name": { "en": "Stock and variations", "nb": "Lager og varianter" }, "function": "stock",
+        "actions": { "save": "save_stock", "make": "make_variations", "price": "price_variations" }
+      }
+    },
+    "product_category": {
+      "name": { "en": "Product categories", "nb": "Produktkategorier" }, "icon": "list", "hierarchical": true,
+      "fields": [
+        { "name": "main_picture", "type": "image", "label": { "en": "Picture", "nb": "Bilde" } },
+        { "name": "description", "type": "text", "multiline": true, "max_length": 2000, "label": { "en": "Description", "nb": "Beskrivelse" } }
+      ]
+    },
+    "product_tag": {
+      "name": { "en": "Product tags", "nb": "Produktstikkord" }, "icon": "tag",
+      "fields": [
+        { "name": "description", "type": "text", "multiline": true, "max_length": 2000, "label": { "en": "Description", "nb": "Beskrivelse" } }
+      ]
+    },
+    "product_brand": {
+      "name": { "en": "Brands", "nb": "Merker" }, "icon": "list",
+      "fields": [
+        { "name": "main_picture", "type": "image", "label": { "en": "Logo", "nb": "Logo" } },
+        { "name": "description", "type": "text", "multiline": true, "max_length": 2000, "label": { "en": "Description", "nb": "Beskrivelse" } }
+      ]
+    },
+    "product_attribute": {
+      "name": { "en": "Attributes", "nb": "Egenskaper" }, "icon": "list", "only_inside": true, "saves": "keep_attribute",
+      "fields": [
+        {
+          "name": "terms", "type": "repeater", "max": 200, "label": { "en": "Choices", "nb": "Valg" },
+          "add_label": { "en": "Add a choice", "nb": "Legg til et valg" },
+          "fields": [{ "name": "name", "type": "text", "max_length": 80, "required": true, "label": { "en": "Name", "nb": "Navn" } }]
+        }
+      ]
+    }
+  },
+  "tables": {
+    "products": {
+      "columns": {
+        "product": { "kind": "text", "required": true },
+        "type": { "kind": "text", "required": true },
+        "title": { "kind": "text" },
+        "picture": { "kind": "text" },
+        "sku": { "kind": "text" },
+        "global_unique_id": { "kind": "text" },
+        "currency": { "kind": "text", "required": true },
+        "regular_price": { "kind": "number" },
+        "sale_price": { "kind": "number" },
+        "date_on_sale_from": { "kind": "time" },
+        "date_on_sale_to": { "kind": "time" },
+        "lowest_price": { "kind": "number" },
+        "external_url": { "kind": "long-text" },
+        "virtual": { "kind": "switch" },
+        "tax_status": { "kind": "text" },
+        "tax_class": { "kind": "text" },
+        "manage_stock": { "kind": "switch" },
+        "stock_status": { "kind": "text" },
+        "backorders": { "kind": "text" },
+        "low_stock_amount": { "kind": "number" },
+        "sold_individually": { "kind": "switch" },
+        "weight": { "kind": "text" },
+        "length": { "kind": "text" },
+        "width": { "kind": "text" },
+        "height": { "kind": "text" },
+        "attributes": { "kind": "long-text" },
+        "grouped_products": { "kind": "long-text" },
+        "published_at": { "kind": "time" }
+      },
+      "unique": [["product"], ["sku"]],
+      "index": [["published_at"], ["title"], ["lowest_price"]]
+    },
+    "variations": {
+      "columns": {
+        "product": { "kind": "text", "required": true },
+        "variation": { "kind": "text", "required": true },
+        "position": { "kind": "number", "required": true },
+        "options": { "kind": "long-text" },
+        "sku": { "kind": "text" },
+        "global_unique_id": { "kind": "text" },
+        "regular_price": { "kind": "number" },
+        "sale_price": { "kind": "number" },
+        "manage_stock": { "kind": "switch" },
+        "sold_out": { "kind": "switch" },
+        "picture": { "kind": "text" },
+        "hidden": { "kind": "switch" },
+        "weight": { "kind": "text" }
+      },
+      "unique": [["product", "variation"], ["sku"]]
+    },
+    "product_pages": {
+      "columns": {
+        "entry": { "kind": "text", "required": true },
+        "product": { "kind": "text", "required": true },
+        "language": { "kind": "text", "required": true },
+        "title": { "kind": "text" },
+        "button_text": { "kind": "text" }
+      },
+      "unique": [["entry"]],
+      "index": [["product"]]
+    },
+    "product_terms": {
+      "columns": { "product": { "kind": "text", "required": true }, "term": { "kind": "text", "required": true } },
+      "index": [["product"], ["term"]]
+    },
+    "attributes": {
+      "columns": {
+        "entry": { "kind": "text", "required": true },
+        "attribute": { "kind": "text", "required": true },
+        "language": { "kind": "text", "required": true },
+        "name": { "kind": "text" },
+        "terms": { "kind": "long-text" }
+      },
+      "unique": [["entry"]],
+      "index": [["attribute"]]
+    },
+    "stock": {
+      "columns": {
+        "item": { "kind": "text", "required": true },
+        "product": { "kind": "text", "required": true },
+        "quantity": { "kind": "number", "required": true }
+      },
+      "unique": [["item"]],
+      "index": [["product"], ["quantity"]]
+    },
+    "carts": {
+      "name": { "en": "Carts", "nb": "Handlekurver" },
+      "columns": {
+        "key": { "kind": "text", "required": true },
+        "email": { "kind": "text", "person": true, "name": { "en": "Email", "nb": "E-post" } },
+        "typed": { "kind": "long-text", "name": { "en": "Name and address", "nb": "Navn og adresse" } },
+        "coupons": { "kind": "long-text" },
+        "said": { "kind": "long-text" },
+        "last_order": { "kind": "text" },
+        "version": { "kind": "number", "required": true },
+        "at": { "kind": "time", "required": true, "name": { "en": "Last used", "nb": "Sist brukt" } }
+      },
+      "unique": [["key"]],
+      "index": [["at"]]
+    },
+    "cart_items": {
+      "columns": {
+        "cart": { "kind": "text", "required": true },
+        "item": { "kind": "text", "required": true },
+        "chosen": { "kind": "text", "required": true },
+        "product": { "kind": "text", "required": true },
+        "variation": { "kind": "text" },
+        "name": { "kind": "text" },
+        "quantity": { "kind": "number", "required": true }
+      },
+      "unique": [["cart", "item", "chosen"]]
+    },
+    "orders": {
+      "columns": {
+        "order": { "kind": "text", "required": true },
+        "key": { "kind": "text", "required": true },
+        "number": { "kind": "number" },
+        "parent": { "kind": "text" },
+        "type": { "kind": "text", "required": true },
+        "status": { "kind": "text", "required": true },
+        "currency": { "kind": "text", "required": true },
+        "language": { "kind": "text", "required": true },
+        "subtotal": { "kind": "number", "required": true },
+        "discount_total": { "kind": "number", "required": true },
+        "shipping_total": { "kind": "number", "required": true },
+        "total": { "kind": "number", "required": true },
+        "total_tax": { "kind": "number", "required": true },
+        "refunded": { "kind": "number", "required": true },
+        "prices_include_tax": { "kind": "switch" },
+        "has_shipping": { "kind": "switch" },
+        "holds_stock": { "kind": "switch", "required": true },
+        "customer": { "kind": "text" },
+        "payment_method": { "kind": "text" },
+        "payment_method_title": { "kind": "text" },
+        "transaction_id": { "kind": "text" },
+        "payment": { "kind": "text" },
+        "payment_link": { "kind": "long-text" },
+        "payment_try": { "kind": "number", "required": true },
+        "reason": { "kind": "long-text" },
+        "created_via": { "kind": "text" },
+        "date_created": { "kind": "time", "required": true },
+        "date_paid": { "kind": "time" },
+        "date_completed": { "kind": "time" },
+        "expires": { "kind": "time" }
+      },
+      "unique": [["order"], ["key"], ["number"]],
+      "index": [["type", "status", "date_created"], ["type", "date_created"], ["customer"], ["parent"], ["status", "expires"]]
+    },
+    "order_addresses": {
+      "name": { "en": "Addresses of orders", "nb": "Adresser på ordrer" },
+      "columns": {
+        "order": { "kind": "text", "required": true },
+        "type": { "kind": "text", "required": true },
+        "email": { "kind": "text", "person": true, "name": { "en": "Email", "nb": "E-post" } },
+        "first_name": { "kind": "text", "name": { "en": "First name", "nb": "Fornavn" } },
+        "last_name": { "kind": "text", "name": { "en": "Last name", "nb": "Etternavn" } },
+        "company": { "kind": "text", "name": { "en": "Company", "nb": "Firma" } },
+        "address_1": { "kind": "text", "name": { "en": "Address", "nb": "Adresse" } },
+        "address_2": { "kind": "text", "name": { "en": "Address, line 2", "nb": "Adresse, linje 2" } },
+        "postcode": { "kind": "text", "name": { "en": "Postcode", "nb": "Postnummer" } },
+        "city": { "kind": "text", "name": { "en": "City", "nb": "Poststed" } },
+        "country": { "kind": "text", "name": { "en": "Country", "nb": "Land" } },
+        "phone": { "kind": "text", "name": { "en": "Phone", "nb": "Telefon" } },
+        "note": { "kind": "long-text", "name": { "en": "Note", "nb": "Beskjed" } }
+      },
+      "unique": [["order", "type"]],
+      "index": [["email"]]
+    },
+    "order_items": {
+      "columns": {
+        "order": { "kind": "text", "required": true },
+        "type": { "kind": "text", "required": true },
+        "position": { "kind": "number", "required": true },
+        "name": { "kind": "text" },
+        "options": { "kind": "long-text" },
+        "product": { "kind": "text" },
+        "variation": { "kind": "text" },
+        "sku": { "kind": "text" },
+        "stock_item": { "kind": "text" },
+        "quantity": { "kind": "number" },
+        "subtotal": { "kind": "number", "required": true },
+        "subtotal_tax": { "kind": "number", "required": true },
+        "total": { "kind": "number", "required": true },
+        "total_tax": { "kind": "number", "required": true },
+        "rate": { "kind": "number" }
+      },
+      "index": [["order"], ["product"]]
+    },
+    "order_notes": {
+      "columns": {
+        "order": { "kind": "text", "required": true },
+        "at": { "kind": "time", "required": true },
+        "text": { "kind": "long-text" },
+        "for_customer": { "kind": "switch" }
+      },
+      "index": [["order"]]
+    },
+    "order_emails": {
+      "columns": {
+        "order": { "kind": "text", "required": true },
+        "what": { "kind": "text", "required": true },
+        "about": { "kind": "text", "required": true },
+        "at": { "kind": "time", "required": true },
+        "tries": { "kind": "number", "required": true },
+        "sent": { "kind": "time" }
+      },
+      "unique": [["order", "what", "about"]],
+      "index": [["sent", "at"]]
+    },
+    "customers": {
+      "name": { "en": "Customers", "nb": "Kunder" },
+      "columns": {
+        "customer": { "kind": "text", "required": true },
+        "email": { "kind": "text", "required": true, "person": true, "name": { "en": "Email", "nb": "E-post" } },
+        "first_name": { "kind": "text", "name": { "en": "First name", "nb": "Fornavn" } },
+        "last_name": { "kind": "text", "name": { "en": "Last name", "nb": "Etternavn" } },
+        "phone": { "kind": "text", "name": { "en": "Phone", "nb": "Telefon" } },
+        "city": { "kind": "text", "name": { "en": "City", "nb": "Poststed" } },
+        "country": { "kind": "text", "name": { "en": "Country", "nb": "Land" } },
+        "date_created": { "kind": "time", "required": true, "name": { "en": "First order", "nb": "Første ordre" } },
+        "last_order": { "kind": "time", "name": { "en": "Last order", "nb": "Siste ordre" } }
+      },
+      "unique": [["email"], ["customer"]],
+      "index": [["last_order"]]
+    },
+    "coupons": {
+      "columns": {
+        "code": { "kind": "text", "required": true },
+        "description": { "kind": "text" },
+        "discount_type": { "kind": "text", "required": true },
+        "amount": { "kind": "number", "required": true },
+        "date_expires": { "kind": "time" },
+        "minimum_amount": { "kind": "number" },
+        "maximum_amount": { "kind": "number" },
+        "usage_limit": { "kind": "number" },
+        "usage_count": { "kind": "number", "required": true },
+        "individual_use": { "kind": "switch" },
+        "exclude_sale_items": { "kind": "switch" },
+        "free_shipping": { "kind": "switch" }
+      },
+      "unique": [["code"]]
+    },
+    "tax_rates": {
+      "columns": {
+        "country": { "kind": "text", "required": true },
+        "class": { "kind": "text", "required": true },
+        "rate": { "kind": "number", "required": true },
+        "name": { "kind": "text" }
+      },
+      "unique": [["country", "class"]]
+    },
+    "shipping_zones": {
+      "columns": {
+        "name": { "kind": "text", "required": true },
+        "countries": { "kind": "long-text" },
+        "position": { "kind": "number", "required": true }
+      }
+    },
+    "shipping_methods": {
+      "columns": {
+        "zone": { "kind": "text", "required": true },
+        "method": { "kind": "text", "required": true },
+        "title": { "kind": "text", "required": true },
+        "cost": { "kind": "number", "required": true },
+        "minimum": { "kind": "number" },
+        "position": { "kind": "number", "required": true }
+      },
+      "index": [["zone"]]
+    },
+    "gateways": {
+      "columns": {
+        "gateway": { "kind": "text", "required": true },
+        "enabled": { "kind": "switch", "required": true },
+        "title": { "kind": "text", "required": true },
+        "description": { "kind": "long-text" },
+        "days": { "kind": "number" },
+        "position": { "kind": "number", "required": true }
+      },
+      "unique": [["gateway"]]
+    }
+  },
+  "elements": {
+    "products": {},
+    "price": { "function": "price" },
+    "stock": { "function": "in_stock" },
+    "choices": { "function": "choices" },
+    "facts": { "function": "facts" },
+    "buy": { "function": "buy" },
+    "cart": { "function": "cart", "each_visitor": true },
+    "small-cart": { "function": "small_cart", "remembers": true },
+    "checkout": { "function": "checkout", "each_visitor": true },
+    "order": { "function": "show_order", "each_visitor": true }
+  },
+  "addresses": {
+    "add": { "function": "add_to_cart", "takes": "form" },
+    "change": { "function": "change_cart", "takes": "form" },
+    "place": { "function": "order", "takes": "form" },
+    "pay": { "function": "pay", "takes": "form" },
+    "cart": {
+      "title": { "en": "Cart", "nb": "Handlekurv" },
+      "page": [{ "type": "core/section", "slots": { "default": [{ "type": "shop/cart" }] } }]
+    },
+    "checkout": {
+      "title": { "en": "Checkout", "nb": "Kasse" },
+      "page": [{ "type": "core/section", "slots": { "default": [{ "type": "shop/checkout" }] } }]
+    },
+    "order": {
+      "title": { "en": "Your order", "nb": "Ordren din" },
+      "page": [{ "type": "core/section", "slots": { "default": [{ "type": "shop/order" }] } }]
+    }
+  },
+  "pages": [
+    { "key": "home", "name": { "en": "Home", "nb": "Hjem" }, "icon": "home", "function": "home", "needs": "edit_others_posts" },
+    {
+      "key": "orders", "name": { "en": "Orders", "nb": "Ordrer" }, "icon": "inbox", "function": "orders",
+      "actions": { "turn": "turn_order", "turn_many": "turn_orders", "pay_back": "pay_back", "note": "add_note" }
+    },
+    { "key": "customers", "name": { "en": "Customers", "nb": "Kunder" }, "icon": "users", "function": "customers" },
+    {
+      "key": "coupons", "name": { "en": "Coupons", "nb": "Kuponger" }, "icon": "coupon", "function": "coupons",
+      "actions": { "save": "save_coupon", "delete": "delete_coupon" }
+    },
+    {
+      "key": "shipping", "name": { "en": "Shipping", "nb": "Frakt" }, "icon": "truck", "function": "shipping",
+      "actions": {
+        "save_zone": "save_zone", "delete_zone": "delete_zone", "save_method": "save_method", "delete_method": "delete_method"
+      }
+    },
+    {
+      "key": "taxes", "name": { "en": "Taxes", "nb": "Avgifter" }, "icon": "percent", "function": "taxes",
+      "actions": { "usual": "usual_taxes", "save": "save_tax", "delete": "delete_tax" }
+    },
+    {
+      "key": "payments", "name": { "en": "Payments", "nb": "Betaling" }, "icon": "card", "function": "payments",
+      "actions": { "save": "save_payment", "turn": "turn_payment" }
+    }
+  ],
+  "api": {
+    "products": { "reads": "read_products", "changes": "change_products", "needs": "edit_posts" },
+    "cart": { "reads": "read_cart", "changes": "write_cart", "open": true },
+    "checkout": { "changes": "write_cart", "open": true },
+    "orders": { "reads": "read_orders", "changes": "change_orders" },
+    "customers": { "reads": "read_people" },
+    "coupons": { "reads": "read_rules", "changes": "change_rules" },
+    "taxes": { "reads": "read_rules", "changes": "change_rules" },
+    "shipping": { "reads": "read_rules", "changes": "change_rules" },
+    "payment_gateways": { "reads": "read_rules", "changes": "change_rules" }
+  },
+  "times": { "tidy": { "function": "tidy", "every": 5 } },
+  "offers": { "payment": { "name": { "en": "Ways to pay", "nb": "Betalingsmåter" } } },
+  "hears": {
+    "payment": { "name": { "en": "What became of a payment", "nb": "Hvordan det gikk med en betaling" }, "function": "paid" }
+  },
+  "tools": {
+    "find_products": {
+      "function": "find_products", "needs": "edit_posts",
+      "description": "Finds products in the shop, with their price and stock. Without `search`, it gives those that visitors see, the newest first.",
+      "input": {
+        "search": { "type": "string", "description": "Words in the title" },
+        "sku": { "type": "string", "description": "Exactly this SKU" },
+        "page": { "type": "integer", "description": "20 products are on each page. The first is 1." }
+      }
+    },
+    "get_product": {
+      "function": "get_product", "needs": "edit_posts",
+      "description": "Everything about one product, also what isn't published yet.",
+      "input": { "id": { "type": "string", "required": true, "description": "The id of the product" } }
+    },
+    "save_product": {
+      "function": "save_product", "needs": "edit_posts", "changes": true,
+      "description": "Makes a new product, or changes one when `id` is there. What isn't mentioned stays as it is. It's a draft until somebody publishes it, or `publish` is true. For the text on its page, its categories, attributes and variations, use the tools for content with the same id.",
+      "input": {
+        "id": { "type": "string", "description": "The product to change. Leave it out for a new one." },
+        "name": { "type": "string", "description": "What it's called" },
+        "short_description": { "type": "string" },
+        "type": { "type": "string", "choices": ["simple", "variable", "grouped", "external"] },
+        "regular_price": { "type": "string", "description": "Such as 249.00, in the currency of the shop" },
+        "sale_price": { "type": "string", "description": "A lower price. Empty takes the sale away." },
+        "sku": { "type": "string", "description": "The shop's own number for it" },
+        "external_url": { "type": "string", "description": "Where it's sold, for the type external" },
+        "publish": { "type": "boolean", "description": "Show it to visitors now" }
+      }
+    },
+    "set_stock": {
+      "function": "set_stock", "needs": "edit_posts", "changes": true,
+      "description": "Writes how many there are of a product, or of one of its variations. It counts at once, so for a product that is published it takes the permission to publish.",
+      "input": {
+        "id": { "type": "string", "required": true, "description": "The id of the product" },
+        "variation": { "type": "string", "description": "The id of the variation, when it has a stock of its own" },
+        "quantity": { "type": "integer", "required": true }
+      }
+    },
+    "find_orders": {
+      "function": "find_orders",
+      "description": "Finds orders in the shop, the newest first, with the state, the total and who has ordered.",
+      "input": {
+        "search": { "type": "string", "description": "The number of the order, or the email address of the customer" },
+        "status": { "type": "string", "choices": ["pending", "processing", "on-hold", "completed", "cancelled", "refunded", "failed"] },
+        "page": { "type": "integer", "description": "20 orders are on each page. The first is 1." }
+      }
+    },
+    "get_order": {
+      "function": "get_order",
+      "description": "Everything about one order: the lines, the totals, the addresses and the notes.",
+      "input": { "id": { "type": "string", "required": true, "description": "The id of the order, and not its number" } }
+    },
+    "update_order": {
+      "function": "update_order", "changes": true,
+      "description": "Changes the state of an order, writes a note on it, or both. The customer gets an email when the order is completed or cancelled, and with a note for them. It can't pay money back: a person does that in the dashboard.",
+      "input": {
+        "id": { "type": "string", "required": true, "description": "The id of the order" },
+        "status": { "type": "string", "choices": ["processing", "on-hold", "completed", "cancelled"] },
+        "note": { "type": "string", "description": "What to write" },
+        "for_customer": { "type": "boolean", "description": "Send the note to the customer. Otherwise only the shop sees it." }
+      }
+    }
+  }
+}

@@ -13,7 +13,7 @@ use componentor_core::content::menu::LOCATIONS;
 use componentor_core::content::post_type::{self, Editor};
 use componentor_core::content::template::{self, Part, Rule};
 use componentor_core::operations::Designs;
-use componentor_core::page::{Elements, EntryList, Folder, Offer, design_of_one};
+use componentor_core::page::{Elements, EntryList, Folder, Offer, design_for};
 use componentor_core::schema::{Field, FieldType, Location};
 use componentor_core::{Error, Timestamp};
 use laravel::prelude::*;
@@ -65,8 +65,9 @@ macro_rules! files {
     };
 }
 /// The page around the frame. `screen.js` begins, and gets the others.
-const FILES: [(&str, &[u8]); 31] = files!(
+const FILES: [(&str, &[u8]); 32] = files!(
     "screen.js",
+    "headline.js",
     "core.js",
     "book.js",
     "catalog.js",
@@ -216,6 +217,7 @@ fn texts(visit: &Visit) -> laravel::Result<serde_json::Map<String, Json>> {
         "menu-add-found-nothing",
         "one-front-page",
         "one-front-posts",
+        "one-front-waits",
         "leads-list",
     ];
     let names = ALL.lines().filter_map(|line| line.split_once(" = "));
@@ -374,9 +376,9 @@ async fn types_of(visit: &Visit, desk: &Desk) -> laravel::Result<Json> {
     for (ty, fields) in types.iter().zip(fields) {
         let filters: Json = fields.0.iter().filter_map(filter).collect();
         let offers = fields.offers();
-        let design = match offers.is_empty() {
+        let design = match offers.is_empty() && desk.elements().around(&ty.name).is_none() {
             true => None,
-            false => Some(design_of_one(&offers, desk.elements(), &SystemRandom)?.to_text(false)),
+            false => Some(design_for(&ty.name, &offers, desk.elements(), &SystemRandom)?.to_text(false)),
         };
         all.push(json!({
             "value": ty.name, "label": content::name_of(visit, ty)?, "filters": filters, "design": design,
@@ -473,7 +475,7 @@ async fn from_plugins(
     let Some(given) = visitors::given_on_canvas(&opened.entry, asks).await? else {
         return Ok(StatusCode::UNPROCESSABLE_ENTITY.into_response());
     };
-    Ok(([("cache-control", "no-store")], Json(json!({ "given": given }))).into_response())
+    Ok(([("cache-control", "no-store")], Json(given)).into_response())
 }
 
 #[cfg(test)]

@@ -677,6 +677,19 @@ test('where a template is used is said in plain words, with the one that comes f
   await check(page, 'rules', { widths: [1440, PHONE.width] });
 });
 
+test('a template has a name, and says so where it’s missing', async ({ page, browserName }, info) => {
+  await begin(page, browserName, info);
+  const { id } = await api(page, 'POST', `/content/${TYPE}`, { title: '', fields: { part: 'header' }, content: { root: [element('section', null, [element('paragraph', { text: 'Hi' })])] } });
+  await go(page, id);
+  const [top, here] = [page.locator('.build-title'), page.locator('.build-page').getByLabel('Name', { exact: true })];
+  await expect(here).toHaveAccessibleDescription('Only those who make the site see it.');
+  await press(page, 'Publish');
+  await expect(page.locator('c-toasts')).toContainText('It needs a name');
+  await expect(top).toBeFocused();
+  await page.keyboard.type('Plain');
+  await expect(here).toHaveValue('Plain');
+});
+
 test('a page is built inside its template', async ({ page, browserName }, info) => {
   await begin(page, browserName, info);
   await shown(page, 'single', [element('section', null, [element('heading', { level: 1, text: '' }, null, { from: { text: '{entry.title}' } })]), element('content'), element('section', null, [element('paragraph', { text: 'Come and see us.' })])]);

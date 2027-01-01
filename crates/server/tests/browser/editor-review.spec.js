@@ -63,7 +63,7 @@ test.describe('1. lost or wrong work', () => {
     await page.keyboard.press('Enter');
     await page.keyboard.type('<paragraph>A long text that took ten minutes');
     await expect(it.code).toHaveAttribute('aria-invalid', 'true');
-    await page.getByLabel('Title', { exact: true }).click();
+    await page.locator('.build-title').click();
     await others(page, it.id, ([{ slots }]) => [{ do: 'replace_text', block: slots.default[0].id, text: 'Fresh bread' }]);
     await expect(it.canvas.locator('h2')).toHaveText('Fresh bread');
     await expect(it.code).toHaveValue(/ten minutes/);

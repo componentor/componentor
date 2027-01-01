@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "slug": "stripe",
+  "name": "Stripe",
+  "description": {
+    "en": "A way to pay in the shop: by card and what else you turn on at Stripe. Only in test mode for now, so no real money is moved.",
+    "nb": "En måte å betale på i butikken: med kort og det andre du slår på hos Stripe. Bare i testmodus foreløpig, så ingen ekte penger flyttes."
+  },
+  "version": "0.9.0",
+  "author": "Componentor",
+  "license": "MIT",
+  "componentor": "0.9.0",
+  "permissions": ["network:api.stripe.com"],
+  "settings": [
+    {
+      "key": "secret_key", "kind": "secret", "for": ["network:api.stripe.com"], "begins_with": ["rk_test_", "sk_test_"],
+      "label": { "en": "Secret key for testing", "nb": "Hemmelig nøkkel for testing" },
+      "help": {
+        "en": "It begins with rk_test_ or sk_test_. Make one at Stripe that can only write Checkout Sessions and Refunds, and read PaymentIntents. A key for real money isn’t accepted.",
+        "nb": "Den begynner med rk_test_ eller sk_test_. Lag en hos Stripe som bare kan skrive Checkout Sessions og Refunds, og lese PaymentIntents. En nøkkel for ekte penger blir ikke godtatt."
+      }
+    },
+    {
+      "key": "webhook_secret", "kind": "secret", "checks": true, "begins_with": ["whsec_"],
+      "label": { "en": "Signing secret of the webhook", "nb": "Signeringshemmelighet for webhooken" },
+      "help": {
+        "en": "Make a webhook at Stripe with the address webhook of this plugin, and choose all events that begin with checkout.session. Then copy its signing secret, which begins with whsec_.",
+        "nb": "Lag en webhook hos Stripe med adressen webhook til denne utvidelsen, og velg alle hendelser som begynner med checkout.session. Kopier så signeringshemmeligheten, som begynner med whsec_."
+      }
+    }
+  ],
+  "functions": {
+    "payment": { "example": { "do": "about" } },
+    "webhook": { "example": { "method": "POST", "language": "en" } }
+  },
+  "hooks": { "shop:payment": { "function": "payment" } },
+  "tells": ["shop:payment"],
+  "addresses": { "webhook": { "function": "webhook", "takes": "call", "headers": ["stripe-signature"] } }
+}

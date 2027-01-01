@@ -11,6 +11,9 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Notify;
 
+/// What a server that remembers something answers to a whole request.
+pub type Plays = dyn Fn(&str) -> (u16, String) + Send + Sync;
+
 /// What a server says to a path. The whole answer, or one that goes on forever or stops in the middle.
 #[derive(Clone)]
 pub enum Says {
@@ -28,6 +31,8 @@ pub enum Says {
     Echo,
     /// Half of a file, and the other half as soon as the test lets it go on.
     Pauses(Vec<u8>, Arc<Pause>),
+    /// What it works out from the request.
+    Plays(Arc<Plays>),
 }
 
 /// A moment in the middle of a file.
@@ -223,6 +228,15 @@ async fn answer(mut stream: TcpStream, known: Arc<Mutex<Known>>) -> std::io::Res
             pause.reached.notify_one();
             pause.go_on.notified().await;
             stream.write_all(other).await
+        }
+        Says::Plays(plays) => {
+            let (status, body) = plays(&request);
+            let head = head(
+                status,
+                &format!("content-type: application/json\r\ncontent-length: {}\r\n", body.len()),
+            );
+            stream.write_all(head.as_bytes()).await?;
+            stream.write_all(body.as_bytes()).await
         }
     }
 }

@@ -1,5 +1,5 @@
 // A page becomes the front page of the site: where it's built, in the list of pages and in the settings (record 0017).
-import { api, element, go, on } from './building.js';
+import { api, element, go, letters, on } from './building.js';
 import { frontPort } from './servers.js';
 import { check, expect, heading, join, notice, PHONE, press, test } from './support.js';
 
@@ -22,12 +22,12 @@ test.describe.configure({ mode: 'serial' });
 
 test('the first page that is published is offered as the front page, and one press makes it that', async ({ page, browserName }, info) => {
   await join(page, browserName, 'administrator', 'Kari Baker', frontPort(info));
-  const { id } = await api(page, 'POST', '/content/page', { title: '', content: { root } });
+  const { id } = await api(page, 'POST', '/content/page', { title: '', content: { root: [element('paragraph', { text: 'Bread from Bergen' })] } });
   await go(page, id);
   const it = on(page, id);
   const offer = page.locator('.front-offer');
   await expect(offer).toHaveCount(0);
-  await expect(settings(page)).toContainText('Once it’s published, you can use it as the front page.');
+  await expect(settings(page)).toContainText('You can choose it already.');
   // First what is missing, and then the offer.
   await page.locator('[data-do="publish"]').click();
   await expect(page.locator('c-toasts')).toContainText('It needs a title');
@@ -44,6 +44,9 @@ test('the first page that is published is offered as the front page, and one pre
   await expect(page.locator('c-toasts')).toContainText('This is the front page now.');
   await expect(offer).toHaveCount(0);
   await expect(settings(page)).toContainText('This is the front page');
+  // Its address is that of the site, so there's none to write.
+  await expect(settings(page).locator('.front-address')).toHaveText(`localhost:${frontPort(info)}`);
+  await expect(settings(page).getByRole('textbox', { name: 'Address' })).toBeHidden();
   expect(await page.evaluate(() => window.isTheSame)).toBe(true);
   expect((await seen(page)).text).toContain('Bread from Bergen');
   const { slug } = await api(page, 'GET', `/entries/${it.id}`);
@@ -57,6 +60,8 @@ test('the first page that is published is offered as the front page, and one pre
   // And back, and once more, from here.
   await settings(page).getByRole('button', { name: 'Show the newest posts instead' }).click();
   await expect(settings(page).getByRole('button', { name: 'Use as the front page' })).toBeVisible();
+  // It has one of its own again, made from its title.
+  await expect(settings(page).getByRole('textbox', { name: 'Address' })).toHaveValue('welcome');
   expect((await seen(page)).text).not.toContain('Bread from Bergen');
   await settings(page).getByRole('button', { name: 'Use as the front page' }).press('Enter');
   await expect(settings(page).getByRole('button', { name: 'Show the newest posts instead' })).toBeVisible();
@@ -98,6 +103,55 @@ test('the list of pages shows which one it is, and nobody takes it away without 
   expect((await seen(page)).text).not.toContain('Bread from Bergen');
 });
 
+test('a page is chosen before it’s published, and nobody writes an address', async ({ page, browserName }, info) => {
+  await join(page, browserName, 'administrator', 'Kari Baker', frontPort(info));
+  const { version } = await api(page, 'GET', '/front-page');
+  await api(page, 'POST', '/front-page', { version, page: null });
+  await page.goto('/dashboard/content/page');
+  await letters(page);
+  await press(page, 'New page');
+  await expect(page.locator('c-builder[data-ready]')).toBeAttached();
+  const id = page.url().split('/').at(-2);
+  const it = on(page, id);
+  const [title, address] = [settings(page).getByLabel('Title', { exact: true }), settings(page).getByRole('textbox', { name: 'Address' })];
+  await title.fill('Harbour bread');
+  await expect(address).toBeVisible();
+  await settings(page).getByRole('button', { name: 'Use as the front page' }).click();
+  await expect(page.locator('c-toasts')).toContainText('This will be the front page when it’s published.');
+  await expect(settings(page)).toContainText('Visitors see the newest posts until this page is published.');
+  await expect(settings(page).locator('.front-address')).toHaveText(`localhost:${frontPort(info)}`);
+  await expect(address).toBeHidden();
+  await expect(page.locator('[data-found-address]')).toHaveText(`localhost:${frontPort(info)}`);
+  await check(page, 'front-draft', { widths: [PHONE.width, 1440] });
+  await it.saved();
+  expect((await seen(page)).text).not.toContain('Harbour bread');
+  await page.goto('/dashboard/content/page');
+  await expect(row(page, 'Harbour bread').locator('.front-tag')).toBeVisible();
+  await go(page, id);
+  await page.locator('[data-do="publish"]').click();
+  await expect(page.locator('c-toasts')).toContainText('It’s published');
+  await expect(settings(page)).toContainText('This is the front page');
+  await expect(page.locator('.front-offer')).toHaveCount(0);
+  expect((await seen(page)).text).toContain('<title>Harbour bread');
+  expect((await api(page, 'GET', `/entries/${id}`)).slug).toBe('harbour-bread');
+
+  // Another draft would take it from visitors, and that is asked first, also here.
+  const next = await api(page, 'POST', '/content/page', { title: 'Next year', content: { root } });
+  await go(page, next.id);
+  await settings(page).getByRole('button', { name: 'Use as the front page' }).click();
+  await heading(page, 'Change the front page?');
+  await expect(page.locator('main')).toContainText('until “Next year” is published there');
+  await check(page, 'front-change', { widths: [PHONE.width, 1440] });
+  await page.getByRole('link', { name: 'Cancel' }).click();
+  await expect(page.locator('c-builder[data-ready]')).toBeAttached();
+  expect((await seen(page)).text).toContain('<title>Harbour bread');
+  await settings(page).getByRole('button', { name: 'Use as the front page' }).click();
+  await press(page, 'Use as the front page');
+  await expect(page.locator('c-builder[data-ready]')).toBeAttached();
+  await expect(settings(page)).toContainText('The front page isn’t published');
+  expect((await seen(page)).text).not.toContain('<title>Harbour bread');
+});
+
 test('the settings say what the front page shows, by keyboard and without scripts', async ({ page, browser, browserName, baseURL }, info) => {
   await join(page, browserName, 'administrator', 'Kari Baker', frontPort(info));
   const post = await api(page, 'POST', '/content/post', { title: 'Rye' });
@@ -105,6 +159,7 @@ test('the settings say what the front page shows, by keyboard and without script
   await page.goto('/dashboard/settings/front-page');
   await notice(page).toHaveCount(0);
   await expect(page.locator('main')).toContainText('The front page isn’t published');
+  await expect(page.getByRole('option', { name: 'Next year (not published)' })).toBeAttached();
   await page.getByLabel('Choose a page').selectOption({ label: 'Welcome' });
   await page.getByRole('button', { name: 'Save' }).press('Enter');
   await notice(page).toContainText('This is the front page now.');
@@ -123,4 +178,26 @@ test('the settings say what the front page shows, by keyboard and without script
   await quiet.goto('/');
   await expect(quiet.locator('main')).toContainText('Rye');
   await plain.close();
+});
+
+test('the front page needs no title either, and is called what the site is', async ({ page, browserName }, info) => {
+  await join(page, browserName, 'administrator', 'Kari Baker', frontPort(info));
+  const { id } = await api(page, 'POST', '/content/page', { title: '', content: { root: [element('paragraph', { text: 'Only words' })] } });
+  const { version } = await api(page, 'GET', '/front-page');
+  await api(page, 'POST', '/front-page', { version, page: id });
+  await go(page, id);
+  const site = await page.locator('title').getAttribute('data-site');
+  await expect(page.locator('.build-title')).toHaveAttribute('placeholder', site);
+  await expect(page.locator('[data-found-title]')).toHaveText(site);
+  await page.locator('[data-do="publish"]').click();
+  await expect(page.locator('c-toasts')).toContainText('It’s published');
+  const { text } = await seen(page);
+  expect(text).toContain('Only words');
+  expect(text).toContain(`<title>${site}</title>`);
+  expect(text).toContain(`"name":"${site}"`);
+  expect(text).not.toContain('"name":""');
+  // When it isn't in front any more, it's called what the heading says that it doesn't have.
+  await settings(page).getByRole('button', { name: 'Show the newest posts instead' }).click();
+  await expect(page.locator('.build-title')).toHaveAttribute('placeholder', 'Give the page a title');
+  await api(page, 'POST', `/entries/${id}/trash`, {});
 });

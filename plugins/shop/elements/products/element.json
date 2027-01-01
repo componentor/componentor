@@ -1,0 +1,82 @@
+{
+  "type": "shop/products",
+  "version": 1,
+  "group": "basic",
+  "icon": "M4 4.500h7v7H4ZM13 4.500h7v7h-7ZM4 15h7M4 18.500h4M13 15h7M13 18.500h4",
+  "holds": "anything",
+  "styles": [
+    "padding",
+    "margin",
+    "background",
+    "border",
+    "typography",
+    "size"
+  ],
+  "example": {
+    "slots": {
+      "default": [
+        {
+          "type": "core/entries",
+          "props": {
+            "type": "product",
+            "number": 12,
+            "more": true,
+            "empty": {
+              "en": "There is nothing for sale yet.",
+              "nb": "Det er ingenting til salgs ennå."
+            }
+          },
+          "style": {
+            "base": {
+              "columns": 3,
+              "gap": "space.10"
+            },
+            "tablet": {
+              "columns": 2
+            },
+            "phone": {
+              "columns": 1
+            }
+          },
+          "slots": {
+            "default": [
+              {
+                "type": "core/picture",
+                "props": {},
+                "style": {
+                  "from": {
+                    "picture": "{entry.picture}"
+                  },
+                  "base": {
+                    "ratio": "1:1"
+                  }
+                }
+              },
+              {
+                "type": "core/heading",
+                "props": {
+                  "level": 3,
+                  "text": ""
+                },
+                "style": {
+                  "from": {
+                    "text": "{entry.title}"
+                  },
+                  "base": {
+                    "fontSize": "size.l"
+                  }
+                }
+              },
+              {
+                "type": "shop/price"
+              },
+              {
+                "type": "shop/stock"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

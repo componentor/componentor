@@ -124,7 +124,7 @@ impl fmt::Display for Error {
                 "there is no room left on the disk that the site is on, and nothing was saved. Delete pictures that \
                  nobody needs and empty the trash first",
             ),
-            Self::NeedsTitle => f.write_str("give it a title or a slug first, so that it gets an address"),
+            Self::NeedsTitle => f.write_str("give it a title, a heading or a slug first, so that it gets an address"),
             Self::AboveUnpublished => {
                 f.write_str("what this is under has no address yet. Publish that first, or give it a slug")
             }
@@ -203,7 +203,7 @@ mod tests {
             ),
             (
                 Error::NeedsTitle,
-                "give it a title or a slug first, so that it gets an address",
+                "give it a title, a heading or a slug first, so that it gets an address",
             ),
             (
                 Error::AboveUnpublished,

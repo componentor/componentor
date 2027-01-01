@@ -28,7 +28,7 @@ use std::fmt::Write as _;
 use std::hash::{DefaultHasher, Hash, Hasher as _};
 
 use componentor_core::{Kind, Operation};
-use componentor_migrations::{Migrator, Release, is_aside};
+use componentor_migrations::{Migrator, is_aside};
 use futures_util::TryStreamExt as _;
 use laravel::db::{AssertSqlSafe, Connection, Row as Found};
 use laravel::str::Uuid;
@@ -38,7 +38,7 @@ use super::stored::has;
 use crate::migrations::SITE;
 
 /// The tables that aren't compared, and why nobody would miss what only an earlier one has in them.
-pub const LEFT_OUT: [(&str, &str); 37] = [
+pub const LEFT_OUT: [(&str, &str); 38] = [
     ("sessions", LOGIN),
     ("links", LOGIN),
     ("connections", LOGIN),
@@ -81,6 +81,7 @@ pub const LEFT_OUT: [(&str, &str); 37] = [
     ("package_copies", PLUGINS),
     ("package_places", PLUGINS),
     ("package_late", PLUGINS),
+    ("package_times", PLUGINS),
     ("package_tables", PLUGINS),
     ("package_given", "what plugins gave their elements. It's made again"),
     ("package_stamps", COUNTER),
@@ -326,7 +327,7 @@ impl Content {
 
     /// The same of an earlier backup or site. Fails when it can have something that this version doesn't know.
     pub async fn of_earlier(db: &Connection) -> laravel::Result<Self> {
-        let program: Release = env!("CARGO_PKG_VERSION").parse()?;
+        let program = SITE.program();
         if let Some(release) = Migrator::new(db.clone(), &SITE).release().await?
             && release > program
         {

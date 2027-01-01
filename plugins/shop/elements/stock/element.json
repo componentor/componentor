@@ -1,0 +1,26 @@
+{
+  "type": "shop/stock",
+  "version": 1,
+  "group": "basic",
+  "icon": "M4 8l8-4 8 4v8l-8 4-8-4ZM4 8l8 4 8-4M12 12v8",
+  "styles": [
+    "typography",
+    "margin",
+    "place"
+  ],
+  "given": {
+    "text": "text",
+    "is_out": "true_false",
+    "is_low": "true_false"
+  },
+  "example": {
+    "given": {
+      "text": {
+        "en": "In stock",
+        "nb": "På lager"
+      },
+      "is_out": false,
+      "is_low": false
+    }
+  }
+}

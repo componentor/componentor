@@ -7,7 +7,9 @@ use std::time::Duration;
 use componentor_accounts::audit::{self, Action};
 use componentor_core::access::roles::INSTALL_PLUGINS;
 use componentor_core::access::users::address;
+use componentor_core::operations::published_pages;
 use componentor_plugin_package::{Hook, Manifest, Permission, SettingKind};
+use componentor_store_laravel::LaravelStore;
 use fluent_bundle::FluentArgs;
 use futures_util::{Stream, StreamExt as _, stream};
 use laravel::db::{col, values};
@@ -73,6 +75,8 @@ struct Shown<'a> {
     now: BTreeMap<String, String>,
     typed: Option<&'a Typed>,
     wrong: BTreeMap<String, Wrong>,
+    /// The pages that can be chosen, by the id that a setting has.
+    pages: Vec<(String, String)>,
 }
 
 impl Shown<'_> {
@@ -99,6 +103,25 @@ impl Shown<'_> {
                     fields: self.fields(Some((key, value)))?,
                 })
             });
+            let mut choices = choices.collect::<laravel::Result<Vec<_>>>()?;
+            // A secret never goes back to a browser, also not one that was typed a moment ago.
+            let value = if is_secret {
+                String::new()
+            } else {
+                let value = typed.or_else(|| self.kept.value(setting));
+                value.unwrap_or_default().to_owned()
+            };
+            if setting.kind == SettingKind::Page {
+                let page = |value: &str, label: &str| Choice {
+                    value: value.to_owned(),
+                    label: label.to_owned(),
+                    fields: Vec::new(),
+                };
+                choices.extend(self.pages.iter().map(|(id, title)| page(id, title)));
+                if !value.is_empty() && self.pages.iter().all(|(id, _)| *id != value) {
+                    choices.insert(0, page(&value, &self.visit.text("setting-page-off")?));
+                }
+            }
             fields.push(Field {
                 key: key.clone(),
                 label: setting.label.in_language(tag).to_owned(),
@@ -109,24 +132,17 @@ impl Shown<'_> {
                     SettingKind::Number => "number",
                     SettingKind::Switch => "switch",
                     SettingKind::Choice(_) => "choice",
+                    SettingKind::Page => "page",
                 },
                 required: setting.required && setting.default.is_none(),
-                // A secret never goes back to a browser, also not one that was typed a moment ago.
-                value: if is_secret {
-                    String::new()
-                } else {
-                    typed
-                        .or_else(|| self.kept.value(setting))
-                        .unwrap_or_default()
-                        .to_owned()
-                },
+                value,
                 given: is_secret.then(|| match self.kept.given(setting, &self.now) {
                     Given::No => "no",
                     Given::Yes => "yes",
                     Given::Before => "before",
                 }),
                 goes_to: setting.belongs_to.iter().filter_map(|one| self.goes_to(one)).collect(),
-                choices: choices.collect::<laravel::Result<_>>()?,
+                choices,
                 is_inside: self.wrong.get(key) == Some(&Wrong::Inside),
                 error: self
                     .wrong
@@ -209,7 +225,21 @@ async fn page(here: &Here, kept: &Kept, tried: Option<(&Typed, BTreeMap<String, 
     let slug = &installed.slug;
     let failed = tried.is_some();
     let (typed, wrong) = tried.unzip();
+    let pages = if manifest.settings.iter().any(|one| one.kind == SettingKind::Page) {
+        published_pages(&LaravelStore::new()).await?
+    } else {
+        Vec::new()
+    };
+    let nameless = visit.text("no-title")?;
+    let pages = pages.into_iter().map(|one| {
+        let title = Some(one.title).filter(|title| !title.is_empty());
+        (
+            one.translation_group.to_string(),
+            title.unwrap_or_else(|| nameless.clone()),
+        )
+    });
     let shown = Shown {
+        pages: pages.collect(),
         visit,
         manifest,
         kept,

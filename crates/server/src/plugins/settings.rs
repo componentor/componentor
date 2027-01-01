@@ -6,12 +6,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use componentor_core::access::users::address;
-use componentor_plugin_package::{Manifest, Permission, Setting, WrongValue};
+use componentor_core::operations::published_pages;
+use componentor_plugin_package::{Manifest, Permission, Setting, SettingKind, WrongValue};
+use componentor_store_laravel::LaravelStore;
 use laravel::crypt::{decrypt_string, encrypt_string};
 use laravel::db::{self, Builder, FromRow, col, values};
 
-use super::given;
-use crate::outside::{Failed, Outside};
+use super::{given, webhooks};
+use crate::outside::{self, Failed, Outside};
 
 fn rows(slug: &str) -> Builder {
     db::table("package_settings").filter(col("slug").eq(slug))
@@ -46,6 +48,8 @@ pub enum Wrong {
     /// It isn't the name of a server on the internet.
     NotAServer,
     NotAnEmail,
+    /// One of the addresses can't be one, or it's in the site's own network.
+    NotAnAddress,
     /// It's a mail server in the site's own network, and whoever runs the server hasn't allowed it.
     Inside,
     /// A secret was for another place, and must be typed again.
@@ -61,8 +65,10 @@ impl Wrong {
             Self::Value(WrongValue::NotAChoice) => "not-a-choice",
             Self::Value(WrongValue::NotANumber) => "not-a-number",
             Self::Value(WrongValue::NotValid) => "not-valid",
+            Self::Value(WrongValue::NotThisKind) => "not-this-kind",
             Self::NotAServer => "not-a-server",
             Self::NotAnEmail => "not-an-email",
+            Self::NotAnAddress => "not-an-address",
             Self::Inside => "inside",
             Self::TypeAgain => "type-again",
         }
@@ -81,7 +87,7 @@ pub enum Given {
 /// Where a secret can go with these values.
 pub(super) fn place(permission: &Permission, values: &BTreeMap<String, String>) -> Option<String> {
     match permission {
-        Permission::Network(_) => Some(permission.to_string()),
+        Permission::Network(_) | Permission::Webhook(_) => Some(permission.to_string()),
         Permission::MailServer(key) => Some(format!("mail-server:{}", values.get(key)?)),
         _ => None,
     }
@@ -201,6 +207,17 @@ impl Kept {
     }
 }
 
+impl Kept {
+    /// A secret that the site checks signatures with. The plugin never sees it.
+    pub(super) fn secret_that_checks(&self, manifest: &Manifest, key: &str) -> Result<String, String> {
+        let is_one = |setting: &&Setting| setting.key == key && setting.checks;
+        if manifest.settings.iter().find(is_one).is_none() {
+            return Err(format!("no secret `{}` has `checks`", key.escape_debug()));
+        }
+        self.secret(manifest, key, None)
+    }
+}
+
 /// What somebody typed on the page.
 #[derive(Debug, Default)]
 pub struct Typed {
@@ -238,6 +255,25 @@ pub async fn save(
             match address(email) {
                 Some(address) => *email = address,
                 None => value = Err(Wrong::NotAnEmail),
+            }
+        }
+        if let Ok(Some(addresses)) = &value
+            && manifest.permissions.contains(&Permission::Webhook(key.clone()))
+        {
+            let mut all = addresses.split_whitespace();
+            let is_one = |one: &str| outside::address(one, webhooks::LONGEST_ADDRESS).is_some();
+            if all.clone().count() > webhooks::MOST || !all.all(is_one) {
+                value = Err(Wrong::NotAnAddress);
+            }
+        }
+        if let Ok(Some(page)) = &value
+            && setting.kind == SettingKind::Page
+            // One that isn't published now can be again.
+            && kept.values.get(key) != Some(page)
+        {
+            let pages = published_pages(&LaravelStore::new()).await?;
+            if !pages.iter().any(|one| one.translation_group.to_string() == *page) {
+                value = Err(Wrong::Value(WrongValue::NotAChoice));
             }
         }
         let counts = setting.counts(&now);

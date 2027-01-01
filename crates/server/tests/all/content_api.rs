@@ -459,7 +459,7 @@ async fn publishing_says_what_stands_in_the_way(app: Application) {
     let trash = format!("/entries/{}/trash", gone["id"].as_str().unwrap());
     let gone = ann.api(&trash, json!({})).await;
     for (entry, code, says) in [
-        (&nameless, "needs_title", "It needs a title"),
+        (&nameless, "needs_title", "It needs a title or a heading"),
         (&below, "above_unpublished", "Publish that one first."),
         (&gone, "in_trash", "Restore it first."),
     ] {
@@ -722,13 +722,17 @@ async fn an_entry_lives_its_whole_life_over_the_api(app: Application) -> laravel
     let page = client.ok("post", "/content/page", new).await;
     let choice = |version: i64, page: &Json| json!({ "version": version, "page": page });
     let draft = choice(0, &page["id"]);
-    client
-        .refused("post", "/front-page", draft.clone(), (422, "invalid"))
-        .await;
-    let to = format!("/entries/{}/publish", page["id"].as_str().unwrap());
-    client.ok("post", &to, json!({ "version": page["version"] })).await;
     let front = client.ok("post", "/front-page", draft.clone()).await;
     assert_eq!((&front["page"]["id"], &front["version"]), (&page["id"], &json!(1)));
+    assert_eq!(
+        (&front["page"]["status"], &front["languages"][0]["page"]),
+        (&json!("draft"), &json!(null)),
+        "visitors get the newest posts until it's published"
+    );
+    let to = format!("/entries/{}/publish", page["id"].as_str().unwrap());
+    client.ok("post", &to, json!({ "version": page["version"] })).await;
+    let front = client.ok("get", "/front-page", json!({})).await;
+    assert_eq!(front["languages"][0]["page"]["id"], page["id"]);
     client.refused("post", "/front-page", draft, (409, "read_again")).await;
     for wrong in [json!({ "version": 1 }), choice(1, &json!("x")), choice(1, &json!(5))] {
         client.refused("post", "/front-page", wrong, (422, "invalid")).await;

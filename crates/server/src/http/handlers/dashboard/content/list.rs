@@ -169,9 +169,12 @@ pub async fn show(
     let offer = offer.map(|(id, _, title)| data! { id => id.to_string(), title });
     for entry in &found.entries {
         let mut row = Row::new(&visit, person, &names, entry);
-        row.is_front = visitors.as_ref().is_some_and(|visitors| visitors.is_front(&entry.post));
-        let is_published = matches!(row.state, "published" | "changed");
-        row.may_be_front = may_choose && is_published && !row.is_front;
+        let is_there = ty.name == "page" && row.state != "trash";
+        row.is_front = is_there
+            && visitors
+                .as_ref()
+                .is_some_and(|visitors| visitors.is_chosen(&entry.post));
+        row.may_be_front = may_choose && is_there && !row.is_front;
         if !row.may_edit
             && entry.post.status == PostStatus::Publish
             && let Some(visitors) = &visitors
@@ -292,9 +295,22 @@ pub async fn act(
             Err(response) => return Ok(response),
         };
         let wanted = (what == "front-page").then_some(page);
+        if wanted.is_some() && value(&sent, "sure").is_none() {
+            let front = front::replacing(&desk, person, page).await?;
+            if !front.is_empty() {
+                let (query, one) = (asked.link(), format!("{what}:{page}"));
+                let asked = front::Asked {
+                    action: what,
+                    to: &list_of(&ty.name),
+                    fields: vec![("back", query.as_str()), ("one", one.as_str()), ("sure", "yes")],
+                    back: &back,
+                };
+                return front::ask(&visit, front, asked).await;
+            }
+        }
         return match front::choose(&desk, person, wanted).await {
-            Ok(_) => {
-                visit.say(&format!("one-{what}"))?;
+            Ok(says) => {
+                visit.say(says)?;
                 go(&back)
             }
             Err(error) => super::no(&visit, error, &back).await,

@@ -9,9 +9,14 @@
 //! | `hooks` | where the site asks them, and what for |
 //! | `given` | what those elements show that isn't on the page, and how long the site keeps it |
 //! | `settings` | what an owner has chosen for them, and their secrets |
-//! | `letters` | their emails to the owner |
+//! | `letters` | their emails to the owner, and to people whom they know |
 //! | `network` | how they reach others through the site |
 //! | `tables` | the tables of their own |
+//! | `types` | the content types that they bring, and what they keep about the entries |
+//! | `entries` | how they read and write the entries of those |
+//! | `offers` | the hooks that they have for each other |
+//! | `times` | what they do by themselves at a set time |
+//! | `webhooks` | what they tell other systems |
 //! | `tools` | which of their tools an AI may use |
 //! | `ours` | the plugins that come with the program, and how they follow it |
 //! | `offered` | reads the plugins that somebody has put in the folder, or sent |
@@ -27,20 +32,26 @@
 
 pub mod change;
 mod commands;
-pub mod given;
+pub mod entries;
+mod given;
 pub mod hooks;
 mod letters;
 mod network;
 pub mod offered;
+pub mod offers;
 pub mod ours;
 mod programs;
 mod questions;
+pub(crate) mod remembered;
 pub mod review;
 pub mod set;
 pub mod settings;
 pub mod store;
 pub mod tables;
+pub mod times;
 pub mod tools;
+pub mod types;
+pub(crate) mod webhooks;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -71,8 +82,8 @@ use set::Set;
 pub struct Allowed {
     #[env("COMPONENTOR_PLUGINS", default = true)]
     pub plugins: bool,
-    /// Whether plugins that others have made may be used. Off where one server has the sites of many people (record 0011,
-    /// Decision 8).
+    /// Whether plugins that others have made may be used. A choice for whoever runs the server. The sites that we host have
+    /// it on, as everywhere else (record 0011, Decision 8).
     #[env("COMPONENTOR_PLUGINS_FROM_OTHERS", default = true)]
     pub from_others: bool,
 }
@@ -87,13 +98,14 @@ pub struct Why {
 
 impl Why {
     /// Every kind there is.
-    pub const ALL: [&'static str; 12] = [
+    pub const ALL: [&'static str; 13] = [
         "unsigned",
         "only-ours",
         "package",
         "elements",
         "folder",
         "tables",
+        "types",
         "start",
         "example",
         "another-copy",
@@ -409,6 +421,14 @@ async fn tell(plugins: Inject<Plugins>) -> laravel::Result<()> {
     Ok(())
 }
 
+/// How often it's looked whether a plugin has something to do by itself.
+const DOES_EVERY: i64 = 30;
+
+/// Do what is due. Nobody waits for it.
+async fn do_due(plugins: Inject<Plugins>) -> laravel::Result<()> {
+    Arc::<Plugins>::from(plugins).do_due().await
+}
+
 async fn clean_up(plugins: Inject<Plugins>) -> laravel::Result<()> {
     change::clean_up(plugins.into()).await?;
     given::clean_up().await?;
@@ -437,6 +457,10 @@ impl ServiceProvider for PluginsServiceProvider {
         ticks
             .every(TELLS_EVERY.seconds(), tell)
             .name("plugins:tell")
+            .when(|host| host.is_server());
+        ticks
+            .every(DOES_EVERY.seconds(), do_due)
+            .name("plugins:do-due")
             .when(|host| host.is_server());
         ticks
             .every(1.hour(), clean_up)

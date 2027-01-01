@@ -319,13 +319,11 @@ pub async fn save_codes(asker: Asker, new_codes: &[String]) -> laravel::Result<b
 /// Says whether there were others, which are gone now.
 async fn write_codes(person: Uuid, new_codes: &[String]) -> laravel::Result<bool> {
     let replaced = codes(person).delete().await? > 0;
-    for code in new_codes {
-        db::table("recovery_codes")
-            .insert(
-                values! { id: uuid7(), person_id: person, code_hash: keyed::hash(&for_codes(person), &plain(code))? },
-            )
-            .await?;
-    }
+    let rows = new_codes.iter().map(|code| {
+        Ok(values! { id: uuid7(), person_id: person, code_hash: keyed::hash(&for_codes(person), &plain(code))? })
+    });
+    let rows = rows.collect::<laravel::Result<Vec<_>>>()?;
+    db::table("recovery_codes").insert(rows).await?;
     Ok(replaced)
 }
 

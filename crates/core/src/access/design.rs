@@ -75,6 +75,7 @@ mod tests {
             types: true,
             upload: true,
             templates: true,
+            plugins: true,
             publish: true,
         };
         for (role, _) in roles::BUILT_IN {

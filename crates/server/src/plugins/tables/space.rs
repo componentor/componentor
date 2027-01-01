@@ -55,18 +55,7 @@ impl Space {
     pub(super) async fn take(&self, slug: &str, bytes: i64) -> laravel::Result<bool> {
         let mut known = self.0.lock().await;
         let fits = |known: &Known| known.used.saturating_add(bytes) <= known.limit;
-        let is_good = |known: &Known| {
-            let good_for = if fits(known) { GOOD_FOR } else { FULL_FOR };
-            known.at.elapsed() < good_for
-        };
-        let mut now = match known.filter(is_good) {
-            Some(known) => known,
-            None => Known {
-                used: measure(&made(slug).await?).await?,
-                limit: limit(slug).await?,
-                at: Instant::now(),
-            },
-        };
+        let mut now = Known::now(*known, slug, |known| if fits(known) { GOOD_FOR } else { FULL_FOR }).await?;
         let is_enough = fits(&now);
         if is_enough {
             now.used += bytes;
@@ -74,6 +63,35 @@ impl Space {
         *known = Some(now);
         Ok(is_enough)
     }
+
+    /// Whether somebody should give it more soon.
+    pub(super) async fn is_nearly_full(&self, slug: &str) -> laravel::Result<bool> {
+        let mut known = self.0.lock().await;
+        let now = Known::now(*known, slug, |_| GOOD_FOR).await?;
+        *known = Some(now);
+        // Whoever has just given it more isn't told that it's full.
+        Ok(is_nearly_full(now.used, limit(slug).await?))
+    }
+}
+
+impl Known {
+    /// What is known already, unless that is too old.
+    async fn now(known: Option<Self>, slug: &str, good_for: impl Fn(&Self) -> Duration) -> laravel::Result<Self> {
+        match known.filter(|known| known.at.elapsed() < good_for(known)) {
+            Some(known) => Ok(known),
+            None => Ok(Self {
+                used: measure(&made(slug).await?).await?,
+                limit: limit(slug).await?,
+                at: Instant::now(),
+            }),
+        }
+    }
+}
+
+/// Four fifths of what it may have. A plugin that is full can't take orders, so the owner hears of it well before.
+#[must_use]
+pub const fn is_nearly_full(used: i64, limit: i64) -> bool {
+    used / 4 >= limit / 5
 }
 
 pub async fn limit(slug: &str) -> laravel::Result<i64> {

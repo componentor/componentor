@@ -201,17 +201,13 @@ impl Site {
         if path.exists() && !path.is_file() {
             return;
         }
-        let open = || std::fs::File::create(&path).unwrap();
-        let lock = open();
+        let lock = std::fs::File::create(&path).unwrap();
         while lock.try_lock().is_err() {
             tokio::task::yield_now().await;
         }
-        drop(lock);
-        // A program that another test started in that moment has this lock too, until it runs.
-        let next = open();
-        while next.try_lock_shared().is_err() {
-            tokio::task::yield_now().await;
-        }
+        // Said out loud, and not only by closing the file: a program that another test starts in this moment has the file
+        // open too, until it runs, and would keep the lock for as long.
+        lock.unlock().unwrap();
     }
 
     pub async fn content(&self) -> Content {

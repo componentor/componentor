@@ -7,6 +7,8 @@ pub mod copies;
 pub mod device;
 #[cfg(feature = "testing")]
 pub mod pages;
+#[cfg(feature = "testing")]
+pub mod tries;
 
 use std::sync::{Arc, OnceLock};
 use std::thread;

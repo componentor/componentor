@@ -105,7 +105,8 @@ test('what is written right after an address and Enter is its name, however slow
   };
   // The address is shown already, and the cursor moves with the same press.
   await page.keyboard.type('example.com/cakes');
-  await expect(field).toHaveValue(/./);
+  // The answer to all of it, and not to what was written until then: that one has a name to write too.
+  await expect(picker.locator('.pick-address:has([name="address"]) [name="find"]')).toHaveValue('example.com/cakes');
   expect(await search.evaluate((search) => {
     search.form.requestSubmit();
     return document.activeElement.id;

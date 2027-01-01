@@ -4,9 +4,9 @@ import { Details } from '../editor/details.js';
 import { Leaving } from '../editor/leaving.js';
 import { notice } from '../editor/notices.js';
 import { entryFrom, Saver } from '../editor/saver.js';
-import { carryPart, clean, toAddress } from '../editor/text.js';
+import { toAddress } from '../editor/text.js';
 import { api, asMe } from '../media/api.js';
-import { $, $$, toast } from '../media/common.js';
+import { $, $$, reword, toast } from '../media/common.js';
 import { Leads } from '../leads.js';
 import { refresh } from '../refresh.js';
 import { Add, sectionTile } from './add.js';
@@ -21,6 +21,7 @@ import { PictureField } from './details.js';
 import { Dragging } from './dragging.js';
 import { Find } from './find.js';
 import { Frame } from './frame.js';
+import { Headline } from './headline.js';
 import { OwnIcons } from './icons.js';
 import { Kinds } from './kinds.js';
 import { lookOf } from './miniature.js';
@@ -50,7 +51,6 @@ const PROBLEMS = {
 };
 /** One of the drawings that every page of the dashboard has. */
 const use = (name) => ({ use: name });
-const oneLine = (text) => clean(text).replace(/\s*\n\s*/g, ' ');
 const isSmall = () => matchMedia('(max-width: 60rem)').matches;
 
 class Builder extends HTMLElement {
@@ -60,7 +60,7 @@ class Builder extends HTMLElement {
   async connectedCallback() {
     const data = JSON.parse($('[type="application/json"]', this).textContent);
     Object.assign(this, { texts: data.texts, me: data.me, names: data.names, entryId: data.entry.id, askPluginsAt: data.askPlugins });
-    this.headline = $('[data-title]', this);
+    this.headline = new Headline($('[data-title]', this), $('[data-title-here]', this));
     // The live connection begins with what has happened since this page was made, and that can be before the core and the frame
     // are here. It's heard in turn as soon as there's a saver.
     this.early = [];
@@ -100,8 +100,10 @@ class Builder extends HTMLElement {
     this.details = new Details($('[data-page-settings]', this), {
       say: this.say,
       labels: data.labels,
+      stands: (name) => this.headline.hint(name),
       changed: () => {
         this.share();
+        if (this.taken !== undefined && this.details.at('slug')?.now() !== this.taken) this.letGoOfTaken();
         this.saver.changed();
       },
       where: (element, { told }) => new WhereField(element, { say: this.say, changed: told, part: data.part, types: data.types, places: data.places }),
@@ -184,7 +186,7 @@ class Builder extends HTMLElement {
     this.library.learn(pictures);
     const isDifferent = this.icons.learn(icons);
     this.entry = entry;
-    this.showTitle(entry.title);
+    this.headline.show(entry.title);
     this.details.show(entry);
     this.share();
     const { edits } = book.ask({ do: 'steps', from: book.page, to: entry.page, most: Number.MAX_SAFE_INTEGER });
@@ -204,7 +206,7 @@ class Builder extends HTMLElement {
   /** What to call a place that isn't an element. */
   labelOf(place) {
     if (place === 'entry') return '';
-    if (place === 'title') return this.headline.getAttribute('aria-label');
+    if (place === 'title') return this.headline.label;
     const element = place.startsWith('block:') && this.book.find(place.slice(6));
     if (element) return this.catalog.nameOf(element);
     return place.startsWith('block:') ? '' : this.details.labelOf(place);
@@ -222,7 +224,7 @@ class Builder extends HTMLElement {
     this.frame.tell('marks', { ids });
     const button = $('[data-marked]', this);
     button.hidden = !count;
-    $('span', button).textContent = this.say(count === 1 ? 'review-one' : 'review-many', { count });
+    reword($('span', button), this.say(count === 1 ? 'review-one' : 'review-many', { count }));
   }
 
   /** What is known about the page itself, in the panel. */
@@ -345,9 +347,7 @@ class Builder extends HTMLElement {
     lookOf(this.siteLook + css, this.look);
     this.frame.tell('design', { css });
     if (isNewStyle) this.showPage(true);
-    const had = panel.root.contains(document.activeElement);
-    panel.build();
-    if (had && !panel.root.contains(document.activeElement)) $$('.build-named :is(select, button)', panel.root).find((one) => one.checkVisibility())?.focus();
+    panel.redesigned();
     this.tokens?.show();
     if (!design.isTried) this.waiting.drop('design');
     else {
@@ -388,7 +388,14 @@ class Builder extends HTMLElement {
     const known = new Set(held.map(([id]) => id));
     for (const { id, props: { text, marks = [] } = {} } of this.book.found.values()) if (typeof text === 'string' && text !== text.trim() && !known.has(id)) held.push([id, { text, marks }]);
     const { wanted, ...page } = this.book.ask({ do: 'show', all: isAll });
-    this.frame.show({ ...page, title: this.headline.value, heard: this.heardLast, held, isMine: ['undo', 'redo', 'remove', 'code', 'paste', 'kind'].includes(by) });
+    if (page.first_heading !== this.heading) {
+      this.heading = page.first_heading;
+      this.share();
+    }
+    // Without a title the page is called what its first heading says, and nobody reads that twice.
+    const title = this.headline.title.trim() ? this.headline.value : this.say('no-title');
+    const hasTitle = page.has_title || (!this.headline.title.trim() && Boolean(this.heading));
+    this.frame.show({ ...page, title, has_title: hasTitle, heard: this.heardLast, held, isMine: ['undo', 'redo', 'remove', 'code', 'paste', 'kind'].includes(by) });
     clearTimeout(this.wants);
     if (wanted.length) this.wants = setTimeout(() => this.askPlugins(wanted), 300);
   }
@@ -399,7 +406,7 @@ class Builder extends HTMLElement {
     const { status, body } = await this.saver.send('POST', this.askPluginsAt, wanted.map(({ asks }) => asks));
     if (status !== 200) return;
     const given = Object.fromEntries(wanted.map(({ key }, index) => [key, body.given[index] ?? null]));
-    this.book.ask({ do: 'give_from_plugins', given });
+    this.book.ask({ do: 'give_from_plugins', given, pictures: body.pictures });
     if (Object.values(given).some((one) => one !== null)) this.showPage(false);
   }
 
@@ -427,7 +434,7 @@ class Builder extends HTMLElement {
     const { length } = book.reminders;
     const missing = $('[data-missing]', this);
     missing.hidden = !length;
-    $('span', missing).textContent = this.countReminders();
+    reword($('span', missing), this.countReminders());
   }
 
   /** Choose an element, or nothing. `by` is where, so that the place somebody works in stays as it is. */
@@ -1358,8 +1365,6 @@ class Builder extends HTMLElement {
       this.showPage(false);
       this.saver.changed();
     });
-    for (const name of ['compositionstart', 'compositionend']) this.headline.addEventListener(name, () => { this.isComposing = name === 'compositionstart'; });
-    this.headline.addEventListener('keydown', (event) => event.key === 'Enter' && this.headline.blur());
     const address = $('#build-address', this);
     this.leads = new Leads($('input', address), this.say('leads-list'));
     $('input', address).after(...this.leads.under);
@@ -1418,12 +1423,12 @@ class Builder extends HTMLElement {
     this.entry = entryFrom(entry, model);
     this.saver = new Saver({
       entry, me: this.me, model,
-      now: () => this.details.filled({ ...this.entry, title: oneLine(this.headline.value), page: this.book.page }),
+      now: () => this.details.filled({ ...this.entry, title: this.headline.title, page: this.book.page }),
       arrived: (next, stored) => {
         this.entry = next;
         this.library.learn(stored.pictures);
         const isDifferent = this.icons.learn(stored.icons);
-        this.showTitle(next.title);
+        this.headline.show(next.title);
         this.details.show(next);
         this.share();
         this.book.arrived(next.page, stored.pictures);
@@ -1459,17 +1464,7 @@ class Builder extends HTMLElement {
     const { search_picture: own, main_picture: main, stays } = this.details.filled(this.entry).fields;
     if ('part' in this.dataset) this.frame.tell('stays', { stays: Boolean(stays) });
     const picture = own?.picture ?? main?.picture;
-    this.details.share(this.headline.value, picture ? this.library.shotOf(picture) : null);
-  }
-
-  /** The title from others, also in the middle of it: the cursor stays at the same words. */
-  showTitle(title) {
-    const { headline: field } = this;
-    const { value } = field;
-    if (this.isComposing || oneLine(value).trim() === title.trim()) return;
-    const [from, to] = carryPart(value, title, field.selectionStart, field.selectionEnd);
-    field.value = title;
-    if (document.activeElement === field) field.setSelectionRange(from, to);
+    this.details.share(this.headline.value, picture ? this.library.shotOf(picture) : null, this.heading);
   }
 
   /** What is said about saving. Only here is anything called saved. */
@@ -1503,7 +1498,7 @@ class Builder extends HTMLElement {
     if (!button) return;
     const isLive = status === 'publish';
     button.disabled = isLive && !isChanged;
-    $('.is-long', button).textContent = this.say(isLive ? 'publish-changes' : 'publish');
+    reword($('.is-long', button), this.say(isLive ? 'publish-changes' : 'publish'));
   }
 
   /** What can be done about a problem. A window where somebody signs in says so to this one, which goes on by itself. */
@@ -1559,22 +1554,38 @@ class Builder extends HTMLElement {
     const { ok, status, json } = await api('POST', `/entries/${this.saver.id}/publish`, { version: this.saver.version });
     button.removeAttribute('aria-busy');
     if (!ok) {
-      toast(this.whyNot(status, json?.error));
-      if (json?.error.code === 'needs_title') this.headline.focus();
+      const why = this.whyNot(status, json?.error);
+      toast(why);
+      if (json?.error.code === 'needs_title') this.headline.refused(why);
+      // The front page has its own address too, and nobody sees it until there's something wrong with it.
+      if (json?.error.code === 'taken') {
+        this.taken = this.details.at('slug')?.now();
+        this.details.refused('slug', json.error);
+      }
       this.saver.pull();
       return;
     }
+    this.letGoOfTaken();
     this.saver.made.add(json.version);
     this.saver.pull();
     refresh();
     toast(this.say('published'));
   }
 
-  /** Make this page the front page, or the newest posts. It counts at once, and isn't a part of what is saved. */
+  /** The address that something else had isn't what this page asks for any more, or is free by now. */
+  letGoOfTaken() {
+    if (this.taken === undefined) return;
+    this.taken = undefined;
+    this.details.refused('slug', null);
+  }
+
+  /** Make this page the front page, or the newest posts. It counts at once, and isn't a part of what is saved. Visitors get a page
+   * that isn't published when it is. */
   async chooseFront(page) {
     const { ok, json } = await api('GET', '/front-page');
     const chosen = ok && (await api('POST', '/front-page', { version: json.version, page }));
-    if (chosen?.ok) toast(this.say(page ? 'one-front-page' : 'one-front-posts'));
+    const isSeen = chosen?.ok && chosen.json.languages.some((one) => one.page?.id === page);
+    if (chosen?.ok) toast(this.say(!page ? 'one-front-posts' : isSeen ? 'one-front-page' : 'one-front-waits'));
     else toast(this.say('not-possible'));
     await refresh();
     // The button can be gone by now.
@@ -1587,7 +1598,7 @@ class Builder extends HTMLElement {
     if (code === 'taken') return this.say(free ? 'address-taken' : 'address-taken-now', { free });
     if (code === 'fields') return fields.map(({ label, message }) => this.say(message === 'is required' ? 'field-missing' : 'field-wrong', { field: label })).join(' ');
     const reasons = {
-      needs_title: 'needs-title', above_unpublished: 'above-unpublished', in_trash: 'in-trash-first', overtaken: 'publish-again', read_again: 'publish-again', busy: 'publish-again',
+      needs_title: 'part' in this.dataset ? 'needs-title-part' : 'needs-title', above_unpublished: 'above-unpublished', in_trash: 'in-trash-first', overtaken: 'publish-again', read_again: 'publish-again', busy: 'publish-again',
       refused: 'refused-text', signed_out: 'signed-out-here', other_person: 'other-person-text', not_found: 'gone-text', too_much: 'publish-wait', disk_full: 'disk-full-text', invalid: 'not-possible',
     };
     return this.say(reasons[code] ?? (status ? 'publish-failed' : 'publish-offline'));

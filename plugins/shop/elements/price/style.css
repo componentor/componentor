@@ -1,0 +1,6 @@
+.shop--price { margin: 0; font-variant-numeric: tabular-nums; }
+.shop--price:empty { display: none; }
+.shop--price strong { font-weight: 650; }
+.shop--price small { font-size: .875em; color: var(--color-soft); }
+.shop--price .was { text-decoration: line-through; }
+.shop--price .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

@@ -40,6 +40,12 @@ export class Panel {
     for (const tab of this.tabs) tab.addEventListener('click', () => this.go(tab.dataset.tab));
     this.body.addEventListener('input', ({ target }) => 'late' in target.dataset && this.typing(true));
     for (const name of ['change', 'focusout']) this.body.addEventListener(name, () => this.typing(false));
+    /** What somebody has pressed here and not let go of yet. It has to be there when they do, or the press does nothing. */
+    this.pressed = null;
+    root.addEventListener('pointerdown', ({ target }) => { this.pressed = target.closest('button, select, input, textarea, label') ?? target; });
+    // A press ends with a click, after whatever the click does. Where it ends somewhere else, there's none.
+    for (const name of ['click', 'change', 'pointercancel']) addEventListener(name, () => this.letUp());
+    addEventListener('pointerup', ({ target }) => this.pressed?.contains(target) || this.letUp());
     root.querySelector('[role="tablist"]').addEventListener('keydown', (event) => {
       const by = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
       if (!by) return;
@@ -99,9 +105,31 @@ export class Panel {
     this.build();
   }
 
+  /** The site has another design. What an element looks like is chosen from what the design has, so those choices are made anew, but
+   * never while somebody presses one of them. */
+  redesigned() {
+    if (!['style', 'advanced'].includes(this.tab)) {
+      this.show();
+      return;
+    }
+    if (this.pressed) {
+      this.isOld = true;
+      return;
+    }
+    const had = this.root.contains(document.activeElement);
+    this.build();
+    if (had && !this.root.contains(document.activeElement)) [...this.root.querySelectorAll('.build-named :is(select, button)')].find((one) => one.checkVisibility())?.focus();
+  }
+
+  letUp() {
+    this.pressed = null;
+    if (this.isOld) this.redesigned();
+  }
+
   // What is in it.
 
   build() {
+    this.isOld = false;
     const element = this.book.find(this.id);
     const kind = element && this.catalog.kind(element.type);
     this.controls = [];

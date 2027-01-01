@@ -10,7 +10,7 @@ use base64::engine::general_purpose::STANDARD;
 use componentor_core::access::roles::INSTALL_PLUGINS;
 use componentor_core::access::roles::MANAGE_OPTIONS;
 use componentor_core::access::users::Standing;
-use componentor_core::content::post;
+use componentor_core::content::{PostStatus, post};
 use componentor_core::operations::{
     Changes, Content, EditedEntry, EntryEdit, EntryView, Find, FrontPages, HistoryItem, Host as _, NewEntry, NewType,
     SearchEngines, Sort, Version,
@@ -363,9 +363,9 @@ pub const TOOLS: [Tool; 31] = [
     Tool {
         name: "choose_front_page",
         title: "Choose the front page",
-        description: "Choose what visitors get first: a published page, or the newest posts, which are at `/post` when it's a \
-                      page. All visitors see it at once, so only when the person asks for it. get_site has what it is now, \
-                      under `front_page`, with the `version` to send.",
+        description: "Choose what visitors get first: a page, or the newest posts, which are at `/post` when it's a page. All \
+                      visitors see it at once, so only when the person asks for it. With a draft they get the newest posts \
+                      until it's published. get_site has `front_page`, with the `version` to send.",
         effect: Effect::Publishes,
         does: Does::FrontPage,
     },
@@ -863,6 +863,10 @@ const TYPE_NOTE: &str = "Visitors see the title, pictures and text of each entry
 const FRONT_PAGE_FIRST: &str = "this is the front page of the site, and visitors would get the newest posts instead. Tell the \
                                 person that, and send `sure` if they still want it";
 
+/// The answer when a page was chosen that isn't published.
+const FRONT_PAGE_WAITS: &str = "this page isn't published, so visitors get the newest posts for now. They get the page as the \
+                                front page as soon as it's published. Tell the person";
+
 /// Whether visitors get this entry as the front page now.
 async fn is_front(storage: &Counted, host: &ServerHost, id: Id) -> Result<bool> {
     let Some((post, _)) = post::load(storage, id).await? else {
@@ -1180,7 +1184,12 @@ async fn perform(
             let part = |name| arguments.all.get(name).unwrap_or(&Json::Null);
             let (seen, page) = api::front_page_change([part("version"), part("page")])?;
             let pages = FrontPages::new(&storage, &*server.host);
-            pages.change(caller, seen, page).await?.to_json()
+            let view = pages.change(caller, seen, page).await?;
+            let mut json = view.to_json();
+            if view.page.is_some_and(|page| page.status != PostStatus::Publish) {
+                json["note"] = FRONT_PAGE_WAITS.into();
+            }
+            json
         }
         Does::GetIcons => super::icons::get(&server.host, &storage, using, arguments).await?,
         Does::SaveIconSet => super::icons::save(&server.host, &storage, using, arguments).await?,

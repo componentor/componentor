@@ -405,6 +405,19 @@ pub fn design_of_one(offers: &[Offer], elements: &Elements, rng: &impl Rng) -> R
     Page::from_new_json(&json!({ "root": root }), elements, rng)
 }
 
+/// What a new template around the entries of the type `ty` begins as: the page that a plugin has for it, or one with each of its
+/// fields.
+///
+/// # Errors
+///
+/// As [`design_of_one`].
+pub fn design_for(ty: &str, offers: &[Offer], elements: &Elements, rng: &impl Rng) -> Result<Page> {
+    match elements.around(ty) {
+        Some(page) => Page::from_json(page, elements),
+        None => design_of_one(offers, elements, rng),
+    }
+}
+
 /// A page that lists the entries of the type `ty`, which people call `title`.
 ///
 /// # Errors

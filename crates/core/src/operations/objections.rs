@@ -39,6 +39,20 @@ pub struct Proposal<'a> {
     pub person: Id,
 }
 
+/// What is live of an entry, in every language, when that changes.
+#[derive(Debug, Clone, Copy)]
+pub struct Live<'a> {
+    /// The id that all its languages have in common.
+    pub group: Id,
+    pub post_type: &'a str,
+    /// None when it wasn't live in any language.
+    pub before: &'a [Post],
+    /// None when it isn't any more.
+    pub after: &'a [Post],
+    /// Who changes it, or for whom an AI tool does.
+    pub person: Id,
+}
+
 /// Why it's not done.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Objection {

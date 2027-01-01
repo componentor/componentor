@@ -134,7 +134,7 @@
 26. **Content goes the way all content goes:** through changesets, with checks, history and undo (0002/D10). The history says which plugin made the change.
 27. **Its own tables are described, not written in SQL.** A plugin lists its tables, columns and indexes, and asks with filters, sorting and limits. *Why:* it then works on all four databases, and there is no SQL in which to hide something. *What that costs:* no free joins. A plugin can follow a relation one step, count and add up. If the shop needs more, we add it for everyone.
     - **Only the site's register says which table is whose.** What it's called in the database has 122 bits of chance in it, and nothing that the author can choose leads there.
-    - **Six kinds of columns:** text up to 255 characters, long text, whole number, yes or no, time, and a row in another table. At most 30 tables with 60 columns each. One question gets 200 rows at most, and one step has 200 changes at most.
+    - **Six kinds of columns:** text up to 255 characters, long text, whole number, yes or no, time, and a row in another table. At most 60 tables with 60 columns each. One question gets 200 rows at most, and one step has 200 changes at most.
     - **Capitals and small letters are different,** and so are `a` and `å`, in all four databases.
 28. **Several changes can be one.** Either all happen or none, and each can have a condition, such as "only if there is still one in stock". *Why:* payments and stock need it.
 29. **Its migrations are operations of ours,** the same as the CMS uses, so each has a way back, and nothing is deleted at once (0001/D82).
@@ -203,6 +203,7 @@
     - **Email and Forms are inside the program** (decided on 2026-12-29, and **not yet seen by the founder**). The build of the server makes both for WebAssembly, packs them, and puts the packages in the program's own file, as it does with the core for browsers. *Why:* the signature on the program covers them then. There's no second signature, no other key and no extra step when we publish, and nothing to download. *Alternative:* files of their own beside the program, signed with the release keys. That is one more thing to sign, to publish and to get wrong.
     - **Nothing is installed by itself.** The page lists them, turned off, with a button that leads to the ordinary approval.
     - **When the program changes, an installed one goes along,** forward and back, with everything it keeps. If it wants or adds something that nobody has approved, the old one goes on until an administrator approves the new one. What an administrator has turned off or removed stays so. If they go back to another version than the program's, that stays until the program changes again.
+    - **A site that goes back to an older version keeps its plugins.** One that needs something newer stops, and starts again when the site does have it. The others go on. The set says which permissions a plugin has in two parts, because 0.7.0 can't read a set with a permission that it doesn't know.
     - **It goes along when the new program has the visitors,** because the one before may not know how to run it. On the way back, that happens first. If another copy of the site is still an older program and can't run it, it's tried again an hour later.
     - **Their number is that of the program,** and a test says so. *Why:* a site compares the numbers. The same source gives other files on another kind of computer, so their checksums can't say which one is newer.
     - **The folder only offers.** Nothing in it runs, and changing it does nothing, until an administrator approves it. The site runs a copy of its own.
@@ -212,7 +213,7 @@
     - **One's own or an agency's** is signed with a key of theirs. An administrator approves that key once, after a warning. *Why:* everybody must be able to write a plugin for their own site without asking us. The approval can be withdrawn. In the same step, every plugin that is signed with that key is turned off, and the page says why.
     - **Unsigned** plugins only run in development.
     - **An author's key is made on their own computer,** by the tool for plugins, the first time that they need it. *Why a program of its own:* nothing that signs is in the one that people run their site with.
-45. **No plugin can take another's place.** A name belongs to the key that first came with it on that site. Another key needs a new approval. `email` and `forms` are ours also where they aren't installed, so somebody else's always takes that approval, even with a key that is trusted already.
+45. **No plugin can take another's place.** A name belongs to the key that first came with it on that site. Another key needs a new approval. `email`, `forms` and `shop` are ours also where they aren't installed, so somebody else's always takes that approval, even with a key that is trusted already.
     - **A name that looks like another's** is allowed, and the page where it's approved says so.
 
 ## The first plugins
@@ -229,7 +230,8 @@
     - **It can send each answer to one address,** which the owner types. A plugin can never choose who gets an email (`send-email:to`).
     - **What programs send** is stopped by a field that people don't see, and by the site's limits. There is no picture puzzle.
     - **It isn't in the releases yet,** as with email.
-48. **Then the shop,** which tests the rest, and runs the marketplace.
+48. **Then the shop,** which tests the rest, and runs the marketplace. It's free, and inside the program as the two before it. What it needed was made for every plugin: types of content, a panel beside an entry, resources in the API, sums, hooks for other plugins, set times, emails to people in the plugin's data, webhooks, and a warning before the space is full. [Record 0019](0019-shop-and-marketplace.md) says how each works, under Decision 29. **Its products are built,** and it isn't in a release yet.
+    - **Everything that a plugin has in the menu is together,** under its name, when it's more than one thing.
 
 ## Build steps
 

@@ -4,6 +4,8 @@
 {% from "server::dashboard.content.picture" import missing, shared %}
 {% from "server::dashboard.content.parts" import found, front_page, wrong %}
 {% set title = page.title or t("no-title") %}
+{# The same title as at the top of the builder. The script is builder/headline.js. #}
+{% if page.builds and page.may_edit %}<div class="field needs-script"><label for="title">{{ t("build-title-part") if page.part else t("build-title") }}</label><input class="input" id="title" data-title-here value="{{ page.title }}" maxlength="500" placeholder="{{ page.heading or (t("build-title-hint-part") if page.part else t("build-title-hint")) }}" lang="{{ page.language }}" autocomplete="off" aria-describedby="title-help title-error"><p class="help" id="title-help">{{ t("build-title-help-part") if page.part else t("build-title-help") }}</p>{{ wrong("title") }}</div>{% endif %}
 <div class="field" data-live="status"><span class="field-label">{{ t("column-status") }}</span>
   {% set of_part = {"draft": "template-status-draft", "published": "template-status-published", "changed": "template-status-changed"} if page.part else {} %}
   {% set help = {"draft": "status-help-draft", "published": "status-help-published", "changed": "status-help-changed", "trash": "status-help-trash"} %}
@@ -21,10 +23,10 @@
 {% if not page.builds %}{{ missing(0) }}{% endif %}
 {% for field in page.fields if not (page.part and (field.name == "part" or (field.kind == "where" and page.part in ["list", "not_found"] and page.only_one_language))) and (page.builds or (field.name != "main_picture" and not field.is_wide)) %}{% set prefix = "field-" %}{% include "server::dashboard.content.field" %}
 {% endfor %}<div class="marks-for" data-marks-for="more"></div>
-<div{% if not page.has_main_picture or page.only_inside %} hidden{% endif %}>{{ shared(title, page.site, help="when-shared-page" if page.builds else "when-shared-more") }}</div>
+<div{% if not page.has_main_picture or page.only_inside %} hidden{% endif %}>{{ shared(page.title or page.heading or page.site_title or title, page.site, help="when-shared-page" if page.builds else "when-shared-more") }}</div>
 {% if page.for_search and not page.only_inside %}<details class="more for-search"><summary>{{ t("search-engines") }}</summary><div class="fields">
 {% if page.site_is_hidden %}<div class="notice">{{ icon("info") }}<div><p>{{ t("search-site-hidden-title") }}.</p></div></div>{% endif %}
-<div class="field"><span class="field-label">{{ t("search-looks") }}</span>{{ found(title ~ " · " ~ page.site_title, page.site ~ page.base ~ page.slug, "", page.language, start=page.start, site=page.site_title, about=page.site_about, without=t("search-no-text")) }}
+<div class="field"><span class="field-label">{{ t("search-looks") }}</span>{{ found((page.title or page.heading) ~ " · " ~ page.site_title if page.title or page.heading else page.site_title, page.site ~ page.base ~ page.slug, "", page.language, start=page.start, site=page.site_title, about=page.site_about, without=t("search-no-text")) }}
 <p class="help" data-found-hidden hidden>{{ t("search-is-hidden") }}</p></div>
 {% for field in page.for_search %}{% set prefix = "field-" %}{% include "server::dashboard.content.field" %}
 {% endfor %}</div></details>{% endif %}</div>{% endif %}

@@ -1,0 +1,57 @@
+{
+  "type": "shop/choices",
+  "version": 1,
+  "group": "basic",
+  "icon": "M4 6.500h3v3H4ZM10 8h10M4 14.500h3v3H4ZM10 16h10",
+  "styles": [
+    "typography",
+    "margin",
+    "size",
+    "place"
+  ],
+  "given": {
+    "choices": {
+      "name": "text",
+      "price": "text",
+      "before": "text",
+      "stock": "text",
+      "is_out": "true_false"
+    }
+  },
+  "example": {
+    "given": {
+      "choices": [
+        {
+          "name": {
+            "en": "Small",
+            "nb": "Liten"
+          },
+          "price": {
+            "en": "NOK 249.00",
+            "nb": "249,00 kr"
+          },
+          "stock": {
+            "en": "In stock",
+            "nb": "På lager"
+          },
+          "is_out": false
+        },
+        {
+          "name": {
+            "en": "Large",
+            "nb": "Stor"
+          },
+          "price": {
+            "en": "NOK 279.00",
+            "nb": "279,00 kr"
+          },
+          "stock": {
+            "en": "Sold out",
+            "nb": "Utsolgt"
+          },
+          "is_out": true
+        }
+      ]
+    }
+  }
+}

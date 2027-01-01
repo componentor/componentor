@@ -80,7 +80,7 @@ pub(crate) use effort::turn;
 pub(crate) use element::one_line;
 pub(crate) use element::words;
 pub use element::{About, Elements, Folder, FromPlugins, LANGUAGES, MAX_WORDS, Pack, Wanted, style_schemas};
-pub use fields::{Offer, Shows, design_of_all, design_of_one};
+pub use fields::{Offer, Shows, design_for, design_of_all, design_of_one};
 pub(crate) use gathered::Gathered;
 pub use list::{EntryList, Listed, Order, Which};
 pub use markup::Lines;
@@ -657,6 +657,28 @@ impl Page {
             })
         }
         has(&self.root)
+    }
+
+    /// The words of the first heading that everyone sees, of any level, on one line. An element that shows something else there,
+    /// such as the title itself, has no words of its own.
+    #[must_use]
+    pub fn first_heading(&self) -> Option<String> {
+        fn first(elements: &[Element]) -> Option<String> {
+            elements.iter().find_map(|element| {
+                let may_go = element.ty == element::SECTION && !element.hiding_lists().is_empty();
+                if style::hides(&element.style) || may_go {
+                    return None;
+                }
+                let own = element.plain().filter(|_| element.from("text").is_none());
+                let own = own.filter(|_| element.is_known() && element.ty == element::HEADING);
+                let words = own.map(|text| text.split_whitespace().collect::<Vec<_>>().join(" "));
+                let mut inside = element.slots.values();
+                words
+                    .filter(|words| !words.is_empty())
+                    .or_else(|| inside.find_map(|elements| first(elements)))
+            })
+        }
+        first(&self.root)
     }
 
     /// The tokens it uses that not every design has, such as `color.brand`.

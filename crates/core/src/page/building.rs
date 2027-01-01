@@ -563,6 +563,31 @@ fn a_page_says_which_tokens_the_site_must_have() {
 }
 
 #[test]
+fn the_first_heading_is_one_that_everyone_sees() {
+    let heading = |text: &str, style: Json| json!({ "type": "core/heading", "props": { "level": 2, "text": text }, "style": style });
+    let first = |root: Json| {
+        let page = Page::from_new_json(&json!({ "root": root }), &Elements::built_in(), &Dice::new(1));
+        page.unwrap().first_heading()
+    };
+    let plain = |text: &str| heading(text, json!({}));
+    let within = |inside: Json| json!({ "type": "core/section", "slots": { "default": inside } });
+    assert_eq!(first(json!([])), None);
+    assert_eq!(
+        first(json!([plain("  "), plain(" Fresh \n bread ")])).unwrap(),
+        "Fresh bread"
+    );
+    assert_eq!(
+        first(json!([within(json!([plain("Inside")])), plain("After")])).unwrap(),
+        "Inside"
+    );
+    let hidden = heading("Hidden", json!({ "phone": { "hidden": true } }));
+    assert_eq!(first(json!([hidden, plain("Seen")])).unwrap(), "Seen");
+    // It would show the title, and that is what is missing.
+    let filled = heading("Made up", json!({ "from": { "text": "{entry.title}" } }));
+    assert_eq!(first(json!([filled, plain("Written")])).unwrap(), "Written");
+}
+
+#[test]
 fn a_built_page_can_have_a_title_of_its_own() {
     let title = |style: Json| {
         new_page(
@@ -756,11 +781,11 @@ fn shop_that(is_off: bool) -> Elements {
     let list = folder(
         "shop/list",
         json!({
-            "given": { "total": "text", "items": { "name": "text", "to": "link", "is_new": "true_false" } },
+            "given": { "total": "text", "items": { "name": "text", "to": "link", "is_new": "true_false", "shot": "picture" } },
             "holds": "anything",
             "example": { "given": { "total": 1, "items": [{ "name": { "en": "Rye", "nb": "Rug" }, "to": "/rye" }] } },
         }),
-        "<ul>{% each given.items %}<li><a href=\"{{ item.to }}\">{{ item.name }}</a>{% if item.is_new %} *{% end %}</li>{% end %}\
+        "<ul>{% each given.items %}<li>{% if item.shot %}{{ item.shot }}{% end %}<a href=\"{{ item.to }}\">{{ item.name }}</a>{% if item.is_new %} *{% end %}</li>{% end %}\
          {{ given.total }}{{ inside }}</ul>",
     );
     let form = folder(
@@ -814,6 +839,46 @@ fn a_plugin_that_is_off_leaves_what_there_is() {
     assert_eq!(forms, [("shop/form", vec!["order"])]);
 }
 
+/// A plugin only says which picture it is. One that is in the trash, or that nobody has, isn't there.
+#[test]
+fn a_picture_that_a_plugin_gives_is_one_of_the_site() {
+    let set = shop();
+    let json = json!({ "format": 1, "root": [{ "id": "aaaaaaaaaa", "type": "shop/list", "version": 1, "props": {}, "slots": {} }] });
+    let page = Page::from_json(&json, &set).unwrap();
+    let [nothing, all] = [super::Pictures::default(), super::tests::pictures()];
+    let wanted = page.render(&Look::plain(&nothing)).wanted;
+    let show = |id: &str| {
+        let gives = json!({ "items": [{ "name": "Rye", "to": "/rye", "shot": id }] });
+        let gives = set.check_given("shop/list", 1, &gives).unwrap();
+        let ids = set.pictures_given("shop/list", 1, &gives);
+        assert_eq!(ids.len(), usize::from(!id.is_empty()));
+        let mut given = super::FromPlugins::default();
+        given.put(wanted[0].key.clone(), gives);
+        given.pictures = all.clone();
+        page.to_html(&Look {
+            from_plugins: &given,
+            ..Look::plain(&nothing)
+        })
+    };
+    let without = "<ul><li><a href=\"/rye\">Rye</a></li></ul>";
+    let shown = show(super::tests::PICTURES[0]);
+    assert!(shown.starts_with("<ul><li><img src=\"/"), "{shown}");
+    assert!(
+        shown.contains(" sizes=\"12rem\"") && shown.contains(" alt=\"\""),
+        "{shown}"
+    );
+    assert!(shown.ends_with("<a href=\"/rye\">Rye</a></li></ul>"), "{shown}");
+    for id in ["", "01234567-89ab-7def-8123-456789abcdef"] {
+        assert_eq!(show(id), without, "{id}");
+    }
+    let hidden = |id: &&&str| all.get(id.parse().unwrap()).is_none_or(|one| one.trashed_at.is_some());
+    let hidden: Vec<_> = super::tests::PICTURES.iter().filter(hidden).collect();
+    assert!(!hidden.is_empty());
+    for id in hidden {
+        assert_eq!(show(id), without, "{id}");
+    }
+}
+
 #[test]
 fn what_a_plugin_gives_is_shown_as_text() {
     let set = shop();
@@ -854,6 +919,8 @@ fn what_a_plugin_gives_is_shown_as_text() {
         json!({ "total": "a".repeat(2_001) }),
         json!({ "items": [{ "to": "javascript:alert(1)" }] }),
         json!({ "items": [{ "name": {} }] }),
+        json!({ "items": [{ "shot": "/a.png" }] }),
+        json!({ "items": [{ "shot": 1 }] }),
         json!({ "items": vec![json!({}); 201] }),
     ] {
         assert!(set.check_given("shop/list", 1, &wrong).is_err(), "{wrong}");

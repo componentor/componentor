@@ -92,7 +92,7 @@ pub async fn back_up(
         site = owner::id(database).ok();
     }
     // A newer version may have changed the database already, while this one still runs.
-    let version = release.max(env!("CARGO_PKG_VERSION").parse::<Release>()?);
+    let version = release.max(SITE.program());
     let holds = if pictures { Holds::Pictures } else { Holds::Site };
     let wanted = Wanted {
         db: &db,
@@ -307,7 +307,7 @@ pub async fn restore(
         Ok(about) => about,
         Err(refused) => return Ok(refuse(&refused, console)),
     };
-    let program: Release = env!("CARGO_PKG_VERSION").parse()?;
+    let program = SITE.program();
     if about
         .version
         .parse::<Release>()

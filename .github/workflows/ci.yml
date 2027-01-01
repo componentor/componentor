@@ -64,7 +64,7 @@ jobs:
           key: core-${{ matrix.target }}
       - name: Test natively
         if: matrix.target == 'native'
-        run: cargo test -p componentor-core -p componentor-platform-browser -p componentor-cli -p componentor-email -p componentor-pictures -p componentor-forms-plugin -p componentor-plugin-host -p componentor-plugin-kit -p componentor-plugin-package -p componentor-plugin-sdk -p componentor-hosting-wire -p componentor-hosting-worker -p componentor-releases --features componentor-releases/sign
+        run: cargo test -p componentor-core -p componentor-platform-browser -p componentor-cli -p componentor-email -p componentor-pictures -p componentor-forms-plugin -p componentor-shop-plugin -p componentor-stripe-plugin -p componentor-plugin-host -p componentor-plugin-kit -p componentor-plugin-package -p componentor-plugin-sdk -p componentor-hosting-wire -p componentor-hosting-worker -p componentor-releases --features componentor-releases/sign
       - name: Build for ${{ matrix.target }}
         if: matrix.target == 'wasm32-unknown-unknown'
         run: cargo build -p componentor-core -p componentor-platform-browser --target ${{ matrix.target }}
@@ -247,7 +247,7 @@ jobs:
       - name: Run the tests on SQLite
         continue-on-error: true
         run: >-
-          cargo llvm-cov --no-report -p componentor-core -p componentor-cli -p componentor-email -p componentor-pictures -p componentor-forms-plugin -p componentor-plugin-host -p componentor-plugin-kit -p componentor-plugin-package -p componentor-plugin-sdk -p componentor-store-laravel
+          cargo llvm-cov --no-report -p componentor-core -p componentor-cli -p componentor-email -p componentor-pictures -p componentor-forms-plugin -p componentor-shop-plugin -p componentor-stripe-plugin -p componentor-plugin-host -p componentor-plugin-kit -p componentor-plugin-package -p componentor-plugin-sdk -p componentor-store-laravel
           -p componentor-migrations -p componentor-server -p componentor-accounts -p componentor-control-plane
       # `componentor dev` runs until it's stopped, and then reports nothing. So its lines are listed
       # here, although crates/cli/tests/command_line.rs runs them.

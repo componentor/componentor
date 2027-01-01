@@ -164,6 +164,21 @@ test('a look gets a name, is used on another page, and is changed for both at on
   await reset(page);
 });
 
+test('a press in the panel counts, also when somebody else saves another design in the middle of it', async ({ page, browserName }, info) => {
+  const it = await build(page, browserName, { port: designPort(info), root: [section(button('Order'))] });
+  await it.canvas.getByText('Order').click();
+  await it.panel.getByRole('tab', { name: 'Style' }).click();
+  const start = it.panel.locator('.build-segments button').first();
+  const l = `${7 + info.repeatEachIndex}px`;
+  await start.hover();
+  await page.mouse.down();
+  await api(page, 'POST', '/design', { version: (await design(page)).version, change: { radius: { l } } });
+  // The page has it already, and the panel waits for the press.
+  await expect.poll(() => it.canvas.locator('html').evaluate((root) => getComputedStyle(root).getPropertyValue('--radius-l').trim())).toBe(l);
+  await page.mouse.up();
+  await expect(start).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('whoever writes uses the design, and those who run the site change it', async ({ page, browserName }, info) => {
   const it = await build(page, browserName, { port: designPort(info), root: [section(button('Order', { base: { radius: 'radius.full' } }))], role: 'editor' });
   await expect(page.getByRole('tab', { name: 'Design' })).toHaveCount(0);

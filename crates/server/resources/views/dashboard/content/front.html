@@ -1,10 +1,11 @@
-{# Asks before the front page is taken off the site or moved to the trash, and says what visitors get then. #}
+{# Asks before visitors no longer get the front page, and says what they get then: before it's taken off the site or moved to the
+   trash, and before a page is chosen in its place that isn't published. #}
 {% extends "server::dashboard.inside" %}
-{% set here = "/dashboard/content/page" %}{% set trail = [(t("menu-pages"), page.back), (t("front-page"), "")] %}
-{% set label = t("unpublish" if page.action == "unpublish" else "move-to-trash") %}
+{% set here = "/dashboard/content/page" %}{% set trail = [(t("menu-settings" if page.to == "/dashboard/settings/front-page" else "menu-pages"), page.back), (t("front-page"), "")] %}
+{% set label = t({"unpublish": "unpublish", "trash": "move-to-trash", "front-page": "front-page-use"}[page.action]) %}
 {% block title %}{{ label }}{% endblock %}
 {% block content %}<div class="page"><h1>{{ t("front-ask-" ~ page.action) }}</h1>
-{% for one in page.pages %}<p>{{ t("front-ask-text", title=one.title or t("no-title"), address=one.address) }}</p>{% endfor %}
-<p>{{ t("front-ask-again") }}</p>
+{% for one in page.pages %}<p>{% if one.until is not none %}{{ t("front-ask-until", title=one.title or t("no-title"), address=one.address, new=one.until or t("no-title")) }}{% else %}{{ t("front-ask-text", title=one.title or t("no-title"), address=one.address) }}{% endif %}</p>{% endfor %}
+{% if page.action != "front-page" %}<p>{{ t("front-ask-again") }}</p>{% endif %}
 <form class="form" method="post" action="{{ page.to }}">{% for name, value in page.fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
-<div class="form-end"><button class="button button-danger">{{ label }}</button><a class="button button-line" href="{{ page.back }}">{{ t("cancel") }}</a></div></form></div>{% endblock %}
+<div class="form-end"><button class="button {{ "button-solid" if page.action == "front-page" else "button-danger" }}">{{ label }}</button><a class="button button-line" href="{{ page.back }}">{{ t("cancel") }}</a></div></form></div>{% endblock %}

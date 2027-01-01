@@ -544,6 +544,11 @@ async fn the_stand_in_does_the_same(app: &Application) {
     ]);
     let sales_of =
         |how: &str, who: Value| json!({ "ask": "rows", "rows": { "table": "sales", "where": [["buyer", how, who]] } });
+    let in_groups = |table: &str, by: Value, sums: &[&str], highest_first: bool| {
+        let groups = json!({ "by": by, "sums": sums, "highest_first": highest_first });
+        json!({ "ask": "groups", "rows": { "table": table }, "groups": groups })
+    };
+    let groups = |same: &str, sums: &[&str], first: bool| in_groups("things", json!({ "same": same }), sums, first);
     let left = |how: &str, than: Value| rows(json!({ "where": [["left", how, than]] }));
     // In one step for each half, because all of a step has only a second.
     let many: Vec<_> = (0..60)
@@ -582,12 +587,23 @@ async fn the_stand_in_does_the_same(app: &Application) {
         json!({ "ask": "count", "rows": { "table": "things" } }),
         json!({ "ask": "sum", "rows": { "table": "things" }, "column": "left" }),
         json!({ "ask": "sum", "rows": { "table": "sales" }, "column": "thing" }),
+        groups("name", &["left"], true),
+        groups("on", &[], false),
+        groups("left", &["left", "left"], false),
+        groups("about", &[], false),
+        groups("name", &["name"], false),
+        groups("nothing", &[], false),
+        in_groups("things", json!({ "every": ["at", 1440, 60] }), &["left"], false),
+        in_groups("things", json!({ "every": ["at", 0, 0] }), &[], false),
+        in_groups("things", json!({ "every": ["left", 60, 0] }), &[], false),
         // The first of the new rows.
         change(json!([
             sale("#1"),
             update(json!([["id", "=", "#1"]]), json!({ "add": { "left": 2 } }))
         ])),
         json!({ "ask": "rows", "rows": { "table": "sales", "with": ["thing"] } }),
+        in_groups("sales", json!({ "same": "thing" }), &[], true),
+        in_groups("sales", json!({ "same": "buyer" }), &[], false),
         // Who somebody is, is kept in small letters.
         change(json!([insert("sales", json!({ "buyer": " Cy@Example.COM" }))])),
         sales_of("=", json!("CY@example.com ")),
@@ -754,6 +770,17 @@ async fn they_grow_and_go(app: &Application, world: &World) {
     // The owner sees how much that is, gives it more, and gets a copy.
     let mut ann = ann(app).await;
     ann.sign_in().await;
+    let limit = |limit: i64| {
+        store::all_installed()
+            .filter(col("slug").eq("shop-two"))
+            .update(values! { space_limit: limit })
+    };
+    limit(800).await.unwrap();
+    for page in ["/dashboard", "/dashboard/plugins"] {
+        ann.get(page).await.assert_see("The shop has little space left");
+    }
+    limit(150 << 20).await.unwrap();
+    ann.get("/dashboard").await.assert_dont_see("little space left");
     let page = "/dashboard/plugins/shop/settings";
     ann.get(page).await.assert_see("0.1 of 100 MB");
     for (megabytes, says) in [("0", "at least 1"), ("250", "0.1 of 250 MB")] {

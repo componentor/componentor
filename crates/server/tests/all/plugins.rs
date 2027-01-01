@@ -113,6 +113,18 @@ pub fn forms() -> &'static [u8] {
     CODE.get_or_init(|| built("componentor-forms-plugin"))
 }
 
+/// The plugin with products.
+pub fn shop() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| built("componentor-shop-plugin"))
+}
+
+/// The plugin that pays at a provider, in test mode.
+pub fn stripe() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| built("componentor-stripe-plugin"))
+}
+
 /// Counts the programs that are started.
 #[derive(Debug, Default)]
 pub struct Counting {
@@ -191,6 +203,11 @@ impl World {
 
     /// One of the plugins of this repository, with everything in its folder.
     pub fn of_folder(&self, slug: &str, code: &[u8]) -> Package {
+        self.of_folder_as(slug, code, app::contact::VERSION)
+    }
+
+    /// The same, as if it were this version.
+    pub fn of_folder_as(&self, slug: &str, code: &[u8], version: &str) -> Package {
         fn read(folder: &Path, name: &str, files: &mut Vec<(String, Vec<u8>)>) {
             for file in std::fs::read_dir(folder).unwrap().map(Result::unwrap) {
                 let name = format!("{name}/{}", file.file_name().into_string().unwrap());
@@ -202,19 +219,21 @@ impl World {
             }
         }
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins").join(slug);
+        let about = std::fs::read(folder.join("plugin.json")).unwrap();
+        let mut about: Value = serde_json::from_slice(&about).unwrap();
+        about["version"] = version.into();
         let mut files = vec![
-            (
-                "plugin.json".to_owned(),
-                std::fs::read(folder.join("plugin.json")).unwrap(),
-            ),
+            ("plugin.json".to_owned(), about.to_string().into_bytes()),
             ("plugin.wasm".to_owned(), code.to_vec()),
         ];
-        read(&folder.join("elements"), "elements", &mut files);
+        if folder.join("elements").is_dir() {
+            read(&folder.join("elements"), "elements", &mut files);
+        }
         let files: Vec<_> = files
             .iter()
             .map(|(path, content)| (path.as_str(), content.as_slice()))
             .collect();
-        inside(&package(&files, None, VERSION.parse().unwrap()).unwrap())
+        inside(&package(&files, None, app::updates::programs::this()).unwrap())
     }
 
     /// The smallest one. It answers with its version.
@@ -224,13 +243,13 @@ impl World {
 }
 
 fn inside(package: &Package) -> Package {
-    Package::from_program(package.to_archive().as_slice(), VERSION.parse().unwrap()).unwrap()
+    Package::from_program(package.to_archive().as_slice(), app::updates::programs::this()).unwrap()
 }
 
 pub fn made(manifest: &Value, code: &[u8], key: Option<&SecretKey>) -> Package {
     let manifest = manifest.to_string();
     let files = [("plugin.json", manifest.as_bytes()), ("plugin.wasm", code)];
-    package(&files, key, VERSION.parse().unwrap()).unwrap()
+    package(&files, key, app::updates::programs::this()).unwrap()
 }
 
 fn made_with(manifest: &Value, code: &[u8], key: Option<&SecretKey>, elements: &[(&str, Value, &str)]) -> Package {
@@ -263,7 +282,7 @@ fn made_with(manifest: &Value, code: &[u8], key: Option<&SecretKey>, elements: &
         .iter()
         .map(|(path, content)| (path.as_str(), content.as_slice()))
         .collect();
-    package(&files, key, VERSION.parse().unwrap()).unwrap()
+    package(&files, key, app::updates::programs::this()).unwrap()
 }
 
 pub async fn plugins(app: &Application) -> Arc<Plugins> {

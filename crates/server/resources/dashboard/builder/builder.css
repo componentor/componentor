@@ -6,7 +6,8 @@
 body:has(> .build) { overflow: hidden; }
 .build-top { display: flex; align-items: center; gap: var(--space-2); min-height: 3.25rem; padding: .375rem .75rem; border-bottom: 1px solid var(--rule); background: var(--panel); }
 .build-title { flex: 0 1 auto; max-width: 24rem; min-width: 5rem; min-height: var(--control); padding: 0 .5rem; border: 1px solid transparent; border-radius: var(--round); background: none; font-weight: 550; font-size: var(--size-input); text-overflow: ellipsis; field-sizing: content; }
-.build-title:hover { background: var(--raised); } .build-title:focus-visible { border-color: var(--you); outline-offset: -1px; border-radius: var(--round); background: var(--panel); }
+.build-title:placeholder-shown { border-color: var(--field); background: var(--panel); } .build-title:hover { background: var(--raised); } .build-title:focus-visible { border-color: var(--you); outline-offset: -1px; border-radius: var(--round); background: var(--panel); }
+.build-title[aria-invalid="true"] { border-color: var(--danger); }
 .build-title::placeholder { color: var(--faint); opacity: 1; }
 .build-name { display: flex; flex: 1; align-items: center; gap: var(--space-2); min-width: 0; }
 .build-state { display: flex; min-width: 0; overflow: hidden; color: var(--faint); font-size: var(--size-small); white-space: nowrap; } .build-top .save-state { overflow: hidden; text-overflow: ellipsis; color: inherit; font-size: inherit; }
@@ -55,6 +56,8 @@ body:has(> .build) { overflow: hidden; }
 .build-section { display: grid; gap: .375rem; min-width: 0; color: var(--soft); font-size: var(--size-small); text-align: start; cursor: grab; }
 .build-section:hover { color: var(--text); }
 .build-shot { display: block; width: 100%; min-height: 3rem; border: 1px solid var(--edge); border-radius: var(--round); background: #fff; overflow: hidden; transition: border-color var(--touch), box-shadow var(--touch); }
+/* Nothing in the list moves when one is drawn. */
+.build-sections .build-shot:not(.is-low) { height: auto !important; aspect-ratio: 16 / 10; }
 .build-section:focus-visible, .build-tile:focus-visible { border-radius: 10px; }
 
 /* An empty page. */

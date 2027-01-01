@@ -5,7 +5,7 @@ use std::io::Cursor;
 
 use componentor_accounts::session::now;
 use componentor_migrations::Release;
-use componentor_plugin_package::{Hooked, Manifest, Package, Permission, SignedBy};
+use componentor_plugin_package::{Hooked, Manifest, Package, Permission, SignedBy, Time};
 use componentor_releases::PublicKey;
 use laravel::db::{self, Builder, FromRow, col, values};
 use laravel::str::{Uuid, uuid7};
@@ -109,15 +109,68 @@ pub struct Content {
     /// How many are installed, also those that are off.
     pub installed: usize,
     pub plugins: Vec<Entry>,
-    /// Those that are off and have elements, which can be on a page.
+    /// Those that are off and have elements, which can be on a page, or content types, which can have entries.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub off: Vec<Entry>,
+    /// Those that were removed and are still here, with their content types.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub away: Vec<Entry>,
 }
 
 impl Content {
     /// Whether this isn't in it, and must be started after it.
     pub(super) fn is_new(&self, entry: &Entry) -> bool {
         entry.paused.is_none() && !self.plugins.contains(entry)
+    }
+}
+
+/// How the permissions of a plugin are written in a set. A site that goes back to an older version reads the same set. 0.7.0 and
+/// those before it can't read any of it with a permission that they don't know, and then no plugin works. So the newer ones are
+/// in a place of their own, which is read without those that this version doesn't know.
+mod granted {
+    use std::collections::BTreeSet;
+
+    use componentor_plugin_package::Permission;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    #[derive(Serialize)]
+    struct Written<'a> {
+        granted: Vec<&'a Permission>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        granted_too: Vec<&'a Permission>,
+    }
+
+    #[derive(Deserialize)]
+    struct Read {
+        granted: Vec<String>,
+        #[serde(default)]
+        granted_too: Vec<String>,
+    }
+
+    pub fn serialize<S: Serializer>(all: &BTreeSet<Permission>, into: S) -> Result<S::Ok, S::Error> {
+        let (granted, granted_too) = all.iter().partition(|one| match one {
+            Permission::ReadUsers
+            | Permission::ReadVisitor
+            | Permission::ReadSecret(_)
+            | Permission::MailServer(_)
+            | Permission::Network(_)
+            | Permission::SendEmail(_)
+            | Permission::ReadPublished(_) => true,
+            Permission::RememberVisitors
+            | Permission::WriteEntries(_)
+            | Permission::EmailPeople(_)
+            | Permission::Webhook(_) => false,
+        });
+        Written { granted, granted_too }.serialize(into)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<BTreeSet<Permission>, D::Error> {
+        let Read { granted, granted_too } = Read::deserialize(from)?;
+        Ok(granted
+            .iter()
+            .chain(&granted_too)
+            .filter_map(|one| one.parse().ok())
+            .collect())
     }
 }
 
@@ -129,10 +182,17 @@ pub struct Entry {
     pub version: String,
     pub digest: String,
     pub signer: String,
+    #[serde(flatten, with = "granted")]
     pub granted: BTreeSet<Permission>,
     /// What it does at which hook. By name, because another version of the site may know others.
     #[serde(default)]
     pub hooks: BTreeMap<String, Hooked>,
+    /// The names of its content types.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub types: Vec<String>,
+    /// What it does by itself, by its name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub times: BTreeMap<String, Time>,
     /// It failed too often, so it isn't called.
     pub paused: Option<String>,
 }
@@ -232,23 +292,32 @@ pub async fn content(installed: &[Installed]) -> laravel::Result<Content> {
         installed: installed.len(),
         ..Content::default()
     };
-    for one in installed.iter().filter(|one| one.status != REMOVED) {
+    for one in installed {
         let Some(version) = version(one.version_id).await? else {
             return Err(laravel::Error::msg(format!("the version of `{}` is gone", one.slug)));
         };
         let manifest = version.manifest();
         let has_elements = manifest.as_ref().is_some_and(|manifest| !manifest.elements.is_empty());
-        let is_on = one.status == ON;
-        if !is_on && !has_elements {
+        let types: Vec<_> = manifest.iter().flat_map(|one| one.types.keys().cloned()).collect();
+        let is_needed = match one.status.as_str() {
+            ON => true,
+            REMOVED => !types.is_empty(),
+            _ => has_elements || !types.is_empty(),
+        };
+        if !is_needed {
             continue;
         }
-        let hooks = manifest.map(|manifest| manifest.hooks).unwrap_or_default();
+        let (hooks, times) = manifest
+            .map(|manifest| (manifest.hooks, manifest.times))
+            .unwrap_or_default();
         let entry = Entry {
             slug: one.slug.clone(),
             hooks: hooks
                 .into_iter()
                 .map(|(hook, hooked)| (hook.name().to_owned(), hooked))
                 .collect(),
+            types,
+            times,
             version_id: version.id,
             granted: version.granted(),
             version: version.version,
@@ -256,10 +325,10 @@ pub async fn content(installed: &[Installed]) -> laravel::Result<Content> {
             signer: version.signer,
             paused: one.paused_why.clone(),
         };
-        if is_on {
-            content.plugins.push(entry);
-        } else {
-            content.off.push(entry);
+        match one.status.as_str() {
+            ON => content.plugins.push(entry),
+            REMOVED => content.away.push(entry),
+            _ => content.off.push(entry),
         }
     }
     Ok(content)
@@ -444,4 +513,25 @@ pub async fn delete_versions(ids: Vec<Uuid>) -> laravel::Result<()> {
         .delete()
         .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn an_older_version_can_read_the_set() {
+        let entry = json!({
+            "slug": "shop", "version_id": Uuid::nil(), "version": "1.0.0", "digest": "", "signer": US,
+            "granted": ["read-users"], "granted_too": ["write-entries:product", "fly:home"], "paused": null,
+        });
+        let entry: Entry = serde_json::from_value(entry).unwrap();
+        let written = serde_json::to_value(&entry).unwrap();
+        // What it doesn't know isn't allowed, and stops nothing else.
+        assert_eq!(entry.granted.len(), 2);
+        assert_eq!(written["granted"], json!(["read-users"]));
+        assert_eq!(written["granted_too"], json!(["write-entries:product"]));
+    }
 }

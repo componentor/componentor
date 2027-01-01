@@ -314,7 +314,7 @@ li.edit::before { content: ""; position: absolute; top: 1.6em; left: 1.125rem; w
 /* Our own logo, in place of the C and the name of a site. */
 a.side-site { border-radius: var(--round); } .side-site .side-wordmark { width: 8.75rem; height: .875rem; } .app-body > .side .side-mark { display: none; } .drawer .side-mark { display: none; }
 /* A group in the menu, with its name above it. */
-.side-group { margin-top: var(--space-5); }
+.side-group, .side-group + li { margin-top: var(--space-5); }
 .side-group > b { display: block; padding: 0 .625rem .25rem; color: var(--faint); font-size: var(--size-small); font-weight: 500; }
 /* Something waits there. It says so in words too. */
 .side li a { position: relative; } .waits { flex: none; width: .4375rem; height: .4375rem; margin-left: auto; border-radius: 50%; background: var(--text); }
@@ -338,7 +338,7 @@ a.side-site { border-radius: var(--round); } .side-site .side-wordmark { width: 
   .app-body > .side .side-site { justify-content: center; padding: 0; }
   .app-body > .side :is(.side-site b, .side-wordmark, .side-person > button > .icon) { display: none; } .app-body > .side .side-mark { display: block; }
   /* Only its line is left of the name of a group, and the name for those who hear it. */
-  .app-body > .side .side-group { padding-top: var(--space-3); border-top: 1px solid var(--edge); } .app-body > .side .side-group > b { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+  .app-body > .side :is(.side-group, .side-group + li) { padding-top: var(--space-3); border-top: 1px solid var(--edge); } .app-body > .side .side-group > b { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
   /* Still the name of the button, for those who hear it. */
   .app-body > .side .side-person > button > span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
   .app-body > .side li a { position: relative; }

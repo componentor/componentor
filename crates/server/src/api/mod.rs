@@ -11,6 +11,7 @@
 //! | `perform` | reads a request, calls the operation, and gives its result |
 //! | `pictures` | the same for the library of pictures, where files go in and out |
 //! | `types`, `pointing` | content types, and what a field can point at |
+//! | `plugins` | what plugins have in the API |
 //! | `answer` | errors as answers |
 //! | `document` | the documentation, as OpenAPI |
 //! | `schemas` | what the documents that go in and out look like |
@@ -25,6 +26,8 @@ pub(crate) mod icons;
 pub(crate) mod menus;
 mod perform;
 pub(crate) mod pictures;
+#[cfg(unix)]
+mod plugins;
 pub(crate) mod pointing;
 mod schemas;
 pub(crate) mod types;
@@ -41,7 +44,7 @@ use laravel::prelude::*;
 use crate::media::{Uploads, patience};
 
 pub(crate) use answer::{describe, log};
-pub use callers::{Callers, SignedIn};
+pub use callers::{Callers, SignedInOrConnected};
 pub use document::document;
 pub use endpoints::{ENDPOINTS, Endpoint, Method, OnIcons, OnMenus, OnPictures, OnTypes, Operation, Parameter};
 pub use host::ServerHost;
@@ -56,7 +59,7 @@ pub struct ApiServiceProvider;
 impl ServiceProvider for ApiServiceProvider {
     fn register(&self, app: &mut Registrar) {
         app.singleton(async |_| Ok(ServerHost::start()?));
-        app.singleton_as(async |_| Ok(Arc::new(SignedIn) as Arc<dyn Callers>));
+        app.singleton_as(async |_| Ok(Arc::new(SignedInOrConnected) as Arc<dyn Callers>));
     }
 }
 
@@ -69,6 +72,8 @@ pub fn routes(route: &mut Router) {
 }
 
 fn endpoints(route: &mut Router) {
+    #[cfg(unix)]
+    plugins::routes(route);
     for endpoint in ENDPOINTS {
         let path = format!("/v1{}", endpoint.path);
         if endpoint.takes_file {

@@ -611,12 +611,12 @@ fn what_is_new_begins_in_the_language_of_the_page() {
 fn elements_of_plugins_show_an_example_until_the_site_gives_them_something() {
     let texts = |name: &str| format!("name = {name}\ndescription = x\nsetting-most = Most\n");
     let element = json!({
-        "type": "shop/newest", "version": 1, "group": "text", "icon": "M4 4h16", "given": { "title": "text" },
+        "type": "shop/newest", "version": 1, "group": "text", "icon": "M4 4h16", "given": { "title": "text", "shot": "picture" },
         "settings": [{ "name": "most", "type": "number", "min": 1, "max": 9 }],
         "example": { "given": { "title": "An example" } },
     });
     let pack = json!({
-        "element": element.to_string(), "template": "<p>{{ given.title }}</p>", "style": "",
+        "element": element.to_string(), "template": "<p>{% if given.shot %}{{ given.shot }}{% end %}{{ given.title }}</p>", "style": "",
         "languages": [texts("Newest"), texts("Nyeste")], "from": { "name": ["Shop", "Butikk"], "is_off": false },
     });
     let root = json!([{ "id": "aaaaaaaaaa", "type": "shop/newest", "version": 1, "props": { "most": 3 } }]);
@@ -638,9 +638,18 @@ fn elements_of_plugins_show_an_example_until_the_site_gives_them_something() {
     let wanted = &shown["wanted"][0];
     assert_eq!(wanted["asks"]["props"], json!({ "most": 3 }));
     let key = wanted["key"].as_str().unwrap().to_owned();
-    desk.ask(json!({ "do": "give_from_plugins", "given": { key: { "title": "Rye <b>" } } }));
+    let id = "01010101-0101-0101-0101-010101010101";
+    let copy = json!({ "address": format!("/media/{}/320.webp", "1".repeat(43)), "kind": "still", "width": 320, "height": 160, "bytes": 10 });
+    let picture = json!({ "id": id, "state": "there", "width": 320, "height": 160, "copies": [copy] });
+    desk.ask(json!({ "do": "give_from_plugins", "pictures": [picture], "given": { key: { "title": "Rye <b>", "shot": id } } }));
     let shown = desk.ask(json!({ "do": "show" }));
-    assert!(shown["html"].as_str().unwrap().contains("Rye &lt;b&gt;"), "{shown}");
+    assert!(
+        shown["html"]
+            .as_str()
+            .unwrap()
+            .contains("alt=\"\" decoding=\"async\">Rye &lt;b&gt;"),
+        "{shown}"
+    );
     assert_eq!(shown["wanted"], json!([]));
 
     // With other settings it shows what it had, and asks again. When there's nothing, it doesn't ask for ever.

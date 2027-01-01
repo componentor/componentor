@@ -11,8 +11,8 @@ export class Details {
   /** `root` has the fields. `say` gives a text, `labels` has what each field is called, also those that aren't here, and
    * `changed` hears that somebody filled in something. `picture` makes the field for a picture from its element, `where` that for
    * where a template is used, and `media` is what `Form` in `holders.js` says. */
-  constructor(root, { say, labels, changed, picture, where, media }) {
-    Object.assign(this, { root, say, labels });
+  constructor(root, { say, labels, changed, picture, where, media, stands }) {
+    Object.assign(this, { root, say, labels, stands });
     /** What the site doesn't take, with the fields that say so. */
     this.wrong = new Map();
     /** Somebody filled in something, in a field that hears of it by itself. */
@@ -35,7 +35,10 @@ export class Details {
         changed();
       });
     }
-    document.addEventListener('refreshed', () => this.stored && this.saved(this.stored));
+    document.addEventListener('refreshed', () => {
+      if (this.stored) this.saved(this.stored);
+      this.find();
+    });
   }
 
   /** `entry` with what is filled in here. */
@@ -64,13 +67,20 @@ export class Details {
     this.find();
   }
 
+  /** What it's called without a title: what the first heading says, and for the front page what the site is called. Null when there's
+   * neither, and then there's only the site. */
+  get instead() {
+    return this.root.querySelector('[data-front-at]') ? document.querySelector('title').dataset.site : this.heading || null;
+  }
+
   /** How it can look in a search engine, with what is filled in now. */
   find() {
+    this.stands?.(this.instead);
     const found = this.root.querySelector('[data-in-search]');
     if (!found) return;
     const said = (name) => this.at(`field:${name}`)?.now();
     const put = (part, text) => { found.querySelector(`[data-found-${part}]`).textContent = text; };
-    put('title', said('search_title')?.trim() || `${this.title || this.say('no-title')} · ${found.dataset.searchSite}`);
+    put('title', said('search_title')?.trim() || [...new Set([this.title || this.instead, found.dataset.searchSite])].filter(Boolean).join(' · '));
     // The front page is at the address of the site, and says what the site is about.
     const front = this.root.querySelector('[data-front-at]')?.dataset.frontAt;
     put('text', said('search_description')?.trim() || (front && found.dataset.searchAbout) || found.dataset.searchStart || found.dataset.searchNone);
@@ -164,11 +174,12 @@ export class Details {
     document.title = site ? `${name} · ${site}` : name;
   }
 
-  /** What others see where somebody shares it. `picture` is an element, or null. */
-  share(title, picture) {
+  /** What others see where somebody shares it. `picture` is an element, or null, and `heading` the first one on the page. */
+  share(title, picture, heading) {
     this.title = title.trim();
+    this.heading = heading;
     this.find();
-    this.root.querySelector('[data-shared-title]').textContent = this.at('field:search_title')?.now()?.trim() || title || this.say('no-title');
+    this.root.querySelector('[data-shared-title]').textContent = this.at('field:search_title')?.now()?.trim() || title || this.instead || document.querySelector('title').dataset.site || this.say('no-title');
     const place = this.root.querySelector('[data-shared]');
     if (place.firstElementChild?.src === picture?.src && place.childElementCount === Number(Boolean(picture))) return;
     if (picture?.alt) picture.alt = '';

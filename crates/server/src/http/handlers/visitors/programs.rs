@@ -150,7 +150,8 @@ fn escaped(text: &str) -> String {
 /// What the site is, and what is on it, for AI tools that answer questions: a page of Markdown, as <https://llmstxt.org>
 /// describes it.
 async fn for_ai(visitors: &Visitors<'_, LaravelStore>) -> laravel::Result<String> {
-    let mut text = format!("# {}\n", line(&site::title().await?));
+    let site = site::title().await?;
+    let mut text = format!("# {}\n", line(&site));
     let about = visitors.search().description(visitors.main());
     if !about.is_empty() {
         let _ = write!(text, "\n> {}\n", line(about));
@@ -176,7 +177,9 @@ async fn for_ai(visitors: &Visitors<'_, LaravelStore>) -> laravel::Result<String
                 let _ = write!(text, "{about}\n\n");
             }
             for Listed { title, address, .. } in listed {
-                let title = if title.is_empty() { &address } else { &title };
+                // A front page without a title is called what the site is.
+                let title = [&title, &site, &address].into_iter().find(|name| !name.is_empty());
+                let title = title.unwrap_or(&address);
                 let _ = writeln!(text, "- [{}]({})", line(title), whole(&encoded(&address)));
             }
         }

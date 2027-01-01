@@ -10,9 +10,11 @@ use laravel::session::Session;
 use laravel::str::{Uuid, uuid};
 use serde::{Deserialize, Serialize};
 
-use super::addresses::Site;
+use super::addresses::{Door, Site};
 use super::clients::Client;
 use super::{redirects, tokens};
+
+pub const NO_DOOR: &str = "`resource` must be the address of this site's MCP server or of its API";
 
 /// Where the waiting requests are.
 const WAITING: &str = "dashboard.connect";
@@ -99,6 +101,7 @@ const KNOWN: [&str; 8] = [
 pub struct Checked {
     pub redirect_uri: String,
     pub code_challenge: String,
+    pub door: Door,
 }
 
 /// Why a request is refused.
@@ -143,13 +146,13 @@ impl Asked {
             let says = "`code_challenge` with the `code_challenge_method` `S256` must be there";
             return Err(Wrong::Tell("invalid_request", says));
         }
-        if !site.is_mcp(self.get("resource")) {
-            let says = "`resource` must be the address of this site's MCP server";
-            return Err(Wrong::Tell("invalid_target", says));
-        }
+        let Some(door) = site.door(self.get("resource")) else {
+            return Err(Wrong::Tell("invalid_target", NO_DOOR));
+        };
         Ok(Checked {
             redirect_uri: self.redirect_uri().to_owned(),
             code_challenge: self.get("code_challenge").to_owned(),
+            door,
         })
     }
 

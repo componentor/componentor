@@ -6,7 +6,7 @@
     "en": "Sends the emails of the site, such as invitations, through your own mail server or a supplier that you choose.",
     "nb": "Sender e-postene fra nettstedet, som invitasjoner, gjennom din egen e-postserver eller en leverandør du velger."
   },
-  "version": "0.8.0",
+  "version": "0.9.0",
   "author": "Componentor",
   "license": "MIT",
   "componentor": "0.6.0",

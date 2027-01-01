@@ -66,6 +66,7 @@ We make a note: a box with a title that can hold other elements. It's for a plug
 | `{% if look is loud %}` | Only with that choice |
 
 - You can use `a`, `blockquote`, `button`, `details`, `div`, `em`, `fieldset`, `figcaption`, `figure`, `form`, `h1` to `h6`, `hr`, `input`, `label`, `legend`, `li`, `nav`, `ol`, `option`, `p`, `section`, `select`, `small`, `span`, `strong`, `summary`, `textarea` and `ul`.
+- A `button` can have a `name` and a `value`, to say which one was pressed, and `formnovalidate`. An `option` can be `selected`, and `details` can be `open`.
 - Scripts, `onclick`, `style="…"` and addresses that nobody has checked are refused when the element is loaded. The message says what is wrong.
 
 ## 3. Give it a look
@@ -112,14 +113,15 @@ Your plugin can give an element something that only the plugin knows, such as th
 
 ```json
 {
-  "given": { "total": "text", "items": { "title": "text", "address": "link", "is_new": "true_false" } },
+  "given": { "total": "text", "items": { "title": "text", "address": "link", "is_new": "true_false", "picture": "picture" } },
   "example": { "given": { "total": "2", "items": [{ "title": { "en": "Rye bread", "nb": "Rugbrød" }, "address": "/rye", "is_new": true }] } }
 }
 ```
 
-- **What it can be given:** `text`, `link`, `true_false`, and lists of those with at most 200 things in them. What your function leaves out is empty.
+- **What it can be given:** `text`, `link`, `true_false`, `picture`, and lists of those with at most 200 things in them. What your function leaves out is empty.
 - **The function** gets `elements::Asked`: what somebody has set in the builder, the language, and the page that the element is on. It answers with the same names as in `given`.
 - **In the template** it's `{{ given.total }}` and `{% each given.items %}{{ item.title }}{% end %}`, and it's escaped like everything else.
+- **A picture** is one of the site's own, by its id, such as from a field of an entry. `{{ item.picture }}` is a small `<img>`, and your style says how big. The site finds its files each time it's shown, so one that somebody has replaced or deleted is right at once. `{% if item.picture %}` holds only when it can be shown. It has no description, so say in words beside it what it is.
 - **The builder shows the example** until the site has asked the plugin.
 - **A form** is `<form to="send">`, where `send` is one of the addresses in `plugin.json`. Nothing else can say where a form goes. The `name` of a field is a word of your own, or `{{ element.id }}`: that is another one for each element, so two of the same can be in one form. [Pages, addresses and AI tools](pages-and-addresses.md#a-form-on-the-site) says how to get what people fill in.
 
@@ -131,6 +133,7 @@ People can also put your element in a list of posts, or in the header, the foote
 - **In a list,** the element is shown once for each entry, and your function is asked once for each. `asked.entry` is then that entry, and not the page that the list is on.
 - **In a list from a field,** such as the stops of a trip, it's shown once for each row, and a setting can come from the row. `asked.entry` is the entry that has the list. It doesn't say which row it is, so take what you need as a setting.
 - **In the header and the footer,** `asked.entry` is `None`: what is there is about the site, and the same on every page. So one answer is enough for all of them.
+- **With `remembers`** in the header or the footer, only the pages of those whom the plugin remembers can't be kept by a cache.
 - **With `each_visitor`** in the header or the footer, no page of the site can be kept by a cache. Only use it there when it must be so.
 
 ## When you change it

@@ -8,10 +8,13 @@ use std::sync::Arc;
 use serde_json::{Map, Value as Json, json};
 
 use super::body::Body;
-use super::objections::{Planned, Proposal};
+use super::objections::{Live, Planned, Proposal};
 use super::{Content, Host, past};
 use crate::access::{Access, Action, Caller, PictureSubject, Subject};
-use crate::content::{Draft, MayEdit, Post, PostStatus, Relation, design, draft, fields, icon_set, media, post};
+use crate::changeset::conflict;
+use crate::content::{
+    Draft, MayEdit, Post, PostStatus, Relation, all as all_of, design, draft, fields, icon_set, media, post,
+};
 use crate::page::{Icons, Look, Pictures};
 use crate::ports::Storage;
 use crate::query::{Filter, MAX_LIMIT, Query, Target};
@@ -425,6 +428,41 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         }
     }
 
+    /// Let others write what they keep about an entry, when something of it that is live changes. `builder` has all of that,
+    /// also in other languages.
+    async fn write_beside(&self, access: &Access, builder: &mut ChangeSetBuilder<'_, H, H>, post: &Post) -> Result<()> {
+        if !self.host.is_kept_beside(&post.post_type).await? {
+            return Ok(());
+        }
+        let group = post.translation_group;
+        let all = Query::new(Kind::Post).column_eq("translation_group", Scalar::Id(group));
+        let before = all_of(self.storage, all.clone()).await?;
+        let mut after = before.clone();
+        for write in builder.writes() {
+            if let Some(record) = after.iter_mut().find(|record| record.id == write.record.id) {
+                record.clone_from(&write.record);
+            }
+        }
+        // Nobody else puts a language live or takes one off meanwhile.
+        builder.require(Guard::still(all, &after, conflict(Kind::Post, post.id)))?;
+        let live = |records: &[Record]| {
+            let posts = records.iter().map(Post::from_record);
+            let posts = posts.filter(|post| post.as_ref().is_ok_and(|post| post.status.is_live()) || post.is_err());
+            posts.collect::<Result<Vec<_>>>()
+        };
+        let live = Live {
+            group,
+            post_type: &post.post_type,
+            before: &live(&before)?,
+            after: &live(&after)?,
+            person: access.user(),
+        };
+        for beside in self.host.beside(&live).await? {
+            builder.beside(beside);
+        }
+        Ok(())
+    }
+
     /// Add what differs to `builder`.
     pub(super) async fn stage(
         &self,
@@ -460,6 +498,9 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
             let live: Vec<_> = others.iter().filter(|post| post.status.is_live()).collect();
             if !live.is_empty() {
                 self.ask_others(access, Planned::Publish, &live, true).await?;
+            }
+            if before.state.post.status.is_live() || saved.status.is_live() {
+                self.write_beside(access, builder, &saved).await?;
             }
         }
         let find = |kind: Kind, builder: &ChangeSetBuilder<'_, H, H>| {

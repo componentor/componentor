@@ -4,9 +4,11 @@ use std::sync::{Mutex, PoisonError, RwLock};
 
 #[cfg(unix)]
 use componentor_core::Error;
+#[cfg(unix)]
+use componentor_core::changeset::Beside;
 use componentor_core::operations::Host;
 #[cfg(unix)]
-use componentor_core::operations::{Objection, Proposal};
+use componentor_core::operations::{Live, Objection, Proposal};
 use componentor_core::page::Elements;
 use componentor_core::ports::{Clock, Rng};
 use componentor_core::{Hlc, HlcClock, NodeId, Result, Timestamp};
@@ -87,9 +89,29 @@ impl Host for ServerHost {
     async fn objections(&self, proposal: &Proposal<'_>) -> Result<Vec<Objection>> {
         crate::plugins::hooks::objections(proposal)
             .await
-            .map_err(|error| Error::Port {
-                port: "plugins",
-                message: error.to_string(),
-            })
+            .map_err(|error| failed(&error))
+    }
+
+    #[cfg(unix)]
+    async fn is_kept_beside(&self, post_type: &str) -> Result<bool> {
+        crate::plugins::types::is_kept_beside(post_type)
+            .await
+            .map_err(|error| failed(&error))
+    }
+
+    #[cfg(unix)]
+    async fn beside(&self, live: &Live<'_>) -> Result<Vec<Beside>> {
+        let answer = crate::plugins::types::beside(live).await;
+        answer
+            .map_err(|error| failed(&error))?
+            .map_err(|no| Error::Stopped(vec![no]))
+    }
+}
+
+#[cfg(unix)]
+fn failed(error: &laravel::Error) -> Error {
+    Error::Port {
+        port: "plugins",
+        message: error.to_string(),
     }
 }

@@ -108,6 +108,26 @@ impl Col {
     pub fn is_empty(self, yes: bool) -> Condition {
         Condition(self.0, Is::Empty, yes.into())
     }
+
+    /// For the `id` of a table, and what somebody else has given, such as in an address. The site says no to what can't be an
+    /// id. Here that's a row that isn't there.
+    #[must_use]
+    pub fn is_id(self, given: &str) -> Condition {
+        if can_be_id(given) {
+            self.is(given)
+        } else {
+            self.is_empty(true)
+        }
+    }
+}
+
+/// Such as `01980000-0000-7000-8000-000000000000`.
+pub(crate) fn can_be_id(text: &str) -> bool {
+    text.len() == 36
+        && text.char_indices().all(|(at, one)| match at {
+            8 | 13 | 18 | 23 => one == '-',
+            _ => one.is_ascii_hexdigit(),
+        })
 }
 
 /// Some rows of a table.
@@ -213,6 +233,93 @@ impl Rows {
     pub fn sum(&self, column: &str) -> Result<i64, Error> {
         ask(&json!({ "ask": "sum", "rows": self, "column": column }))
     }
+
+    /// The numbers in some columns together, for each day, state or product. At most 200 groups, or as many as [`Rows::limit`]
+    /// says. One without rows isn't there.
+    ///
+    /// ```no_run
+    /// use componentor_plugin_sdk::tables::{By, col, table};
+    ///
+    /// # fn report(from: i64) -> Result<(), componentor_plugin_sdk::Error> {
+    /// let sold = table("orders").filter(col("at").at_least(from));
+    /// for day in sold.groups(By::day("at", 60), &["total", "tax"])? {
+    ///     let (when, orders, total) = (day.by, day.count, day.sums[0]);
+    /// }
+    /// # Ok(()) }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// As [`Rows::get`].
+    pub fn groups(&self, by: By, sums: &[&str]) -> Result<Vec<Group>, Error> {
+        self.grouped(by, sums, false)
+    }
+
+    /// The same, with the highest first sum first, such as what was sold the most.
+    ///
+    /// # Errors
+    ///
+    /// As [`Rows::get`].
+    pub fn highest(&self, by: By, sums: &[&str]) -> Result<Vec<Group>, Error> {
+        self.grouped(by, sums, true)
+    }
+
+    fn grouped(&self, by: By, sums: &[&str], highest_first: bool) -> Result<Vec<Group>, Error> {
+        let groups = Groups {
+            by,
+            sums: sums.iter().map(|&column| column.to_owned()).collect(),
+            highest_first,
+        };
+        ask(&json!({ "ask": "groups", "rows": self, "groups": groups }))
+    }
+}
+
+/// What rows have in common when they're counted and added up together.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum By {
+    /// The same in this column, such as a state or a product.
+    Same(String),
+    /// A time in the same period of so many minutes. The number after it is how many minutes the clock is ahead of the world's,
+    /// so that a day begins at midnight where people are.
+    Every(String, u32, i32),
+}
+
+impl By {
+    #[must_use]
+    pub fn same(column: &str) -> Self {
+        Self::Same(column.to_owned())
+    }
+
+    /// The same day, on a clock that is so many minutes ahead of the world's.
+    #[must_use]
+    pub fn day(column: &str, ahead: i32) -> Self {
+        Self::Every(column.to_owned(), 24 * 60, ahead)
+    }
+}
+
+/// Which groups to make, and in which order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Groups {
+    pub by: By,
+    /// The columns to add up.
+    #[serde(default)]
+    pub sums: Vec<String>,
+    /// Those with the highest first sum come first, or with the most rows when nothing is added up. Otherwise it's from the
+    /// lowest `by` to the highest.
+    #[serde(default)]
+    pub highest_first: bool,
+}
+
+/// Some rows that have something in common.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Group {
+    /// What it is. For a period, when it began.
+    pub by: Value,
+    pub count: u64,
+    /// In the order that they were asked for.
+    pub sums: Vec<i64>,
 }
 
 /// What a row gets.

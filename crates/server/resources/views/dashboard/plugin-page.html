@@ -1,30 +1,9 @@
-{# A page of a plugin. The plugin says what is on it, and here it's drawn. #}
+{# A page of a plugin. The plugin says what is on it, and plugin-drawn.html draws it. #}
 {% extends "server::dashboard.inside" %}
-{% from "server::dashboard.parts" import icon, help, error, when %}
+{% from "server::dashboard.parts" import icon %}
+{% from "server::dashboard.plugin-drawn" import drawn %}
 {% set here = page.link %}{% set trail = [(page.name, page.link), (page.title, "")] if page.title else [(page.name, page.link)] %}
 {% block title %}{{ page.title or page.name }}{% endblock %}
-{% macro hidden(one) %}<input type="hidden" name="action" value="{{ one.action }}">{% if one.row is not none %}<input type="hidden" name="row" value="{{ one.row }}">{% endif %}{% endmacro %}
-{# A button. When it asks first, it opens a question. #}
-{% macro press(one, id, about="", small=false) %}{% set size = " button-small" if small else "" %}{% if one.confirm %}<button class="button button-line{{ size }}" type="button" commandfor="{{ id }}" command="show-modal">{{ one.text }}{% if about %}<span class="hide">: {{ about }}</span>{% endif %}</button>
-<dialog class="dialog" id="{{ id }}" role="alertdialog" aria-labelledby="{{ id }}-title" aria-describedby="{{ id }}-text" closedby="any"><form method="post" action="{{ page.here }}">{{ hidden(one) }}<h2 id="{{ id }}-title">{{ one.text }}{% if about %}: {{ about }}{% endif %}</h2><p id="{{ id }}-text">{{ one.confirm }}</p><div class="dialog-end"><button class="button button-line" type="button" commandfor="{{ id }}" command="close" autofocus>{{ t("cancel") }}</button><button class="button button-danger">{{ one.text }}</button></div></form></dialog>
-{% else %}<form method="post" action="{{ page.here }}">{{ hidden(one) }}<button class="button button-line{{ size }}">{{ one.text }}{% if about %}<span class="hide">: {{ about }}</span>{% endif %}</button></form>{% endif %}{% endmacro %}
-{% macro said(one, id) %}{% if one.help or one.error %} aria-describedby="{% if one.help %}{{ id }}-help{% endif %}{% if one.error %} {{ id }}-error{% endif %}"{% endif %}{% if one.error %} aria-invalid="true"{% endif %}{% if one.required %} required{% endif %}{% endmacro %}
-{% macro field(one, id) %}<div class="field">{% if one.kind == "switch" %}<input type="hidden" name="do-{{ one.key }}" value="no"><label class="choice"><input class="switch" id="{{ id }}" type="checkbox" role="switch" name="do-{{ one.key }}" value="yes"{% if one.value == "yes" %} checked{% endif %}{{ said(one, id) }}><span>{{ one.label }}</span></label>
-{% else %}<label for="{{ id }}">{{ one.label }}{% if not one.required %} <small>{{ t("optional") }}</small>{% endif %}</label>{% if one.kind == "long_text" %}<textarea class="input" id="{{ id }}" name="do-{{ one.key }}" rows="5"{{ said(one, id) }}>{{ one.value or "" }}</textarea>
-{% elif one.kind == "choice" %}<span class="input-icon"><select class="input" id="{{ id }}" name="do-{{ one.key }}"{{ said(one, id) }}>{% if not one.value %}<option value=""></option>{% endif %}{% for value, name in one.choices %}<option value="{{ value }}"{% if value == one.value %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>{{ icon("down") }}</span>
-{% else %}<input class="input" id="{{ id }}" name="do-{{ one.key }}" value="{{ one.value or "" }}" autocomplete="off" type="{{ one.kind if one.kind in ["email", "date"] else "text" }}"{% if one.kind == "number" %} inputmode="numeric"{% endif %}{{ said(one, id) }}>{% endif %}{% endif %}{% if one.help %}{{ help(id, one.help) }}{% endif %}{% if one.error %}{{ error(id, one.error) }}{% endif %}</div>{% endmacro %}
-{% macro cell(one) %}{% if one.when %}{{ when(one.when, day=true) }}{% else %}{{ one.text or "" }}{% endif %}{% endmacro %}
-{% macro table(it, id) %}{% if it.rows %}<div class="list"><table class="table table-any"><caption class="hide">{{ it.name }}</caption>
-<thead><tr>{% for name in it.columns %}<th scope="col"{% if loop.first %} class="cell-title"{% else %} class="cell-any"{% endif %}>{{ name }}</th>{% endfor %}{% if it.has_buttons %}<td class="cell-do"><span class="hide">{{ t("actions") }}</span></td>{% endif %}</tr></thead>
-<tbody>{% for row in it.rows %}{% set outer = loop.index %}{% set first = row.cells[0].text or (row.cells[0].when.day if row.cells[0].when else "") %}<tr>{% for one in row.cells %}{% if loop.first %}<th class="cell-title" scope="row"><div>{% if row.opens %}<a href="{{ row.opens }}">{{ cell(one) or "–" }}</a>{% else %}<span>{{ cell(one) }}</span>{% endif %}</div><div class="row-more">{% for other in row.cells[1:] if other.text or other.when %}<span>{{ cell(other) }}</span>{% endfor %}</div></th>{% else %}<td class="cell-any">{{ cell(one) }}</td>{% endif %}{% endfor %}{% if it.has_buttons %}<td class="cell-do"><div class="buttons">{% for one in row.buttons %}{{ press(one, "ask-" ~ id ~ "-" ~ outer ~ "-" ~ loop.index, about=first, small=true) }}{% endfor %}</div></td>{% endif %}</tr>{% endfor %}</tbody></table></div>
-{% if it.older %}<div class="list-end"><a class="button button-line" href="{{ it.older.href }}">{{ it.older.text }}</a></div>{% endif %}{% else %}<p class="help">{{ it.empty }}</p>{% endif %}{% endmacro %}
 {% block content %}<div class="page plugin-page"><h1>{{ page.title or page.name }}</h1>
 {% if page.has_failed %}<div class="notice notice-danger">{{ icon("alert") }}<div><b>{{ t("plugin-page-failed") }}</b><p>{{ t("plugin-page-failed-text") }}</p></div></div>{% endif %}
-{% for part in page.parts %}{% set id = "part-" ~ loop.index %}{% if part.heading is defined %}<h2>{{ part.heading }}</h2>
-{% elif part.text is defined %}<p>{{ part.text }}</p>
-{% elif part.numbers is defined %}<dl class="numbers-row">{% for one in part.numbers %}<div class="card"><dt>{{ one.label }}</dt><dd>{{ one.number }}</dd></div>{% endfor %}</dl>
-{% elif part.facts is defined %}<dl class="facts">{% for one in part.facts %}<div><dt>{{ one.label }}</dt><dd>{{ one.text or "–" }}</dd></div>{% endfor %}</dl>
-{% elif part.table is defined %}{{ table(part.table, id) }}
-{% elif part.link is defined %}<p><a class="link" href="{{ part.link.href }}">{{ part.link.text }}</a></p>
-{% elif part.buttons is defined %}<div class="buttons">{% for one in part.buttons %}{{ press(one, "ask-" ~ id ~ "-" ~ loop.index) }}{% endfor %}</div>
-{% elif part.form is defined %}<form class="form" method="post" action="{{ page.here }}">{{ hidden(part.form) }}{% for one in part.form.fields %}{{ field(one, id ~ "-" ~ one.key) }}{% endfor %}<div class="form-end"><button class="button button-solid">{{ part.form.button }}</button></div></form>{% endif %}{% endfor %}</div>{% endblock %}
+{{ drawn(page.parts, page.here) }}</div>{% endblock %}

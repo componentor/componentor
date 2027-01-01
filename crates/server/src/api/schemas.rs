@@ -553,7 +553,7 @@ pub fn schemas(elements: &Elements) -> Json {
             ("language?", about(text(), "Otherwise the main language of the site.")),
             ("translation_of?", about(text(), "The entry it's a translation of. It starts as a copy of its page.")),
             ("title?", text()),
-            ("slug?", about(text(), "Otherwise it's made from the title when it's published.")),
+            ("slug?", about(text(), "Otherwise it's made from the title or the first heading when it's published.")),
             ("parent?", text()),
             ("fields?", json!({ "type": "object" })),
             ("content?", object(&[

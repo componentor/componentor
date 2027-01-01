@@ -1,0 +1,224 @@
+{
+  "type": "shop/checkout",
+  "version": 1,
+  "group": "basic",
+  "icon": "M4 6.500h16v11H4ZM4 10h16M7.500 14h4",
+  "styles": [
+    "typography",
+    "margin",
+    "padding",
+    "background",
+    "border",
+    "size",
+    "place"
+  ],
+  "given": {
+    "said": "text",
+    "email": "text",
+    "note": "text",
+    "total": "text",
+    "email_wrong": "text",
+    "way_wrong": "text",
+    "payment_wrong": "text",
+    "agrees_wrong": "text",
+    "cart": "link",
+    "terms": "link",
+    "returns": "link",
+    "is_fine": "true_false",
+    "is_open": "true_false",
+    "needs_shipping": "true_false",
+    "has_other": "true_false",
+    "countries": {
+      "code": "text",
+      "name": "text",
+      "is_on": "true_false"
+    },
+    "to_countries": {
+      "code": "text",
+      "name": "text",
+      "is_on": "true_false"
+    },
+    "ways": {
+      "id": "text",
+      "name": "text",
+      "cost": "text",
+      "is_on": "true_false"
+    },
+    "payments": {
+      "id": "text",
+      "name": "text",
+      "text": "text",
+      "is_on": "true_false"
+    },
+    "lines": {
+      "id": "text",
+      "picture": "picture",
+      "name": "text",
+      "options": "text",
+      "quantity": "text",
+      "is_one": "true_false",
+      "price": "text",
+      "total": "text",
+      "problem": "text"
+    },
+    "totals": {
+      "name": "text",
+      "amount": "text",
+      "is_total": "true_false"
+    },
+    "first_name": "text",
+    "first_name_wrong": "text",
+    "last_name": "text",
+    "last_name_wrong": "text",
+    "company": "text",
+    "company_wrong": "text",
+    "address_1": "text",
+    "address_1_wrong": "text",
+    "address_2": "text",
+    "address_2_wrong": "text",
+    "postcode": "text",
+    "postcode_wrong": "text",
+    "city": "text",
+    "city_wrong": "text",
+    "country_wrong": "text",
+    "phone": "text",
+    "phone_wrong": "text",
+    "to_first_name": "text",
+    "to_first_name_wrong": "text",
+    "to_last_name": "text",
+    "to_last_name_wrong": "text",
+    "to_company": "text",
+    "to_company_wrong": "text",
+    "to_address_1": "text",
+    "to_address_1_wrong": "text",
+    "to_address_2": "text",
+    "to_address_2_wrong": "text",
+    "to_postcode": "text",
+    "to_postcode_wrong": "text",
+    "to_city": "text",
+    "to_city_wrong": "text",
+    "to_country_wrong": "text",
+    "to_phone": "text",
+    "to_phone_wrong": "text"
+  },
+  "example": {
+    "given": {
+      "cart": "/",
+      "is_open": true,
+      "needs_shipping": true,
+      "countries": [
+        {
+          "code": "NO",
+          "name": {
+            "en": "Norway",
+            "nb": "Norge"
+          },
+          "is_on": true
+        }
+      ],
+      "to_countries": [
+        {
+          "code": "NO",
+          "name": {
+            "en": "Norway",
+            "nb": "Norge"
+          },
+          "is_on": true
+        }
+      ],
+      "ways": [
+        {
+          "id": "1",
+          "name": {
+            "en": "By post",
+            "nb": "I posten"
+          },
+          "cost": {
+            "en": "NOK 59.00",
+            "nb": "59,00 kr"
+          },
+          "is_on": true
+        }
+      ],
+      "payments": [
+        {
+          "id": "invoice",
+          "name": {
+            "en": "Pay on invoice",
+            "nb": "Betal på faktura"
+          },
+          "is_on": true
+        }
+      ],
+      "lines": [
+        {
+          "id": "1",
+          "name": {
+            "en": "Wool mittens",
+            "nb": "Ullvotter"
+          },
+          "options": {
+            "en": "Size: Large",
+            "nb": "Størrelse: Stor"
+          },
+          "quantity": "2",
+          "price": {
+            "en": "NOK 249.00",
+            "nb": "249,00 kr"
+          },
+          "total": {
+            "en": "NOK 498.00",
+            "nb": "498,00 kr"
+          }
+        }
+      ],
+      "totals": [
+        {
+          "name": {
+            "en": "Subtotal",
+            "nb": "Delsum"
+          },
+          "amount": {
+            "en": "NOK 498.00",
+            "nb": "498,00 kr"
+          },
+          "is_total": false
+        },
+        {
+          "name": {
+            "en": "By post",
+            "nb": "I posten"
+          },
+          "amount": {
+            "en": "NOK 59.00",
+            "nb": "59,00 kr"
+          },
+          "is_total": false
+        },
+        {
+          "name": {
+            "en": "Total",
+            "nb": "Totalt"
+          },
+          "amount": {
+            "en": "NOK 557.00",
+            "nb": "557,00 kr"
+          },
+          "is_total": true
+        },
+        {
+          "name": {
+            "en": "Of which VAT 25%",
+            "nb": "Herav mva. 25 %"
+          },
+          "amount": {
+            "en": "NOK 111.40",
+            "nb": "111,40 kr"
+          },
+          "is_total": false
+        }
+      ],
+      "total": "55700"
+    }
+  }
+}

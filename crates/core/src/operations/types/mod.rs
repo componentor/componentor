@@ -9,10 +9,12 @@
 //! | `effects` | what publishing would do to the entries that there are |
 //! | `undo` | what was done to a type, and taking it back |
 //! | `news` | what others hear about a change |
+//! | `brought` | the types that a plugin brings |
 //!
 //! Everybody works on one draft, as with menus. A few changes that belong together are done to the draft as it is then, whatever
 //! others have done to it since, and are one step in its history.
 
+mod brought;
 mod change;
 mod effects;
 mod input;
@@ -21,6 +23,7 @@ mod news;
 mod undo;
 mod view;
 
+pub use brought::{Brought, bring, leave, source_of};
 pub use change::{Overwritten, TypeChanged};
 pub use effects::{Effect, Gone};
 pub use input::TypeEdit;

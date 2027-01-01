@@ -787,13 +787,17 @@ test('everything works without scripts', async ({ page, browser, browserName, ba
   await quiet.goto(MINE);
   await expect(names(quiet)).toHaveText(['snow.gif', 'plain.png']);
   if (process.env.SHOTS) await quiet.screenshot({ path: `${process.env.SHOTS}/no-scripts.png`, fullPage: true });
-  const wide = quiet.viewportSize();
-  await quiet.setViewportSize({ width: 390, height: 844 });
-  await quiet.getByRole('searchbox').fill('plain');
-  await quiet.getByRole('button', { name: 'Show' }).click();
-  await expect(names(quiet)).toHaveText(['plain.png']);
-  if (process.env.SHOTS) await quiet.screenshot({ path: `${process.env.SHOTS}/no-scripts-phone.png`, fullPage: true });
-  await quiet.setViewportSize(wide);
+  // A window of its own on a phone, with the same search. Changing the size of one can hang.
+  const pocket = await browser.newContext({ javaScriptEnabled: false, storageState: await plain.storageState(), baseURL, viewport: PHONE });
+  const small = await pocket.newPage();
+  await small.goto(MINE);
+  for (const window of [small, quiet]) {
+    await window.getByRole('searchbox').fill('plain');
+    await window.getByRole('button', { name: 'Show' }).click();
+    await expect(names(window)).toHaveText(['plain.png']);
+  }
+  if (process.env.SHOTS) await small.screenshot({ path: `${process.env.SHOTS}/no-scripts-phone.png`, fullPage: true });
+  await pocket.close();
   await quiet.getByRole('link', { name: 'plain.png' }).click();
   await quiet.getByRole('textbox', { name: 'Description' }).fill('Written without scripts');
   await quiet.getByRole('button', { name: 'Save' }).click();

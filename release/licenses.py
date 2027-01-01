@@ -15,7 +15,13 @@ import sys
 
 PROGRAM = "componentor-server"
 # What crates/server/build.rs builds for WebAssembly and puts inside the program.
-INSIDE = ("componentor-platform-browser", "componentor-email-plugin", "componentor-forms-plugin")
+INSIDE = (
+    "componentor-platform-browser",
+    "componentor-email-plugin",
+    "componentor-forms-plugin",
+    "componentor-shop-plugin",
+    "componentor-stripe-plugin",
+)
 WASM = "wasm32-unknown-unknown"
 NAMES = re.compile(r"^(licen[cs]e|copying|notice|copyright|unlicense)", re.IGNORECASE)
 WITHOUT_TEXT = """These come without the text of their license. Its name, above, is what their authors have declared. The texts:

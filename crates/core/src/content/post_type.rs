@@ -112,13 +112,19 @@ pub(crate) fn as_made(record: Record, making: &Making) -> Record {
         .with("settings", Scalar::Json(settings))
 }
 
+/// Whether a type can have this name at all. The site may have it for something else.
+#[must_use]
+pub fn can_be_called(name: &str) -> bool {
+    is_name(name, LONGEST_NAME) && !name.ends_with('-')
+}
+
 /// The record of a new post type, made in the admin. Whether anything else has its name is up to the caller.
 ///
 /// # Errors
 ///
 /// Returns [`Error::Invalid`] when it can't have this name or label.
 pub fn new_record(id: Id, name: &str, label: &str, hierarchical: bool) -> Result<Record> {
-    if !is_name(name, LONGEST_NAME) || name.ends_with('-') {
+    if !can_be_called(name) {
         return Err(Error::Invalid(format!(
             "the name of a content type has at most {LONGEST_NAME} lowercase letters, digits, hyphens and \
              underscores, with a letter first, such as `recipe`"

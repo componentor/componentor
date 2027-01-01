@@ -155,7 +155,7 @@ pub struct Row {
     pub may_trash: bool,
     pub may_restore: bool,
     pub may_delete: bool,
-    /// Whether it's the front page now, and whether this person can make it that.
+    /// Whether it was chosen as the front page, also when it isn't published yet, and whether this person can make it that.
     pub is_front: bool,
     pub may_be_front: bool,
     /// Where visitors see it, for someone who may only read it.

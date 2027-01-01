@@ -173,7 +173,7 @@ test('what AI tools changed is kept or undone in the builder', async ({ page, br
   const it = await build(page, browserName, { root: [section(text('Come and visit us.'), text('We take no cards.')), section(text('Welcome!'))] });
   const call = await connect(page, request, baseURL, 'Garden Helper');
   await go(page, it.id);
-  const { content: { root: [{ slots: { default: [first, cards] } }] } } = await entryOf(page, it.id);
+  const { content: { root: [{ slots: { default: [first, cards] } }, { slots: { default: [welcome] } }] } } = await entryOf(page, it.id);
   const edit = async (...edits) => {
     const { version } = await call('get_content', { id: it.id });
     expect((await call('edit_content', { id: it.id, version, edits })).error).toBeUndefined();
@@ -197,7 +197,12 @@ test('what AI tools changed is kept or undone in the builder', async ({ page, br
   await here.getByRole('button', { name: /^Keep/ }).click();
   await expect(here).toHaveCount(0);
   await expect(told).toHaveText('1 change by AI');
-  await told.click();
+  // A press counts, also when a tool changes something more in the middle of it and the button says so.
+  await told.hover();
+  await page.mouse.down();
+  await edit({ do: 'replace_text', block: welcome.id, text: 'Welcome in!' });
+  await expect(told).toHaveText('2 changes by AI');
+  await page.mouse.up();
   await page.locator('[data-undo-all]').click();
   await expect(told).toBeHidden();
   await expect(title(page)).toHaveValue('Our bakery');
@@ -252,6 +257,15 @@ test('a whole page is made with the keyboard only', async ({ page, browserName }
 test('a small drawing of a section that grows later, as when its letters arrive, gets the room for it and no error', async ({ page, browserName, problems }) => {
   await build(page, browserName, { title: 'Bread' });
   const shot = page.locator('.build-shot').filter({ visible: true }).first();
+  // Those below have their height before anybody comes to them, so the list doesn't move when they're drawn.
+  const heights = () => page.locator('.build-sections .build-shot').filter({ visible: true }).evaluateAll((all) => all.map((one) => one.offsetHeight));
+  const undrawn = await heights();
+  expect(Math.min(...undrawn)).toBeGreaterThan(60);
+  for (const one of await page.locator('.build-sections .build-shot').filter({ visible: true }).all()) {
+    await one.scrollIntoViewIfNeeded();
+    await expect(one.locator('.text')).toBeAttached();
+  }
+  expect(await heights()).toEqual(undrawn);
   await shot.scrollIntoViewIfNeeded();
   await expect(shot.locator('.text')).toBeAttached();
   const [before, after] = await shot.evaluate(async (host) => {

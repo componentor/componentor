@@ -70,6 +70,64 @@ impl LaravelStore {
             None => db::default_connection().map_err(port),
         }
     }
+
+    /// Write a changeset, and what `others` keep about the same: all of it or nothing. They can stop it with an [`Error`] of
+    /// the core, and may be asked several times, because the database can cancel a transaction.
+    ///
+    /// # Errors
+    ///
+    /// As [`Storage::apply`], and with what stopped the others.
+    pub async fn apply_beside<Writing: Future<Output = laravel::Result<()>> + Send>(
+        &self,
+        changes: &ChangeSet,
+        others: impl Fn() -> Writing + Send + Sync,
+    ) -> Result<Applied> {
+        if changes.is_empty() {
+            return Ok(Applied { seqs: Vec::new() });
+        }
+        let connection = self.connection()?;
+        let result = match write_all(&connection, changes, &others, Inserts::Together).await {
+            // The database doesn't say which of them. Nothing is written yet, so one at a time finds it.
+            Err(error) if matches!(error.downcast_ref(), Some(Refused::OneIsTaken)) => {
+                write_all(&connection, changes, &others, Inserts::OneByOne).await
+            }
+            result => result,
+        };
+
+        let error = match result {
+            Ok(seqs) => {
+                // Right away, or when the transaction around this one is done.
+                let told = db::after_commit(async || {
+                    WRITTEN.send_replace(());
+                    Ok(())
+                });
+                told.await.map_err(port)?;
+                return Ok(Applied { seqs });
+            }
+            Err(error) => error,
+        };
+        match error.downcast_ref::<Refused>() {
+            Some(Refused::Moved(kind, id)) => Err(conflict(*kind, *id)),
+            // The transaction is over, so ask which unique value was taken: the id, or another.
+            Some(Refused::Taken(kind, id)) => {
+                if self.load(*kind, *id).await?.is_some() || !self.revisions(*kind, *id).await?.is_empty() {
+                    Err(conflict(*kind, *id))
+                } else {
+                    Err(duplicate(*kind, *id))
+                }
+            }
+            Some(Refused::Clashes(kind, id)) => Err(duplicate(*kind, *id)),
+            Some(Refused::Guard(error)) => Err(error.clone()),
+            // Only when they're sent together, which was tried first.
+            Some(Refused::OneIsTaken) => Err(port(error)),
+            None if let Some(error) = error.downcast_ref::<Error>() => Err(error.clone()),
+            None if gave_way(&error) => Err(Error::Conflict {
+                kind: "change log",
+                id: "head".into(),
+            }),
+            None => Err(port(error)),
+        }
+    }
 }
 
 impl fmt::Debug for LaravelStore {
@@ -133,65 +191,13 @@ impl Storage for LaravelStore {
     }
 
     async fn apply(&self, changes: &ChangeSet) -> Result<Applied> {
-        if changes.is_empty() {
-            return Ok(Applied { seqs: Vec::new() });
+        if let Some(beside) = changes.beside.first() {
+            return Err(Error::Invalid(format!(
+                "this can't be written here, because `{}` keeps something about it",
+                beside.of
+            )));
         }
-        let connection = self.connection()?;
-        let result = connection
-            .transaction_with_attempts(ATTEMPTS, async |_| {
-                if !connection.in_transaction() {
-                    return Err(NotAtomic.into());
-                }
-                // First, because it locks the change log until the transaction ends. No other changeset
-                // can then be written until this one is done, so the guards see everything there is, and
-                // two changesets never wait for each other's rows.
-                let positions = log::take_positions(&connection, changes.events.len()).await?;
-                for write in &changes.writes {
-                    write_row(&connection, write).await?;
-                }
-                log::insert_revisions(&connection, &changes.revisions).await?;
-                let sittings = log::supersede(&connection, &changes.superseded).await?;
-                log::append_changes(&connection, &positions, &changes.events, &sittings).await?;
-                files::write(&connection, changes).await?;
-                saves::write(&connection, changes).await?;
-                places::write(&connection, changes).await?;
-                for guard in &changes.guards {
-                    check(&connection, guard).await?;
-                }
-                Ok(positions)
-            })
-            .await;
-
-        let error = match result {
-            Ok(seqs) => {
-                // Right away, or when the transaction around this one is done.
-                let told = db::after_commit(async || {
-                    WRITTEN.send_replace(());
-                    Ok(())
-                });
-                told.await.map_err(port)?;
-                return Ok(Applied { seqs });
-            }
-            Err(error) => error,
-        };
-        match error.downcast_ref::<Refused>() {
-            Some(Refused::Moved(kind, id)) => Err(conflict(*kind, *id)),
-            // The transaction is over, so ask which unique value was taken: the id, or another.
-            Some(Refused::Taken(kind, id)) => {
-                if self.load(*kind, *id).await?.is_some() || !self.revisions(*kind, *id).await?.is_empty() {
-                    Err(conflict(*kind, *id))
-                } else {
-                    Err(duplicate(*kind, *id))
-                }
-            }
-            Some(Refused::Clashes(kind, id)) => Err(duplicate(*kind, *id)),
-            Some(Refused::Guard(error)) => Err(error.clone()),
-            None if gave_way(&error) => Err(Error::Conflict {
-                kind: "change log",
-                id: "head".into(),
-            }),
-            None => Err(port(error)),
-        }
+        self.apply_beside(changes, || std::future::ready(Ok(()))).await
     }
 
     async fn last_save(&self, window: Id) -> Result<Option<Saved>> {
@@ -268,6 +274,71 @@ impl Storage for LaravelStore {
     }
 }
 
+/// Whether new rows of one table that follow each other are sent together. It's one question to the database instead of
+/// hundreds, such as for what each role may do when a site is set up.
+#[derive(Debug, Clone, Copy)]
+enum Inserts {
+    Together,
+    OneByOne,
+}
+
+/// New rows in one statement. SQLite allows 32,766 parameters in one, and a kind has far fewer columns than 65.
+const BATCH: usize = 500;
+
+/// Write all of `changes` in one transaction, and give their positions in the change log.
+async fn write_all<Writing: Future<Output = laravel::Result<()>> + Send>(
+    connection: &Connection,
+    changes: &ChangeSet,
+    others: &(impl Fn() -> Writing + Send + Sync),
+    inserts: Inserts,
+) -> laravel::Result<Vec<Seq>> {
+    connection
+        .transaction_with_attempts(ATTEMPTS, async |_| {
+            if !connection.in_transaction() {
+                return Err(NotAtomic.into());
+            }
+            // First, because it locks the change log until the transaction ends. No other changeset
+            // can then be written until this one is done, so the guards see everything there is, and
+            // two changesets never wait for each other's rows.
+            let positions = log::take_positions(connection, changes.events.len()).await?;
+            write_rows(connection, &changes.writes, inserts).await?;
+            log::insert_revisions(connection, &changes.revisions).await?;
+            let sittings = log::supersede(connection, &changes.superseded).await?;
+            log::append_changes(connection, &positions, &changes.events, &sittings).await?;
+            files::write(connection, changes).await?;
+            saves::write(connection, changes).await?;
+            places::write(connection, changes).await?;
+            others().await?;
+            for guard in &changes.guards {
+                check(connection, guard).await?;
+            }
+            Ok(positions)
+        })
+        .await
+}
+
+/// Write the rows, in their order.
+async fn write_rows(connection: &Connection, writes: &[Write], inserts: Inserts) -> laravel::Result<()> {
+    let is_new = |write: &Write| write.expected_version.is_none();
+    let belong = |one: &Write, next: &Write| {
+        matches!(inserts, Inserts::Together) && is_new(one) && is_new(next) && one.record.kind == next.record.kind
+    };
+    for batch in writes.chunk_by(belong).flat_map(|alike| alike.chunks(BATCH)) {
+        if let [write] = batch {
+            write_row(connection, write).await?;
+            continue;
+        }
+        let rows = batch.iter().map(|write| record_values(&write.record));
+        let rows = rows.collect::<laravel::Result<Vec<_>>>()?;
+        match connection.table(batch[0].record.kind.table()).insert(rows).await {
+            Ok(_) => {}
+            Err(error) if db::is_unique_violation(&error) => return Err(Refused::OneIsTaken.into()),
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
+}
+
 /// Why a write was refused. Returned through the transaction so that it rolls back.
 #[derive(Debug, Clone)]
 enum Refused {
@@ -275,6 +346,8 @@ enum Refused {
     Moved(Kind, Id),
     /// An insert found one of its unique values, perhaps its id, already taken.
     Taken(Kind, Id),
+    /// One of several new rows has a unique value that is taken.
+    OneIsTaken,
     /// An update found one of its unique values taken by another row.
     Clashes(Kind, Id),
     /// A guard found something else than it should.

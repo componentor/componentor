@@ -1,0 +1,29 @@
+{
+  "type": "shop/price",
+  "version": 1,
+  "group": "basic",
+  "icon": "M4 12.500V5h7.500l8.500 8.500-7.500 7.500ZM8 8.500h1",
+  "styles": [
+    "typography",
+    "margin",
+    "place"
+  ],
+  "given": {
+    "price": "text",
+    "before": "text",
+    "differs": "true_false"
+  },
+  "example": {
+    "given": {
+      "price": {
+        "en": "NOK 249.00",
+        "nb": "249,00 kr"
+      },
+      "before": {
+        "en": "NOK 299.00",
+        "nb": "299,00 kr"
+      },
+      "differs": false
+    }
+  }
+}

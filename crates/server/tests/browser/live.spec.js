@@ -106,6 +106,18 @@ test('what an AI tool changes shows at once, with marks to keep or undo', async 
   expect((await stored()).content.root.map(({ id }) => id)).toEqual([first.id, hours.id, last.id]);
 });
 
+test('a press on Publish counts, also when a tool changes something in the middle of it', async ({ page, browserName, request, baseURL }) => {
+  const { edit, blocks: [first], stored } = await open(page, { browserName, request, baseURL }, [paragraph('We open at ten.')]);
+  await page.getByRole('button', { name: 'Publish', exact: true }).hover();
+  await page.mouse.down();
+  await edit(replace(first, 'We open at nine.'));
+  await expect(text(page)).toContainText('We open at nine.');
+  await left(page, 1);
+  await page.mouse.up();
+  await expect(page.locator('[data-status="published"]')).toBeVisible();
+  expect((await stored()).status).toBe('publish');
+});
+
 test('a long text that nobody knows the writer of each word of shows what it was', async ({ page, browserName, request, baseURL }) => {
   // So many words between the first and the last that differ that they aren't compared one by one.
   const words = [...Array(700)].map((_, index) => `word${index}`);

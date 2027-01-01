@@ -22,6 +22,7 @@
 //! | `{% if picture.file %}` | Only when the picture is there, and not in the trash. |
 //! | `{% if icon.drawn %}` | Only when the icon is there. One of the site's own can be deleted. |
 //! | `{{ given.title }}`, `{% if given.title %}` | What the element is [given](super::given) when somebody opens the page. |
+//! | `{{ given.picture }}`, `{% if given.picture %}` | The same for one of the site's pictures. It's small, and there only when it isn't in the trash. |
 //! | `{% each given.items %}{{ item.title }}{% end %}` | Once for each in a list that it's given. |
 //! | `{{ element.id }}`, `{{ parent.id }}` | In the `name` of a field: the id of this element, or of the one it's in. |
 //!
@@ -157,6 +158,8 @@ pub(crate) enum Put {
     Given(String),
     /// Of the one in the list whose turn it is.
     Item(String),
+    /// A picture that the element is given.
+    Picture(Of),
     /// The id of the element, or of the one it's in.
     Id,
     ParentId,
@@ -164,6 +167,14 @@ pub(crate) enum Put {
     SiteName,
     /// The address of its front page.
     SiteHome,
+}
+
+/// Where something is that an element is given.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Of {
+    Given(String),
+    /// Of the one in the list whose turn it is.
+    Item(String),
 }
 
 /// What an element shows that isn't on the page itself.
@@ -208,6 +219,8 @@ pub(crate) enum Test {
     Is(String, String),
     /// Whether the picture has a file that can be shown.
     File,
+    /// The same for one that the element is given.
+    Pictured(Of),
     /// Whether there is any of it.
     Any(Around),
     /// Whether an icon can be drawn.
@@ -514,9 +527,14 @@ impl<'a> Reading<'a> {
                 Put::Setting(name.to_owned())
             }
             Some(("t", name)) => Put::Words(name.to_owned()),
-            Some(("given", name)) if self.given.contains_key(name) => Put::Given(name.to_owned()),
-            Some(("item", name)) if self.item.is_some_and(|item| item.contains_key(name)) => Put::Item(name.to_owned()),
-            Some(("given" | "item", name)) => return Err(format!("the element isn't given `{name}` here")),
+            Some((from @ ("given" | "item"), name)) => {
+                let (of, gift) = self.of(from, name)?;
+                match (of, gift) {
+                    (of, Gift::Picture) => Put::Picture(of),
+                    (Of::Given(name), _) => Put::Given(name),
+                    (Of::Item(name), _) => Put::Item(name),
+                }
+            }
             Some(("element", "id")) => Put::Id,
             Some(("parent", "id")) => Put::ParentId,
             Some(("symbol", name)) => {
@@ -553,15 +571,12 @@ impl<'a> Reading<'a> {
                 return Err(format!("`{name}` is no picture"));
             }
             Test::File
-        } else if let Some(name) = test.strip_prefix("given.") {
-            self.given
-                .get(name)
-                .ok_or_else(|| format!("the element isn't given `{name}`"))?;
-            Test::Given(name.to_owned())
-        } else if let Some(name) = test.strip_prefix("item.") {
-            let has = self.item.is_some_and(|item| item.contains_key(name));
-            has.then(|| Test::Item(name.to_owned()))
-                .ok_or_else(|| format!("nothing here has `{name}`"))?
+        } else if let Some((from @ ("given" | "item"), name)) = test.split_once('.') {
+            match self.of(from, name)? {
+                (of, Gift::Picture) => Test::Pictured(of),
+                (Of::Given(name), _) => Test::Given(name),
+                (Of::Item(name), _) => Test::Item(name),
+            }
         } else if let Some(around) = self.around(test) {
             Test::Any(around)
         } else if let Some(name) = test.strip_suffix(".drawn") {
@@ -583,6 +598,19 @@ impl<'a> Reading<'a> {
             .ok_or_else(|| format!("the element has no setting `{name}`"))
     }
 
+    /// Something that the element is given here, and what it is.
+    fn of(&self, from: &str, name: &str) -> Result<(Of, &'a Gift), String> {
+        let (all, of) = match from {
+            "item" => (self.item, Of::Item(name.to_owned())),
+            _ => (Some(self.given), Of::Given(name.to_owned())),
+        };
+        let gift = all.and_then(|all| all.get(name));
+        Ok((
+            of,
+            gift.ok_or_else(|| format!("the element isn't given `{name}` here"))?,
+        ))
+    }
+
     fn gift(&self, put: &Put) -> Option<&Gift> {
         match put {
             Put::Given(name) => self.given.get(name),
@@ -601,7 +629,13 @@ impl<'a> Reading<'a> {
             Put::Cover(_) | Put::SiteHome | Put::Given(_) | Put::Item(_) | Put::Id | Put::ParentId => {
                 Err("only words can be shown here".into())
             }
-            Put::Inside | Put::Around(_) | Put::Words(_) | Put::Symbol(_) | Put::Site(_) | Put::SiteName => Ok(()),
+            Put::Inside
+            | Put::Around(_)
+            | Put::Words(_)
+            | Put::Symbol(_)
+            | Put::Site(_)
+            | Put::SiteName
+            | Put::Picture(_) => Ok(()),
         }
     }
 
@@ -638,13 +672,16 @@ impl<'a> Reading<'a> {
                 all_texts(value, &fits)
             }
             ("button", "type") => matches!(value, [Piece::Text(text)] if text == "submit"),
+            // Which of the buttons of a form somebody presses, and whether what they have typed is checked first.
+            ("button", "formnovalidate") => only(value, &|_| false),
+            ("option", "selected") | ("details", "open") => only(value, &|_| false),
             // A name that begins with _ is the site's own.
-            ("input" | "textarea" | "select", "name") => match value {
+            ("input" | "textarea" | "select" | "button", "name") => match value {
                 [Piece::Put(Put::Id | Put::ParentId)] => true,
                 [Piece::Text(name)] => is_address(name),
                 _ => false,
             },
-            ("input" | "option", "value") => only(value, &is_text),
+            ("input" | "option" | "button", "value") => only(value, &is_text),
             ("input" | "textarea", "placeholder") => only(value, &is_text),
             // What a browser fills in by itself must be something that whoever fills in the form can see is asked for.
             ("input" | "textarea" | "select", "autocomplete") => all_texts(value, &|text| {
@@ -694,8 +731,16 @@ mod tests {
     use super::*;
 
     fn given() -> Gifts {
-        let item = Gifts::from([("title".into(), Gift::Text), ("to".into(), Gift::Link)]);
-        Gifts::from([("total".into(), Gift::Text), ("items".into(), Gift::List(item))])
+        let item = Gifts::from([
+            ("title".into(), Gift::Text),
+            ("to".into(), Gift::Link),
+            ("shot".into(), Gift::Picture),
+        ]);
+        Gifts::from([
+            ("total".into(), Gift::Text),
+            ("shot".into(), Gift::Picture),
+            ("items".into(), Gift::List(item)),
+        ])
     }
 
     fn settings() -> Vec<Setting> {
@@ -730,10 +775,15 @@ mod tests {
             "<div><iframe srcdoc=\"{{ video.cover }}\" title=\"{{ title }} {{ video.site }}\" sandbox=\"\"></iframe></div>",
             "{% if title %}<ul>{{ inside }}</ul>{% else %}<ol>{{ inside }}</ol>{% end %}",
             "<ul>{% each given.items %}<li><a href=\"{{ item.to }}\">{{ item.title }}</a></li>{% end %}{{ given.total }}</ul>",
+            "<div>{% if given.shot %}{{ given.shot }}{% end %}{% each given.items %}{% if not item.shot %}{{ t.no }}{% else %}\
+             {{ item.shot }}{% end %}{% end %}</div>",
             "<form to=\"send\">{{ inside }}<button type=\"submit\">{{ title }}</button></form>",
             "<label>{{ title }}<input type=\"{% if look is quiet %}email{% else %}text{% end %}\" name=\"{{ element.id }}\" \
              required=\"{% if title %}required{% end %}\" autocomplete=\"email\"></label>",
             "<label><input type=\"radio\" name=\"{{ parent.id }}\" value=\"{{ title }}\"></label>",
+            "<form to=\"send\">{% each given.items %}<button type=\"submit\" name=\"remove\" value=\"{{ item.title }}\" \
+             formnovalidate=\"yes\">x</button>{% end %}<select name=\"many\"><option value=\"1\" \
+             selected=\"{% if title %}selected{% end %}\">1</option></select></form>",
         ] {
             if let Err(error) = Template::read(good, &settings(), &given()) {
                 panic!("{good}: {error}");
@@ -789,6 +839,10 @@ mod tests {
             "<p>{{ given.other }}</p>",
             "<p>{{ given.items }}</p>",
             "<p>{{ item.title }}</p>",
+            "<p>{{ item.shot }}</p>",
+            "<p title=\"{{ given.shot }}\">x</p>",
+            "<a href=\"{{ given.shot }}\">x</a>",
+            "{{ given.shot }}",
             "<p>{% each given.items %}{{ item.to }}{% end %}</p>",
             "<p>{% each given.items %}{% each given.items %}x{% end %}{% end %}</p>",
             "<p>{% each given.total %}x{% end %}</p>",
@@ -800,6 +854,8 @@ mod tests {
             "<form to=\"{{ title }}\">x</form>",
             "<div to=\"send\">x</div>",
             "<div><button formaction=\"/x\">x</button></div>",
+            "<div><button name=\"{{ title }}\">x</button></div>",
+            "<div><button name=\"_from\" value=\"x\">x</button></div>",
             "<div><input name=\"a\"></div>",
             "<div><input type=\"hidden\" name=\"a\"></div>",
             "<div><input type=\"password\" name=\"a\"></div>",

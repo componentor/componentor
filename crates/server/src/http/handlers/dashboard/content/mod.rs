@@ -31,11 +31,13 @@ use crate::api::ServerHost;
 use crate::changes::id;
 use crate::limits::{self, Counted, Turn};
 use crate::people::Person;
+#[cfg(unix)]
+use crate::plugins;
 use crate::refusals;
 
 pub(super) use details::{Details, Shown, control};
 pub use edit::in_the_sites_look;
-pub(super) use edit::{Opened, ROW_TEXTS, files, open, review_texts, texts};
+pub(super) use edit::{Opened, ROW_TEXTS, draw, files, open, review_texts, texts};
 pub use history::did;
 pub use view::{Names, Row, When, Who, name_of_tool, user_of};
 
@@ -121,7 +123,13 @@ pub fn name_of(visit: &Visit, ty: &PostType) -> laravel::Result<String> {
         "post" => visit.text("menu-posts")?,
         "page" => visit.text("menu-pages")?,
         template::TYPE => visit.text("menu-templates")?,
-        _ => ty.label.clone(),
+        _ => {
+            #[cfg(unix)]
+            let brought = plugins::types::name_in(&plugins::of(&visit.request), &ty.name, visit.language.tag());
+            #[cfg(not(unix))]
+            let brought = None;
+            brought.unwrap_or_else(|| ty.label.clone())
+        }
     })
 }
 
@@ -175,7 +183,12 @@ fn explain(visit: &Visit, error: &Error) -> laravel::Result<Option<String>> {
                     ("why", why.as_deref().unwrap_or_default()),
                     ("title", about.as_deref().unwrap_or_default()),
                 ];
+                #[cfg(unix)]
+                let is_off = plugins::of(&visit.request).plugin(from).is_none();
+                #[cfg(not(unix))]
+                let is_off = true;
                 let name = match (why, about) {
+                    (None, _) if is_off => "plugin-is-needed",
                     (None, _) => "plugin-silent",
                     (Some(_), None) => "plugin-says-no",
                     (Some(_), Some(_)) => "plugin-says-no-other",

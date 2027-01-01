@@ -6,18 +6,26 @@ use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use aws_lc_rs::hmac;
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_ASN1, UnparsedPublicKey};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
+use componentor_accounts::session::hex;
+use componentor_core::access::Caller;
 use componentor_core::access::roles::LIST_USERS;
+use componentor_core::content::language;
 use componentor_core::operations::Host as _;
+use componentor_core::ports::Rng as _;
 use componentor_core::visitors::Visitors;
-use componentor_core::{Error, LanguageTag, Timestamp};
+use componentor_core::{Error, Id, LanguageTag, Timestamp};
 use componentor_plugin_host::Site;
-use componentor_plugin_package::{Manifest, Permission};
-use componentor_plugin_sdk::emails::Letter;
+use componentor_plugin_host::limits::Purpose;
+use componentor_plugin_package::{Manifest, Permission, SettingKind};
+use componentor_plugin_sdk::emails::{Letter, ToPerson};
+use componentor_plugin_sdk::entries::Work;
 use componentor_plugin_sdk::network::{Method, Request, Step};
-use componentor_plugin_sdk::tables::{Changes, Rows};
+use componentor_plugin_sdk::tables::{Changes, Groups, Rows};
+use componentor_plugin_sdk::webhooks::Message;
 use componentor_store_laravel::LaravelStore;
 use laravel::str::Uuid;
 use serde::Deserialize;
@@ -25,12 +33,15 @@ use serde_json::{Value, json};
 use tokio::sync::{Mutex, OnceCell};
 
 use super::given::Sources;
-use super::letters;
 use super::network::{self, Open};
 use super::settings::{self, Given, Kept};
 use super::tables::{self, Tables};
+use super::{entries, letters, offers, webhooks};
 use crate::api::ServerHost;
-use crate::people;
+use crate::changes::SystemRandom;
+use crate::connections::addresses::Site as Address;
+use crate::http::handlers::visitors::encoded;
+use crate::{people, site};
 
 /// So many entries at once, at most.
 const MOST: u32 = 50;
@@ -49,12 +60,22 @@ enum Question {
         /// Where the page before this one ended.
         after: Option<String>,
     },
+    /// The entries of a type, also what isn't published.
+    Entries {
+        #[serde(rename = "type")]
+        ty: String,
+        work: Work,
+    },
     /// The names and addresses of the site's users.
     Users {},
     /// The time, in milliseconds since 1970.
     Now {},
     /// What the owner has chosen, and the names of the secrets that are there.
     Settings {},
+    /// Where the pages are that the owner has chosen, in this language if they are there.
+    Pages {
+        language: String,
+    },
     /// A secret itself.
     Secret {
         key: String,
@@ -70,6 +91,38 @@ enum Question {
     /// An email to the address in one of its settings.
     Email {
         letter: Letter,
+    },
+    /// An email to somebody in one of its tables.
+    EmailToPerson {
+        letter: ToPerson,
+    },
+    /// Something for the addresses that an administrator has typed.
+    Webhook {
+        message: Message,
+    },
+    /// Something for the plugins that answer a hook of this one.
+    Others {
+        hook: String,
+        about: Value,
+        /// Only for this one.
+        only: Option<String>,
+    },
+    /// Something that this one tells another, which hears it.
+    Tell {
+        /// `<plugin>:<name>`.
+        what: String,
+        about: Value,
+    },
+    /// What the site is called and where it is, such as for a link in an email.
+    Site {},
+    /// 64 letters and digits that nobody can guess.
+    Random {},
+    /// Whether somebody who knows this secret has signed something (HMAC with SHA-256).
+    SignedWith {
+        key: String,
+        text: String,
+        /// In hexadecimal.
+        signature: String,
     },
     /// Whether somebody has signed something (ECDSA with P-256).
     Signed {
@@ -88,6 +141,11 @@ enum Question {
         rows: Rows,
         column: String,
     },
+    /// Rows counted and added up for each day, state or product.
+    Groups {
+        rows: Rows,
+        groups: Groups,
+    },
     /// Several changes of its rows as one.
     Change {
         changes: Changes,
@@ -98,24 +156,38 @@ impl Question {
     /// Each is named here, so that a new one can't be forgotten.
     fn changes_something(&self) -> bool {
         match self {
-            Self::Change { .. } | Self::MailServer { .. } | Self::Email { .. } => true,
+            Self::Change { .. } | Self::MailServer { .. } | Self::Email { .. }
+            | Self::EmailToPerson { .. }
+            | Self::Webhook { .. }
+            | Self::Tell { .. } => true,
             // Another server can do anything with these. Only this one asks for something and no more.
             Self::Request { request } => request.method != Method::Get || request.body.is_some(),
+            Self::Entries { work, .. } => work.changes_something(),
             Self::Published { .. }
             | Self::Users {}
             | Self::Now {}
+            | Self::Site {}
+            | Self::Random {}
+            | Self::SignedWith { .. }
+            // They hold to it too.
+            | Self::Others { .. }
             | Self::Settings {}
+            | Self::Pages { .. }
             | Self::Secret { .. }
             | Self::Signed { .. }
             | Self::Rows { .. }
             | Self::Count { .. }
+            | Self::Groups { .. }
             | Self::Sum { .. } => false,
         }
     }
 
     /// Whether the site doesn't hear when the answer would be another one.
     const fn is_about_elsewhere(&self) -> bool {
-        matches!(self, Self::Users {} | Self::Now {} | Self::Request { .. })
+        matches!(
+            self,
+            Self::Users {} | Self::Now {} | Self::Site {} | Self::Random {} | Self::Request { .. }
+        )
     }
 }
 
@@ -128,12 +200,19 @@ pub struct Answers {
     pub tables: Arc<Tables>,
     /// Who set the call off. Then both limits hold: what the plugin may do, and what this person may do.
     pub person: Option<Uuid>,
+    /// Somebody who uses the plugin right now, and through what. Nobody when it was only something they did elsewhere, such
+    /// as to publish a post.
+    pub caller: Option<Caller>,
     /// It's only called to see whether it works. Then nothing goes out, and nothing is kept.
     pub is_a_try: bool,
     /// Somebody only looks at something, so this changes nothing.
     pub only_reads: bool,
     /// Anybody on the internet has set it off, and can make it fail.
     pub is_strangers: bool,
+    /// A plugin that offers a hook has asked for it.
+    pub is_asked_by_another: bool,
+    /// Who waits for it.
+    pub purpose: Purpose,
     /// How long it waited behind other calls and other plugins to get at the database.
     pub(super) held_up: std::sync::Mutex<Duration>,
     /// What the answer is made from.
@@ -182,9 +261,12 @@ impl Answers {
             manifest,
             tables,
             person: None,
+            caller: None,
             is_a_try: false,
             only_reads: false,
             is_strangers: false,
+            is_asked_by_another: false,
+            purpose: Purpose::Saving,
             held_up: std::sync::Mutex::default(),
             sources: Sources::default(),
             kept: OnceCell::new(),
@@ -234,6 +316,7 @@ impl Answers {
                 let limit = limit.unwrap_or(20).clamp(1, MOST);
                 published(&ty, language, limit, after.as_deref()).await
             }
+            Question::Entries { ty, work } => entries::answer(self, ty, work).await,
             Question::Users {} => {
                 if let Err(no) = self.check(&Permission::ReadUsers) {
                     return Ok(Err(no));
@@ -260,6 +343,34 @@ impl Answers {
                 let secrets: Vec<_> = secrets.map(|setting| &setting.key).collect();
                 Ok(Ok(json!({ "values": now, "secrets": secrets })))
             }
+            Question::Pages { language } => {
+                let now = self.settings().await?.now(&self.manifest);
+                let pages = self
+                    .manifest
+                    .settings
+                    .iter()
+                    .filter(|one| one.kind == SettingKind::Page);
+                let pages = pages.filter_map(|one| Some((one.key.as_str(), now.get(&one.key)?.parse().ok()?)));
+                let pages: Vec<(&str, Id)> = pages.collect();
+                let Ok(language) = language.parse() else {
+                    return Ok(Err("`language` isn't one".to_owned()));
+                };
+                if pages.is_empty() {
+                    return Ok(Ok(json!({})));
+                }
+                self.sources.published();
+                let storage = LaravelStore::new();
+                let host = laravel::resolve::<ServerHost>().await?;
+                let Some(visitors) = Visitors::new(&storage, host.elements()).await? else {
+                    return Ok(Ok(json!({})));
+                };
+                let groups = pages.iter().map(|(_, page)| *page).collect();
+                let addresses = visitors.addresses_in(groups, &language).await?;
+                let there = pages
+                    .iter()
+                    .filter_map(|(key, page)| Some(((*key).to_owned(), encoded(addresses.get(page)?).into())));
+                Ok(Ok(Value::Object(there.collect())))
+            }
             Question::Secret { key } => {
                 if let Err(no) = self.check(&Permission::ReadSecret(key.clone())) {
                     return Ok(Err(no));
@@ -270,6 +381,26 @@ impl Answers {
             Question::Request { request } => network::request(self, request).await,
             Question::MailServer { step } => network::mail(self, step).await,
             Question::Email { letter } => letters::send(self, letter).await,
+            Question::EmailToPerson { letter } => letters::send_to(self, letter).await,
+            Question::Webhook { message } => webhooks::send(self, message).await,
+            Question::Others { hook, about, only } => offers::ask(self, &hook, &about, only.as_deref()).await,
+            Question::Tell { what, about } => offers::tell(self, &what, about).await,
+            Question::Site {} => {
+                let main = language::main(&LaravelStore::new()).await?;
+                Ok(Ok(json!({
+                    "name": site::title().await?, "language": main.as_str(),
+                    "address": Address::current().map(|address| address.name().to_owned()),
+                })))
+            }
+            Question::Random {} => {
+                let mut bytes = [0; 32];
+                SystemRandom.fill_bytes(&mut bytes)?;
+                Ok(Ok(hex(&bytes).into()))
+            }
+            Question::SignedWith { key, text, signature } => {
+                let secret = self.settings().await?.secret_that_checks(&self.manifest, &key);
+                Ok(secret.map(|secret| is_signed_with(&secret, &text, &signature).into()))
+            }
             Question::Signed {
                 public_key,
                 text,
@@ -278,9 +409,22 @@ impl Answers {
             Question::Rows { rows } => tables::rows(self, &rows).await,
             Question::Count { rows } => tables::count(self, &rows).await,
             Question::Sum { rows, column } => tables::sum(self, &rows, &column).await,
+            Question::Groups { rows, groups } => tables::groups(self, &rows, &groups).await,
             Question::Change { changes } => tables::change(self, changes).await,
         }
     }
+}
+
+/// In the same time whatever is wrong with it.
+fn is_signed_with(secret: &str, text: &str, signature: &str) -> bool {
+    let byte = |at: usize| {
+        signature
+            .get(at..at + 2)
+            .and_then(|two| u8::from_str_radix(two, 16).ok())
+    };
+    let bytes: Option<Vec<u8>> = (0..signature.len()).step_by(2).map(byte).collect();
+    let key = hmac::Key::new(hmac::HMAC_SHA256, secret.as_bytes());
+    bytes.is_some_and(|bytes| hmac::verify(&key, text.as_bytes(), &bytes).is_ok())
 }
 
 /// What can't be read was signed by nobody.

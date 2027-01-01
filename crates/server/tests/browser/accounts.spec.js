@@ -223,18 +223,22 @@ test('the profile: colors, language, passkeys and browsers', async ({ page, brow
   await saveCodes(page);
 });
 
-test('the pages with a menu work on a phone', async ({ page, browserName }) => {
-  await join(page, browserName, 'administrator', 'Geir Example');
-  await page.setViewportSize(PHONE);
-  await page.goto('/dashboard');
-  await page.getByRole('button', { name: 'Open the menu' }).click();
-  const menu = page.getByRole('dialog', { name: 'Main menu' });
-  await expect(menu).toBeVisible();
-  await check(page, 'menu', { widths: [PHONE.width] });
-  await menu.getByRole('link', { name: 'Users' }).click();
-  await expect(table(page)).toBeVisible();
-  await page.getByRole('button', { name: 'Open the menu' }).click();
-  await signOut(page, 'Geir Example');
+test.describe('on a phone', () => {
+  // From the start, as a phone is. Firefox's driver can wait forever when a size is changed while one page takes over from another.
+  test.use({ viewport: PHONE });
+
+  test('the pages with a menu work on a phone', async ({ page, browserName }) => {
+    await join(page, browserName, 'administrator', 'Geir Example');
+    await page.goto('/dashboard');
+    await page.getByRole('button', { name: 'Open the menu' }).click();
+    const menu = page.getByRole('dialog', { name: 'Main menu' });
+    await expect(menu).toBeVisible();
+    await check(page, 'menu', { widths: [PHONE.width] });
+    await menu.getByRole('link', { name: 'Users' }).click();
+    await expect(table(page)).toBeVisible();
+    await page.getByRole('button', { name: 'Open the menu' }).click();
+    await signOut(page, 'Geir Example');
+  });
 });
 
 test('someone who guesses links is asked to wait', async ({ page }) => {

@@ -215,6 +215,7 @@ mod tests {
             language: "en".to_owned(),
             row: None,
             values: BTreeMap::from([("name".to_owned(), name.to_owned())]),
+            ..Done::default()
         })
     }
 
@@ -228,7 +229,7 @@ mod tests {
         let done = Done {
             language: "en".to_owned(),
             row: rows[0]["id"].as_str().map(str::to_owned),
-            values: BTreeMap::new(),
+            ..Done::default()
         };
         site.run(|| delete(done)).unwrap();
         assert!(site.rows("things").is_empty());

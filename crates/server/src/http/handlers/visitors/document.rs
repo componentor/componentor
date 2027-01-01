@@ -19,6 +19,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 use sha2::{Digest as _, Sha256};
 
+use super::MadeFor;
 use crate::languages::Language;
 
 /// What wins over what: the site's own look, the elements, styles with a name, the styles of one page, and CSS that
@@ -66,8 +67,8 @@ pub struct Document {
     pub html: String,
     /// Its `Content-Security-Policy`: only this look and this script, and only the websites of the videos that are on it.
     pub policy: String,
-    /// Another visitor can get something else, so nobody keeps it.
-    pub is_for_one: bool,
+    /// Who gets the same from the plugins.
+    pub(crate) made_for: MadeFor,
 }
 
 impl Document {
@@ -108,7 +109,7 @@ impl Document {
         Ok(Self {
             html,
             policy,
-            is_for_one: false,
+            made_for: MadeFor::Everyone,
         })
     }
 

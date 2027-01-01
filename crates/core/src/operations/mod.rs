@@ -60,7 +60,7 @@ pub use design::{DesignView, Designs};
 pub use edit::{Changes, EditedEntry, MAX_EDITS};
 pub use entry::{EntryView, Preview, Version};
 pub use find::{Find, Found, FoundEntry, Sort};
-pub use front_page::{FrontPageView, FrontPages, ShownPage};
+pub use front_page::{FrontPageView, FrontPages, ShownPage, published_pages};
 pub use history::HistoryItem;
 pub use icons::Icons;
 pub use input::{EntryEdit, NewEntry, NewType, RowEdit};
@@ -69,7 +69,7 @@ pub use marks::{KEEP, Mark, Marks, Place, Unmarked};
 pub use matches::{Found as FoundIn, FoundPlace};
 pub use menus::Menus;
 pub use news::{Called, News};
-pub use objections::{Objection, Planned, Proposal};
+pub use objections::{Live, Objection, Planned, Proposal};
 pub use past::{MOST_BEHIND, MOST_BEHIND_FOR_AI};
 pub use pointing::{Pointed, Wanted};
 pub use saving::Save;
@@ -82,6 +82,7 @@ pub use uses::{EntryUse, Uses};
 use std::sync::Arc;
 
 use crate::access::{Access, Caller};
+use crate::changeset::Beside;
 use crate::page::{Effort, Elements};
 use crate::ports::{Clock, Rng, Storage};
 use crate::{Error, Hlc, Result};
@@ -116,6 +117,26 @@ pub trait Host: Clock + Rng {
     /// Returns an error when it can't be found out. It isn't done then either.
     #[allow(async_fn_in_trait)] // As the ports.
     async fn objections(&self, _proposal: &Proposal<'_>) -> Result<Vec<Objection>> {
+        Ok(Vec::new())
+    }
+
+    /// Whether somebody else keeps something about the live entries of this type.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when it can't be found out. Then nothing that is live changes.
+    #[allow(async_fn_in_trait)] // As the ports.
+    async fn is_kept_beside(&self, _post_type: &str) -> Result<bool> {
+        Ok(false)
+    }
+
+    /// What they keep about these from now on. It's written together with the entries.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Stopped`] when they object, or can't say it. Nothing is written then.
+    #[allow(async_fn_in_trait)] // As the ports.
+    async fn beside(&self, _live: &Live<'_>) -> Result<Vec<Beside>> {
         Ok(Vec::new())
     }
 }

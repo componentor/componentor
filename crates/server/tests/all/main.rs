@@ -51,7 +51,9 @@ mod plugin_keeps;
 #[cfg(unix)]
 mod plugin_ours;
 mod plugin_page;
+mod plugin_shop;
 mod plugin_tools;
+mod plugin_types;
 #[cfg(unix)]
 mod plugins;
 mod races;

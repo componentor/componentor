@@ -237,6 +237,9 @@ fn chosen(programs: &Programs) -> io::Result<(PathBuf, Release)> {
                 this(),
                 programs.folder().display()
             );
+        } else if is_newer && let Err(error) = programs.make_room() {
+            // Whoever always downloads the new version never comes to where an update does this.
+            eprintln!("An old version couldn't be deleted: {error}");
         }
         if is_newer {
             current = this();
@@ -1461,6 +1464,35 @@ async fn one_gone(leaving: &mut Vec<Running>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_newer_download_takes_the_place_of_the_oldest_version() {
+        let site = tempfile::tempdir().unwrap();
+        let programs = Programs::of(site.path());
+        let preparing = programs.preparing().unwrap();
+        let old = ["0.1.1", "0.1.2", "0.1.3", "0.1.4"].map(|text| text.parse::<Release>().unwrap());
+        for version in old {
+            let folder = programs.new_folder().unwrap();
+            std::fs::write(folder.join("componentor-server"), version.to_string()).unwrap();
+            programs.keep(version, &folder).unwrap();
+        }
+        programs
+            .change(|state| {
+                state.launched = old[3];
+                state.current = old[3];
+            })
+            .unwrap();
+        drop(preparing);
+        assert_eq!(chosen(&programs).unwrap().1, this());
+        let state = programs.read().unwrap().unwrap();
+        let left: Vec<_> = state.versions.iter().map(|kept| kept.version).collect();
+        assert_eq!(
+            left,
+            [old[2], old[3], this()],
+            "the one before is there to come back to"
+        );
+        assert!(!programs.program(old[0]).exists());
+    }
 
     #[tokio::test(start_paused = true)]
     async fn a_site_that_ends_again_and_again_is_started_ever_later() {

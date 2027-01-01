@@ -1,18 +1,19 @@
 # 0017: The front page
 
 - **Status:** Asked for when 0.4.0 was tried by hand: somebody had built a page and published it, and `/` still said "Nothing here yet". What it must do is decided. The details are ours and **not yet seen by the founder.**
-- **Date:** 2026-12-29. True from 0.4.0.
+- **Date:** 2026-12-29. True from 0.4.0. Changed on 2026-12-31: a page can be chosen before it's published, and shows no address of its own (points 12 and 21 to 25).
 - **Scope:** What visitors get at the address of the site itself, and where the newest posts are when that is a page.
 
 **How to read it:** **Decided** points were given with the task or come from earlier records. Everything else is a recommendation with its reason.
 
-**In short:** the front page is the newest posts, as before, or a page that somebody chose. It's one press where the page is built, in the list of pages or in the settings. If that page isn't there, visitors get the newest posts, and never an error.
+**In short:** the front page is the newest posts, as before, or a page that somebody chose. It's one press where the page is built, in the list of pages or in the settings. If that page isn't there, or isn't published yet, visitors get the newest posts, and never an error.
 
 ---
 
 ## Decided
 
-- The front page is the newest posts or a published page, in each language with its own translation.
+- **A front page needs no address of its own** (the founder, 2026-12-31: "root pages should not need a slug"). Nobody has to publish it somewhere else first.
+- The front page is the newest posts or a page that is published, in each language with its own translation.
 - The page's own address leads to `/`, and links, menus, the canonical address and `hreflang` say `/`.
 - If the page is unpublished, put in the trash or deleted, the newest posts show again. The person is told before it happens.
 - Those who may change the site's settings choose it. The API and the AI tools can do the same, with the same rights (0006).
@@ -39,9 +40,19 @@
 
 10. **In three places, with the same words:** in what is known about the page in the builder, in the row's menu in the list of pages, and under Settings, "Front page". The list marks the page that is the front page, with a small house and the words. Settings also shows what visitors get now in each language, and where the newest posts are.
 11. **The first page that is published is offered.** "Should 'Welcome' be the front page?", with "Use as the front page" and "Keep the newest posts". It's asked in the builder and in the list, however the page was published, as long as it's the only published page and nobody has chosen. An answer is kept, so it's asked only once.
-12. **Only a published page can be chosen.** A draft says that it can be used when it's published. *Why:* otherwise pressing the button would seem to do nothing.
+12. **A page can be chosen before it's published** (changed on 2026-12-31). It then says "The front page isn't published", and that visitors see the newest posts until it is. Settings and the list have drafts among the pages to choose. *Before,* only a published page could be chosen, because pressing the button would otherwise seem to do nothing. But then a front page had to be published at an address that it wasn't for, and be moved from there. What the button did is said now.
 13. **Before the front page is taken off the site or put in the trash, a page asks,** names it and says what visitors get instead. It's asked by the server, so it's the same with and without scripts, from the builder and from the list, also for many at once. Deleting for good asks already, and now says so too when the page was chosen.
 14. **It counts at once,** and isn't a part of the page's draft. In the builder, nothing is loaded again and the steps to undo are kept. Other open windows follow.
+
+## Before it's published, and its address
+
+Added on 2026-12-31. The first of them is what the founder asked for. The others are ours.
+
+21. **The page shows the address of the site instead of a field to write in,** as soon as it's chosen: `example.com`, or `example.com/nb` in another language. The site still makes one from the title inside, as for any page. So the pages under it have theirs (point 7), and it has a place when another page is chosen. Then the field is there again, with that address. Something can be wrong with it, such as that another page has it. Then the field is shown, or nobody could mend it.
+22. **Whoever may publish the page publishes it,** also when they may not choose the front page. *Why:* somebody who may has chosen it already, and a translation has always worked this way (point 1). The builder tells everybody who works on the page that it's chosen.
+23. **A page that visitors have isn't taken from them without a word.** When the one that is chosen isn't published where another page is the front page now, a page asks first, as in point 13. It names both, and says that visitors see the newest posts until the new one is published there. That's so in the builder, in the list and in the settings. *Alternative:* keep showing the old one until then. It would take a second thing to keep, that an older version doesn't know, and "what is the front page" would have two answers.
+24. **It needs no title and no heading either** (2026-12-31). It's the site, so it's called what the site is called: in the window, in search engines and where somebody shares it. The address that is kept for it comes from its title, its first heading or the name of the site, whichever is there first, and is made free like every other. How a page without a title is called elsewhere is in [record 0005](0005-website-builder.md).
+25. **In the API and for AI tools,** a draft is chosen in the same way, with the same rights. The answer has the page with its status, and what visitors get now in each language. `choose_front_page` also says in words that visitors get it when it's published. It doesn't ask first, but its description says what happens.
 
 ## The API and AI tools
 
@@ -56,7 +67,7 @@
 
 ## Going back
 
-20. **0.3.1 can be put back.** It doesn't know the setting, leaves the row alone, and shows the newest posts at `/` and the page at its own address. The choice is there again after the next update. While both run side by side during an update, each of them answers with what it knows, and nobody gets an error. `/post` isn't there in 0.3.1.
+20. **0.3.1 can be put back.** It doesn't know the setting, leaves the row alone, and shows the newest posts at `/` and the page at its own address. The choice is there again after the next update. While both run side by side during an update, each of them answers with what it knows, and nobody gets an error. **0.4.0 to 0.8.0 know a page that is chosen and isn't published,** because one could always be taken off the site afterwards. `/post` isn't there in 0.3.1.
 
 ## What waits
 

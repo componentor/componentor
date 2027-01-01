@@ -15,20 +15,20 @@ use serde_json::{Value as Json, json};
 
 use super::dashboard::connect;
 use crate::connections::addresses::{
-    AUTHORIZE, MCP, REGISTER, RESOURCE_METADATA, REVOKE, SERVER_METADATA, Site, TOKEN,
+    API, AUTHORIZE, Door, MCP, REGISTER, RESOURCE_METADATA, REVOKE, SCOPE, SERVER_METADATA, Site, TOKEN,
 };
 use crate::connections::clients::{self, Registered};
 use crate::connections::tokens::{self, Exchange, Tokens};
 use crate::connections::{limits, requests};
-use crate::mcp::SCOPE;
 use crate::site;
 
 /// Nothing that comes here is longer.
 const LARGEST_BODY: usize = 16 * 1024;
 
 pub fn routes(route: &mut Router) {
-    route.get(RESOURCE_METADATA, about_resource);
-    route.get(&format!("{RESOURCE_METADATA}{MCP}"), about_resource);
+    for (path, door) in [("", Door::Mcp), (MCP, Door::Mcp), (API, Door::Api)] {
+        route.get(&format!("{RESOURCE_METADATA}{path}"), move || about_resource(door));
+    }
     route.get(SERVER_METADATA, about_server);
     for (path, post) in [(TOKEN, Post::Token), (REVOKE, Post::Revoke), (REGISTER, Post::Register)] {
         let handler = move |request: Request| async move {
@@ -52,13 +52,13 @@ enum Post {
     Register,
 }
 
-/// What a tool reads first, to find out who lets people in to the MCP server (RFC 9728).
-async fn about_resource() -> laravel::Result<Response> {
+/// What a program reads first, to find out who lets people in there (RFC 9728).
+async fn about_resource(door: Door) -> laravel::Result<Response> {
     let Some(site) = Site::current() else {
         return Ok(nothing_here());
     };
     Ok(public(json!({
-        "resource": site.mcp(),
+        "resource": site.address(door.path()),
         "resource_name": site::title().await?,
         "authorization_servers": [site.name()],
         "scopes_supported": [SCOPE],
@@ -140,11 +140,10 @@ async fn token(request: &Request) -> laravel::Result<Response> {
     };
     let get = |name: &str| form.get(name).map(String::as_str).filter(|value| !value.is_empty());
     let needed = |name: &str| get(name).ok_or_else(|| wrong("invalid_request", &format!("`{name}` must be there")));
-    // The code was given out for this site's MCP server only, so a tool that doesn't say it gets no more than
-    // that. One that names something else is mistaken about where it is.
-    if get("resource").is_some_and(|resource| !site.is_mcp(resource)) {
-        let says = "`resource` must be the address of this site's MCP server";
-        return Ok(wrong("invalid_target", says));
+    // The code was given out for one thing here only, so a tool gets no more than that, whatever it says. One that names
+    // something elsewhere is mistaken about where it is.
+    if get("resource").is_some_and(|resource| site.door(resource).is_none()) {
+        return Ok(wrong("invalid_target", requests::NO_DOOR));
     }
     let given = match get("grant_type") {
         Some("authorization_code") => {

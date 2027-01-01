@@ -116,7 +116,7 @@ pub async fn finish(link: Option<Uuid>, new: Site<'_>, ip: IpAddr) -> laravel::R
             }
             site::set_title(&storage, &mut changes, new.title).await?;
             // In the order of `roles::BUILT_IN`, where the administrator is first.
-            let administrator = roles::install(&mut changes)?[0];
+            let administrator = roles::install(&storage, &mut changes).await?[0];
             arrive(changes, person, administrator, ip).await?;
             links::forget_all(Purpose::Setup).await?;
             contact::choose_first(new.contact).await?;

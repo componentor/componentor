@@ -13,6 +13,19 @@
 //! - **`call`** is for other servers, such as a supplier that says what became of something. Everybody can send anything
 //!   there, so check a [signature](crate::signatures) or a secret first.
 //!
+//! An address can also be a whole page, made of elements. The site shows it in its own look, in the language after `?language=`, or
+//! else in its main one:
+//!
+//! ```json
+//! "addresses": {
+//!   "cart": { "title": { "en": "Cart", "nb": "Handlekurv" }, "page": [{ "type": "shop/cart" }] }
+//! }
+//! ```
+//!
+//! With the permission `remember-visitors`, a plugin can know somebody again who has done something with it. Each visitor has a
+//! [key](Came::key), and the site keeps the cookie that belongs to it: only when the answer to a form asks for that with
+//! [`Answer::remember`], and never for another plugin. So nobody gets a cookie by only looking at pages.
+//!
 //! The function never gets a cookie or a password, and gets who is signed in only with the permission `read-visitor`. It
 //! answers with a [page](Answer::page) in the look of the site, with JSON, a text, or by sending the visitor to another
 //! page. It can't answer with HTML of its own.
@@ -47,6 +60,10 @@ pub struct Came {
     pub headers: BTreeMap<String, String>,
     /// Who is signed in on the site, if somebody is and the plugin may know.
     pub visitor: Option<Visitor>,
+    /// Stands for this visitor, with the permission `remember-visitors`: 64 letters and digits that nobody can guess. It's a new
+    /// one until an [answer](Answer::remember) asks the site to remember them.
+    #[serde(default)]
+    pub key: Option<String>,
 }
 
 /// The element with the form, as everybody can see it.
@@ -57,6 +74,9 @@ pub struct From {
     pub entry: Option<Entry>,
     /// The title of that. Of the site when it's no entry.
     pub title: String,
+    /// Where that page is on the site, as [`Answer::redirect`] takes it, such as `/contact`.
+    #[serde(default)]
+    pub address: String,
     pub element: Inside,
 }
 
@@ -122,6 +142,9 @@ pub struct Answer {
     /// The status of HTTP.
     #[serde(default = "fine")]
     pub status: u16,
+    /// Whether the visitor has the same [key](Came::key) the next time, for the next 14 days.
+    #[serde(default)]
+    pub remember: bool,
     #[serde(flatten)]
     pub what: What,
 }
@@ -157,7 +180,17 @@ pub struct Page {
 impl Answer {
     #[must_use]
     pub const fn new(status: u16, what: What) -> Self {
-        Self { status, what }
+        Self {
+            status,
+            remember: false,
+            what,
+        }
+    }
+
+    /// Know this visitor again, by [`Came::key`]. Only with the permission `remember-visitors`, and only after a form.
+    #[must_use]
+    pub fn remember(self) -> Self {
+        Self { remember: true, ..self }
     }
 
     #[must_use]

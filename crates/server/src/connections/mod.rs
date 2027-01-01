@@ -40,6 +40,7 @@ use laravel::str::{Uuid, uuid7};
 use laravel::time::Timestamp;
 use sha2::{Digest, Sha256};
 
+use self::addresses::Door;
 use crate::changes;
 use crate::people;
 
@@ -58,7 +59,10 @@ pub struct Connection {
     may_create_types: bool,
     may_upload: bool,
     may_change_templates: bool,
+    may_use_plugins: bool,
     may_publish: bool,
+    /// It opens the API, and not the MCP server.
+    pub is_for_api: bool,
     pub redirect_uri: String,
     code_challenge: String,
     pub agreed_at: Timestamp,
@@ -79,8 +83,15 @@ impl Connection {
             types: self.may_create_types,
             upload: self.may_upload,
             templates: self.may_change_templates,
+            plugins: self.may_use_plugins,
             publish: self.may_publish,
         }
+    }
+
+    /// What its tokens open.
+    #[must_use]
+    pub const fn door(&self) -> Door {
+        if self.is_for_api { Door::Api } else { Door::Mcp }
     }
 
     /// When it ends if nobody uses it.
@@ -120,6 +131,7 @@ pub struct Agreement<'a> {
     pub redirect_uri: &'a str,
     pub code_challenge: &'a str,
     pub may: Permissions,
+    pub door: Door,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -158,7 +170,9 @@ pub async fn agree(by: By, agreement: Agreement<'_>) -> laravel::Result<Agreed> 
                 may_create_types: may.types,
                 may_upload: may.upload,
                 may_change_templates: may.templates,
+                may_use_plugins: may.plugins,
                 may_publish: may.publish,
+                is_for_api: agreement.door == Door::Api,
                 redirect_uri: agreement.redirect_uri,
                 code_challenge: agreement.code_challenge,
                 agreed_at: now(),
@@ -172,13 +186,13 @@ pub async fn agree(by: By, agreement: Agreement<'_>) -> laravel::Result<Agreed> 
     .await
 }
 
-/// The connection that an access token is for, if it still works and the person is still a user of the site.
+/// The connection that an access token is for, if it opens this door, still works, and the person is still a user of the site.
 /// This is the only way from a token to a [`Caller`].
-pub async fn with_token(token: &str) -> laravel::Result<Option<Connection>> {
+pub async fn with_token(token: &str, door: Door) -> laravel::Result<Option<Connection>> {
     let Some(connection) = tokens::connection_of(token).await? else {
         return Ok(None);
     };
-    if !people::is_user(connection.person_id).await? {
+    if connection.door() != door || !people::is_user(connection.person_id).await? {
         return Ok(None);
     }
     Ok(Some(connection))
@@ -248,6 +262,7 @@ pub async fn change(by: By, id: Uuid, may: Permissions) -> laravel::Result<bool>
                 may_create_types: may.types,
                 may_upload: may.upload,
                 may_change_templates: may.templates,
+                may_use_plugins: may.plugins,
                 may_publish: may.publish,
             })
             .await?;

@@ -123,7 +123,7 @@ test('only the look of something is copied, to another kind of element and with 
   const look = { base: { color: 'color.accent', textAlign: 'center' } };
   const it = await build(page, browserName, { root: [section(heading('Opening hours', { called: 'Top', ...look }), text('Every day from 8'))] });
   // Not every browser lets a page read what was copied. Then it's what was copied here.
-  await page.evaluate(() => { navigator.clipboard.readText = () => Promise.reject(new Error('no')); });
+  await page.evaluate(() => { Clipboard.prototype.readText = () => Promise.reject(new Error('no')); });
   await it.canvas.locator('h2').click();
   await page.keyboard.press(`${MOD}+c`);
   await it.canvas.locator('p[data-block]').click();

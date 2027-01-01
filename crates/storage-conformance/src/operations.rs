@@ -40,7 +40,9 @@ impl<'a, S: Storage> Office<'a, S> {
     pub async fn open(storage: &'a S) -> Self {
         let site = Site::start(storage).await;
         let mut builder = site.world.builder();
-        roles::install(&mut builder).expect("the roles are valid");
+        roles::install(storage, &mut builder)
+            .await
+            .expect("the roles are valid");
         apply(storage, &builder.build()).await;
         Self { site }
     }
@@ -145,6 +147,7 @@ pub(crate) const EVERYTHING: Permissions = Permissions {
     types: true,
     upload: true,
     templates: true,
+    plugins: true,
     publish: true,
 };
 
@@ -2355,8 +2358,6 @@ pub async fn a_page_can_be_the_front_page<S: Storage>(storage: &S) {
     let post = office.post(&eve, "Rye", &["Dark."]).await;
     publish(&post).await;
     let welcome = make("Welcome", None, None).await;
-    let refused = fronts.change(&ada, 0, Some(welcome.id)).await;
-    assert!(matches!(refused, Err(Error::Invalid(_))), "a draft: {refused:?}");
     let refused = fronts.change(&ada, 0, Some(post.id)).await;
     assert!(matches!(refused, Err(Error::Invalid(_))), "a post: {refused:?}");
     assert_eq!(
@@ -2462,14 +2463,18 @@ pub async fn a_page_can_be_the_front_page<S: Storage>(storage: &S) {
     // Another page, and the newest posts, which aren't the same as that nobody has chosen.
     let about = make("About", None, None).await;
     publish(&about).await;
-    let titles: Vec<_> = fronts
-        .choices(&ada)
-        .await
-        .unwrap()
-        .into_iter()
-        .map(|page| page.title)
+    // Each page once, and as visitors see it if they do. One that isn't published is there too.
+    make("Draft", None, None).await;
+    make("Laget", Some(team.id), None).await;
+    let choices = fronts.choices(&ada).await.unwrap();
+    let choices: Vec<_> = choices
+        .iter()
+        .map(|page| (page.title.as_str(), page.status.is_live()))
         .collect();
-    assert_eq!(titles, ["About", "Team", "Welcome"]);
+    assert_eq!(
+        choices,
+        [("About", true), ("Draft", false), ("Team", true), ("Welcome", true)]
+    );
     fronts.change(&ada, 1, Some(about.id)).await.unwrap();
     assert_eq!(
         (get("/").await, get("/welcome").await),
@@ -2491,6 +2496,163 @@ pub async fn a_page_can_be_the_front_page<S: Storage>(storage: &S) {
         "somebody has chosen the posts"
     );
     assert_eq!(get("/").await, is("posts", "/"));
+}
+
+/// A page can be chosen before it's published. Visitors get the newest posts until it is, whoever publishes it, and nobody has to
+/// give it an address (record 0017).
+pub async fn a_draft_can_wait_to_be_the_front_page<S: Storage>(storage: &S) {
+    let office = Office::open(storage).await;
+    let content = office.content();
+    let (ada, eve) = (office.person("administrator").await, office.person("editor").await);
+    let fronts = FrontPages::new(storage, office.world());
+    let front = async || {
+        let visitors = Visitors::new(storage, Elements::built_in()).await.unwrap().unwrap();
+        match visitors.at(&[]).await.unwrap() {
+            At::Newest(_) => None,
+            At::Entry(shown) => Some((shown.post.title.clone(), shown.address)),
+            At::Moved(address) => panic!("{address}"),
+        }
+    };
+    let make = async |title: &str| {
+        office.world().pass(1);
+        let new = NewEntry {
+            post_type: "page".into(),
+            title: title.into(),
+            ..NewEntry::default()
+        };
+        content.create(&eve, &new).await.unwrap()
+    };
+    let is = |title: &str| Some((title.to_owned(), "/".to_owned()));
+
+    let welcome = make("Welcome").await;
+    assert_eq!(welcome.post.slug, "");
+    assert!(matches!(
+        fronts.change(&eve, 0, Some(welcome.id)).await,
+        Err(Error::Refused(_))
+    ));
+    let waits = fronts.change(&ada, 0, Some(welcome.id)).await.unwrap();
+    assert_eq!(waits.page.unwrap().status, PostStatus::Draft);
+    assert!(waits.languages.iter().all(|one| one.page.is_none()));
+    assert_eq!(front().await, None);
+    // Somebody who may not choose publishes it. It was chosen by somebody who may.
+    let live = content.publish(&eve, welcome.id, welcome.version).await.unwrap();
+    assert_eq!(front().await, is("Welcome"));
+    assert_eq!(
+        live.post.slug, "welcome",
+        "it has a place for when another page is chosen"
+    );
+
+    // Another one that isn't published takes its place, and gives it back.
+    let about = make("About").await;
+    fronts.change(&ada, 1, Some(about.id)).await.unwrap();
+    assert_eq!(front().await, None);
+    content.trash(&eve, about.id).await.unwrap();
+    fronts.change(&ada, 2, Some(welcome.id)).await.unwrap();
+    assert_eq!(front().await, is("Welcome"));
+    let refused = fronts.change(&ada, 3, Some(about.id)).await;
+    assert!(matches!(refused, Err(Error::Invalid(_))), "in the trash: {refused:?}");
+    let titles: Vec<_> = fronts.choices(&ada).await.unwrap();
+    assert_eq!(titles.len(), 1);
+}
+
+/// A page that nobody gave a title is called what its first heading says, everywhere, and gets its address from that. The front page
+/// needs neither: it's the site.
+pub async fn a_page_without_a_title_is_called_something<S: Storage>(storage: &S) {
+    let office = Office::open(storage).await;
+    let content = office.content();
+    let ada = office.person("administrator").await;
+    let make = async |title: &str, slug: &str, root: Json| {
+        office.world().pass(1);
+        let new = NewEntry {
+            post_type: "page".into(),
+            title: title.into(),
+            slug: slug.into(),
+            content: Some(json!({ "root": root })),
+            ..NewEntry::default()
+        };
+        content.create(&ada, &new).await.unwrap()
+    };
+    let publish = async |page: &EntryView| content.publish(&ada, page.id, page.version).await;
+    let heading = |level: u8, text: &str| json!({ "type": "core/heading", "props": { "level": level, "text": text } });
+
+    let words = paragraph("We open at ten.");
+    let spoken = json!([words, heading(2, "Our  opening hours"), heading(1, "Later")]);
+    let spoken = publish(&make(" ", "", spoken).await).await.unwrap();
+    assert_eq!((spoken.title.trim(), spoken.slug.as_str()), ("", "our-opening-hours"));
+    let silent = make("", "", json!([words])).await;
+    assert_eq!(publish(&silent).await.unwrap_err(), Error::NeedsTitle);
+    let odd = make("", "", json!([heading(1, "?!")])).await;
+    assert_eq!(publish(&odd).await.unwrap_err(), Error::NeedsTitle);
+    publish(&make("", "find-us", json!([words])).await).await.unwrap();
+    publish(&make("Bread", "", json!([heading(1, "Loaves")])).await)
+        .await
+        .unwrap();
+
+    // The front page can be published without a title and a heading, and keeps an address for later.
+    let fronts = FrontPages::new(storage, office.world());
+    fronts.change(&ada, 0, Some(silent.id)).await.unwrap();
+    let front = publish(&silent).await.unwrap();
+    assert_eq!(front.slug, "home");
+
+    let visitors = Visitors::new(storage, Elements::built_in()).await.unwrap().unwrap();
+    let main = visitors.main().clone();
+    let mut names = Vec::new();
+    for address in ["our-opening-hours", "find-us", "bread", ""] {
+        let parts: Vec<String> = address
+            .split('/')
+            .filter(|part| !part.is_empty())
+            .map(str::to_owned)
+            .collect();
+        let At::Entry(shown) = visitors.at(&parts).await.unwrap() else {
+            panic!("{address}");
+        };
+        names.push((
+            visitors.name(&shown).map(str::to_owned),
+            shown.has_own_title,
+            shown.says_title(),
+        ));
+    }
+    let name = |name: &str| Some(name.to_owned());
+    assert_eq!(
+        names,
+        [
+            (name("Our opening hours"), false, true),
+            (None, false, false),
+            (name("Bread"), true, true),
+            (None, false, false)
+        ]
+    );
+    // The menu that is there by itself, and the list for AI tools. What has no other name has the end of its address, and the
+    // front page is called what it is in each language.
+    let trees = visitors.trees(&main, &["header"].into(), None).await.unwrap();
+    let (menus, _) = visitors.menus(&main, trees, &Viewer::Visitor).await.unwrap();
+    let mut in_menu: Vec<_> = menus["header"].iter().map(|link| link.name.clone()).collect();
+    in_menu.sort();
+    assert_eq!(
+        in_menu,
+        [None, name("Bread"), name("Our opening hours"), name("find-us")]
+    );
+    let listed = visitors.listing(&main).await.unwrap().pages;
+    let mut listed: Vec<_> = listed.into_iter().map(|one| (one.address, one.title)).collect();
+    listed.sort();
+    let listed: Vec<_> = listed
+        .iter()
+        .map(|(address, title)| (address.as_str(), title.as_str()))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("/", ""),
+            ("/bread", "Bread"),
+            ("/find-us", "find-us"),
+            ("/our-opening-hours", "Our opening hours")
+        ]
+    );
+
+    // The next one gets an address of its own, and what was in front has its own again.
+    let next = make("", "", json!([words])).await;
+    fronts.change(&ada, 1, Some(next.id)).await.unwrap();
+    assert_eq!(publish(&next).await.unwrap().slug, "home-2");
 }
 
 /// A content type is made with its fields, and the built-in roles can work with it at once. Only someone who may

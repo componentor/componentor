@@ -8,12 +8,13 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::Row;
-use crate::tables::{Change, Changes, Condition, Is, Made, Rows, Set};
+use crate::tables::{By, Change, Changes, Condition, Group, Groups, Is, Made, Rows, Set};
 
 const MOST: usize = 200;
 const MOST_TO_CHANGE: usize = 1_000;
 const USUALLY: u32 = 20;
 const MOST_PARTS: usize = 20;
+const MOST_SUMS: usize = 10;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Described {
@@ -167,22 +168,13 @@ fn fits(kind: Kind, name: &str, given: &Value) -> Result<Value, String> {
             Kind::LongText => is_text(usize::MAX),
             Kind::Number | Kind::Time => given.is_i64(),
             Kind::Switch => given.is_boolean(),
-            Kind::Row => given.as_str().is_some_and(is_id),
+            Kind::Row => given.as_str().is_some_and(crate::tables::can_be_id),
         };
     match given.as_str() {
         _ if !fits => Err(format!("the value for `{name}` can't be in this column")),
         Some(id) if kind == Kind::Row => Ok(id.to_ascii_lowercase().into()),
         _ => Ok(given.clone()),
     }
-}
-
-/// Such as `01980000-0000-7000-8000-000000000000`.
-fn is_id(text: &str) -> bool {
-    text.len() == 36
-        && text.char_indices().all(|(at, one)| match at {
-            8 | 13 | 18 | 23 => one == '-',
-            _ => one.is_ascii_hexdigit(),
-        })
 }
 
 /// What is empty comes first.
@@ -315,6 +307,73 @@ impl Keeping {
             return Err("only numbers can be added up".to_owned());
         }
         Ok(found.iter().filter_map(|row| row[column].as_i64()).sum())
+    }
+
+    pub fn person(&self, name: &str, id: &str, column: &str) -> Result<Option<String>, String> {
+        let (table, rows) = self.table(name)?;
+        if !table.columns.get(column).is_some_and(|column| column.person) {
+            return Err(format!("`{}` isn't a column with a person", column.escape_debug()));
+        }
+        let row = rows.iter().find(|row| row["id"] == id);
+        let row = row.ok_or("there is no such row")?;
+        Ok(row[column].as_str().map(str::to_owned))
+    }
+
+    pub fn groups(&self, rows: &Rows, wanted: &Groups) -> Result<Vec<Group>, String> {
+        only_conditions(&Rows {
+            limit: None,
+            ..rows.clone()
+        })?;
+        let (table, _) = self.table(&rows.table)?;
+        let is_a_number = |name: &String| matches!(table.kind(name), Ok(Kind::Number));
+        if wanted.sums.len() > MOST_SUMS || !wanted.sums.iter().all(is_a_number) {
+            return Err("only numbers can be added up".to_owned());
+        }
+        match &wanted.by {
+            By::Same(name) if table.kind(name)? == Kind::LongText => {
+                return Err("a long text can't be what rows have in common".to_owned());
+            }
+            By::Every(name, length, _) if table.kind(name)? != Kind::Time || *length == 0 => {
+                return Err("only times are in periods".to_owned());
+            }
+            _ => {}
+        }
+        let by = |row: &Row| match &wanted.by {
+            By::Same(name) => row[name].clone(),
+            By::Every(name, length, ahead) => {
+                let (length, ahead) = (i64::from(*length) * 60_000, i64::from(*ahead) * 60_000);
+                let began = |at: i64| (at + ahead).div_euclid(length) * length - ahead;
+                row[name].as_i64().map(began).into()
+            }
+        };
+        let mut all: Vec<Group> = Vec::new();
+        for row in self.fitting(rows)? {
+            let by = by(row);
+            let at = all.iter().position(|one| one.by == by).unwrap_or(all.len());
+            if at == all.len() {
+                all.push(Group {
+                    by,
+                    count: 0,
+                    sums: vec![0; wanted.sums.len()],
+                });
+            }
+            all[at].count += 1;
+            for (sum, name) in all[at].sums.iter_mut().zip(&wanted.sums) {
+                *sum += row[name].as_i64().unwrap_or(0);
+            }
+        }
+        all.sort_by(|one, other| compare(&one.by, &other.by));
+        if wanted.highest_first {
+            let highest = |one: &Group| {
+                one.sums
+                    .first()
+                    .copied()
+                    .unwrap_or_else(|| one.count.try_into().unwrap_or(i64::MAX))
+            };
+            all.sort_by_key(|one| std::cmp::Reverse(highest(one)));
+        }
+        all.truncate(rows.limit.map_or(MOST, |limit| limit as usize).min(MOST));
+        Ok(all)
     }
 
     /// All of them, or none.

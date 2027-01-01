@@ -83,6 +83,7 @@ fn list(query: &BTreeMap<String, String>, words: &Words) -> Result<Page, Error> 
             text: words.older.to_owned(),
             after: (from + AT_ONCE).to_string(),
         }),
+        ..Table::default()
     })))
 }
 

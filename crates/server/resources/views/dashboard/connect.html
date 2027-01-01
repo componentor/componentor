@@ -2,8 +2,8 @@
 {% extends "server::dashboard.alone" %}
 {% from "server::dashboard.parts" import icon %}
 {% from "server::dashboard.rights" import rights, place %}
-{% block title %}{{ t("join-title") }}{% endblock %}
-{% block content %}<p>{{ t("join-text", email=page.email) }}</p>
+{% block title %}{{ t("join-title-api" if page.for_api else "join-title") }}{% endblock %}
+{% block content %}<p>{{ t("join-text-api" if page.for_api else "join-text", email=page.email) }}</p>
 {% if page.pretends %}<div class="notice notice-danger" role="alert">{{ icon("alert") }}<div><b>{{ t("join-false-title", name=page.name) }}</b><p>{{ t("join-false-computer") if page.this_computer and not page.vouched_by else t("join-false-text", host=page.vouched_by or page.host) }}</p></div></div>{% endif %}
 <dl class="card facts facts-box">
   <div><dt>{{ t("join-goes-to") }}</dt><dd><b>{{ place(page.host, page.this_computer) }}</b></dd></div>
@@ -11,7 +11,7 @@
 </dl>
 {% if page.this_computer and (page.vouched_by or not page.pretends) %}<div class="notice">{{ icon("info") }}<div><b>{{ t("join-computer-title") }}</b><p>{{ t("join-computer-text") }}</p></div></div>{% endif %}
 <form class="form" method="post" action="/dashboard/connect/{{ page.id }}">
-  {{ rights(page.rights, page.can, page.may_change_site) }}
+  {{ rights(page.rights, page.can, page.may_change_site, page.for_api) }}
   <p class="help">{{ t("rights-limits") }} {{ t("join-ends") }}</p>
   <div class="form-end"><button class="button button-line" name="answer" value="deny">{{ t("join-no") }}</button><button class="button button-solid" name="answer" value="allow">{{ t("connect") }}</button></div>
 </form>{% endblock %}

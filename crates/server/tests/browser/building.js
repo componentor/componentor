@@ -19,9 +19,9 @@ export const element = (type, props, inside, style) => ({ type: `core/${type}`, 
 export const LONG = `Long ${'bread '.repeat(8_331)}ends`;
 
 /** A page in the builder. Gives what the tests need to work with it. */
-export async function build(page, browserName, { root = [], title = 'Our bakery', role = 'administrator', name = 'Kari Baker', port } = {}) {
+export async function build(page, browserName, { root = [], title = 'Our bakery', slug = `built-${crypto.randomUUID()}`, role = 'administrator', name = 'Kari Baker', port } = {}) {
   await join(page, browserName, role, name, port);
-  const { id } = await api(page, 'POST', '/content/page', { title, slug: `built-${crypto.randomUUID()}`, content: { root } });
+  const { id } = await api(page, 'POST', '/content/page', { title, slug, content: { root } });
   await go(page, id);
   return on(page, id);
 }

@@ -287,6 +287,9 @@ pub struct Permissions {
     /// Work on templates, which are around every page (record 0005, step 6). What it may do with them is what it may do with
     /// other content.
     pub templates: bool,
+    /// Use what plugins have in the API, such as the orders of a shop (record 0019, decision 21). Whoever reads there needs `read`
+    /// too, and whoever changes something `write`. The core has none of it, so the site asks.
+    pub plugins: bool,
     /// Publish, if the site's setting allows it too.
     pub publish: bool,
 }
@@ -301,6 +304,7 @@ impl Default for Permissions {
             types: false,
             upload: false,
             templates: false,
+            plugins: false,
             publish: false,
         }
     }
@@ -382,6 +386,13 @@ pub enum Through {
     Program(String),
     /// An AI tool.
     Ai(Connection),
+    /// A plugin that they use on this site right now. Both names have at most 64 characters.
+    Plugin {
+        /// Its name in addresses.
+        slug: String,
+        /// Its name as people know it.
+        name: String,
+    },
 }
 
 /// Who is calling. Only sign-in makes one, after it has checked.
@@ -478,6 +489,7 @@ pub struct Access {
     caller: Caller,
     active: bool,
     capabilities: BTreeSet<String>,
+    /// Whether the site lets AI tools publish. Only asked for when the caller is one.
     ai_may_publish: bool,
 }
 
@@ -492,6 +504,7 @@ impl Access {
             Through::Dashboard => &[],
             Through::Program(name) => &[(name, 64)],
             Through::Ai(connection) => &[(&connection.id, 191), (&connection.tool, 64)],
+            Through::Plugin { slug, name } => &[(slug, 64), (name, 64)],
         };
         for (name, most) in names {
             if name.trim().is_empty() || name.chars().count() > *most || name.chars().any(char::is_control) {
@@ -519,13 +532,18 @@ impl Access {
             })
             .collect();
 
-        let setting = Query::new(Kind::Option).column_eq("name", Scalar::Text(AI_MAY_PUBLISH.into()));
-        let setting = storage.query(&setting.limit(1)).await?.records.pop();
+        let ai_may_publish = if let Through::Ai(_) = &caller.through {
+            let setting = Query::new(Kind::Option).column_eq("name", Scalar::Text(AI_MAY_PUBLISH.into()));
+            let setting = storage.query(&setting.limit(1)).await?.records.pop();
+            setting.is_some_and(|option| option.get("value") == Some(&Scalar::Json(Json::Bool(true))))
+        } else {
+            false
+        };
         Ok(Self {
             caller: caller.clone(),
             active,
             capabilities,
-            ai_may_publish: setting.is_some_and(|option| option.get("value") == Some(&Scalar::Json(Json::Bool(true)))),
+            ai_may_publish,
         })
     }
 
@@ -570,6 +588,7 @@ impl Access {
             Through::Dashboard => Actor::user(self.caller.user).through("dashboard"),
             Through::Program(name) => Actor::user(self.caller.user).through(name),
             Through::Ai(connection) => Actor::ai(&connection.id, self.caller.user).through(&connection.tool),
+            Through::Plugin { slug, name } => Actor::plugin_for(slug, self.caller.user).through(name),
         }
     }
 

@@ -1,8 +1,10 @@
 {% extends "server::site.layout" %}
-{% block title %}{{ page.document_title or page.title ~ " · " ~ page.frame.site }}{% endblock %}
+{% block title %}{{ page.document_title or (page.title ~ " · " ~ page.frame.site if page.title else page.frame.site) }}{% endblock %}
 {% block content %}<article>
   {% if page.picture %}<figure class="main-picture{% if page.picture_class|default("") %} {{ page.picture_class }}{% endif %}">{{ page.picture|safe }}</figure>{% endif %}
-  {% if not page.has_title %}<h1>{{ page.title or t("no-title") }}</h1>{% endif %}
+  {# A page always has one heading of the first level. The words of another heading on it aren't shown twice, and where nobody has given
+     the page a name, only somebody who builds it sees that. #}
+  {% if not page.has_title %}{% if page.edits|default("") %}{% if not page.says_title %}<h1>{{ page.title or t("no-title") }}</h1>{% endif %}{% elif page.says_title or not page.title %}<h1 class="unseen">{{ page.title or page.frame.site }}</h1>{% else %}<h1>{{ page.title }}</h1>{% endif %}{% endif %}
   {% if page.date %}<p class="date"><time datetime="{{ page.date[0] }}">{{ page.date[1] }}</time></p>{% endif %}
   {% if page.versions %}<ul class="versions">{% for other in page.versions %}<li><a href="{{ other.href }}" hreflang="{{ other.tag }}" lang="{{ other.tag }}">{{ other.name }}</a></li>{% endfor %}</ul>{% endif %}
   <div class="text"{% if page.edits|default("") == "page" %} data-page{% endif %}>{{ page.html|safe }}</div>

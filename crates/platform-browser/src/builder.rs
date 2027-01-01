@@ -11,7 +11,7 @@
 //! | `take`: `page`, `pictures` | The same. This is what the site has now, and nobody's step |
 //! | `give`: `given`, `pictures` | The same. This is what is in the lists that it said it `wants` |
 //! | `show` | What to show again since the last time, with the id of each element in `data-block`. `wanted` has the elements that only the site knows all of, by a key, as `asks`, and which show an example until then |
-//! | `give_from_plugins`: `given` | Nothing. What the site gives those elements, by the same keys, or `null` when it has nothing. `show` then shows it |
+//! | `give_from_plugins`: `given`, `pictures` | Nothing. What the site gives those elements, by the same keys, or `null` when it has nothing, and the pictures in it. `show` then shows it |
 //! | `text`: `is_held` | The page as `text`, and the `lines` of each element. It's what `write` compares with when it's held |
 //! | `hold`: `page`, `text` | The page that a field shows from an earlier time, or that a `text` was begun from |
 //! | `write`: `text`, `key` | The page as somebody has written it, or `error` with its `line`. `held` is the text as the page has it, and `over` what they changed that others have changed since |
@@ -167,6 +167,8 @@ impl Builder {
             }
             Some("show") => Ok(self.show(question["all"] == true)),
             Some("give_from_plugins") => {
+                let pictures = Pictures::from_json(&question["pictures"]);
+                self.from_plugins.pictures.extend(pictures);
                 self.give_from_plugins(&question["given"]);
                 Ok(json!({}))
             }
@@ -466,6 +468,7 @@ impl Builder {
         }
         answer["is_built"] = self.page.is_built().into();
         answer["has_title"] = self.page.has_title().into();
+        answer["first_heading"] = self.page.first_heading().into();
         let new = shown.wanted.into_iter().filter(|one| !self.answered.contains(&one.key));
         self.waiting = new.map(|one| (one.key.clone(), one)).collect();
         let asks = self.waiting.iter();

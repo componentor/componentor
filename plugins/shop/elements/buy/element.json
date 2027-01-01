@@ -1,0 +1,41 @@
+{
+  "type": "shop/buy",
+  "version": 1,
+  "group": "basic",
+  "icon": "M5 8h14l-1.500 12h-11ZM9 8a3 3 0 0 1 6 0",
+  "styles": [
+    "typography",
+    "margin",
+    "padding",
+    "background",
+    "border",
+    "size",
+    "place"
+  ],
+  "given": {
+    "address": "link",
+    "text": "text",
+    "can_buy": "true_false",
+    "has_quantity": "true_false",
+    "kinds": {
+      "value": "text",
+      "name": "text",
+      "price": "text",
+      "is_out": "true_false",
+      "is_on": "true_false"
+    },
+    "many": {
+      "value": "text",
+      "name": "text",
+      "price": "text",
+      "is_out": "true_false",
+      "is_on": "true_false"
+    }
+  },
+  "example": {
+    "given": {
+      "can_buy": true,
+      "has_quantity": true
+    }
+  }
+}

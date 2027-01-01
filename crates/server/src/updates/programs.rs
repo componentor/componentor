@@ -30,7 +30,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::backup::in_use::{Lock, lock_file};
 use crate::backup::place::{private_file, private_folder, sync_folder};
-use crate::contact::VERSION;
 use crate::migrations::SITE;
 
 /// In the site's `storage`.
@@ -57,7 +56,7 @@ pub const ABOUT: &str = "about-this-program";
 /// The version of this program.
 #[must_use]
 pub fn this() -> Release {
-    VERSION.parse().expect("the version of a program is a release")
+    SITE.program()
 }
 
 /// What a program says about itself, for whoever wants to run it.

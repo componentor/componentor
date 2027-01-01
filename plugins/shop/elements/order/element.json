@@ -1,0 +1,139 @@
+{
+  "type": "shop/order",
+  "version": 1,
+  "group": "basic",
+  "icon": "M6 3.500h12v17l-3-2-3 2-3-2-3 2ZM9 8h6M9 12h6",
+  "styles": [
+    "typography",
+    "margin",
+    "padding",
+    "background",
+    "border",
+    "size",
+    "place"
+  ],
+  "given": {
+    "is_there": "true_false",
+    "is_new": "true_false",
+    "is_open": "true_false",
+    "number": "text",
+    "date": "text",
+    "status": "text",
+    "payment": "text",
+    "key": "text",
+    "pay": "link",
+    "how": {
+      "text": "text"
+    },
+    "lines": {
+      "name": "text",
+      "options": "text",
+      "quantity": "text",
+      "total": "text"
+    },
+    "totals": {
+      "name": "text",
+      "amount": "text",
+      "is_total": "true_false"
+    },
+    "billing": {
+      "text": "text"
+    },
+    "shipping": {
+      "text": "text"
+    }
+  },
+  "example": {
+    "given": {
+      "is_there": true,
+      "is_new": true,
+      "number": "1001",
+      "date": {
+        "en": "31 December 2026",
+        "nb": "31. desember 2026"
+      },
+      "status": {
+        "en": "To be sent",
+        "nb": "Skal sendes"
+      },
+      "payment": {
+        "en": "Pay on invoice",
+        "nb": "Betal på faktura"
+      },
+      "lines": [
+        {
+          "name": {
+            "en": "Wool mittens",
+            "nb": "Ullvotter"
+          },
+          "options": {
+            "en": "Size: Large",
+            "nb": "Størrelse: Stor"
+          },
+          "quantity": "2",
+          "total": {
+            "en": "NOK 498.00",
+            "nb": "498,00 kr"
+          }
+        }
+      ],
+      "totals": [
+        {
+          "name": {
+            "en": "Subtotal",
+            "nb": "Delsum"
+          },
+          "amount": {
+            "en": "NOK 498.00",
+            "nb": "498,00 kr"
+          },
+          "is_total": false
+        },
+        {
+          "name": {
+            "en": "By post",
+            "nb": "I posten"
+          },
+          "amount": {
+            "en": "NOK 59.00",
+            "nb": "59,00 kr"
+          },
+          "is_total": false
+        },
+        {
+          "name": {
+            "en": "Total",
+            "nb": "Totalt"
+          },
+          "amount": {
+            "en": "NOK 557.00",
+            "nb": "557,00 kr"
+          },
+          "is_total": true
+        },
+        {
+          "name": {
+            "en": "Of which VAT 25%",
+            "nb": "Herav mva. 25 %"
+          },
+          "amount": {
+            "en": "NOK 111.40",
+            "nb": "111,40 kr"
+          },
+          "is_total": false
+        }
+      ],
+      "billing": [
+        {
+          "text": "Ann Berg"
+        },
+        {
+          "text": {
+            "en": "1 Harbour Street",
+            "nb": "Havnegata 1"
+          }
+        }
+      ]
+    }
+  }
+}

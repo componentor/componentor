@@ -8,7 +8,8 @@ use crate::release::Release;
 pub struct Sequence {
     /// Tells apart the sequences in one database. It must never change.
     pub(crate) name: &'static str,
-    /// The release of the program that this is compiled into.
+    /// The release of the program that this is compiled into, or the one that it will be: while the next release is written,
+    /// its migrations are there before the program has its number.
     pub(crate) program: Release,
     releases: &'static [Releases],
 }
@@ -107,11 +108,21 @@ impl Sequence {
             }
             release += 1;
         }
+        let mut program = Release::written(program);
+        if release > 0 && program.is_before(releases[release - 1].release) {
+            program = releases[release - 1].release;
+        }
         Self {
             name,
-            program: Release::written(program),
+            program,
             releases,
         }
+    }
+
+    /// The release that knows everything in this sequence, which is the one of the program.
+    #[must_use]
+    pub const fn program(&self) -> Release {
+        self.program
     }
 
     /// The same migrations in a program of another release, to test how versions meet.

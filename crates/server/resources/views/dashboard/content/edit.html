@@ -1,6 +1,7 @@
 {# Where an entry is written. Without scripts, or when somebody may not change it, it can be read here, and the buttons still
    work. What is built is only read here. The script is in resources/dashboard/editor. It shows the text that is here already, and sends every change to the API. #}
 {% extends "server::dashboard.inside" %}
+{% from "server::dashboard.plugin-drawn" import drawn %}
 {% from "server::dashboard.parts" import icon, by, status, menu, notice_line, when, toasts %}
 {% from "server::dashboard.media.parts" import moving, words %}
 {% from "server::dashboard.content.picture" import frame, picker, picker_tile, reminder %}
@@ -37,13 +38,15 @@
     {{ review() }}
     <div class="marks-for needs-script" data-marks-for="entry"></div>
     {% for field in page.fields if field.name == "main_picture" %}<div class="needs-script" data-field="field main_picture" data-kind="image" data-label="{{ field.label }}">{{ frame(name=t("picture-main"), look="is-main", every=true, may_upload=page.may_upload) }}{{ wrong("field-main_picture") }}</div>{% endfor %}
-    <textarea class="write-title needs-script" data-title rows="1" lang="{{ page.language }}" aria-label="{{ t("title") }}" placeholder="{{ t("title-hint") }}"{% if notice and notice.at == "title" %} autofocus{% endif %}>{{ page.title }}</textarea>{% endif %}
+    <textarea class="write-title needs-script" data-title rows="1" lang="{{ page.language }}" aria-label="{{ t("title") }}" placeholder="{{ page.heading or t("title-hint") }}" data-hint="{{ t("title-hint") }}"{% if notice and notice.at == "title" %} autofocus{% endif %}>{{ page.title }}</textarea>{% endif %}
     {% if page.may_edit %}<div class="marks-for needs-script" data-marks-for="title"></div>{% endif %}
     <h1 class="write-title{% if page.may_edit %} only-for-readers{% endif %}">{{ title }}</h1>
     <div class="text-frame"><div class="text" data-text lang="{{ page.language }}" aria-label="{{ t("content") }}" data-hint="{{ t("write-hint") }}">{{ page.html|safe }}</div>{% if page.may_edit %}<section class="marks needs-script" data-marks aria-label="{{ t("marks") }}"></section>{% endif %}</div>
     {% if not page.html %}<p class="help{% if page.may_edit %} without-script{% endif %}">{{ t("nothing-yet") }}</p>{% endif %}
     <p class="hide" role="status" data-announce></p>
     {% if page.may_edit and page.has_rows %}<div class="write-fields needs-script">{% for field in page.fields if field.is_wide %}{% set prefix = "field-" %}{% include "server::dashboard.content.field" %}{% endfor %}</div>{% endif %}
+    {% if page.may_edit and page.sections %}<div class="write-sections needs-script">{% for section in page.sections %}<details name="sections" id="section-{{ section.key }}"{% if loop.first %} open{% endif %}><summary>{{ section.name }}</summary><div class="fields">{% for field in section.fields %}{% set prefix = "field-" %}{% include "server::dashboard.content.field" %}{% endfor %}</div></details>{% endfor %}</div>{% endif %}
+    {% if page.panel %}<template data-wait>{{ icon("wait") }}</template><div class="as-is" data-live="panel" data-after-save><section class="write-panel plugin-page" id="panel" aria-labelledby="panel-name"><h2 id="panel-name">{{ page.panel.name }}</h2>{% if page.panel.has_failed %}<div class="notice notice-danger">{{ icon("alert") }}<div><b>{{ t("plugin-page-failed") }}</b><p>{{ t("plugin-page-failed-text") }}</p></div></div>{% endif %}{{ drawn(page.panel.parts, page.panel.here) }}</section></div>{% endif %}
   {% if page.may_edit %}{% include "server::dashboard.content.rows" %}{% endif %}
   </div>
   <aside class="write-side" aria-label="{{ t("page-details") }}">
