@@ -2,6 +2,8 @@
 // choose puts its address there. Any address can still be written. Under the field stands what an address of the site leads to.
 //
 // It's the same in the panel of the website builder, and in the windows that ask for a link in a text.
+import { pressing } from './pressing.js';
+
 let count = 0;
 
 const make = (name, more = {}, ...inside) => {
@@ -41,7 +43,12 @@ export class Leads {
     });
     input.addEventListener('change', () => { this.isFinding = false; });
     input.addEventListener('click', () => this.list.hidden && this.look(''));
-    input.addEventListener('blur', () => this.close());
+    // The list moves everything below the field. Whoever leaves the field by pressing a button there presses that button, so a list
+    // that is there goes after that, and one that is on its way doesn't come.
+    input.addEventListener('blur', () => {
+      this.asked?.abort();
+      pressing.whenFree(() => this.close());
+    });
     input.addEventListener('keydown', (event) => this.pressed(event));
     // The cursor stays in the field.
     this.list.addEventListener('mousedown', (event) => event.preventDefault());
@@ -56,6 +63,7 @@ export class Leads {
   /** Show what these words find. Without any it's what the site has. */
   async look(find) {
     if (!this.isOn) return;
+    this.isOffered = false;
     this.asked?.abort();
     const { signal } = this.asked = new AbortController();
     // What the words before found isn't for Enter any more.
@@ -77,6 +85,13 @@ export class Leads {
     // Enter takes the first that words find. With an address it's the address.
     this.point(find.trim() && !isAddress ? 0 : -1);
     if (this.isWanted && this.options[this.at]) this.choose(this.options[this.at]);
+  }
+
+  /** Show what the site has in a window that has just opened. Nobody has asked for that list, so Escape closes the window, whether the
+   * list has come by then or not. */
+  offer() {
+    this.look('');
+    this.isOffered = true;
   }
 
   optionOf({ name, kind, address = '', id = '', state }, index) {
@@ -104,6 +119,7 @@ export class Leads {
   pressed(event) {
     const { key } = event;
     const by = { ArrowDown: 1, ArrowUp: -1 }[key];
+    const wasAt = this.at >= 0;
     if (key === 'Enter' && this.isAsking && this.input.value.trim() && !looksLikeAddress(this.input.value)) {
       // Faster than the site: it takes the first when that is known.
       this.isWanted = true;
@@ -114,8 +130,10 @@ export class Leads {
       const { length } = this.options;
       this.point(this.at < 0 ? (by > 0 ? 0 : length - 1) : (this.at + by + length) % length);
     } else if (key === 'Enter' && this.options[this.at]) this.choose(this.options[this.at]);
-    else if (key === 'Escape') this.close();
-    else return;
+    else if (key === 'Escape') {
+      this.close();
+      if (this.isOffered && !wasAt) return;
+    } else return;
     event.preventDefault();
     event.stopPropagation();
   }

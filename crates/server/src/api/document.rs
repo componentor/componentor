@@ -4,7 +4,7 @@
 use componentor_core::page::Elements;
 use serde_json::{Map, Value as Json, json};
 
-use super::endpoints::{ENDPOINTS, Endpoint, Method, OnIcons, OnMenus, OnPictures, OnTypes, Operation};
+use super::endpoints::{ENDPOINTS, Endpoint, Method, OnFonts, OnIcons, OnMenus, OnPictures, OnTypes, Operation};
 use super::schemas::schemas;
 use crate::connections::addresses::{AUTHORIZE, SCOPE, TOKEN};
 
@@ -61,6 +61,7 @@ fn describe(endpoint: &Endpoint) -> Json {
                 Operation::Menus(_) => "The id of the menu.",
                 Operation::Icons(OnIcons::Delete | OnIcons::Uses) => "The id of the set, or of one icon.",
                 Operation::Icons(_) => "The id of the set.",
+                Operation::Fonts(_) => "The short name of the font, such as `nunito-sans`.",
                 _ => "The id of the entry.",
             },
         ),
@@ -92,7 +93,8 @@ fn describe(endpoint: &Endpoint) -> Json {
         | Operation::Types(OnTypes::Create)
         | Operation::Pictures(OnPictures::Upload)
         | Operation::Menus(OnMenus::Create)
-        | Operation::Icons(OnIcons::Add) => ("201", "It's made."),
+        | Operation::Icons(OnIcons::Add)
+        | Operation::Fonts(OnFonts::Add) => ("201", "It's made."),
         Operation::Delete
         | Operation::Types(OnTypes::Delete)
         | Operation::Pictures(OnPictures::Delete)
@@ -107,7 +109,8 @@ fn describe(endpoint: &Endpoint) -> Json {
     if endpoint.gives_file {
         done["content"] = json!({ "*/*": { "schema": { "type": "string", "format": "binary" } } });
     }
-    if endpoint.takes_file {
+    let is_picture = matches!(endpoint.operation, Operation::Pictures(_));
+    if endpoint.takes_file && is_picture {
         done["content"]["text/event-stream"] = json!({ "schema": { "type": "string" } });
         if endpoint.operation == Operation::Pictures(OnPictures::Upload) {
             let mut known = done.clone();
@@ -146,7 +149,9 @@ fn describe(endpoint: &Endpoint) -> Json {
         );
         wrong(
             "415",
-            if endpoint.takes_file {
+            if endpoint.takes_file && !is_picture {
+                "What was sent is neither `application/octet-stream` nor a font by its type."
+            } else if endpoint.takes_file {
                 "What was sent is neither `application/octet-stream` nor a picture by its type."
             } else {
                 "What was sent isn't `application/json`. That is needed even with nothing to send."
@@ -157,11 +162,15 @@ fn describe(endpoint: &Endpoint) -> Json {
     if endpoint.takes_file {
         wrong("400", "The file stopped arriving before all of it was here.");
         wrong("413", "The file is too large.");
-        wrong("503", "The server had no memory for it. It can be tried again.");
-        wrong(
-            "507",
-            "There's no room for more pictures on this site, or on the server's disk right now.",
-        );
+        if is_picture {
+            wrong("503", "The server had no memory for it. It can be tried again.");
+            wrong(
+                "507",
+                "There's no room for more pictures on this site, or on the server's disk right now.",
+            );
+        } else {
+            wrong("507", "There's no room on the server's disk right now.");
+        }
     } else if endpoint.method != Method::Get {
         for (status, about) in [
             ("400", "What was sent isn't JSON."),
@@ -185,7 +194,8 @@ fn describe(endpoint: &Endpoint) -> Json {
     }
     if endpoint.takes_file {
         let file = json!({ "schema": { "type": "string", "format": "binary" } });
-        let content = json!({ "application/octet-stream": file, "image/*": file });
+        let content =
+            json!({ "application/octet-stream": file, (if is_picture { "image/*" } else { "font/*" }): file });
         json["requestBody"] = json!({ "required": true, "content": content });
     }
     json

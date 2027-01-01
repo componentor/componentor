@@ -5,6 +5,7 @@ use serde_json::{Map, Value as Json};
 use super::{Definition, Kind, Setting, Video, one_line};
 use crate::content::icon_set::own_icon;
 use crate::content::menu::{LOCATIONS, location};
+use crate::design::rounded;
 use crate::icons;
 use crate::page::text::{Text, check_href};
 use crate::page::value::is_field;
@@ -93,6 +94,27 @@ impl Setting {
                 if !value.is_some_and(|value| (*min..=*max).contains(&value)) {
                     return wrong(&format!("a whole number from {min} to {max}"), props.get(name));
                 }
+            }
+            Kind::Amount { min, max } => {
+                if !self.required && props.get(name).is_none_or(Json::is_null) {
+                    props.remove(name);
+                    return Ok(());
+                }
+                #[expect(clippy::cast_precision_loss, reason = "the limits are far below where that begins")]
+                let limits = *min as f64..=*max as f64;
+                let value = props.get(name).and_then(Json::as_f64);
+                let Some(value) = value.filter(|value| limits.contains(value)) else {
+                    return wrong(&format!("a number from {min} to {max}"), props.get(name));
+                };
+                // One and the same number is stored as one and the same text.
+                let value = rounded(value);
+                #[expect(clippy::cast_possible_truncation, reason = "it's between the limits")]
+                let value = if value.fract() == 0.0 {
+                    (value as i64).into()
+                } else {
+                    value.into()
+                };
+                props.insert(name.clone(), value);
             }
             Kind::TrueFalse => {
                 let value = props.entry(name.clone()).or_insert(Json::Bool(false));

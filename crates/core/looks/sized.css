@@ -1,0 +1,5 @@
+/* A drawing has no size of its own, so it's as wide as somebody chose. */
+.p-sized .drawing { width: 100%; }
+/* One with a height is as wide as it then is, such as each in a row of logos. */
+.p-high :is(img, .drawing) { width: auto; max-width: 100%; height: var(--high); }
+.p-high.is-whole img { object-fit: contain; }

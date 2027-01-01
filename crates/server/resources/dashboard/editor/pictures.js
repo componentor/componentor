@@ -537,7 +537,7 @@ export class Pictures {
   }
 
   leftOut(count) {
-    this.editor.querySelector('[data-notice="left-out"]')?.remove();
+    this.editor.unsay('left-out');
     if (count) this.editor.notice({ kind: 'left-out', text: count === 1 ? this.editor.say('pictures-left-out-one') : this.editor.say('pictures-left-out', { count }) });
   }
 
@@ -693,7 +693,7 @@ export class Pictures {
     const isLost = ({ settings }) => lost.has(settings?.picture);
     if (!lost.size) return false;
     this.surface.act((page, selection) => page.lines.filter(isLost).reduce((now, { id }) => removeLine(now.page, id), { page, selection }));
-    this.editor.querySelector('[data-notice="lost"]')?.remove();
+    this.editor.unsay('lost');
     this.editor.notice({ kind: 'lost', text: this.editor.say('pictures-lost') });
     return true;
   }

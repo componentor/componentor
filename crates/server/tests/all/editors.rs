@@ -10,7 +10,7 @@ use componentor_core::access::Caller;
 use componentor_core::content::PostStatus;
 use componentor_core::files::FileKey;
 use componentor_core::operations::{Content, EntryEdit, EntryView};
-use componentor_core::ports::{Applied, ChangeQuery, PlaceLeft, Seq, Storage, StoredChange, Unused};
+use componentor_core::ports::{Applied, ChangeQuery, Outline, PlaceLeft, Seq, Storage, StoredChange, Unused};
 use componentor_core::{
     ChangeSet, Error, Id, Kind, LanguageTag, Page, Query, Record, Result, Revision, RevisionInfo, Row, Saved, Timestamp,
 };
@@ -191,6 +191,11 @@ impl Storage for Pausing {
     async fn rows(&self, query: &Query, columns: &[&str]) -> Result<Vec<Row>> {
         yield_now().await;
         self.0.rows(query, columns).await
+    }
+
+    async fn newest_of_each(&self, query: &Query, most: u32, copies_by: Option<Id>) -> Result<Vec<Outline>> {
+        yield_now().await;
+        self.0.newest_of_each(query, most, copies_by).await
     }
 
     async fn places_left(&self, post_type: &str, language: &LanguageTag, slugs: &[String]) -> Result<Vec<PlaceLeft>> {

@@ -16,7 +16,7 @@ use super::{Content, EntryEdit, Host, NewEntry, RowEdit, check_slug, until_writt
 use crate::access::{Access, Action, Caller, Subject};
 use crate::content::fields::{CONTENT, MAIN_PICTURE};
 use crate::content::{MayEdit, Post, PostStatus, design, fields, language, post, post_type};
-use crate::page::{BlockId, Edit, Page, What, numbered, tokens_for};
+use crate::page::{BlockId, Edit, Page, What, numbered, tokens_for, turn};
 use crate::ports::Storage;
 use crate::record::Kind;
 use crate::schema::Location;
@@ -134,7 +134,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         post.fields.extend(new.fields.clone());
         if let Some(content) = &new.content {
             let page = Page::from_new_json(content, &self.elements, self.host)?;
-            self.check_tokens(access, &Page::default(), &page).await?;
+            self.check_look(access, None, &Page::default(), &page).await?;
             post.fields.insert(CONTENT.into(), page.to_json());
         }
         self.check_free(&post, &post.slug).await?;
@@ -273,7 +273,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
                 (body, on_blocks(edited.touched), (edited.inserted, Vec::new()))
             }
         };
-        self.check_tokens(&access, &now.page, &body.page).await?;
+        self.check_look(&access, Some(id), &now.page, &body.page).await?;
         let hierarchical = post_type::find(self.storage, &before.state.post.post_type)
             .await?
             .hierarchical;
@@ -358,13 +358,49 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         })))
     }
 
+    /// Whether the caller may give the page the CSS that is in `after` and wasn't in `before`, and whether the design has what it uses.
+    async fn check_look(&self, access: &Access, id: Option<Id>, before: &Page, after: &Page) -> Result<()> {
+        if let Err(refused) = access.check_design(Action::WriteCss) {
+            let known = before.own_css();
+            let mut new = after.own_css();
+            new.retain(|css| !known.contains(css));
+            // Whoever may not write it can take back what somebody else wrote here.
+            if !new.is_empty() && !self.has_had(id, new).await? {
+                return Err(refused);
+            }
+        }
+        self.check_tokens(access, before, after).await
+    }
+
+    /// Whether the entry `id` has had all of `css` before.
+    async fn has_had(&self, id: Option<Id>, mut css: BTreeSet<(bool, &str)>) -> Result<bool> {
+        let Some(id) = id else {
+            return Ok(false);
+        };
+        let past = Past::load(self.storage, &self.elements, id).await?;
+        let versions = past.whole_changes(0..past.infos.len());
+        let versions: Vec<_> = versions.into_iter().map(|(_, version)| version).rev().collect();
+        let mut states = past.states(versions.iter().copied());
+        for version in versions {
+            turn().await;
+            let state = states.at(version).await?;
+            let had = state.body.page.own_css();
+            css.retain(|css| !had.contains(css));
+            if css.is_empty() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// Whether the site's design has the tokens and the named styles that `after` uses and `before` didn't. Only names that not every design
-    /// has take a look at it. An AI tool uses tokens where there are any, so that what it makes follows the design
-    /// (record 0005, decision 38).
+    /// has take a look at it. An AI tool uses only the colors of the design, so that what it makes follows that, in light and in dark
+    /// (record 0005, decision 38). A length can be exact, for whoever asks it for that.
     async fn check_tokens(&self, access: &Access, before: &Page, after: &Page) -> Result<()> {
         if access.is_ai() {
             let known = before.free_values();
-            if let Some((name, value)) = after.free_values().into_iter().find(|free| !known.contains(free)) {
+            let is_new_color = |free: &(&str, &str)| free.1.starts_with('#') && !known.contains(free);
+            if let Some((name, value)) = after.free_values().into_iter().find(is_new_color) {
                 return Err(Error::Invalid(format!(
                     "AI tools use the tokens of the site's design for `{name}`, not {value:?}. {}",
                     tokens_for(name)

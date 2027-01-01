@@ -158,8 +158,12 @@ const HEARD = {
     drawAgain();
   },
   /** The colors, letters and lengths of the site, also when somebody only tries them out. */
-  design: ({ css }) => {
+  design: ({ css, faces, own }) => {
     design.replaceSync(`@layer base { ${css} }`);
+    // Only when they're others: a browser gets every font again that it's told about.
+    if (faces !== state.faces) fonts.replaceSync(faces);
+    if (own !== state.own) siteCss.replaceSync(own);
+    Object.assign(state, { faces, own });
     drawAgain();
   },
   /** Whether the header stays where it is while somebody reads on. */

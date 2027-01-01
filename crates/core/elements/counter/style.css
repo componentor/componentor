@@ -1,0 +1,3 @@
+.c-counter { font-variant-numeric: tabular-nums; }
+.c-counter .number { position: relative; white-space: nowrap; }
+@media screen { .c-counter .number[data-now] { -webkit-text-fill-color: transparent; } .c-counter .number[data-now]::after { content: attr(data-now); content: attr(data-now) / ""; position: absolute; inset-block-start: 0; inset-inline-end: 0; -webkit-text-fill-color: currentColor; } }

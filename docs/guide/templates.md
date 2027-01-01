@@ -46,6 +46,9 @@ Under **Newest posts** in **Templates** you decide how the list of all your post
 
 A header can fade in and a button can be lifted, as on a page: see [Let something move](motion.md). Under **Between pages**, in **Design**, you choose what visitors see when they go from one page to another.
 
+<!-- from 0.10.0 -->
+Colors that change, pictures behind a header, slides and the rest are the same as on a page too: see [Backgrounds, slides and exact sizes](looks.md).
+
 <!-- always -->
 ## Choose where it's used
 

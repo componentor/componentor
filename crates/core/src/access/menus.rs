@@ -152,6 +152,7 @@ mod tests {
                     types: bits & 8 != 0,
                     upload: bits & 16 != 0,
                     templates: false,
+                    css: false,
                     plugins: false,
                     publish: bits & 32 != 0,
                 };

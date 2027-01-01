@@ -23,6 +23,16 @@ export class Catalog {
     return this.design.now.tokens;
   }
 
+  /** Whether whoever works here may write CSS. */
+  get mayWriteCss() {
+    return this.design.may('write_css');
+  }
+
+  /** What one of the site's own fonts is called, by its short name. */
+  fontName(short) {
+    return this.design.now.fonts.find(({ font }) => font === short)?.name;
+  }
+
   /** The named styles for one kind of element, each with its short name. */
   namedFor(type) {
     return Object.entries(this.design.now.styles).filter(([, style]) => style.for === type);
@@ -102,6 +112,10 @@ export class Catalog {
       case 'core/icon': return { type, props: { icon: 'star', ...props } };
       case 'core/grid': return { type, ...inside(this.fresh('core/container'), this.fresh('core/container')) };
       case 'core/list': return { type, ...inside(this.fresh('core/list-item')) };
+      case 'core/accordion': return { type, props, ...inside(this.fresh('core/accordion-item'), this.fresh('core/accordion-item')) };
+      case 'core/accordion-item': return { type, props: { text: '', ...props }, ...inside(this.fresh('core/paragraph')) };
+      case 'core/counter': return { type, props: { number: 100, ...props } };
+      case 'core/carousel': return { type, props, ...inside(...Array.from({ length: 3 }, () => this.fresh('core/container'))) };
       case 'core/quote': return { type, ...inside(this.fresh('core/paragraph')) };
       default: {
         // Whoever makes a plugin says how its elements begin.
@@ -123,6 +137,7 @@ export class Catalog {
     if (typeof theirs === 'object') return theirs.text ?? this.excerpt(theirs);
     const [part, name] = [what.slice(0, what.indexOf(':')), what.slice(what.indexOf(':') + 1)];
     if (!['setting', 'style'].includes(part)) return String(theirs);
+    if (part === 'style' && ['css', 'class'].includes(name)) return `${this.says(name)}: ${String(theirs).trim().replace(/\s+/g, ' ').slice(0, 120)}`;
     const [width, property] = name.includes('.') ? name.split('.') : ['base', name];
     const known = part === 'setting' ? this.kind(type)?.settings.find((one) => one.name === name)
       : width === 'motion' ? this.motion.get(property) : [...this.styles.values()].flatMap(({ properties }) => properties).find((one) => one.name === property);

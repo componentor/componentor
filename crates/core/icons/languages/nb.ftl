@@ -99,5 +99,7 @@ arrow = Pil, neste, mer, gå
 back-arrow = Pil tilbake, tilbake, forrige
 check = Hake, ferdig, ja, ok
 plus = Pluss, legg til, ny, mer
+minus = Minus, mindre, ta bort, lukk
+down = Pil ned, åpne, mer, brett ut
 grid = Rutenett, alle, kategorier, oversikt
 list = Liste, meny, alle, oversikt

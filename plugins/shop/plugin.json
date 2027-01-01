@@ -6,7 +6,7 @@
     "en": "Sell on your site: products with stock and variations, a cart and a checkout, orders, taxes, shipping and coupons.",
     "nb": "Selg på nettstedet ditt: produkter med lager og varianter, handlekurv og kasse, ordrer, avgifter, frakt og kuponger."
   },
-  "version": "0.9.0",
+  "version": "0.10.0",
   "author": "Componentor",
   "license": "MIT",
   "componentor": "0.9.0",

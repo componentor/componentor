@@ -213,6 +213,12 @@ pub fn routes(route: &mut Router) {
             JAVASCRIPT,
         )
     });
+    route.get("/dashboard/pressing.js", || async {
+        file(
+            include_bytes!("../../../../resources/dashboard/pressing.js"),
+            JAVASCRIPT,
+        )
+    });
     route.get("/dashboard/refresh.js", || async {
         file(include_bytes!("../../../../resources/dashboard/refresh.js"), JAVASCRIPT)
     });

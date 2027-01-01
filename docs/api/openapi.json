@@ -4392,6 +4392,284 @@
         }
       }
     },
+    "/media/{id}/film": {
+      "post": {
+        "operationId": "giveVideo",
+        "summary": "Give a picture a video, to be behind a section with `backVideo` and the id of the picture. The picture is what is seen until it plays, so upload that first. The file is sent as it is: an MP4 with H.264, AV1 or VP9. What it says besides its picture and sound is taken away. A picture has one video, and loses it with another file.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the picture.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadedPicture"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Others are changing it right now, and nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "What was sent is neither `application/octet-stream` nor a picture by its type.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The file stopped arriving before all of it was here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The server had no memory for it. It can be tried again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "507": {
+            "description": "There's no room for more pictures on this site, or on the server's disk right now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/*": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "takeVideo",
+        "summary": "Take the video of a picture away. The picture stays.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the picture.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Picture"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Others are changing it right now, and nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "What was sent isn't `application/json`. That is needed even with nothing to send.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "What was sent isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "What was sent is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/media/{id}/bring-back": {
       "post": {
         "operationId": "bringBackPicture",
@@ -6960,7 +7238,7 @@
     "/design": {
       "get": {
         "operationId": "getDesign",
-        "summary": "The colors, fonts, sizes, room, corners and shadows that the whole site is made with.",
+        "summary": "The colors, fonts, sizes, room, corners and shadows that the whole site is made with, and its CSS.",
         "parameters": [],
         "responses": {
           "200": {
@@ -7027,7 +7305,7 @@
       },
       "post": {
         "operationId": "changeDesign",
-        "summary": "Change the design of the site. Visitors see it at once, on every page. AI tools can't.",
+        "summary": "Change the design of the site. Visitors see it at once, on every page. AI tools can only change `css`, and only with the permissions to write CSS and to publish.",
         "parameters": [],
         "responses": {
           "200": {
@@ -7137,6 +7415,461 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/DesignEdit"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/fonts": {
+      "get": {
+        "operationId": "listFonts",
+        "summary": "The site's own fonts, by name, with their files. They are in the design too.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FontList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "addFont",
+        "summary": "Bring one file of a font: WOFF2, WOFF, TTF or OTF, of at most 10 MB. It goes into the font with its name, and takes the place of a file there with the same weight and slant. Visitors get it from the site itself, so the owner of the site must have the right to use it on a website.",
+        "parameters": [
+          {
+            "name": "file",
+            "in": "query",
+            "required": false,
+            "description": "What the file is called.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "description": "What to call the font. Otherwise the name in the file.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "like",
+            "in": "query",
+            "required": false,
+            "description": "What it's like, for as long as it isn't there. Otherwise the file says it.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "sans",
+                "serif",
+                "mono"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "It's made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddedFont"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Others are changing it right now, and nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "What was sent is neither `application/octet-stream` nor a font by its type.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The file stopped arriving before all of it was here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "507": {
+            "description": "There's no room on the server's disk right now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "font/*": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/fonts/{id}/uses": {
+      "get": {
+        "operationId": "fontUses",
+        "summary": "Where a font is used: in the design, and in the entries with CSS that names it.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The short name of the font, such as `nunito-sans`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FontUses"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/fonts/{id}": {
+      "delete": {
+        "operationId": "deleteFont",
+        "summary": "Delete a font, or one file of it, for good. AI tools can't.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The short name of the font, such as `nunito-sans`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "query",
+            "required": false,
+            "description": "The id of one file of it. Otherwise all of the font.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "also_used",
+            "in": "query",
+            "required": false,
+            "description": "Needed for one that is used somewhere. Those places then get the usual font.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Design"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in, or the token doesn't count any more. `www-authenticate` says how to get one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this. `allowed` says what they may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something that was sent is wrong. `message` says what.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller has done as much as they may in a while, and nothing was done. `retry-after` says for how many seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Others are changing it right now, and nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "What was sent isn't `application/json`. That is needed even with nothing to send.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "What was sent isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "What was sent is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadable"
+                }
               }
             }
           }
@@ -7744,6 +8477,39 @@
                   },
                   "description": "From small to large, when it's there."
                 },
+                "film": {
+                  "type": "object",
+                  "properties": {
+                    "address": {
+                      "type": "string",
+                      "description": "Where it is. It never changes its content."
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "film"
+                      ]
+                    },
+                    "width": {
+                      "type": "integer"
+                    },
+                    "height": {
+                      "type": "integer"
+                    },
+                    "bytes": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "address",
+                    "kind",
+                    "width",
+                    "height",
+                    "bytes"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Its video, when it has one."
+                },
                 "name": {
                   "type": "string",
                   "description": "For those who may see the working copy."
@@ -8017,6 +8783,39 @@
                     "additionalProperties": false
                   },
                   "description": "From small to large, when it's there."
+                },
+                "film": {
+                  "type": "object",
+                  "properties": {
+                    "address": {
+                      "type": "string",
+                      "description": "Where it is. It never changes its content."
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "film"
+                      ]
+                    },
+                    "width": {
+                      "type": "integer"
+                    },
+                    "height": {
+                      "type": "integer"
+                    },
+                    "bytes": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "address",
+                    "kind",
+                    "width",
+                    "height",
+                    "bytes"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Its video, when it has one."
                 },
                 "name": {
                   "type": "string",
@@ -8462,7 +9261,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `background`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `borderWidth`, `borderColor`, `radius`, `shadow`, `minHeight`, `gap`, `align`, `justify`, `hidden`. `motion` takes `seen`, `each`, `strength`, `speed`, `delay`."
+                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textCase`, `textAlign`, `color`, `background`, `gradient`, `backPicture`, `backFit`, `backPosition`, `backX`, `backY`, `backWidth`, `backRepeat`, `backOpacity`, `overlay`, `backVideo`, `backStart`, `backEnd`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `borderWidth`, `borderColor`, `radius`, `radiusTopStart`, `radiusTopEnd`, `radiusBottomStart`, `radiusBottomEnd`, `shadow`, `minHeight`, `gap`, `align`, `justify`, `hidden`. `motion` takes `seen`, `each`, `scroll`, `strength`, `speed`, `delay`."
               },
               "slots": {
                 "type": "object",
@@ -8506,7 +9305,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `background`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `shadow`, `width`, `maxWidth`, `minHeight`, `direction`, `wrap`, `gap`, `align`, `justify`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `each`, `hover`, `strength`, `speed`, `delay`."
+                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textCase`, `textAlign`, `color`, `background`, `gradient`, `backPicture`, `backFit`, `backPosition`, `backX`, `backY`, `backWidth`, `backRepeat`, `backOpacity`, `overlay`, `backVideo`, `backStart`, `backEnd`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `frameWidth`, `frameColor`, `frameGap`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `radiusTopStart`, `radiusTopEnd`, `radiusBottomStart`, `radiusBottomEnd`, `shadow`, `width`, `maxWidth`, `minHeight`, `direction`, `wrap`, `gap`, `align`, `justify`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `each`, `scroll`, `hover`, `strength`, `speed`, `delay`."
               },
               "slots": {
                 "type": "object",
@@ -8550,7 +9349,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `background`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `shadow`, `width`, `maxWidth`, `columns`, `columnWidth`, `gap`, `align`, `justify`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `each`, `hover`, `strength`, `speed`, `delay`."
+                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textCase`, `textAlign`, `color`, `background`, `gradient`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `frameWidth`, `frameColor`, `frameGap`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `radiusTopStart`, `radiusTopEnd`, `radiusBottomStart`, `radiusBottomEnd`, `shadow`, `width`, `maxWidth`, `columns`, `columnWidth`, `gap`, `align`, `justify`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `each`, `hover`, `strength`, `speed`, `delay`."
               },
               "slots": {
                 "type": "object",
@@ -8568,6 +9367,464 @@
             },
             "required": [
               "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "description": "Slides beside each other that turn when somebody swipes, drags or presses, and by themselves if you like. Everything you put in it is a slide of its own.",
+            "properties": {
+              "type": {
+                "const": "core/carousel"
+              },
+              "id": {
+                "type": "string",
+                "description": "Leave it out for a new one."
+              },
+              "version": {
+                "type": "integer",
+                "description": "Can be left out."
+              },
+              "props": {
+                "type": "object",
+                "properties": {
+                  "every": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 60,
+                    "description": "Leave it empty, or write 0, for slides that only turn when somebody turns them."
+                  },
+                  "pause": {
+                    "enum": [
+                      "button",
+                      "none"
+                    ],
+                    "description": "Without the button, some visitors have no way to stop what moves. It’s only there when the slides turn by themselves."
+                  },
+                  "pointed": {
+                    "enum": [
+                      "waits",
+                      "goes-on"
+                    ]
+                  },
+                  "around": {
+                    "enum": [
+                      "endless",
+                      "ends"
+                    ]
+                  },
+                  "dots": {
+                    "enum": [
+                      "dots",
+                      "none"
+                    ]
+                  },
+                  "arrows": {
+                    "enum": [
+                      "arrows",
+                      "none"
+                    ]
+                  },
+                  "moves": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 12
+                  },
+                  "speed": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 3000,
+                    "description": "500 when nobody says anything, which is half a second."
+                  },
+                  "label": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "For those who listen to the page, such as “What our customers say”."
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textCase`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `align`, `alignSelf`, `grow`, `span`, `shown`, `slideGap`, `dotSize`, `dotGap`, `dotColor`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
+              },
+              "slots": {
+                "type": "object",
+                "description": "Holds any element that can be on a page.",
+                "properties": {
+                  "default": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/NewElement"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "description": "Headings that open and close what is under them, such as questions with answers. It works without scripts, and what is folded away is found by the search of the browser.",
+            "properties": {
+              "type": {
+                "const": "core/accordion"
+              },
+              "id": {
+                "type": "string",
+                "description": "Leave it out for a new one."
+              },
+              "version": {
+                "type": "integer",
+                "description": "Can be left out."
+              },
+              "props": {
+                "type": "object",
+                "properties": {
+                  "level": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 6,
+                    "description": "3 when nobody says anything, which is right under a heading of level 2."
+                  },
+                  "open": {
+                    "enum": [
+                      "none",
+                      "first",
+                      "all"
+                    ],
+                    "description": "Where you build, all of them are open, so that you can reach what is in them."
+                  },
+                  "together": {
+                    "enum": [
+                      "several",
+                      "one"
+                    ]
+                  },
+                  "icon": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "",
+                          "home",
+                          "search",
+                          "person",
+                          "people",
+                          "phone",
+                          "mobile",
+                          "mail",
+                          "at",
+                          "chat",
+                          "quote",
+                          "place",
+                          "map",
+                          "directions",
+                          "calendar",
+                          "clock",
+                          "bell",
+                          "cart",
+                          "bag",
+                          "basket",
+                          "shop",
+                          "tag",
+                          "gift",
+                          "card",
+                          "coins",
+                          "percent",
+                          "truck",
+                          "box",
+                          "ticket",
+                          "heart",
+                          "star",
+                          "thumb",
+                          "trophy",
+                          "flag",
+                          "news",
+                          "book",
+                          "page",
+                          "folder",
+                          "pencil",
+                          "image",
+                          "camera",
+                          "video",
+                          "play",
+                          "music",
+                          "microphone",
+                          "headphones",
+                          "palette",
+                          "scissors",
+                          "tools",
+                          "settings",
+                          "lightbulb",
+                          "rocket",
+                          "chart",
+                          "briefcase",
+                          "building",
+                          "school",
+                          "health",
+                          "dumbbell",
+                          "child",
+                          "paw",
+                          "food",
+                          "bread",
+                          "wheat",
+                          "cake",
+                          "cup",
+                          "glass",
+                          "bed",
+                          "car",
+                          "bus",
+                          "bicycle",
+                          "plane",
+                          "boat",
+                          "anchor",
+                          "mountain",
+                          "tree",
+                          "leaf",
+                          "flower",
+                          "sun",
+                          "moon",
+                          "snow",
+                          "fire",
+                          "drop",
+                          "globe",
+                          "language",
+                          "info",
+                          "question",
+                          "alert",
+                          "warning",
+                          "shield",
+                          "lock",
+                          "key",
+                          "sign-in",
+                          "sign-out",
+                          "link",
+                          "share",
+                          "feed",
+                          "download",
+                          "arrow",
+                          "back-arrow",
+                          "check",
+                          "plus",
+                          "minus",
+                          "down",
+                          "grid",
+                          "list"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "description": "The id of an icon in a set of the site."
+                      }
+                    ],
+                    "description": "An arrow when nobody says anything. It turns when it opens."
+                  },
+                  "icon-open": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "",
+                          "home",
+                          "search",
+                          "person",
+                          "people",
+                          "phone",
+                          "mobile",
+                          "mail",
+                          "at",
+                          "chat",
+                          "quote",
+                          "place",
+                          "map",
+                          "directions",
+                          "calendar",
+                          "clock",
+                          "bell",
+                          "cart",
+                          "bag",
+                          "basket",
+                          "shop",
+                          "tag",
+                          "gift",
+                          "card",
+                          "coins",
+                          "percent",
+                          "truck",
+                          "box",
+                          "ticket",
+                          "heart",
+                          "star",
+                          "thumb",
+                          "trophy",
+                          "flag",
+                          "news",
+                          "book",
+                          "page",
+                          "folder",
+                          "pencil",
+                          "image",
+                          "camera",
+                          "video",
+                          "play",
+                          "music",
+                          "microphone",
+                          "headphones",
+                          "palette",
+                          "scissors",
+                          "tools",
+                          "settings",
+                          "lightbulb",
+                          "rocket",
+                          "chart",
+                          "briefcase",
+                          "building",
+                          "school",
+                          "health",
+                          "dumbbell",
+                          "child",
+                          "paw",
+                          "food",
+                          "bread",
+                          "wheat",
+                          "cake",
+                          "cup",
+                          "glass",
+                          "bed",
+                          "car",
+                          "bus",
+                          "bicycle",
+                          "plane",
+                          "boat",
+                          "anchor",
+                          "mountain",
+                          "tree",
+                          "leaf",
+                          "flower",
+                          "sun",
+                          "moon",
+                          "snow",
+                          "fire",
+                          "drop",
+                          "globe",
+                          "language",
+                          "info",
+                          "question",
+                          "alert",
+                          "warning",
+                          "shield",
+                          "lock",
+                          "key",
+                          "sign-in",
+                          "sign-out",
+                          "link",
+                          "share",
+                          "feed",
+                          "download",
+                          "arrow",
+                          "back-arrow",
+                          "check",
+                          "plus",
+                          "minus",
+                          "down",
+                          "grid",
+                          "list"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "description": "The id of an icon in a set of the site."
+                      }
+                    ],
+                    "description": "Leave it empty to have the same icon turned."
+                  },
+                  "icon-at": {
+                    "enum": [
+                      "end",
+                      "start",
+                      "none"
+                    ]
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textCase`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `gap`, `alignSelf`, `grow`, `span`, `titleFont`, `titleSize`, `titleWeight`, `titleColor`, `titleRoom`, `insideRoom`, `iconSize`, `iconColor`, `hidden`. `motion` takes `seen`, `each`, `hover`, `strength`, `speed`, `delay`."
+              },
+              "slots": {
+                "type": "object",
+                "description": "Holds `core/accordion-item`.",
+                "properties": {
+                  "default": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/NewElement"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "description": "A heading, and what is under it when somebody opens it. It can have anything in it.",
+            "properties": {
+              "type": {
+                "const": "core/accordion-item"
+              },
+              "id": {
+                "type": "string",
+                "description": "Leave it out for a new one."
+              },
+              "version": {
+                "type": "integer",
+                "description": "Can be left out."
+              },
+              "props": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `scheme`, `background`, `gradient`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `radiusTopStart`, `radiusTopEnd`, `radiusBottomStart`, `radiusBottomEnd`, `shadow`. `motion` takes `seen`, `each`, `hover`, `strength`, `speed`, `delay`."
+              },
+              "slots": {
+                "type": "object",
+                "description": "Holds any element that can be on a page.",
+                "properties": {
+                  "default": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/NewElement"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type",
+              "props"
             ],
             "additionalProperties": false
           },
@@ -8635,6 +9892,37 @@
           },
           {
             "type": "object",
+            "description": "CSS of your own for this page. Visitors see only what it does.",
+            "properties": {
+              "type": {
+                "const": "core/css"
+              },
+              "id": {
+                "type": "string",
+                "description": "Leave it out for a new one."
+              },
+              "version": {
+                "type": "integer",
+                "description": "Can be left out."
+              },
+              "props": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes ``. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
             "description": "The title of a page or a part of it.",
             "properties": {
               "type": {
@@ -8675,7 +9963,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textCase`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
               }
             },
             "required": [
@@ -8719,7 +10007,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textCase`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
               }
             },
             "required": [
@@ -8756,7 +10044,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `each`, `hover`, `strength`, `speed`, `delay`."
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textCase`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `bullet`, `bulletColor`, `hidden`. `motion` takes `seen`, `each`, `hover`, `strength`, `speed`, `delay`."
               },
               "slots": {
                 "type": "object",
@@ -8812,7 +10100,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`. `motion` takes `seen`, `each`, `hover`, `strength`, `speed`, `delay`."
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textCase`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`. `motion` takes `seen`, `each`, `hover`, `strength`, `speed`, `delay`."
               },
               "slots": {
                 "type": "object",
@@ -8857,7 +10145,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `background`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `shadow`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `each`, `hover`, `strength`, `speed`, `delay`."
+                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textCase`, `textAlign`, `color`, `background`, `gradient`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `frameWidth`, `frameColor`, `frameGap`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `radiusTopStart`, `radiusTopEnd`, `radiusBottomStart`, `radiusBottomEnd`, `shadow`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `each`, `hover`, `strength`, `speed`, `delay`."
               },
               "slots": {
                 "type": "object",
@@ -8875,6 +10163,61 @@
             },
             "required": [
               "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "description": "A number that counts up when it comes into view. The number itself is on the page all the time, so it’s right for search engines and screen readers too.",
+            "properties": {
+              "type": {
+                "const": "core/counter"
+              },
+              "id": {
+                "type": "string",
+                "description": "Leave it out for a new one."
+              },
+              "version": {
+                "type": "integer",
+                "description": "Can be left out."
+              },
+              "props": {
+                "type": "object",
+                "properties": {
+                  "number": {
+                    "type": "number",
+                    "minimum": -1000000000,
+                    "maximum": 1000000000000,
+                    "description": "The number that it ends with. It’s written the way the language of the page writes numbers."
+                  },
+                  "before": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "after": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "seconds": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4,
+                    "description": "2 when nobody says anything. With 0 it stands still."
+                  }
+                },
+                "required": [
+                  "number"
+                ],
+                "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textCase`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
+              }
+            },
+            "required": [
+              "type",
+              "props"
             ],
             "additionalProperties": false
           },
@@ -9017,6 +10360,8 @@
                           "back-arrow",
                           "check",
                           "plus",
+                          "minus",
+                          "down",
                           "grid",
                           "list"
                         ]
@@ -9040,7 +10385,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `background`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `shadow`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
+                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textCase`, `textAlign`, `color`, `background`, `gradient`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `radiusTopStart`, `radiusTopEnd`, `radiusBottomStart`, `radiusBottomEnd`, `shadow`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
               }
             },
             "required": [
@@ -9180,6 +10525,8 @@
                           "back-arrow",
                           "check",
                           "plus",
+                          "minus",
+                          "down",
                           "grid",
                           "list"
                         ]
@@ -9203,7 +10550,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textCase`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
               }
             },
             "required": [
@@ -9334,6 +10681,8 @@
                           "back-arrow",
                           "check",
                           "plus",
+                          "minus",
+                          "down",
                           "grid",
                           "list"
                         ]
@@ -9357,7 +10706,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `scheme`, `fontSize`, `color`, `background`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `shadow`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
+                "description": "Takes `scheme`, `fontSize`, `color`, `background`, `gradient`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `radiusTopStart`, `radiusTopEnd`, `radiusBottomStart`, `radiusBottomEnd`, `shadow`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
               }
             },
             "required": [
@@ -9415,7 +10764,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `ratio`, `round`, `hidden`. `motion` takes `seen`, `scroll`, `hover`, `strength`, `speed`, `delay`."
+                "description": "Takes `frameWidth`, `frameColor`, `frameGap`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `ratio`, `round`, `imageHeight`, `opacity`, `reach`, `order`, `hidden`. `motion` takes `seen`, `scroll`, `hover`, `strength`, `speed`, `delay`."
               }
             },
             "required": [
@@ -9459,7 +10808,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `ratio`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
+                "description": "Takes `frameWidth`, `frameColor`, `frameGap`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `ratio`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
               }
             },
             "required": [
@@ -9504,7 +10853,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textCase`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
               }
             },
             "required": [
@@ -9551,7 +10900,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `strength`, `speed`, `delay`."
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textCase`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `strength`, `speed`, `delay`."
               }
             },
             "required": [
@@ -9660,7 +11009,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `columns`, `columnWidth`, `gap`, `align`, `justify`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `each`, `hover`, `strength`, `speed`, `delay`."
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textCase`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `columns`, `columnWidth`, `gap`, `align`, `justify`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `each`, `hover`, `strength`, `speed`, `delay`."
               },
               "slots": {
                 "type": "object",
@@ -9720,7 +11069,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `columns`, `columnWidth`, `gap`, `align`, `justify`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `each`, `hover`, `strength`, `speed`, `delay`."
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textCase`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `columns`, `columnWidth`, `gap`, `align`, `justify`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `each`, `hover`, `strength`, `speed`, `delay`."
               },
               "slots": {
                 "type": "object",
@@ -9773,7 +11122,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textCase`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
               }
             },
             "required": [
@@ -9804,7 +11153,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`. `motion` takes `seen`, `strength`, `speed`, `delay`."
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textCase`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`. `motion` takes `seen`, `strength`, `speed`, `delay`."
               }
             },
             "required": [
@@ -9835,7 +11184,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `strength`, `speed`, `delay`."
+                "description": "Takes `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textCase`, `textAlign`, `color`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `strength`, `speed`, `delay`."
               }
             },
             "required": [
@@ -11431,6 +12780,46 @@
               "additionalProperties": false
             },
             "description": "From small to large."
+          },
+          "film": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "address": {
+                    "type": "string",
+                    "description": "Where it is. It never changes its content."
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "film"
+                    ]
+                  },
+                  "width": {
+                    "type": "integer"
+                  },
+                  "height": {
+                    "type": "integer"
+                  },
+                  "bytes": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "address",
+                  "kind",
+                  "width",
+                  "height",
+                  "bytes"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The video that it's the still picture of, for `backVideo`."
           }
         },
         "required": [
@@ -11440,7 +12829,8 @@
           "width",
           "height",
           "hidden",
-          "copies"
+          "copies",
+          "film"
         ],
         "additionalProperties": false
       },
@@ -11586,6 +12976,13 @@
             },
             "description": "The menus with it, for whoever may see menus."
           },
+          "design": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The parts of the design with it: a token such as `font.heading`, a named style such as `styles.quiet`, or `css` for the CSS of the site."
+          },
           "others": {
             "type": "integer",
             "description": "How many more there are, also those that the caller may not read."
@@ -11594,6 +12991,7 @@
         "required": [
           "entries",
           "menus",
+          "design",
           "others"
         ],
         "additionalProperties": false
@@ -11615,6 +13013,10 @@
           "largest_file": {
             "type": "integer",
             "description": "How many bytes a file can have."
+          },
+          "largest_video": {
+            "type": "integer",
+            "description": "The same for a video."
           },
           "formats": {
             "type": "array",
@@ -11644,6 +13046,7 @@
           "used",
           "most",
           "largest_file",
+          "largest_video",
           "formats",
           "pictures",
           "without_description",
@@ -11854,6 +13257,7 @@
                   "paused",
                   "broken",
                   "picture",
+                  "font",
                   "failed"
                 ]
               },
@@ -11904,6 +13308,10 @@
                     "delete_icon",
                     "use_design",
                     "change_design",
+                    "write_css",
+                    "change_site_css",
+                    "add_font",
+                    "delete_font",
                     "use_front_page",
                     "change_front_page",
                     "use_search_engines",
@@ -11958,6 +13366,18 @@
               },
               "picture": {
                 "$ref": "#/components/schemas/RefusedPicture"
+              },
+              "font": {
+                "type": "string",
+                "enum": [
+                  "not_a_font",
+                  "collection",
+                  "old",
+                  "broken",
+                  "empty",
+                  "too_large"
+                ],
+                "description": "Why a file can't be a font, with `font`."
               },
               "version": {
                 "type": "string"
@@ -12032,11 +13452,11 @@
           },
           "tablet": {
             "$ref": "#/components/schemas/StyleProperties",
-            "description": "Below 1024 pixels, where it differs."
+            "description": "On tablets and phones, where it differs: below `screen.tablet` of the design, which is 1024 pixels from the start."
           },
           "phone": {
             "$ref": "#/components/schemas/StyleProperties",
-            "description": "Below 768 pixels, where it differs."
+            "description": "On phones, where it differs: below `screen.phone`, which is 768 pixels from the start."
           },
           "motion": {
             "type": [
@@ -12048,6 +13468,7 @@
                 "enum": [
                   "fade",
                   "from-below",
+                  "from-above",
                   "from-start",
                   "from-end",
                   "grow"
@@ -12098,6 +13519,20 @@
             ],
             "description": "The short name of one of the site's named styles for this type of element, such as `primary-button`. The element gets its look, and follows it when it changes. The design of the site says which there are."
           },
+          "class": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Names of your own for the element, with spaces between, such as `card wide`. CSS that somebody writes for the page or the site finds it by them, as `.card`."
+          },
+          "css": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "CSS for this element and what is in it, and for nothing else on the page. Properties are for the element itself, and so is `&`: `padding: 2rem; &:hover { translate: 0 -4px }`. Of a `core/css`, it's for the whole page. The tokens are variables, such as `var(--color-accent)`. There's no `@import`, and `url()` is only for the site's own files: `url(\"picture:\")` with the id of a picture after the colon. Only administrators can write CSS."
+          },
           "from": {
             "type": [
               "object",
@@ -12137,13 +13572,27 @@
             "maximum": 900.0
           },
           "lineHeight": {
-            "type": "number",
-            "minimum": 0.8,
-            "maximum": 3.0
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.8,
+                "maximum": 3.0
+              },
+              {
+                "type": "string",
+                "description": "A length, such as `24px` or `1.5em`."
+              }
+            ]
           },
           "letterSpacing": {
             "type": "string",
             "description": "A length, such as `12px`, `1.5rem` or `50%`."
+          },
+          "textCase": {
+            "enum": [
+              "upper",
+              "as-written"
+            ]
           },
           "textAlign": {
             "enum": [
@@ -12160,6 +13609,77 @@
             "type": "string",
             "description": "A token, `#7a4a1f` or `transparent`."
           },
+          "gradient": {
+            "type": "string",
+            "description": "Layers, the one on top first: `linear(120deg, color.accent, #7a4a1f 80%)`, `radial(60% 40% at 50% 0%, color.accent/40%, transparent)` or a color. `none` for none."
+          },
+          "backPicture": {
+            "type": "string",
+            "description": "The id of a picture, or `none`."
+          },
+          "backFit": {
+            "enum": [
+              "cover",
+              "whole",
+              "tile"
+            ]
+          },
+          "backPosition": {
+            "enum": [
+              "center",
+              "top",
+              "bottom",
+              "left",
+              "right",
+              "top-left",
+              "top-right",
+              "bottom-left",
+              "bottom-right"
+            ]
+          },
+          "backX": {
+            "type": "string",
+            "description": "A length, such as `12px`, `1.5rem` or `50%`."
+          },
+          "backY": {
+            "type": "string",
+            "description": "A length, such as `12px`, `1.5rem` or `50%`."
+          },
+          "backWidth": {
+            "type": "string",
+            "description": "A length, such as `12px`, `1.5rem` or `50%`."
+          },
+          "backRepeat": {
+            "enum": [
+              "everywhere",
+              "across",
+              "down",
+              "once"
+            ]
+          },
+          "backOpacity": {
+            "type": "integer",
+            "minimum": 0.0,
+            "maximum": 100.0
+          },
+          "overlay": {
+            "type": "string",
+            "description": "Layers, the one on top first: `linear(120deg, color.accent, #7a4a1f 80%)`, `radial(60% 40% at 50% 0%, color.accent/40%, transparent)` or a color. `none` for none."
+          },
+          "backVideo": {
+            "type": "string",
+            "description": "The address of a video at YouTube or Vimeo, the id of a picture that has a video, or `none`."
+          },
+          "backStart": {
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 36000.0
+          },
+          "backEnd": {
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 36000.0
+          },
           "paddingBlockStart": {
             "type": "string",
             "description": "A token of `space`, or a length such as `12px` or `50%`."
@@ -12175,6 +13695,18 @@
           "paddingInlineEnd": {
             "type": "string",
             "description": "A token of `space`, or a length such as `12px` or `50%`."
+          },
+          "frameWidth": {
+            "type": "string",
+            "description": "A length, such as `12px`, `1.5rem` or `50%`."
+          },
+          "frameColor": {
+            "type": "string",
+            "description": "A token, `#7a4a1f` or `transparent`."
+          },
+          "frameGap": {
+            "type": "string",
+            "description": "A length, such as `12px`, `1.5rem` or `50%`."
           },
           "marginBlockStart": {
             "type": "string",
@@ -12201,6 +13733,22 @@
             "description": "A token, `#7a4a1f` or `transparent`."
           },
           "radius": {
+            "type": "string",
+            "description": "A token of `radius`, or a length such as `12px` or `50%`."
+          },
+          "radiusTopStart": {
+            "type": "string",
+            "description": "A token of `radius`, or a length such as `12px` or `50%`."
+          },
+          "radiusTopEnd": {
+            "type": "string",
+            "description": "A token of `radius`, or a length such as `12px` or `50%`."
+          },
+          "radiusBottomStart": {
+            "type": "string",
+            "description": "A token of `radius`, or a length such as `12px` or `50%`."
+          },
+          "radiusBottomEnd": {
             "type": "string",
             "description": "A token of `radius`, or a length such as `12px` or `50%`."
           },
@@ -12300,6 +13848,91 @@
             "type": "string",
             "description": "A token of `radius`, or a length such as `12px` or `50%`."
           },
+          "imageHeight": {
+            "type": "string",
+            "description": "A length, such as `12px`, `1.5rem` or `50%`."
+          },
+          "opacity": {
+            "type": "integer",
+            "minimum": 0.0,
+            "maximum": 100.0
+          },
+          "reach": {
+            "enum": [
+              "half-start",
+              "half-end",
+              "inside"
+            ]
+          },
+          "order": {
+            "enum": [
+              "usual",
+              "first",
+              "last"
+            ]
+          },
+          "shown": {
+            "type": "number",
+            "minimum": 1.0,
+            "maximum": 12.0
+          },
+          "slideGap": {
+            "type": "string",
+            "description": "A token of `space`, or a length such as `12px` or `50%`."
+          },
+          "dotSize": {
+            "type": "string",
+            "description": "A length, such as `12px`, `1.5rem` or `50%`."
+          },
+          "dotGap": {
+            "type": "string",
+            "description": "A length, such as `12px`, `1.5rem` or `50%`."
+          },
+          "dotColor": {
+            "type": "string",
+            "description": "A token, `#7a4a1f` or `transparent`."
+          },
+          "titleFont": {
+            "type": "string",
+            "description": "A token of `font`."
+          },
+          "titleSize": {
+            "type": "string",
+            "description": "A token of `size`, or a length such as `12px` or `50%`."
+          },
+          "titleWeight": {
+            "type": "integer",
+            "minimum": 100.0,
+            "maximum": 900.0
+          },
+          "titleColor": {
+            "type": "string",
+            "description": "A token, `#7a4a1f` or `transparent`."
+          },
+          "titleRoom": {
+            "type": "string",
+            "description": "A token of `space`, or a length such as `12px` or `50%`."
+          },
+          "insideRoom": {
+            "type": "string",
+            "description": "A token of `space`, or a length such as `12px` or `50%`."
+          },
+          "iconSize": {
+            "type": "string",
+            "description": "A token of `size`, or a length such as `12px` or `50%`."
+          },
+          "iconColor": {
+            "type": "string",
+            "description": "A token, `#7a4a1f` or `transparent`."
+          },
+          "bullet": {
+            "type": "string",
+            "description": "The name of an icon, or `none`."
+          },
+          "bulletColor": {
+            "type": "string",
+            "description": "A token, `#7a4a1f` or `transparent`."
+          },
           "hidden": {
             "const": true
           },
@@ -12379,9 +14012,19 @@
             },
             "description": "The named styles of the site, by their short names. An element with `named` in its style follows one."
           },
+          "fonts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Font"
+            }
+          },
+          "css": {
+            "type": "string",
+            "description": "The CSS of the site, as somebody wrote it. It's on every page, after everything that the site makes itself."
+          },
           "changed": {
             "type": "object",
-            "description": "Only what the site has changed."
+            "description": "Only what the site has changed, as it's stored."
           },
           "allowed": {
             "type": "array",
@@ -12389,7 +14032,11 @@
               "type": "string",
               "enum": [
                 "use_design",
-                "change_design"
+                "change_design",
+                "write_css",
+                "change_site_css",
+                "add_font",
+                "delete_font"
               ]
             },
             "description": "What the caller may do here."
@@ -12399,6 +14046,8 @@
           "version",
           "tokens",
           "styles",
+          "fonts",
+          "css",
           "changed",
           "allowed"
         ],
@@ -12413,7 +14062,7 @@
           },
           "change": {
             "type": "object",
-            "description": "The tokens to change, by group and name, as in `{\"color\": {\"accent\": {\"light\": \"#7a4a1f\", \"dark\": \"#e0b184\"}}}`. The others stay. `null` brings the usual one back. Under `styles` are the named styles, as in `{\"styles\": {\"primary-button\": {\"name\": \"Primary button\", \"for\": \"core/button\", \"style\": {\"base\": {\"radius\": \"radius.full\"}}}}}`. `null` takes one away."
+            "description": "The tokens to change, by group and name, as in `{\"color\": {\"accent\": {\"light\": \"#7a4a1f\", \"dark\": \"#e0b184\"}}}`. The others stay. `null` brings the usual one back. Under `styles` are the named styles, as in `{\"styles\": {\"primary-button\": {\"name\": \"Primary button\", \"for\": \"core/button\", \"style\": {\"base\": {\"radius\": \"radius.full\"}}}}}`. `null` takes one away. `css` is the CSS of the whole site, as text, and an empty one takes it away. It can use the tokens as variables, such as `var(--color-accent)`, but no `@import` and no addresses outside of the site."
           }
         },
         "required": [
@@ -14124,6 +15773,8 @@
               "back-arrow",
               "check",
               "plus",
+              "minus",
+              "down",
               "grid",
               "list"
             ]
@@ -14443,6 +16094,13 @@
             },
             "description": "The menus with it, for whoever may see menus."
           },
+          "design": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The parts of the design with it: a token such as `font.heading`, a named style such as `styles.quiet`, or `css` for the CSS of the site."
+          },
           "others": {
             "type": "integer",
             "description": "How many more there are, also those that the caller may not read."
@@ -14451,6 +16109,203 @@
         "required": [
           "entries",
           "menus",
+          "design",
+          "others"
+        ],
+        "additionalProperties": false
+      },
+      "Font": {
+        "type": "object",
+        "properties": {
+          "font": {
+            "type": "string",
+            "description": "Its short name. `font.` and this is a token, such as `font.nunito-sans`."
+          },
+          "name": {
+            "type": "string",
+            "description": "What it's called, also in CSS."
+          },
+          "like": {
+            "type": "string",
+            "enum": [
+              "sans",
+              "serif",
+              "mono"
+            ],
+            "description": "What is seen for as long as it isn't there."
+          },
+          "css": {
+            "type": "string",
+            "description": "For `font-family`, with what is seen when it isn't there."
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "To delete it by."
+                },
+                "weight": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "description": "How bold it is, from and to. The two are the same when it can't be changed."
+                },
+                "italic": {
+                  "type": "boolean"
+                },
+                "bytes": {
+                  "type": "integer"
+                },
+                "address": {
+                  "type": "string",
+                  "description": "Where visitors get it. It never changes its content."
+                },
+                "axes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "What can be moved in a variable font, such as `wght`."
+                }
+              },
+              "required": [
+                "id",
+                "weight",
+                "italic",
+                "bytes",
+                "address"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "font",
+          "name",
+          "like",
+          "css",
+          "files"
+        ],
+        "additionalProperties": false,
+        "description": "A font of the site's own. Visitors get it from the site, and from nobody else."
+      },
+      "FontList": {
+        "type": "object",
+        "properties": {
+          "fonts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Font"
+            }
+          }
+        },
+        "required": [
+          "fonts"
+        ],
+        "additionalProperties": false
+      },
+      "AddedFont": {
+        "type": "object",
+        "properties": {
+          "font": {
+            "type": "string",
+            "description": "The short name of the font that the file is in now."
+          },
+          "design": {
+            "$ref": "#/components/schemas/Design"
+          }
+        },
+        "required": [
+          "font",
+          "design"
+        ],
+        "additionalProperties": false
+      },
+      "FontUses": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "pending",
+                    "publish",
+                    "future",
+                    "private",
+                    "trash"
+                  ]
+                },
+                "unpublished_changes": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "type",
+                "title",
+                "status",
+                "unpublished_changes"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The first entries that the caller may read."
+          },
+          "menus": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The menus with it, for whoever may see menus."
+          },
+          "design": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The parts of the design with it: a token such as `font.heading`, a named style such as `styles.quiet`, or `css` for the CSS of the site."
+          },
+          "others": {
+            "type": "integer",
+            "description": "How many more there are, also those that the caller may not read."
+          }
+        },
+        "required": [
+          "entries",
+          "menus",
+          "design",
           "others"
         ],
         "additionalProperties": false

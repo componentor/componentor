@@ -15,6 +15,9 @@ publish.workspace = true
 # Field documents, clocks and revision snapshots are JSON (record 0002, decisions 7, 11 and 15).
 # Pure Rust, builds for wasm32 and wasm64.
 serde_json.workspace = true
+# Reads the CSS that administrators write (record 0005, decision 40). It's what Firefox reads CSS with, pure Rust, builds for
+# wasm32 and wasm64. Its license is MPL-2.0: we use it as it is, and only its own files are under that.
+cssparser.workspace = true
 
 [lints]
 workspace = true

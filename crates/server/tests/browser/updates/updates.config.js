@@ -2,7 +2,7 @@
 //
 //   npx playwright test --config updates/updates.config.js
 //
-// It builds three versions of the program from the last commit: 0.9.0, 0.9.1 and 0.10.0, which changes the database. They
+// It builds three versions of the program from the last commit: 0.10.0, 0.10.1 and 0.11.0, which changes the database. They
 // trust a key that is made here and thrown away. `OLD=<commit of 0.2.2>` also builds that one, for the way to and from a
 // version that can't leave its visitors to another one. `REAL=<folder>` has released versions, each in a folder with
 // its name, and uses them as they are. `UPDATES_KEEP=1` uses the programs of the last time. The Linux programs

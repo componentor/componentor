@@ -7,7 +7,8 @@ use serde_json::{Map, Value as Json};
 use super::Lines;
 use super::read::{RESERVED, parts, read_style, takes};
 use crate::content::menu::LOCATIONS;
-use crate::page::element::{DEFAULT_SLOT, Definition, Kind};
+use crate::css;
+use crate::page::element::{CSS, DEFAULT_SLOT, Definition, Kind};
 use crate::page::style::Property;
 use crate::page::text::{MarkKind, Text};
 use crate::page::value::FROM;
@@ -78,6 +79,22 @@ impl Writing<'_> {
         if self.with_ids {
             self.attribute("id", element.id.as_str());
         }
+        let css = element.css().map(str::to_owned);
+        if let Some(css) = css {
+            // Of an element that is nothing else it's between the tags, as in a file of its own.
+            let is_whole =
+                element.ty == CSS && element.slots.is_empty() && !css.contains("</") && css::stored(&css) == css;
+            if is_whole {
+                self.text.push('>');
+                self.end_line();
+                self.lines_of(&css);
+                self.end_line();
+                self.indent(depth);
+                let _ = write!(self.text, "</{tag}>");
+                return;
+            }
+            self.css(&css);
+        }
         let words = element.text().filter(|text| !text.as_str().is_empty());
         if words.is_none() && element.slots.is_empty() {
             self.text.push_str("/>");
@@ -119,6 +136,39 @@ impl Writing<'_> {
         let _ = write!(self.text, " {name}=\"");
         value.chars().for_each(|letter| escape(letter, true, &mut self.text));
         self.text.push('"');
+    }
+
+    fn lines_of(&mut self, text: &str) {
+        self.line += text.matches('\n').count();
+        self.text.push_str(text);
+    }
+
+    /// CSS as an attribute, with its lines as they are. Only what would mean something else here is written another way.
+    fn css(&mut self, css: &str) {
+        let quote = if css.contains('"') && !css.contains('\'') {
+            '\''
+        } else {
+            '"'
+        };
+        let mut text = String::new();
+        for (at, letter) in css.char_indices() {
+            match letter {
+                '&' if is_character(&css[at + 1..]) => text.push_str("&amp;"),
+                '"' if quote == '"' => text.push_str("&quot;"),
+                '\n' | '\t' => text.push(letter),
+                '&' | '<' | '>' | '"' => text.push(letter),
+                letter => escape(letter, false, &mut text),
+            }
+        }
+        let _ = write!(self.text, " css={quote}");
+        // CSS of several lines stands by itself. Reading it takes empty lines around it away.
+        let around = if text.contains('\n') && css::stored(css) == css {
+            "\n"
+        } else {
+            ""
+        };
+        self.lines_of(&format!("{around}{text}{around}"));
+        self.text.push(quote);
     }
 
     fn settings(&mut self, element: &Element, definition: Option<&Definition>) {
@@ -178,6 +228,10 @@ impl Writing<'_> {
         let mut style = style.clone();
         // That it's an example isn't said here: whoever changes the text has nothing more to do.
         style.remove(style::EXAMPLE);
+        // It has a place of its own, after everything else.
+        if style.get(style::CSS).is_some_and(Json::is_string) {
+            style.remove(style::CSS);
+        }
         for (name, word) in words {
             if let Some(word) = word.and_then(Json::as_str) {
                 self.attribute(name, word);
@@ -272,6 +326,14 @@ impl Writing<'_> {
     }
 }
 
+/// Whether what comes after a `&` makes it a character that is written another way, such as `&lt;`.
+fn is_character(after: &str) -> bool {
+    after.split_once(';').is_some_and(|(name, _)| {
+        let name = name.strip_prefix('#').unwrap_or(name);
+        !name.is_empty() && name.len() < 10 && name.bytes().all(|byte| byte.is_ascii_alphanumeric())
+    })
+}
+
 pub(super) const fn is_in_name(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.')
 }
@@ -285,7 +347,7 @@ fn is_as_it_starts(kind: &Kind, value: &Json) -> bool {
         Kind::Select(choices) => choices.first().is_some_and(|first| value == first.as_str()),
         Kind::EntryType => value == "post",
         Kind::Image => value == NO_PICTURE,
-        Kind::Number { .. } | Kind::Video => false,
+        Kind::Number { .. } | Kind::Amount { .. } | Kind::Video => false,
     }
 }
 

@@ -10,6 +10,7 @@
 //! | `endpoints` | the one list of what the API can do. Routes and documentation both come from it |
 //! | `perform` | reads a request, calls the operation, and gives its result |
 //! | `pictures` | the same for the library of pictures, where files go in and out |
+//! | `fonts` | the same for the site's own fonts |
 //! | `types`, `pointing` | content types, and what a field can point at |
 //! | `plugins` | what plugins have in the API |
 //! | `answer` | errors as answers |
@@ -21,6 +22,7 @@ pub(crate) mod answer;
 mod callers;
 mod document;
 mod endpoints;
+pub(crate) mod fonts;
 mod host;
 pub(crate) mod icons;
 pub(crate) mod menus;
@@ -46,7 +48,9 @@ use crate::media::{Uploads, patience};
 pub(crate) use answer::{describe, log};
 pub use callers::{Callers, SignedInOrConnected};
 pub use document::document;
-pub use endpoints::{ENDPOINTS, Endpoint, Method, OnIcons, OnMenus, OnPictures, OnTypes, Operation, Parameter};
+pub use endpoints::{
+    ENDPOINTS, Endpoint, Method, OnFonts, OnIcons, OnMenus, OnPictures, OnTypes, Operation, Parameter,
+};
 pub use host::ServerHost;
 pub(crate) use perform::{front_page_change, search_changes};
 pub(crate) use pointing::MOST_POINTED;
@@ -81,7 +85,11 @@ fn endpoints(route: &mut Router) {
                                 host: Inject<ServerHost>,
                                 uploads: Inject<Uploads>,
                                 request: RawRequest| async move {
-                pictures::receive(endpoint, &*callers, host.into(), &uploads.into(), request).await
+                let (host, uploads): (Arc<ServerHost>, Arc<Uploads>) = (host.into(), uploads.into());
+                match endpoint.operation {
+                    Operation::Fonts(_) => fonts::receive(endpoint, &*callers, &host, &uploads, request).await,
+                    _ => pictures::receive(endpoint, &*callers, host, &uploads, request).await,
+                }
             };
             // It counts for itself, so that whoever sends too much is told so, and in the right words.
             let added = route.post(&path, handler);

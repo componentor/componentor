@@ -153,7 +153,7 @@ export class Links {
     this.dialog.showModal();
     address.select();
     this.leads.show(address.value);
-    this.leads.look('');
+    this.leads.offer();
   }
 
   link(href, words) {

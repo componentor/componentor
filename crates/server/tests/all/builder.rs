@@ -337,7 +337,15 @@ async fn the_design_is_for_those_who_run_the_site(app: Application) {
     let (status, _) = ben.try_api("/design", change.clone()).await;
     assert_eq!(status, 403);
     let design = ann.api("/design", change.clone()).await;
-    assert_eq!(see(&design), (json!("3rem"), json!(["use_design", "change_design"])));
+    let all = json!([
+        "use_design",
+        "change_design",
+        "write_css",
+        "change_site_css",
+        "add_font",
+        "delete_font"
+    ]);
+    assert_eq!(see(&design), (json!("3rem"), all));
     // Somebody was first, and what isn't a length is no room.
     let (status, late) = ann.try_api("/design", change).await;
     assert_eq!((status, &late["error"]["code"]), (409, &json!("read_again")), "{late}");
@@ -431,7 +439,7 @@ fn the_texts_of_elements_are_what_fluent_says() {
             }
         }
     }
-    assert_eq!(compared, 92);
+    assert_eq!(compared, 112);
 }
 
 #[laravel::test]

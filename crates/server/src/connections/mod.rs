@@ -59,6 +59,7 @@ pub struct Connection {
     may_create_types: bool,
     may_upload: bool,
     may_change_templates: bool,
+    may_write_css: bool,
     may_use_plugins: bool,
     may_publish: bool,
     /// It opens the API, and not the MCP server.
@@ -83,6 +84,7 @@ impl Connection {
             types: self.may_create_types,
             upload: self.may_upload,
             templates: self.may_change_templates,
+            css: self.may_write_css,
             plugins: self.may_use_plugins,
             publish: self.may_publish,
         }
@@ -170,6 +172,7 @@ pub async fn agree(by: By, agreement: Agreement<'_>) -> laravel::Result<Agreed> 
                 may_create_types: may.types,
                 may_upload: may.upload,
                 may_change_templates: may.templates,
+                may_write_css: may.css,
                 may_use_plugins: may.plugins,
                 may_publish: may.publish,
                 is_for_api: agreement.door == Door::Api,
@@ -262,6 +265,7 @@ pub async fn change(by: By, id: Uuid, may: Permissions) -> laravel::Result<bool>
                 may_create_types: may.types,
                 may_upload: may.upload,
                 may_change_templates: may.templates,
+                may_write_css: may.css,
                 may_use_plugins: may.plugins,
                 may_publish: may.publish,
             })

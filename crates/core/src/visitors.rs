@@ -556,6 +556,15 @@ impl<'a, S: Storage> Visitors<'a, S> {
         Ok(found.into_iter().next().flatten())
     }
 
+    /// The address of each of these, as [`address`](Self::address) gives it. It takes as many questions as one that is as deep.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when storage fails.
+    pub async fn addresses_of<'p>(&self, posts: impl IntoIterator<Item = &'p Post>) -> Result<Vec<Option<String>>> {
+        self.addresses(posts.into_iter().map(Spot::from).collect()).await
+    }
+
     /// The address of each, as [`address`](Self::address) gives it.
     async fn addresses(&self, spots: Vec<Spot>) -> Result<Vec<Option<String>>> {
         let fronts: Vec<_> = spots
@@ -876,7 +885,7 @@ impl<'a, S: Storage> Visitors<'a, S> {
         }
         let main = main_picture(&shown.post.fields).map(|placed| placed.id);
         let shared = picture_in(&shown.post.fields, SEARCH_PICTURE).map(|placed| placed.id);
-        let shown_there = shown.page.pictures().map(|placed| placed.id);
+        let shown_there = shown.page.picture_ids();
         let used: Vec<_> = shown_there.chain(main).chain(shared).collect();
         shown.pictures = media::with_ids(self.storage, used).await?;
         shown.icons = icon_set::shown_with(self.storage, shown.page.own_icons()).await?;

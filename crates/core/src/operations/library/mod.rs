@@ -40,7 +40,7 @@ pub use view::{EarlierView, PictureCalled, PictureDetails, PictureView};
 use super::Host;
 use crate::access::{Access, Action, Caller, PictureSubject};
 use crate::content::media::EarlierFile;
-use crate::content::{Picture, all};
+use crate::content::{Picture, all, design};
 use crate::ports::{Clock, Storage};
 use crate::record::{Kind, Record, Scalar};
 use crate::{Actor, ChangeSet, ChangeSetBuilder, Error, Guard, Id, Query, Result, Timestamp};
@@ -146,6 +146,8 @@ impl<'a, S: Storage, H: Host> Library<'a, S, H> {
     ) -> Result<PictureView> {
         let mut builder = self.builder(access.actor(), [&before.record])?;
         builder.does(after.id, action);
+        // Its own values have nothing but its video, and no definitions of their own.
+        builder.fields_are_checked(Kind::Media, after.id);
         builder.update(&before.record, after.write_into(before.record.clone()))?;
         for guard in guards {
             builder.require(guard)?;
@@ -179,4 +181,11 @@ impl<'a, S: Storage, H: Host> Library<'a, S, H> {
     fn now(&self) -> Timestamp {
         Clock::now(self.host)
     }
+}
+
+/// Whether the CSS of the site has any of these pictures.
+async fn is_in_design<S: Storage>(storage: &S, pictures: &[Id]) -> Result<bool> {
+    let (design, _) = design::load(storage).await?;
+    let there = design.pictures();
+    Ok(pictures.iter().any(|picture| there.contains(picture)))
 }

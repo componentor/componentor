@@ -135,8 +135,8 @@ impl Elements {
         // This never changes. What a site has is this or a set made from it.
         static BUILT_IN: LazyLock<Elements> = LazyLock::new(|| {
             let folders = folders! {
-                "section" styled, "container" styled, "grid" styled, "spacer" styled, "divider" styled,
-                "heading" plain, "paragraph" plain, "list" plain, "list-item" plain, "quote" plain,
+                "section" styled, "container" styled, "grid" styled, "carousel" styled, "accordion" styled, "accordion-item" styled, "spacer" styled, "divider" styled, "css" plain,
+                "heading" plain, "paragraph" plain, "list" plain, "list-item" plain, "quote" plain, "counter" styled,
                 "button" styled, "link" styled, "icon" styled, "picture" plain, "video" styled, "logo" styled, "menu" styled,
                 "progress" styled, "entries" styled, "rows" styled, "formatted" styled, "content" styled, "languages" styled,
             };

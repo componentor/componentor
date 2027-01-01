@@ -59,7 +59,7 @@ export class Add {
     this.search.addEventListener('keydown', (event) => {
       if (event.key !== 'Enter') return;
       event.preventDefault();
-      if (this.search.value.trim()) this.place.querySelector('button:not([hidden])')?.click();
+      this.best()?.click();
     });
     this.place.addEventListener('click', ({ target }) => {
       const tile = target.closest('button');
@@ -74,7 +74,7 @@ export class Add {
   fill() {
     const { catalog, part } = this;
     /** The content is only in what is around one, and a page is in its languages by itself. */
-    const isHere = (type) => (type !== 'core/content' || part === 'single') && (type !== 'core/languages' || Boolean(part));
+    const isHere = (type) => (type !== 'core/css' || catalog.mayWriteCss) && (type !== 'core/content' || part === 'single') && (type !== 'core/languages' || Boolean(part));
     // What a header and a footer are for comes first there.
     const isFirst = ({ name }) => Number(this.isPart && name === 'site');
     const groups = catalog.groups.toSorted((one, other) => isFirst(other) - isFirst(one)).map(({ name, label }) => {
@@ -148,6 +148,17 @@ export class Add {
       count += here;
     }
     this.none.hidden = count > 0;
+  }
+
+  /** What somebody most likely means: what is called just that comes before what only tells about it. */
+  best() {
+    const wanted = this.search.value.trim().toLocaleLowerCase();
+    if (!wanted) return null;
+    const far = (tile) => {
+      const name = tile.textContent.trim().toLocaleLowerCase();
+      return [name === wanted, name.startsWith(wanted), name.includes(wanted), true].indexOf(true);
+    };
+    return [...this.place.querySelectorAll('button:not([hidden])')].toSorted((one, other) => far(one) - far(other))[0];
   }
 
   begin() {

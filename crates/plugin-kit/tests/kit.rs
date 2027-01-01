@@ -115,6 +115,13 @@ fn a_package_has_what_belongs_to_it() {
     kit.env(key::VARIABLE, place.path().join("key"))
         .env("CARGO_TARGET_DIR", target)
         .env("CARGO_NET_OFFLINE", "true");
+    // The tool that counts which lines are run puts itself around the compiler, which is wrong for WebAssembly.
+    for (name, _) in std::env::vars_os() {
+        let text = name.to_string_lossy();
+        if text.contains("WRAPPER") || text.contains("LLVM") {
+            kit.env_remove(&name);
+        }
+    }
     let words = said(&kit.output().unwrap());
     assert!(words.contains("notes-1.0.0.tar.gz is ready"), "{words}");
     let archive = std::fs::File::open(folder.join("notes-1.0.0.tar.gz")).unwrap();

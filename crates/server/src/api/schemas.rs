@@ -2,6 +2,7 @@
 //! every answer they get against these.
 
 mod design;
+mod fonts;
 mod front_page;
 mod icons;
 mod menus;
@@ -101,14 +102,22 @@ fn picture() -> Json {
 }
 
 fn copies() -> Json {
-    let kinds = json!({ "type": "string", "enum": ["still", "first_frame", "moving", "drawing"] });
-    list(&object(&[
+    list(&copy(&["still", "first_frame", "moving", "drawing"]))
+}
+
+/// The video that a picture has.
+fn film() -> Json {
+    copy(&["film"])
+}
+
+fn copy(kinds: &[&str]) -> Json {
+    object(&[
         ("address", about(text(), "Where it is. It never changes its content.")),
-        ("kind", kinds),
+        ("kind", json!({ "type": "string", "enum": kinds })),
         ("width", whole()),
         ("height", whole()),
         ("bytes", whole()),
-    ]))
+    ])
 }
 
 /// The pictures of an entry, for whoever shows it.
@@ -126,13 +135,14 @@ fn pictures_used() -> Json {
             ("width?", whole()),
             ("height?", whole()),
             ("copies?", about(copies(), "From small to large, when it's there.")),
+            ("film?", about(film(), "Its video, when it has one.")),
             ("name?", about(text(), "For those who may see the working copy.")),
         ])),
         "The pictures on the page and in the image fields, as they are now.",
     )
 }
 
-/// What uses a picture, or an icon.
+/// What uses a picture, an icon or a font.
 fn uses() -> Json {
     object(&[
         (
@@ -153,6 +163,14 @@ fn uses() -> Json {
             about(
                 list(&object(&[("id", text()), ("name", text())])),
                 "The menus with it, for whoever may see menus.",
+            ),
+        ),
+        (
+            "design",
+            about(
+                list(&text()),
+                "The parts of the design with it: a token such as `font.heading`, a named style such as `styles.quiet`, or \
+                 `css` for the CSS of the site.",
             ),
         ),
         (
@@ -207,6 +225,10 @@ fn picture_file() -> Json {
             ),
         ),
         ("copies", about(copies(), "From small to large.")),
+        (
+            "film",
+            json!({ "oneOf": [film(), { "type": "null" }], "description": "The video that it's the still picture of, for `backVideo`." }),
+        ),
     ])
 }
 
@@ -382,7 +404,7 @@ pub fn schemas(elements: &Elements) -> Json {
             json!({ "type": "string", "enum": [
                 "signed_out", "not_json", "not_a_file", "not_found", "refused", "overtaken", "read_again", "busy", "taken", "fields", "invalid", "stopped",
                 "needs_title", "above_unpublished", "in_trash",
-                "too_much", "no_place", "no_room", "disk_full", "paused", "broken", "picture", "failed",
+                "too_much", "no_place", "no_room", "disk_full", "paused", "broken", "picture", "font", "failed",
             ] }),
         ),
         (
@@ -443,6 +465,13 @@ pub fn schemas(elements: &Elements) -> Json {
             ),
         ),
         ("picture?", refer("RefusedPicture")),
+        (
+            "font?",
+            about(
+                json!({ "type": "string", "enum": ["not_a_font", "collection", "old", "broken", "empty", "too_large"] }),
+                "Why a file can't be a font, with `font`.",
+            ),
+        ),
         ("version?", text()),
         ("clashes?", list(&refer("Clash"))),
         (
@@ -728,6 +757,7 @@ pub fn schemas(elements: &Elements) -> Json {
             ("used", about(whole(), "How many bytes all pictures take, with their copies, earlier files and the trash.")),
             ("most", about(json!({ "type": ["integer", "null"] }), "How many they may take. `null` without a limit.")),
             ("largest_file", about(whole(), "How many bytes a file can have.")),
+            ("largest_video", about(whole(), "The same for a video.")),
             ("formats", list(&formats())),
             ("pictures", about(whole(), "How many there are outside the trash.")),
             ("without_description", whole()),
@@ -765,6 +795,7 @@ pub fn schemas(elements: &Elements) -> Json {
         .chain(menus::schemas())
         .chain(types::schemas())
         .chain(icons::schemas())
+        .chain(fonts::schemas())
         .chain(front_page::schemas())
         .chain(search::schemas())
     {

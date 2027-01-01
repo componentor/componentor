@@ -180,14 +180,14 @@ export class Marks {
 
   undoneAll(change) {
     this.undone = [];
-    this.editor.querySelector('[data-notice="undone"]')?.remove();
+    this.editor.unsay('undone');
     const notice = this.editor.notice({ kind: 'undone', text: this.editor.say('undone-by-you') });
     const button = this.button('redo', () => {
       notice.remove();
       this.redo({ change });
     });
     notice.querySelector('.buttons').prepend(button);
-    button.focus();
+    this.editor.rearrange(() => button.focus());
   }
 
   refused(status, body) {
@@ -198,7 +198,7 @@ export class Marks {
     }
     // Someone changed the same thing since. Nothing was done, and what is there now is shown.
     const [clash] = body?.error?.clashes ?? [];
-    editor.querySelector('[data-notice="clash"]')?.remove();
+    editor.unsay('clash');
     editor.notice({
       kind: 'clash',
       title: editor.say(status === 409 ? 'mark-clash-title' : 'not-saved'),

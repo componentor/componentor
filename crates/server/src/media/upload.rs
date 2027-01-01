@@ -19,7 +19,7 @@ use componentor_core::files::FileKey;
 use componentor_core::operations::Library;
 use componentor_core::operations::library::{Incoming, Saved};
 use componentor_core::ports::{Clock as _, Files as _, Storage as _};
-use componentor_core::{Error, Timestamp};
+use componentor_core::{Error, Id, Timestamp};
 use componentor_pictures::{CopyKind, Format, Hidden, LeftOut, Made, Refused};
 use futures_util::{Stream, StreamExt as _};
 use laravel::axum::body::Bytes;
@@ -195,7 +195,7 @@ impl Upload {
         }
         let place = place().ok_or(Wrong::NoPlace)?;
         not_paused(&place)?;
-        let most = settings.largest();
+        let most = largest(settings, &incoming);
         let promise = place.promise(files.folder()?, bytes.unwrap_or(0).min(most));
         let promise = promise.map_err(|Full| Wrong::DiskFull)?;
         let key = FileKey::generate(&*host)?;
@@ -235,7 +235,7 @@ impl Upload {
         S: Stream<Item = Result<Bytes, E>> + Send + 'static,
         E: Into<laravel::Error> + Send + 'static,
     {
-        let most = self.settings.largest();
+        let most = largest(&self.settings, &self.incoming);
         let arriving = Arc::new(Mutex::new(Arriving {
             promise: Some(Arc::clone(&self.promise)),
             ..Arriving::default()
@@ -278,6 +278,14 @@ impl Upload {
 
     fn library(&self) -> Library<'_, Counted, ServerHost> {
         Library::new(&self.storage, &*self.host)
+    }
+}
+
+/// How large a file for this can be.
+fn largest(settings: &Pictures, incoming: &Incoming) -> u64 {
+    match incoming {
+        Incoming::Film(_) => settings.largest_video(),
+        Incoming::New(_) | Incoming::For(_) => settings.largest(),
     }
 }
 
@@ -346,6 +354,9 @@ impl Received {
     /// when the server fails.
     pub async fn finish(self, steps: &watch::Sender<Step>) -> Result<Done, Wrong> {
         let upload = &self.upload;
+        if let Incoming::Film(id) = upload.incoming {
+            return self.finish_film(id, steps).await;
+        }
         let known = upload.library();
         let caller = who_asks_now(&upload.caller).await?;
         let known = known.save_known(&caller, &upload.incoming, &self.hash).await?;
@@ -401,6 +412,41 @@ impl Received {
         Ok(Done { saved, left_out })
     }
 
+    /// A video lies beside the picture that has it, so it lives and dies with that. What was sent has a key of its own, which
+    /// nobody keeps.
+    async fn finish_film(&self, id: Id, steps: &watch::Sender<Step>) -> Result<Done, Wrong> {
+        let upload = &self.upload;
+        let mut ticket = upload.place.wait();
+        ticket
+            .turn(|ahead| {
+                steps.send_replace(Step::InLine(ahead));
+            })
+            .await?;
+        steps.send_replace(Step::Making);
+        let most = upload.settings.largest_video();
+        let file = upload.files.read(&upload.key.file(ORIGINAL)?, most).await?;
+        let work = laravel::task::spawn_blocking(move || componentor_pictures::video(file));
+        let (file, about) = ticket.work(work).await?.map_err(laravel::Error::from)??;
+        let caller = who_asks_now(&upload.caller).await?;
+        let library = upload.library();
+        let key = library.film_place(&caller, id).await?;
+        let film = media::PictureCopy {
+            // What is under an address never changes, so another video has another name.
+            name: format!("film-{}.mp4", &self.hash[..24]),
+            kind: media::CopyKind::Film,
+            width: about.width,
+            height: about.height,
+            bytes: file.len() as u64,
+        };
+        upload.promise().write(film.bytes);
+        upload.files.keep(&key.file(&film.name)?, file).await?;
+        let view = library.save_film(&caller, id, Some((&key, &film)), upload.room).await?;
+        Ok(Done {
+            saved: Saved { view, already: false },
+            left_out: Vec::new(),
+        })
+    }
+
     fn describe(&self, made: &Made) -> PictureFile {
         let copies = made.copies.iter().map(|copy| media::PictureCopy {
             name: copy.name(),
@@ -432,6 +478,7 @@ impl Received {
             height: made.height,
             hash: self.hash.clone(),
             copies: copies.collect(),
+            film: None,
             hidden: hidden.collect(),
         }
     }

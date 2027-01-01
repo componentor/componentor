@@ -17,6 +17,8 @@
 //! | `level="2"`, `ordered` | A setting. Without a value it's yes. What is left out is as it always starts. |
 //! | `style="gap: space.4; columns: 3"` | Its look on every width. `style.tablet` and `style.phone` are for narrower ones. |
 //! | `motion="seen: fade; each: true"` | How it moves: when it's seen, while somebody scrolls, and when they point at it. |
+//! | `class="card"`, `css="&:hover { … }"` | Names of one's own, and [CSS](crate::css) for this element. |
+//! | `<css>header { … }</css>` | CSS for the whole page. It's as in a file of its own: nothing in it is written another way. |
 //! | `id="k3v9x2m7qa"`, `version="1"` | Which element it is, and in which version. Both can be left out. |
 //! | `<b>`, `<i>`, `<a href="/about">`, `<br>` | Inside a text, such as that of a paragraph. |
 //! | `&amp;` `&lt;` `&gt;` `&quot;` `&nbsp;` `&#8217;` | Characters that would mean something else, or that can't be seen. |
@@ -55,8 +57,15 @@ fn same_order(all: Map<String, Json>) -> String {
     all.to_string()
 }
 
+/// Where an element of a text begins, in bytes, and the CSS in it.
+#[derive(Debug, Clone, Copy, Default)]
+struct Begins {
+    at: usize,
+    css: Option<usize>,
+}
+
 /// Where each element of a text begins.
-type Places = BTreeMap<BlockId, usize>;
+type Places = BTreeMap<BlockId, Begins>;
 
 /// Where an element is in a text: its lines, from 1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -76,7 +76,7 @@ pub(super) async fn perform<S: Storage>(
             return match icons.remove(caller, asked.id()?, also_used).await? {
                 Removed::Gone => Ok(None),
                 Removed::IsUsed(uses) => Err(Error::Invalid(format!(
-                    "it's used: {}. Send `also_used=true` to delete it all the same. Then those places show only the words \
+                    "it's used {}. Send `also_used=true` to delete it all the same. Then those places show only the words \
                      beside it",
                     places(&uses)
                 ))),
@@ -85,16 +85,21 @@ pub(super) async fn perform<S: Storage>(
     }))
 }
 
-/// What uses an icon, in a sentence.
-fn places(uses: &Uses) -> String {
+/// What uses an icon or a font, in a sentence.
+pub(super) fn places(uses: &Uses) -> String {
     let entry = |one: &EntryUse| format!("in the {} {:?} ({})", one.post_type, one.title, one.entry);
     let menu = |(id, name): &(Id, String)| format!("in the menu {name:?} ({id})");
+    let design = |part: &String| match part.as_str() {
+        "css" => "in the CSS of the site".to_owned(),
+        part => format!("in `{part}` of the design"),
+    };
     let others = (uses.others > 0).then(|| format!("in {} more", uses.others));
     let all = uses
         .entries
         .iter()
         .map(entry)
         .chain(uses.menus.iter().map(menu))
+        .chain(uses.design.iter().map(design))
         .chain(others);
     all.collect::<Vec<_>>().join(", ")
 }

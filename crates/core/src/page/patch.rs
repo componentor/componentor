@@ -41,8 +41,8 @@ impl Page {
         let is_same_order = has_same_order(&was.root, &self.root);
         for element in &self.root {
             match was.root.iter().find(|other| other.id == element.id) {
-                Some(other) => compare(other, element, &mut changed),
-                None => changed.push(element),
+                Some(other) => compare(other, element, None, &mut changed),
+                None => changed.push((element, None)),
             }
         }
         // The first picture of a page is fetched before the others. On a screen that shows the page already, none is.
@@ -54,7 +54,7 @@ impl Page {
             order: (!is_same_order).then(|| self.root.iter().map(|element| element.id).collect()),
             changed: changed
                 .into_iter()
-                .map(|element| (element.id, element.to_html(&look)))
+                .map(|(element, around)| (element.id, element.to_html(around, &look)))
                 .collect(),
         })
     }
@@ -74,7 +74,10 @@ fn can_hide_alike(was: &Element, now: &Element) -> bool {
             .all(|(was, now)| (was.id, &was.props) == (now.id, &now.props))
 }
 
-fn compare<'a>(was: &Element, now: &'a Element, changed: &mut Vec<&'a Element>) {
+/// An element to show again, and what it's in: that can say how it looks.
+type Changed<'a> = (&'a Element, Option<&'a Element>);
+
+fn compare<'a>(was: &Element, now: &'a Element, around: Option<&'a Element>, changed: &mut Vec<Changed<'a>>) {
     let is_same_box = (&was.ty, was.version, &was.props, &was.style) == (&now.ty, now.version, &now.props, &now.style)
         && was.slots.len() == now.slots.len()
         && was
@@ -83,18 +86,18 @@ fn compare<'a>(was: &Element, now: &'a Element, changed: &mut Vec<&'a Element>) 
             .zip(&now.slots)
             .all(|((was_name, was), (name, now))| was_name == name && has_same_order(was, now));
     if !is_same_box || (now.ty == SECTION && !can_hide_alike(was, now)) {
-        changed.push(now);
+        changed.push((now, around));
         return;
     }
     if [ENTRIES, ROWS].contains(&now.ty.as_str()) {
         // What is in it is there once for each entry or row.
         if was != now {
-            changed.push(now);
+            changed.push((now, around));
         }
         return;
     }
-    for (was, now) in was.children().zip(now.children()) {
-        compare(was, now, changed);
+    for (was, child) in was.children().zip(now.children()) {
+        compare(was, child, Some(now), changed);
     }
 }
 
@@ -181,6 +184,40 @@ mod tests {
         let found = patch(&was, &now).to_json();
         assert_eq!(found["order"], json!(["dddddddddd", "cccccccccc"]));
         assert_eq!(found["changed"].as_array().unwrap().len(), 1);
+    }
+
+    /// A point has the icon of its list and a part has the heading of its accordion, also when only that one is shown again.
+    #[test]
+    fn what_is_around_an_element_still_says_how_it_looks() {
+        let list = |says: &str| {
+            json!([{
+                "id": "llllllllll", "type": "core/list", "version": 1, "style": { "base": { "bullet": "check" } },
+                "slots": { "default": [{ "id": "pppppppppp", "type": "core/list-item", "version": 1, "props": { "text": says } }] },
+            }])
+        };
+        let accordion = |says: &str| {
+            json!([{
+                "id": "llllllllll", "type": "core/accordion", "version": 1, "props": { "level": 4 },
+                "slots": { "default": [{ "id": "pppppppppp", "type": "core/accordion-item", "version": 1, "props": { "text": says } }] },
+            }])
+        };
+        for (was, now, part) in [
+            (list("Rye"), list("Oats"), "</svg><span data-words>Oats"),
+            (accordion("Rye"), accordion("Oats"), "<h4 class=\"title\"><span>Oats"),
+        ] {
+            let found = patch(&was, &now).changed;
+            assert_eq!((found.len(), found[0].0.as_str()), (1, "pppppppppp"));
+            assert!(found[0].1.contains(part), "{found:?}");
+            let pictures = Pictures::default();
+            let look = Look {
+                ids: true,
+                ..Look::plain(&pictures)
+            };
+            assert!(
+                page(&now).to_html(&look).contains(&found[0].1),
+                "the same as on the whole page"
+            );
+        }
     }
 
     #[test]

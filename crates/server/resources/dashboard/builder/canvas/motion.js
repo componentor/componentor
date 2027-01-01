@@ -4,7 +4,7 @@
 
 const MOVES = '.m-seen, .m-lift, .m-tint, .m-slow, .c-progress';
 /** What one at a time comes into view, as `core/motion/seen.js` has it. */
-const COMING = '.m-seen:not(.m-each, .m-rows), .m-each > *, .m-rows > :is(ul, ol) > *';
+const COMING = '.m-seen:not(.m-each, .m-rows), .m-each > :not([class^="b-"]), .m-rows > :is(ul, ol) > *';
 const isStill = matchMedia('(prefers-reduced-motion: reduce)');
 
 const hasMotion = (element) => !isStill.matches && (element.matches(MOVES) || Boolean(element.querySelector(MOVES)));

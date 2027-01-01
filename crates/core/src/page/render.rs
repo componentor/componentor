@@ -8,15 +8,25 @@ use std::fmt::Write as _;
 
 use serde_json::{Map, Value as Json, json};
 
+use super::behind::Place;
+use super::details;
+use super::element::catalog::WORDS;
 use super::element::template::{Around, EMPTY, Node, Of, Piece, Put, Tag, Test, When};
-use super::element::{About, Definition, HEADING, Kind, LIST_ITEM, LOGO, SECTION, Setting, Video, Wanted, closest};
+use super::element::{
+    ACCORDION, ACCORDION_ITEM, About, CSS, Definition, HEADING, Kind, LIST, LIST_ITEM, LOGO, SECTION, Setting, Video,
+    Wanted, closest,
+};
+use super::extra::{Extra, script_of};
+use super::folding::Folds;
 use super::motion;
 use super::site::{self, MenuWords};
-use super::style::{self, Sheet};
+use super::style::{self, Said, Screens, Sheet, add};
 use super::text::{Mark, MarkKind, Text};
+use super::turning::{self, SlideWords};
 use super::value::{Scope, Values};
 use super::{BlockId, Element, Fetch, Look, Page, Placed, picture_html};
 use crate::Id;
+use crate::content::media::CopyKind;
 use crate::icons::{self, Icon};
 
 /// The most characters of a text in an outline.
@@ -36,8 +46,12 @@ pub struct Rendered {
     pub outside: Vec<String>,
     /// Whether there's a form that somebody can send.
     pub has_forms: bool,
+    /// Whether there's a video of the site's own.
+    pub has_films: bool,
     /// The script that something on it needs, for a tag of its own. Empty when nothing does.
-    pub script: &'static str,
+    pub script: String,
+    /// The names in CSS that somebody wrote that can be those of fonts, in lowercase.
+    pub families: BTreeSet<String>,
     /// What plugins are asked for, each thing once. Whoever can ask them does, and renders it again with the answers.
     pub wanted: Vec<Wanted>,
 }
@@ -97,9 +111,12 @@ impl Rendered {
 }
 
 impl Element {
-    /// This element by itself, as it is on a page. Its CSS is that of the page.
-    pub(super) fn to_html(&self, look: &Look<'_>) -> String {
+    /// This element by itself, as it is on a page, in `around` if it's in something there. Its CSS is that of the page.
+    pub(super) fn to_html(&self, around: Option<&Self>, look: &Look<'_>) -> String {
         let mut writing = Writing::new(*look);
+        if let Some(around) = around {
+            writing.stand_in(around);
+        }
         writing.render(self, None);
         writing.html
     }
@@ -110,39 +127,68 @@ impl Element {
 #[derive(Debug, Default)]
 pub struct Together<'a> {
     sheet: Sheet<'a>,
+    screens: Screens,
     outside: BTreeSet<&'a str>,
     has_forms: bool,
-    /// Whether something waits to be seen. Not where somebody builds: there all of it is seen, and a button shows what moves.
-    waits: bool,
+    has_films: bool,
+    /// The parts of the script that are needed. Not where somebody builds: there all of it is seen and stands still, and a button
+    /// shows what moves.
+    scripts: BTreeSet<Extra>,
     wanted: BTreeMap<String, Wanted>,
+    /// The fonts of the site's own that elements have.
+    fonts: BTreeSet<String>,
+    /// Whether somebody builds one of the pages.
+    is_built: bool,
 }
 
 impl<'a> Together<'a> {
+    /// Pages of which somebody builds one, which is the one with ids. What somebody wrote as CSS for that page isn't in this: it
+    /// can be another one in a moment, so whoever shows it there gets it with the page.
+    #[must_use]
+    pub fn being_built() -> Self {
+        Self {
+            is_built: true,
+            ..Self::default()
+        }
+    }
+
     /// The HTML of one more page.
     #[must_use]
     pub fn add(&mut self, page: &'a Page, look: Look<'a>) -> String {
         let mut writing = Writing::new(look);
         writing.sheet = std::mem::take(&mut self.sheet);
-        for element in &page.root {
+        let is_of_built = self.is_built && look.ids;
+        let is_left_out = |element: &Element| is_of_built && element.ty == CSS;
+        for element in page.root.iter().filter(|element| !is_left_out(element)) {
             writing.render(element, None);
         }
-        self.waits |= writing.sheet.waits() && !look.ids;
+        if !look.ids {
+            self.scripts.extend(writing.sheet.extras());
+        }
         self.has_forms |= writing.has_forms;
+        self.has_films |= writing.has_films;
         self.wanted.extend(writing.wanted);
         self.outside.extend(writing.outside);
         self.sheet = writing.sheet;
+        self.screens = look.styles.screens();
+        // Those that the elements have chosen, as CSS calls them.
+        let tokens = page.own_tokens().into_iter().filter(|token| token.starts_with("font."));
+        self.fonts
+            .extend(tokens.map(|token| format!("--{}", token.replacen('.', "-", 1))));
         writing.html
     }
 
     /// What they share.
     #[must_use]
-    pub fn finish(self) -> Rendered {
+    pub fn finish(mut self) -> Rendered {
         Rendered {
+            families: self.sheet.families().into_iter().chain(self.fonts).collect(),
             html: String::new(),
-            script: if self.waits { &motion::SCRIPT } else { "" },
-            css: self.sheet.finish(),
+            script: script_of(&self.scripts),
+            css: self.sheet.finish(self.screens),
             outside: self.outside.into_iter().map(str::to_owned).collect(),
             has_forms: self.has_forms,
+            has_films: self.has_films,
             wanted: self.wanted.into_values().collect(),
         }
     }
@@ -281,11 +327,24 @@ struct Writing<'a> {
     language: usize,
     /// Whether the next picture is fetched at once.
     at_once: bool,
+    /// The icon before each point of the list that is being written.
+    bullet: Option<Icon<'a>>,
+    /// The accordion whose parts are being written.
+    folds: Option<Folds<'a>>,
+    /// Whether something had a picture behind it.
+    has_behind: bool,
+    has_films: bool,
     has_forms: bool,
     /// By their keys.
     wanted: BTreeMap<String, Wanted>,
     /// Whether what is written now is in a form. There's no form in a form.
     is_in_form: bool,
+}
+
+/// What was said for the elements around the one that is being written.
+enum OfAround<'a> {
+    Bullet(Option<Icon<'a>>),
+    Folds(Option<Folds<'a>>),
 }
 
 /// An element with what its template needs to know about it.
@@ -339,6 +398,10 @@ impl<'a> Writing<'a> {
             look,
             language: closest(look.language),
             at_once: look.first_at_once,
+            bullet: None,
+            folds: None,
+            has_behind: false,
+            has_films: false,
             has_forms: false,
             wanted: BTreeMap::new(),
             is_in_form: false,
@@ -346,6 +409,13 @@ impl<'a> Writing<'a> {
     }
 
     fn render(&mut self, element: &'a Element, parent: Option<BlockId>) {
+        if element.ty == CSS {
+            let pictures = self.look.pictures;
+            if let Some(text) = element.css().filter(|_| element.is_known()) {
+                self.sheet.of_page(text, &|id| pictures.address(id));
+            }
+            return;
+        }
         if element.ty != SECTION {
             return self.write(element, parent);
         }
@@ -425,10 +495,64 @@ impl<'a> Writing<'a> {
                     given,
                     item: &Json::Null,
                 };
+                let around = self.go_in(subject);
                 self.nodes(&definition.template.0, subject);
+                self.go_out(around);
             }
             // Of an element that the site doesn't have, visitors see what is inside.
             None => self.inside(element),
+        }
+    }
+
+    /// What is said for all that is in an element and is another thing in one inside it. It's apart, and in a box, so that a deep
+    /// page takes less of the stack.
+    #[inline(never)]
+    fn go_in(&mut self, subject: Subject<'a, '_>) -> Option<Box<OfAround<'a>>> {
+        Some(Box::new(match subject.element.ty.as_str() {
+            // A list in a list has its own points, or the usual ones.
+            LIST => OfAround::Bullet(self.bullet.take()),
+            // And an accordion in an accordion says itself how it opens.
+            ACCORDION => {
+                let icons = [self.icon("icon", subject), self.icon("icon-open", subject)];
+                let folds = Folds::new(subject.props, self.key(subject.element), icons);
+                OfAround::Folds(self.folds.replace(folds))
+            }
+            _ => return None,
+        }))
+    }
+
+    /// Go on as if this element was being written, for something in it that is written alone.
+    fn stand_in(&mut self, element: &'a Element) {
+        let Some(definition) = element.definition() else {
+            return;
+        };
+        let filled = element.filled(definition, self.scope, self.look.site);
+        self.go_in(Subject {
+            element,
+            definition,
+            props: &filled.props,
+            parent: None,
+            given: &Json::Null,
+            item: &Json::Null,
+        });
+        if element.ty == LIST {
+            let (style, look) = (&element.style, &self.look);
+            let named = look.styles.look_of(style.get(style::NAMED), &element.ty);
+            let said = Said {
+                definition,
+                style,
+                named,
+            };
+            self.bullet = details::bullet(said, look);
+        }
+    }
+
+    #[inline(never)]
+    fn go_out(&mut self, around: Option<Box<OfAround<'a>>>) {
+        match around.map(|around| *around) {
+            Some(OfAround::Bullet(bullet)) => self.bullet = bullet,
+            Some(OfAround::Folds(folds)) => self.folds = folds,
+            None => {}
         }
     }
 
@@ -506,6 +630,22 @@ impl<'a> Writing<'a> {
         }
         (self.turn, self.is_listed) = (None, false);
         (self.scope, self.look.stop) = around;
+    }
+
+    #[inline(never)]
+    fn slides(&mut self, subject: Subject<'a, '_>) {
+        let words = SlideWords {
+            slide: self.own_words("slide", subject),
+            back: self.own_words("back", subject),
+            on: self.own_words("on", subject),
+            halt: self.own_words("halt", subject),
+        };
+        self.sheet.extra(Extra::Carousel);
+        turning::write_track(subject.props, &words, &mut self.html);
+        self.inside(subject.element);
+        self.html.push_str("</div>");
+        let slides = self.look.ids.then(|| subject.element.children().count());
+        turning::write_turns(subject.props, &words, slides, &mut self.html);
     }
 
     /// Whoever builds is told why visitors don't see what is here.
@@ -642,6 +782,17 @@ impl<'a> Writing<'a> {
                     self.html.push_str("</p>");
                 }
             },
+            Around::Fold => {
+                if let Some(folds) = &self.folds {
+                    folds.write_heading(self.look.ids, subject.words("text"), subject.element.id, &mut self.html);
+                }
+            }
+            Around::Counted => {
+                if turning::write_number(subject.props, self.look.language, &mut self.html) {
+                    self.sheet.extra(Extra::Counter);
+                }
+            }
+            Around::Slides => self.slides(subject),
             Around::Languages => {
                 self.html.push_str("<ul>");
                 for link in &self.look.given.languages {
@@ -705,6 +856,8 @@ impl<'a> Writing<'a> {
         let is_form = tag.to.is_some() && !self.is_in_form;
         self.html.push_str(match tag.to {
             Some(_) if !is_form => "div",
+            // Where somebody builds, everything is open, and a key or a press that belongs to a text closes nothing.
+            _ if tag.is_root && self.look.ids && subject.element.ty == ACCORDION_ITEM => "div",
             _ => &tag.name,
         });
         if let Some(number) = &tag.number {
@@ -727,17 +880,53 @@ impl<'a> Writing<'a> {
             }
             classes.push_str(&own);
         }
+        let mut behind = None;
         if tag.is_root {
             let style = &subject.element.style;
             let named = self.look.styles.look_of(style.get(style::NAMED), &subject.element.ty);
+            let said = Said {
+                definition: subject.definition,
+                style,
+                named,
+            };
+            behind = self.behind(subject, said);
+            if behind.is_some() {
+                add("b-on", &mut classes);
+            }
+            if subject.definition.setting("picture").is_some() {
+                details::reach(said, &mut self.sheet, &mut classes);
+                if said.has("width") && self.is_drawing(subject) {
+                    self.sheet.extra(Extra::Sized);
+                    add("p-sized", &mut classes);
+                }
+                if said.has("imageHeight") {
+                    self.sheet.extra(Extra::Sized);
+                    add(
+                        if said.has("ratio") { "p-high" } else { "p-high is-whole" },
+                        &mut classes,
+                    );
+                }
+            }
+            if subject.element.ty == LIST {
+                self.bullet = details::bullet(said, &self.look);
+                if self.bullet.is_some() {
+                    self.sheet.extra(Extra::Bullets);
+                    add("l-own", &mut classes);
+                }
+            }
             self.sheet.style(subject.definition, style, named, &mut classes);
             self.sheet.motion(subject.definition, style, &mut classes);
+            let pictures = self.look.pictures;
+            let address_of = |id| pictures.address(id);
+            self.sheet
+                .written(style, subject.element.css(), &address_of, &mut classes);
             if let Some(entry) = self.grows(subject.element) {
                 self.sheet.grow(entry, &mut classes);
             }
         }
         if !classes.is_empty() {
-            // The class of the element, the ones in its template and the hashes of its style: nobody writes them freely.
+            // The class of the element, the ones in its template and the hashes of its style: nobody writes them freely. Their own names
+            // have been looked through.
             let _ = write!(self.html, " class=\"{classes}\"");
         }
         for (name, value) in tag.attributes.iter().filter(|(name, _)| name != "class") {
@@ -762,8 +951,50 @@ impl<'a> Writing<'a> {
             let _ = write!(self.html, "/{}\"", subject.element.id);
             self.has_forms = true;
         }
+        if let Some(folds) = self
+            .folds
+            .as_mut()
+            .filter(|_| tag.is_root && subject.element.ty == ACCORDION_ITEM)
+        {
+            folds.write_state(self.look.ids, &mut self.html);
+        }
+        // A list without its usual points is no list for some screen readers, unless it says so.
+        let has_bullets = tag.is_root && self.bullet.is_some();
+        if has_bullets && subject.element.ty == LIST {
+            self.html.push_str(" role=\"list\"");
+        }
         self.html.push('>');
+        self.html.push_str(&behind.unwrap_or_default());
+        if let Some(icon) = self
+            .bullet
+            .as_ref()
+            .filter(|_| has_bullets && subject.element.ty == LIST_ITEM)
+        {
+            self.html
+                .push_str(&icon.html(&format!("i-{}", subject.element.id), "icon"));
+        }
         (name, is_form)
+    }
+
+    /// Whether its picture is a drawing.
+    fn is_drawing(&self, subject: Subject<'a, '_>) -> bool {
+        let file = subject.picture().and_then(|placed| self.look.pictures.file(placed.id));
+        file.is_some_and(|file| file.copies.iter().any(|copy| copy.kind == CopyKind::Drawing))
+    }
+
+    /// What is behind what is inside it, as HTML.
+    fn behind(&mut self, subject: Subject<'a, '_>, said: Said<'a>) -> Option<String> {
+        let place = Place {
+            said,
+            at_once: self.at_once && !self.has_behind,
+            key: &self.key(subject.element),
+            words: ["behind-show", "behind-from"].map(|name| WORDS[self.language].get(name).unwrap_or_default()),
+        };
+        let behind = place.behind(&self.look, &mut self.sheet)?;
+        self.has_behind = true;
+        self.outside.extend(behind.outside);
+        self.has_films |= behind.is_own && !self.look.ids;
+        Some(behind.html)
     }
 
     /// The entry whose picture this is, when it grows into the one on another page.
@@ -838,63 +1069,90 @@ impl<'a> Writing<'a> {
             }
             Put::Cover(_) | Put::SiteHome | Put::Id | Put::ParentId => {}
             Put::SiteName => escape_all(&self.look.site.name, &mut self.html),
-            Put::Setting(name) => match subject.definition.setting(name).map(|setting| &setting.kind) {
-                Some(Kind::RichText) => {
-                    if let Ok(text) = Text::from_props(subject.props) {
-                        // The title of an entry in a list leads to it, and that of one in a field.
-                        let listed = self.listed().and_then(Values::link);
-                        let listed = listed.filter(|_| subject.element.shows_title());
-                        let row = self.scope.row.and_then(Values::row_link);
-                        let link = listed.or(row.filter(|_| subject.element.shows_row_title()));
-                        if let Some(link) = link {
-                            self.html.push_str("<a class=\"goes\" href=\"");
-                            escape_all(link, &mut self.html);
-                            self.html.push_str("\">");
-                        }
-                        write_text(&text, &mut self.html);
-                        if link.is_some() {
-                            self.html.push_str("</a>");
-                        }
+            Put::Setting(name) => self.setting(name, subject),
+        }
+    }
+
+    /// What a setting says. It's apart from [`put`](Self::put), which a deep page goes through once for each level, so that such a
+    /// page takes less of the stack. The same goes for [`slides`](Self::slides).
+    #[inline(never)]
+    fn setting(&mut self, name: &str, subject: Subject<'a, '_>) {
+        match subject.definition.setting(name).map(|setting| &setting.kind) {
+            Some(Kind::RichText) => {
+                if let Ok(text) = Text::from_props(subject.props) {
+                    // The title of an entry in a list leads to it, and that of one in a field.
+                    let listed = self.listed().and_then(Values::link);
+                    let listed = listed.filter(|_| subject.element.shows_title());
+                    let row = self.scope.row.and_then(Values::row_link);
+                    let link = listed.or(row.filter(|_| subject.element.shows_row_title()));
+                    if let Some(link) = link {
+                        self.html.push_str("<a class=\"goes\" href=\"");
+                        escape_all(link, &mut self.html);
+                        self.html.push_str("\">");
+                    }
+                    // Where a page is built, the words are apart from the icon before them.
+                    let is_apart = self.look.ids && self.bullet.is_some() && subject.element.ty == LIST_ITEM;
+                    self.html.push_str(if is_apart { "<span data-words>" } else { "" });
+                    write_text(&text, &mut self.html);
+                    self.html.push_str(if is_apart { "</span>" } else { "" });
+                    if link.is_some() {
+                        self.html.push_str("</a>");
                     }
                 }
-                Some(Kind::Image) => {
-                    let key = self.key(subject.element);
-                    let is_slow = motion::is_slow(subject.definition, &subject.element.style);
-                    if is_slow {
-                        self.html.push_str("<div class=\"m-frame\">");
-                    }
-                    match subject.picture() {
-                        // It's small, on every page, and in a link, where nothing can be stopped.
-                        Some(placed) if subject.element.ty == LOGO => {
-                            let look = Look {
-                                sizes: ["12rem"; 2],
-                                stop: None,
-                                ..self.look
-                            };
-                            self.html.push_str(&picture_html(&placed, &look, &key, Fetch::WithPage));
-                        }
-                        Some(placed) => {
-                            let fetch = if self.at_once { Fetch::First } else { Fetch::Near };
-                            self.html.push_str(&picture_html(&placed, &self.look, &key, fetch));
-                            self.at_once &= self.look.pictures.file(placed.id).is_none();
-                        }
-                        None => {}
-                    }
-                    if is_slow {
-                        self.html.push_str("</div>");
-                    }
+            }
+            Some(Kind::Image) => {
+                let key = self.key(subject.element);
+                let is_slow = motion::is_slow(subject.definition, &subject.element.style);
+                if is_slow {
+                    self.html.push_str("<div class=\"m-frame\">");
                 }
-                Some(Kind::Icon) => {
-                    // Of one that is gone there's nothing. The template says what to show then.
-                    if let Some(icon) = self.icon(name, subject) {
-                        // Each place has names of its own inside the drawing.
-                        self.html
-                            .push_str(&icon.html(&format!("i-{}", subject.element.id), "icon"));
+                match subject.picture() {
+                    // It's small, on every page, and in a link, where nothing can be stopped.
+                    Some(placed) if subject.element.ty == LOGO => {
+                        let look = Look {
+                            sizes: ["12rem"; 2],
+                            stop: None,
+                            ..self.look
+                        };
+                        self.html.push_str(&picture_html(&placed, &look, &key, Fetch::WithPage));
                     }
+                    Some(placed) => {
+                        let fetch = if self.at_once { Fetch::First } else { Fetch::Near };
+                        let style = &subject.element.style;
+                        let named = self.look.styles.look_of(style.get(style::NAMED), &subject.element.ty);
+                        let usual = self.look.sizes[usize::from(placed.wide)];
+                        let sizes = details::sizes(
+                            Said {
+                                definition: subject.definition,
+                                style,
+                                named,
+                            },
+                            usual,
+                            self.look.styles.screens(),
+                        );
+                        let look = Look {
+                            sizes: [sizes.as_deref().unwrap_or(usual); 2],
+                            ..self.look
+                        };
+                        self.html.push_str(&picture_html(&placed, &look, &key, fetch));
+                        self.at_once &= self.look.pictures.file(placed.id).is_none();
+                    }
+                    None => {}
                 }
-                Some(Kind::Menu) => self.menu(subject),
-                _ => escape_all(subject.words(name), &mut self.html),
-            },
+                if is_slow {
+                    self.html.push_str("</div>");
+                }
+            }
+            Some(Kind::Icon) => {
+                // Of one that is gone there's nothing. The template says what to show then.
+                if let Some(icon) = self.icon(name, subject) {
+                    // Each place has names of its own inside the drawing.
+                    self.html
+                        .push_str(&icon.html(&format!("i-{}", subject.element.id), "icon"));
+                }
+            }
+            Some(Kind::Menu) => self.menu(subject),
+            _ => escape_all(subject.words(name), &mut self.html),
         }
     }
 
@@ -946,6 +1204,7 @@ impl<'a> Writing<'a> {
                 let placed = subject.picture();
                 placed.is_some_and(|placed| self.look.pictures.file(placed.id).is_some())
             }
+            Test::Any(Around::Slides | Around::Counted | Around::Fold) => true,
             Test::Any(Around::Content) => self.look.ids || self.look.given.content.is_some(),
             Test::Any(Around::Languages) => self.look.ids || !self.look.given.languages.is_empty(),
             Test::Any(Around::Rows) => {
@@ -972,7 +1231,7 @@ impl<'a> Writing<'a> {
                 // Whoever builds has to see that it is there, and why nothing is in it.
                 Some(Kind::Menu) => self.look.ids || !self.look.site.menu(subject.words(name)).is_empty(),
                 Some(Kind::TrueFalse) => subject.value(name) == &Json::Bool(true),
-                Some(Kind::Number { .. }) => subject.value(name).is_number(),
+                Some(Kind::Number { .. } | Kind::Amount { .. }) => subject.value(name).is_number(),
                 _ => !subject.words(name).is_empty(),
             },
         };

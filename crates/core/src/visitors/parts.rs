@@ -7,6 +7,7 @@ use serde_json::Value as Json;
 use super::{Shown, Visitors, shown};
 use crate::content::template::{self, Part, Spot};
 use crate::content::{Post, PostStatus, all, icon_set, media};
+use crate::page::Pictures;
 use crate::ports::Storage;
 use crate::query::{Filter, MAX_LIMIT, Query, Target};
 use crate::record::{Kind, Scalar};
@@ -25,6 +26,8 @@ pub struct Parts {
     pub footer: Option<Shown>,
     /// Around the content itself, or in its place on the front page and where nothing is found.
     pub main: Option<Shown>,
+    /// The pictures in the CSS of the site, which is on every page.
+    pub of_site: Pictures,
 }
 
 impl Parts {
@@ -92,6 +95,15 @@ impl<S: Storage> Visitors<'_, S> {
         Ok(template::in_language(posts, tag, &self.main))
     }
 
+    /// The pictures in the CSS that somebody wrote for the whole site.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when storage fails.
+    pub async fn pictures_of_site(&self) -> Result<Pictures> {
+        media::with_ids(self.storage, self.design.pictures()).await
+    }
+
     /// What is around the page `spot` in this language, as it's published now. All of it is read at once, so a page never has the header
     /// from before a change and the footer from after it.
     ///
@@ -100,12 +112,16 @@ impl<S: Storage> Visitors<'_, S> {
     /// Returns an error when storage fails.
     pub async fn parts(&self, tag: &LanguageTag, spot: &Spot) -> Result<Parts> {
         let posts = all(self.storage, template::published()).await?;
+        let of_site = self.design.pictures();
         let usual = match spot {
             Spot::Entry(ty, _) => self.elements.around(ty).map(|page| (ty, page)),
             _ => None,
         };
         if posts.is_empty() && usual.is_none() {
-            return Ok(Parts::default());
+            return Ok(Parts {
+                of_site: self.pictures_of_site().await?,
+                ..Parts::default()
+            });
         }
         let changed: BTreeMap<Id, Timestamp> = posts.iter().map(|record| (record.id, record.updated_at)).collect();
         let posts: Vec<Post> = posts.iter().map(Post::from_record).collect::<Result<_>>()?;
@@ -129,15 +145,17 @@ impl<S: Storage> Visitors<'_, S> {
                 Spot::Entry(..) | Spot::Chosen(_) => Part::Single,
                 Spot::NotFound => Part::NotFound,
             })?,
+            of_site: Pictures::default(),
         };
         if let (None, Some((ty, page))) = (&parts.main, usual) {
             parts.main = Some(self.usual(tag, ty, page)?);
         }
         let used = |parts: &Parts| -> Vec<Id> {
-            let pictures = parts.all().flat_map(|shown| shown.page.pictures());
-            pictures.map(|placed| placed.id).collect()
+            let pictures = parts.all().flat_map(|shown| shown.page.picture_ids());
+            pictures.chain(of_site.iter().copied()).collect()
         };
         let pictures = media::with_ids(self.storage, used(&parts)).await?;
+        parts.of_site = pictures.clone();
         let icons: Vec<Id> = parts.all().flat_map(|shown| shown.page.own_icons()).collect();
         let icons = icon_set::shown_with(self.storage, icons).await?;
         for shown in [&mut parts.header, &mut parts.footer, &mut parts.main]

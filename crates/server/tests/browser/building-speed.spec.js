@@ -54,6 +54,7 @@ test('from the pointer to the picture', async ({ page, browserName }) => {
   report(`${browserName}: a letter in the panel`, letters, 500);
   // While something is dragged: the pictures that the browser shows, one after another.
   const box = await it.canvas.locator('h2[data-block]').nth(1).boundingBox();
+  await it.tile('Text').scrollIntoViewIfNeeded();
   const tile = await it.tile('Text').boundingBox();
   await page.mouse.move(tile.x + 20, tile.y + 20);
   await page.mouse.down();

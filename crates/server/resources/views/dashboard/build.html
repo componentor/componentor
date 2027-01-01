@@ -58,6 +58,7 @@
     <div class="build-scroll" id="build-structure" role="tabpanel" aria-labelledby="build-tab-tree" hidden><div class="build-tree" role="tree" aria-label="{{ t("build-tree") }}"></div><p class="help build-tree-none">{{ t("build-tree-empty") }}</p></div>
     {% if page.may_design %}<div class="build-scroll build-design" id="build-design" role="tabpanel" aria-labelledby="build-tab-design" hidden><p class="help">{{ t("build-design-help") }}</p>
       <div class="build-hard" data-hard-to-read role="status"></div><div class="build-tokens" data-tokens></div>
+      {% if page.may_site_css %}<div class="build-design-css"><button class="button button-line button-small" type="button" data-css="site">{{ icon("code") }}{{ t("build-css-site") }}</button><p class="help">{{ t("build-css-site-help") }}</p></div>{% endif %}
       <div class="build-design-end" data-design-end hidden><button class="button button-solid" type="button" data-design-save>{{ t("build-design-save") }}</button><button class="button button-quiet" type="button" data-design-let-go>{{ t("build-design-let-go") }}</button></div></div>{% endif %}
   </aside>
   <section class="build-code" aria-label="{{ t("build-code") }}" hidden>{{ close() }}
@@ -67,6 +68,15 @@
     <div class="build-code-problem" role="status"><p data-problem hidden>{{ icon("alert") }}<span class="as-is"><b></b> <span lang="en"></span></span><small>{{ t("build-code-kept") }}</small></p></div>
     <p class="help" id="build-code-help">{{ t("build-code-help") }}</p>
   </section>
+  {% if page.may_css %}<section class="build-code build-css" aria-label="CSS" hidden><button class="button button-quiet button-icon build-close" type="button" data-close-sheet aria-label="{{ t("build-css-close") }}" title="{{ t("build-css-close") }}">{{ icon("close") }}</button>
+    <div class="build-code-top"><h2>CSS</h2></div>
+    <fieldset class="segments build-css-for"><legend class="hide">{{ t("build-css-for") }}</legend>{% for what in ["element", "page", "site"] %}<label{% if what == "site" and not page.may_site_css %} hidden{% endif %}><input type="radio" name="css-for" value="{{ what }}"{% if what == "site" and not page.may_site_css %} hidden{% endif %}><span>{{ t("build-css-for-" ~ what ~ "-short") }}</span></label>{% endfor %}</fieldset>
+    <p class="help" id="build-css-about" data-css-about role="status"></p>
+    <div class="build-code-text" lang="en" dir="ltr"><div class="build-code-both"><pre aria-hidden="true"></pre><textarea aria-label="CSS" aria-describedby="build-css-about build-css-help" aria-autocomplete="list" aria-controls="build-css-list" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea></div></div>
+    <div class="build-code-list" id="build-css-list" role="listbox" aria-label="{{ t("build-code-choices") }}" hidden></div>
+    <div class="build-code-problem" role="status"><p data-css-problem hidden>{{ icon("alert") }}<span class="as-is"><b></b> <span lang="en"></span></span><small>{{ t("build-css-kept") }}</small></p></div>
+    <div class="build-css-end"><p class="help" id="build-css-help">{{ t("build-css-help") }}</p><button class="button button-line button-small" type="button" data-css-picture>{{ icon("media") }}{{ t("build-css-picture") }}</button></div>
+  </section>{% endif %}
   <main class="build-stage">
     <div class="build-notices" data-notices tabindex="-1"><div class="notice notice-danger" role="alert" data-problem-saving hidden>{{ icon("alert") }}<div><b></b><p></p></div><div class="buttons"></div></div>{{ notice_line(notice) }}
       <div class="as-is" data-live="front-offer">{% if page.front and page.front.offers %}{{ front_offer(page.title, page.front.address, 'form="entry" formaction="' ~ page.page ~ '/front-page" data-front-page="' ~ page.id ~ '"', 'form="entry" formaction="' ~ page.page ~ '/front-posts" data-front-page=""') }}{% endif %}</div>
@@ -84,6 +94,7 @@
     <div class="build-scroll build-page" data-page-settings tabindex="-1"><h2>{{ details }}</h2><p class="help build-nothing">{{ t("build-nothing-chosen") }}</p>
       {{ review() }}<section class="build-marks" data-marks aria-label="{{ t("marks") }}"></section>
       <div class="fields">{% include "server::dashboard.content.details" %}
+      {% if page.may_css %}<div class="field build-page-css"><button class="button button-line button-small" type="button" data-css="page">{{ icon("code") }}{{ t("build-css-page") }}</button><p class="help">{{ t("build-css-page-help") }}</p></div>{% endif %}
       <details class="more keys"><summary>{{ t("keys") }}</summary>{% for part, all in [("build-keys-page", [("build-keys-choose", "↑ ↓ ← →"), ("build-write", "↵"), ("build-keys-move", "[alt] ↑ ↓"), ("build-keys-in-out", "[alt] ← →"), ("build-keys-out", "Esc"), ("build-copy", "[mod] D"), ("build-remove", "Del"), ("build-look-copy", "[mod] C"), ("build-look-paste", "[mod] ⇧ V"), ("build-paste", "[mod] V"), ("undo", "[mod] Z"), ("build-redo", "[mod] ⇧ Z"), ("build-keys-find", "[mod] K"), ("build-code", "[mod] E"), ("build-keys-save", "[mod] S")]), ("build-keys-text", [("format-bold", "[mod] B"), ("format-italic", "[mod] I"), ("format-link", "[mod] K"), ("key-new", "↵"), ("key-line", "⇧ ↵"), ("format-in", "[mod] ]"), ("format-out", "[mod] ["), ("build-keys-done", "Esc")])] %}<h3 class="field-label">{{ t(part) }}</h3><dl>{% for name, keys in all %}<div><dt>{{ t(name) }}</dt><dd>{% for key in keys|split %}<kbd{% if key == "[mod]" %} data-mod>Ctrl{% elif key == "[alt]" %} data-alt>Alt{% else %}>{{ key }}{% endif %}</kbd> {% endfor %}</dd></div>{% endfor %}</dl>{% endfor %}</details></div></div>
     <div class="build-about" data-about></div>
     <section class="build-marks" data-marks-here aria-label="{{ t("marks") }}"></section>
@@ -115,4 +126,4 @@
 <template data-picker-tile>{{ picker_tile() }}</template>
 <p class="hide" role="status" data-announce></p>
 {% include "server::dashboard.content.rows" %}
-{% if page.brings_icons %}<template data-bring-icons>{{ where_chosen() }}</template>{% endif %}</c-builder>{{ words() }}{{ toasts() }}{% endblock %}
+{% if page.may_design %}<template data-font-delete>{{ icon("trash") }}</template>{% endif %}{% if page.brings_icons %}<template data-bring-icons>{{ where_chosen() }}</template>{% endif %}</c-builder>{{ words() }}{{ toasts() }}{% endblock %}

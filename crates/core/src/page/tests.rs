@@ -105,6 +105,7 @@ pub(super) fn pictures() -> Pictures {
             width: 1600,
             height: 800,
             hash: "ab".repeat(32),
+            film: (number == 1).then(|| copy("film-ab.mp4", CopyKind::Film, 1280)),
             copies,
             hidden: vec![],
         },
@@ -280,9 +281,18 @@ pub(super) fn random_style(dice: &Dice, ty: &str, for_change: bool) -> Json {
                 least,
                 most,
                 is_whole: true,
+                ..
             } => Json::from((least + (most - least) / 2.0) as i64),
             Takes::Number { least, .. } => json!(least + 0.123_456),
             Takes::Yes => json!(true),
+            Takes::Fill => json!(*dice.one(&[
+                "linear(120deg, color.accent, #7A4A1F/50% 80%)",
+                "radial(60% 40% at top, #0008, transparent), color.surface",
+                "none"
+            ])),
+            Takes::Picture => json!(*dice.one(&[PICTURES[0], PICTURES[1], "none"])),
+            Takes::Video => json!(*dice.one(&["https://youtu.be/dQw4w9WgXcQ", PICTURES[2], "none"])),
+            Takes::Icon => json!(*dice.one(&["check", "none"])),
         };
         let width = if is_motion {
             "motion"
@@ -299,6 +309,14 @@ pub(super) fn random_style(dice: &Dice, ty: &str, for_change: bool) -> Json {
     let words = [
         ("called", ["Opening \"hours\" & <more>", "Åpningstider"]),
         ("named", ["primary-button", "2nd"]),
+        ("class", ["card", "card is-wide"]),
+        (
+            "css",
+            [
+                "color: red;\n&:hover > a, &.x { content: \"a'<b>\"; }",
+                "a::before { content: \"&amp;\"; }",
+            ],
+        ),
     ];
     for (name, says) in words {
         if dice.below(5) == 0 {
@@ -455,14 +473,28 @@ pub(super) fn assert_safe(html: &str) {
                 "popovertarget",
                 "popovertargetaction",
                 "aria-label",
+                "aria-pressed",
+                "aria-current",
+                "tabindex",
                 "title",
             ],
-            "ul" => &["data-block", "class", "id", "popover"],
-            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "ol" | "li" | "blockquote" | "section" | "hr" => {
+            "ul" => &["data-block", "class", "id", "popover", "role"],
+            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "li" | "blockquote" | "section" | "hr" => {
                 &["data-block", "class"]
             }
-            "details" => &["data-block", "class", "open"],
-            "summary" => &["aria-label"],
+            "ol" => &["data-block", "class", "role"],
+            "video" => &[
+                "class",
+                "src",
+                "muted",
+                "playsinline",
+                "loop",
+                "preload",
+                "data-from",
+                "data-to",
+            ],
+            "details" => &["data-block", "class", "open", "name"],
+            "summary" => &["aria-label", "class"],
             "strong" | "em" | "figcaption" | "small" => &[],
             "a" => &[
                 "data-block",
@@ -481,11 +513,39 @@ pub(super) fn assert_safe(html: &str) {
             "p" => &["data-block", "class", "aria-hidden"],
             "figure" => &["data-block", "class"],
             "input" => &["class", "type", "id"],
-            "label" => &["for"],
-            "span" => &["data-block", "class", "role", "aria-label", "aria-hidden"],
-            "div" => &["data-block", "class", "aria-hidden", "id", "popover"],
+            "label" => &["class", "for"],
+            "span" => &[
+                "data-block",
+                "data-words",
+                "class",
+                "role",
+                "aria-label",
+                "aria-hidden",
+                "data-count",
+                "data-for",
+            ],
+            "div" => &[
+                "open",
+                "data-block",
+                "class",
+                "aria-hidden",
+                "aria-label",
+                "role",
+                "tabindex",
+                "id",
+                "popover",
+                "data-src",
+                "data-from",
+                "data-to",
+                "data-moves",
+                "data-speed",
+                "data-every",
+                "data-ends",
+                "data-goes",
+                "data-slide",
+            ],
             "picture" => &["class"],
-            "source" => &["media", "srcset"],
+            "source" => &["media", "srcset", "sizes"],
             "img" => &[
                 "class",
                 "src",
@@ -503,18 +563,41 @@ pub(super) fn assert_safe(html: &str) {
         };
         let mut attributes = attributes;
         while !attributes.is_empty() {
+            // Those that say all there is by being there.
+            let bare = ["muted ", "playsinline ", "loop "];
+            if let Some(more) = bare.iter().find_map(|bare| attributes.strip_prefix(bare)) {
+                assert_eq!(name, "video");
+                attributes = more;
+                continue;
+            }
+            if attributes == "data-words" {
+                break;
+            }
             let (attribute, more) = attributes
                 .split_once("=\"")
                 .unwrap_or_else(|| panic!("<{tag}> in {html}"));
             let (value, more) = more.split_once('"').unwrap_or_else(|| panic!("<{tag}> in {html}"));
             assert!(allowed.contains(&attribute), "{attribute} on <{tag}> in {html}");
-            assert!(!value.contains(['\'', '<', '>']), "{value}");
+            let is_width = ["media", "sizes"].contains(&attribute);
+            let checked = if is_width {
+                value.replace("(width<", "")
+            } else {
+                value.to_owned()
+            };
+            assert!(!checked.contains(['\'', '<', '>']), "{value}");
             match attribute {
                 "href" => {
                     let safe = ["https://", "http://", "mailto:", "tel:", "/", "#"];
                     assert!(safe.iter().any(|start| value.starts_with(start)), "{value}");
                 }
                 "src" if name == "iframe" => {
+                    let sites = [
+                        "https://www.youtube-nocookie.com/embed/",
+                        "https://player.vimeo.com/video/",
+                    ];
+                    assert!(sites.iter().any(|site| value.starts_with(site)), "{value}");
+                }
+                "data-src" => {
                     let sites = [
                         "https://www.youtube-nocookie.com/embed/",
                         "https://player.vimeo.com/video/",

@@ -2,7 +2,7 @@
 // change it for every page at once. They're kept with the site's design: see `design.js`.
 import { make, newId, select } from './controls.js';
 import { ownLook, shortFor, together } from './looks.js';
-import { toast } from '../media/common.js';
+import { reword, toast } from '../media/common.js';
 
 const MOST = 60;
 
@@ -50,7 +50,7 @@ export class Named {
         const [style, hasOwn] = [this.styleOf(now), Object.keys(ownLook(now.style)).length > 0];
         choice.show(style ? now.style.named : '');
         update.hidden = !design.mayChange || !style || !hasOwn;
-        update.textContent = say('named-update', { name: style?.name ?? '' });
+        reword(update, say('named-update', { name: style?.name ?? '' }));
         create.hidden = !design.mayChange || !(hasOwn || style);
         rename.hidden = remove.hidden = !design.mayChange || !style;
       },

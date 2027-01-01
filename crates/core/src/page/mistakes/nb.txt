@@ -1,6 +1,12 @@
 # What can be wrong in a page, first as the core says it and then in Norwegian. {a} is something from the page, and stays as it
 # is. {A} is one of these messages again, or a part of one. The first that fits counts, so what fits more comes further down.
 
+line {a}, character {b}: {C}
+linje {a}, tegn {b}: {C}
+
+in the CSS, line {a}, character {b}: {C}
+i CSS-en, linje {a}, tegn {b}: {C}
+
 line {a}: {B}
 linje {a}: {B}
 
@@ -229,8 +235,8 @@ teksten i en `{a}` kan ikke ha markeringer. Hele teksten ser lik ut
 `{a}` of a `style` must be an object with properties, not {B}
 `{a}` i en `style` må være et objekt med egenskaper, ikke {B}
 
-a `style` has no `{a}`. It has `base` for every width, `tablet` below 1024 pixels, `phone` below 768, `motion`, `called` and `named`
-en `style` har ingen `{a}`. Den har `base` for alle bredder, `tablet` under 1024 piksler, `phone` under 768, `motion`, `called` og `named`
+a `style` has no `{a}`. It has `base` for every width, `tablet` and `phone` for narrower ones, `motion`, `called`, `named`, `class` and `css`
+en `style` har ingen `{a}`. Den har `base` for alle bredder, `tablet` og `phone` for smalere, `motion`, `called`, `named`, `class` og `css`
 
 a `{a}` can't have any motion
 en `{a}` kan ikke ha noen bevegelse
@@ -349,5 +355,149 @@ en liste
 an object
 et objekt
 
+`class` is names of your own for CSS, such as `card wide`: letters, digits, `-` and `_`, in at most {a} characters. None of them can begin with `{b}`
+`class` er dine egne navn for CSS, som `card wide`: bokstaver, tall, `-` og `_`, i høyst {a} tegn. Ingen av dem kan begynne med `{b}`
+
+only administrators can write CSS here
+bare administratorer kan skrive CSS her
+
+`css` is CSS, as text
+`css` er CSS, som tekst
+
+`<css>` has no end. It ends with `</css>`
+`<css>` mangler slutt. Den slutter med `</css>`
+
+write this CSS once: between the tags, or as `css`
+skriv denne CSS-en én gang: mellom taggene, eller som `css`
+
+it takes {a} bytes, and at most {b} fit here
+den er på {a} byte, og her er det plass til høyst {b}
+
+this comment has no end. It ends with `*/`
+denne kommentaren mangler slutt. Den slutter med `*/`
+
+this text has no end. It ends with the same quote on the same line
+denne teksten mangler slutt. Den slutter med samme anførselstegn på samme linje
+
+this address can't be read. Put quotes around it, as in `url("…")`
+denne adressen kan ikke leses. Sett anførselstegn rundt den, som i `url("…")`
+
+this `{a}` closes nothing
+denne `{a}` lukker ingenting
+
+this `{a}` is never closed
+denne `{a}` blir aldri lukket
+
+there can be at most {a} brackets inside each other
+det kan være høyst {a} parenteser inni hverandre
+
+this can't be read
+dette kan ikke leses
+
+this `\` stands before nothing
+denne `\` står foran ingenting
+
+`{a}` can't be in CSS
+`{a}` kan ikke stå i CSS
+
+`{a}` is no picture of the library. Choose one, and its address is written for you
+`{a}` er ikke et bilde i biblioteket. Velg et, så skrives adressen for deg
+
+a file can't be written into the CSS itself. Put it in the library, and choose it from there
+en fil kan ikke skrives rett inn i CSS-en. Legg den i biblioteket, og velg den derfra
+
+a page never gets anything from other websites. Put the file in the library, and choose it from there
+en side henter aldri noe fra andre nettsteder. Legg filen i biblioteket, og velg den derfra
+
+`url()` takes a picture of the library, as in `url("picture:…")`
+`url()` tar et bilde fra biblioteket, som i `url("picture:…")`
+
+`url()` takes one text in quotes, and nothing else
+`url()` tar én tekst i anførselstegn, og ingenting annet
+
+`src()` can't be used here. Use `url()`
+`src()` kan ikke brukes her. Bruk `url()`
+
+`{a}()` can't say which picture it is
+`{a}()` kan ikke si hvilket bilde det er
+
+`{a}` isn't in a rule. Write what it's for around it, as in `.card { {b}: … }`
+`{a}` står ikke i en regel. Skriv hva den gjelder rundt den, som i `.card { {b}: … }`
+
+only properties can be here, as in `color: red;`
+her kan det bare stå egenskaper, som `color: red;`
+
+`{a}` isn't complete. A property looks like `color: red;`
+`{a}` er ikke ferdig. En egenskap ser ut som `color: red;`
+
+`{a}` says nothing. A property looks like `color: red;`
+`{a}` sier ingenting. En egenskap ser ut som `color: red;`
+
+there's a `;` missing before `{a}`
+det mangler et `;` før `{a}`
+
+a `:` can't be here
+et `:` kan ikke stå her
+
+only `!important` can begin with `!`, at the end
+bare `!important` kan begynne med `!`, til slutt
+
+`position` of one element is `static`, `relative`, `absolute` or `sticky`. Write another in the CSS of the page
+`position` for ett element er `static`, `relative`, `absolute` eller `sticky`. Skriv andre i CSS-en for siden
+
+this rule doesn't say what it's for. It looks like `.card { color: red; }`
+denne regelen sier ikke hva den gjelder. Den ser ut som `.card { color: red; }`
+
+there's a `,` too many before `{`
+det er et `,` for mye før `{`
+
+`@import` can't be used. Write the rules themselves here
+`@import` kan ikke brukes. Skriv selve reglene her
+
+a font is added under Fonts in the design of the site. Then it can be used here by its name
+en skrift legges til under Skrifter i nettstedets design. Så kan den brukes her med navnet sitt
+
+this isn't needed here. Take it away
+dette trengs ikke her. Ta det bort
+
+`@{a}` can't be used. These can: {b}
+`@{a}` kan ikke brukes. Disse kan: {b}
+
+`@{a}` counts for the whole page. Write it in the CSS of the page
+`@{a}` gjelder hele siden. Skriv den i CSS-en for siden
+
+`@{a}` can't be inside another rule. Move it out
+`@{a}` kan ikke stå inni en annen regel. Flytt den ut
+
+`@{a}` has no `{`. It looks like `@{b} … { … }`
+`@{a}` mangler `{`. Den ser ut som `@{b} … { … }`
+
+this has no `{`
+denne mangler `{`
+
+an animation has a name, as in `@keyframes appear { … }`
+en animasjon har et navn, som i `@keyframes appear { … }`
+
+a step of an animation looks like `50% { opacity: 0; }`
+et trinn i en animasjon ser ut som `50% { opacity: 0; }`
+
+`+`, `~` and `||` reach what is beside the element. Write that in the CSS of the page
+`+`, `~` og `||` når det som er ved siden av elementet. Skriv det i CSS-en for siden
+
+begin this with `&`, which is the element. Otherwise it reaches all of the page
+begynn dette med `&`, som er elementet. Ellers når det hele siden
+
 `{a}`
 `{a}`
+
+gradients and colors in layers, the one on top first, such as `linear(120deg, color.accent, #7a4a1f 80%)` or `radial(60% 40% at 50% 0%, color.accent/40%, transparent)`, or `none`
+fargeoverganger og farger i lag, det øverste først, for eksempel `linear(120deg, color.accent, #7a4a1f 80%)` eller `radial(60% 40% at 50% 0%, color.accent/40%, transparent)`, eller `none`
+
+the id of a picture, or `none`
+id-en til et bilde, eller `none`
+
+the address of a video at YouTube or Vimeo, the id of a picture of the site that has a video, or `none`
+adressen til en video hos YouTube eller Vimeo, id-en til et bilde på nettstedet som har en video, eller `none`
+
+the name of an icon, the id of one of the site's own, or `none`
+navnet på et ikon, id-en til et av nettstedets egne, eller `none`

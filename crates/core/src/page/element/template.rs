@@ -190,6 +190,12 @@ pub(crate) enum Around {
     Content,
     /// The other languages of the entry.
     Languages,
+    /// What is inside, as slides with buttons to turn them.
+    Slides,
+    /// A number that counts, with what is before and after it.
+    Counted,
+    /// The heading that somebody opens a part of an accordion with.
+    Fold,
 }
 
 impl Around {
@@ -200,6 +206,9 @@ impl Around {
             "formatted" => Self::Formatted,
             "content" => Self::Content,
             "languages" => Self::Languages,
+            "slides" => Self::Slides,
+            "counted" => Self::Counted,
+            "fold" => Self::Fold,
             _ => return None,
         })
     }

@@ -115,7 +115,6 @@ figure img { object-fit: cover; aspect-ratio: var(--ratio, auto); }
 .text > .is-wide { width: min(62rem, 100vw - 2.5rem); margin-inline-start: calc(50% - min(31rem, 50vw - 1.25rem)); }
 figcaption { margin-top: .75rem; color: var(--color-soft); font-size: 1rem; line-height: 1.5; text-wrap: pretty; }
 .empty { width: 100%; background: var(--color-surface); }
-.drawing { background: light-dark(transparent, #f1f3f5); }
 .main-picture { display: block; margin-bottom: 2.25rem; } .main-picture :is(img, .empty) { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; } .main-picture .drawing { object-fit: contain; }
 
 /* The drawings on a page are as large as the text around them. One that points somewhere turns around with the page. */

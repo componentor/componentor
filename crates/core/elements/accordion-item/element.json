@@ -1,0 +1,12 @@
+{
+  "type": "core/accordion-item",
+  "version": 1,
+  "group": "layout",
+  "icon": "M4.5 5h15v5h-15ZM14.500 7l1 1 1-1M4.5 14h15M4.5 18.500h9",
+  "settings": [{ "name": "text", "type": "text", "max": 300 }],
+  "holds": "anything",
+  "only_in": ["core/accordion"],
+  "named_by": ["text"],
+  "styles": ["padding", "background", "border", "margin"],
+  "example": { "props": { "text": { "en": "Do you bake on Sundays?", "nb": "Baker dere på søndager?" } }, "slots": { "default": [{ "type": "core/paragraph", "props": { "text": { "en": "Yes, from 8 to 14.", "nb": "Ja, fra 8 til 14." } } }] } }
+}

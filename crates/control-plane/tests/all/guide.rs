@@ -460,6 +460,48 @@ async fn plugins_are_in_the_test_version_from_0_6_0_on(app: Application) {
     }
 }
 
+/// From 0.9.0 on, there is a shop, and nobody is told that it takes real cards.
+#[laravel::test]
+async fn the_shop_is_in_the_test_version_from_0_9_0_on(app: Application) {
+    drop(app);
+    for (version, is_out) in [("0.8.0", false), ("0.9.0", true)] {
+        let mut settings = SETTINGS;
+        settings[1].1 = version;
+        let app = with(&settings);
+        for (page, before, after) in [
+            (
+                "/plugins",
+                "Email and Forms come with the test version",
+                "Email, Forms and a shop come with the test version",
+            ),
+            (
+                "/plugins",
+                "The other two are planned",
+                "cards can only be tried with Stripe’s test keys",
+            ),
+            (
+                "/why",
+                "nothing to sell with yet",
+                "Cards can only be tried with Stripe’s test keys",
+            ),
+            (
+                "/",
+                "with emails and forms among them",
+                "with emails, forms and a shop among them",
+            ),
+            (
+                "/download",
+                "with emails and forms among them",
+                "with emails, forms and a shop among them",
+            ),
+        ] {
+            let text = app.get(page).await.text();
+            assert_eq!(text.contains(before), !is_out, "{version} {page}");
+            assert_eq!(text.contains(after), is_out, "{version} {page}");
+        }
+    }
+}
+
 /// From 0.7.0 on, people can make content types whose fields visitors see.
 #[laravel::test]
 async fn content_types_are_in_the_test_version_from_0_7_0_on(app: Application) {
@@ -486,6 +528,24 @@ async fn content_types_are_in_the_test_version_from_0_7_0_on(app: Application) {
             is_out,
             "{version}"
         );
+    }
+}
+
+/// From 0.10.0 on, a site has fonts and CSS of its own.
+#[laravel::test]
+async fn css_and_fonts_are_in_the_guide_from_0_9_0_on(app: Application) {
+    drop(app);
+    for (version, is_out) in [("0.9.0", false), ("0.10.0", true)] {
+        let mut settings = SETTINGS;
+        settings[1].1 = version;
+        let app = with(&settings);
+        assert_eq!(
+            app.get("/guide/css-and-fonts").await.status() == 200,
+            is_out,
+            "{version}"
+        );
+        let said = app.get("/guide/ai-tools").await.text();
+        assert_eq!(said.contains("/guide/css-and-fonts"), is_out, "{version}");
     }
 }
 

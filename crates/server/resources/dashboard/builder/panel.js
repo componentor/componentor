@@ -2,16 +2,23 @@
 // about the element, so a new kind of element or setting is here without anything new in this file.
 import { moveMarks } from './marks.js';
 import { clean, toAddress } from '../editor/text.js';
+import { reword } from '../media/common.js';
 import { drawing } from './add.js';
-import { color, icon, length, link, make, newId, number, picture, segments, rename, select, text, whole, yes } from './controls.js';
+import { color, icon, length, link, make, newId, number, numbers, picture, segments, rename, select, text, whole, yes } from './controls.js';
+import { fill } from './fill.js';
+import { isMore, saysSomething } from './more.js';
 import { isNeeded, Play } from './motion.js';
+import { Pressing } from '../pressing.js';
 import { MOST, PENCIL } from './tree.js';
 
 /** What isn't about the look itself, but about where something is and how much room it has. */
 const ADVANCED = ['margin', 'size', 'height', 'place', 'hiding'];
+/** How wide a picture is, is how it looks. */
+const isAdvancedGroup = (group, { type }) => ADVANCED.includes(group) && !(group === 'size' && type === 'core/picture');
 /** The kinds of values that need no more than half of the panel. */
 const HALF = ['length', 'token', 'number', 'color'];
-const WEIGHTS = [300, 400, 500, 600, 700, 800];
+/** What is proposed for numbers that people rather choose than write. */
+const STEPS = { fontWeight: [300, 400, 500, 600, 700, 800], titleWeight: [300, 400, 500, 600, 700, 800], lineHeight: [1, 1.15, 1.3, 1.5, 1.7, 2] };
 /** From the narrowest: the first that says something counts. How something moves is the same on all of them. */
 const FROM = { base: ['base'], tablet: ['tablet', 'base'], phone: ['phone', 'tablet', 'base'], motion: ['motion'] };
 
@@ -26,9 +33,9 @@ export class Panel {
    * and `waiting` keeps what isn't on the page. `named` has the named styles, `name` gives an element another name, and `hide`
    * says whether it's seen. `kinds` knows what a text can become, and `become` makes it that. `act` does what the keys do.
    * `values` knows what can come from the entry and the site, and `leftOut` offers to bring something back that was let go.
-   * `play` shows on the page how an element moves. */
-  constructor(root, { book, catalog, say, edit, write, pictures, choose, waiting, named, name, hide, leftOut, kinds, become, act, values, play }) {
-    Object.assign(this, { root, book, catalog, say, edit, write, pictures, choose, waiting, named, name, hide, leftOut, kinds, become, act, values, play });
+   * `play` shows on the page how an element moves, and `writeCss` opens the place to write CSS for an element. */
+  constructor(root, { book, catalog, say, edit, write, pictures, choose, waiting, named, name, hide, leftOut, kinds, become, act, values, play, writeCss }) {
+    Object.assign(this, { root, book, catalog, say, edit, write, pictures, choose, waiting, named, name, hide, leftOut, kinds, become, act, values, play, writeCss });
     /** What the choices here are for. It's another thing than the width that somebody looks at the page on. */
     this.width = 'base';
     this.tab = 'content';
@@ -40,12 +47,7 @@ export class Panel {
     for (const tab of this.tabs) tab.addEventListener('click', () => this.go(tab.dataset.tab));
     this.body.addEventListener('input', ({ target }) => 'late' in target.dataset && this.typing(true));
     for (const name of ['change', 'focusout']) this.body.addEventListener(name, () => this.typing(false));
-    /** What somebody has pressed here and not let go of yet. It has to be there when they do, or the press does nothing. */
-    this.pressed = null;
-    root.addEventListener('pointerdown', ({ target }) => { this.pressed = target.closest('button, select, input, textarea, label') ?? target; });
-    // A press ends with a click, after whatever the click does. Where it ends somewhere else, there's none.
-    for (const name of ['click', 'change', 'pointercancel']) addEventListener(name, () => this.letUp());
-    addEventListener('pointerup', ({ target }) => this.pressed?.contains(target) || this.letUp());
+    this.pressing = new Pressing(root, () => this.isOld && this.redesigned());
     root.querySelector('[role="tablist"]').addEventListener('keydown', (event) => {
       const by = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
       if (!by) return;
@@ -112,18 +114,13 @@ export class Panel {
       this.show();
       return;
     }
-    if (this.pressed) {
+    if (this.pressing.on) {
       this.isOld = true;
       return;
     }
     const had = this.root.contains(document.activeElement);
     this.build();
     if (had && !this.root.contains(document.activeElement)) [...this.root.querySelectorAll('.build-named :is(select, button)')].find((one) => one.checkVisibility())?.focus();
-  }
-
-  letUp() {
-    this.pressed = null;
-    if (this.isOld) this.redesigned();
   }
 
   // What is in it.
@@ -149,7 +146,8 @@ export class Panel {
       this.show();
       return;
     }
-    if (this.tab === 'content') this.body.replaceChildren(...parts.content.map((setting) => this.setting(setting)), ...this.kindOf());
+    if (this.type === 'core/css') this.body.replaceChildren(make('p', { className: 'help' }, this.say('css-page-help')), this.cssButton('css-page'));
+    else if (this.tab === 'content') this.body.replaceChildren(...parts.content.map((setting) => this.setting(setting)), ...this.kindOf());
     else if (this.tab === 'motion') {
       const play = new Play({ say: this.say, play: () => this.play(this.id) });
       this.body.replaceChildren(...parts.motion.map((property) => this.property(property)), play.place);
@@ -158,7 +156,7 @@ export class Panel {
       const fields = parts[this.tab].map((group) => this.group(group));
       const named = this.tab === 'style' ? [this.named.part(this.id)] : [];
       this.controls.push(...named);
-      this.body.replaceChildren(...named.map(({ place }) => place), this.widthPicker(), ...fields);
+      this.body.replaceChildren(...named.map(({ place }) => place), this.widthPicker(), ...fields, ...(this.tab === 'advanced' ? this.ownCss() : []));
     }
     this.show();
   }
@@ -222,8 +220,37 @@ export class Panel {
     }))];
   }
 
+  /** What somebody who writes CSS has for this element: names to find it by, and CSS of its own. */
+  ownCss() {
+    const id = newId();
+    const { say } = this;
+    const field = whole({
+      id,
+      changed: (value, { isDone }) => this.edit([{ do: 'set_style', block: this.id, style: { class: value || null } }], { key: this.key('class', isDone), isQuiet: true }),
+      wrong: (typed) => this.wrong(say('class'), 'class', typed),
+    });
+    const [classes] = this.field({ label: say('class'), help: say('class-help') }, { ...field, id });
+    classes.dataset.setting = 'class';
+    this.bringWrong('class', field);
+    const button = this.cssButton('css-element');
+    this.controls.push({
+      show: () => {
+        const { style } = this.book.find(this.id);
+        field.show(style?.class);
+        reword(button, say(style?.css ? 'css-element-change' : 'css-element'));
+      },
+    });
+    return [make('fieldset', { className: 'build-fields' }, make('legend', {}, 'CSS'), classes, ...(this.catalog.mayWriteCss ? [button] : []))];
+  }
+
+  cssButton(says) {
+    const button = make('button', { type: 'button', className: 'button button-line button-small' }, this.say(says));
+    button.addEventListener('click', () => this.writeCss());
+    return button;
+  }
+
   groups(kind, isAdvanced) {
-    return (kind?.styles ?? []).filter((name) => ADVANCED.includes(name) === isAdvanced).map((name) => this.catalog.styles.get(name));
+    return (kind?.styles ?? []).filter((name) => isAdvancedGroup(name, kind) === isAdvanced).map((name) => this.catalog.styles.get(name));
   }
 
   group({ label, properties }) {
@@ -231,6 +258,12 @@ export class Panel {
     // Two short ones share a row. One that is left over has the row for itself.
     const halves = fields.filter((_, index) => HALF.includes(properties[index].type));
     for (const field of halves.slice(0, halves.length - (halves.length % 2))) field.classList.add('is-half');
+    const more = fields.filter((_, index) => isMore(properties[index].name));
+    if (more.length) {
+      const place = make('details', { className: 'build-more' }, make('summary', {}, this.say('look-more')), make('div', { className: 'build-fields' }, ...more));
+      this.controls.push({ show: () => { place.hidden = more.every(({ hidden }) => hidden); } });
+      return make('fieldset', { className: 'build-fields' }, make('legend', {}, label), ...fields.filter((field) => !more.includes(field)), place);
+    }
     const isAlone = properties.length === 1 && properties[0].label === label;
     if (isAlone) return fields[0];
     return make('fieldset', { className: 'build-fields' }, make('legend', {}, label), ...fields);
@@ -288,7 +321,7 @@ export class Panel {
       rich_text: () => text({ ...common, type }),
       true_false: () => yes({ ...common, label: setting.label }),
       select: () => (choices.length <= 3 ? segments({ ...common, choices, isNeeded: true }) : select({ ...common, choices })),
-      number: () => (max - min <= 5 ? segments({ ...common, choices: Array.from({ length: max - min + 1 }, (_, index) => ({ value: min + index, label: String(min + index) })), isNeeded: true }) : number({ ...common, min, max, whole: true })),
+      number: () => (setting.whole === false ? number({ ...common, min, max, step: 'any' }) : max - min <= 5 ? segments({ ...common, choices: Array.from({ length: max - min + 1 }, (_, index) => ({ value: min + index, label: String(min + index) })), isNeeded: true }) : number({ ...common, min, max, whole: true })),
       link: () => link({ ...common, placeholder: this.say('menu-add-find'), found: this.say('leads-list'), read: (value) => (value ? toAddress(value) ?? undefined : '') }),
       video: () => whole({ ...common, inputMode: 'url', placeholder: 'https://', read: (value) => value || undefined }),
       icon: () => icon({ ...common, icons: this.catalog.icons, own: this.catalog.own, say: this.say }),
@@ -409,10 +442,10 @@ export class Panel {
     const send = (value, { isDone }) => this.style(name, value, isDone);
     const isMotion = this.tab === 'motion';
     const common = { id, name, changed: send, wrong: (typed) => this.wrong(label, name, typed), none: this.say(!isMotion ? 'as-it-is' : group ? 'motion-usual' : 'motion-none'), own: this.say('own-value') };
-    const made = type === 'color' ? color({ ...common, tokens, names: (token) => this.colorName(token) })
+    const made = ['fill', 'picture', 'video', 'icon'].includes(type) ? this.whole(property, common) : type === 'color' ? color({ ...common, tokens, names: (token) => this.colorName(token) })
       : type === 'length' ? length({ ...common, tokens, negative, such: name === 'letterSpacing' ? '1px' : undefined })
         : type === 'token' ? select({ ...common, choices: tokens.map(({ name: value }) => ({ value, label: this.tokenName(value) })) })
-          : type === 'number' ? (name === 'fontWeight' ? select({ ...common, choices: WEIGHTS.map((value) => ({ value, label: String(value) })), read: Number }) : number({ ...common, ...property }))
+          : type === 'number' ? (STEPS[name] ? numbers({ ...common, ...property, id, all: STEPS[name] }) : number({ ...common, ...property }))
             : type === 'true_false' ? yes({ ...common, label, changed: (is, more) => send(is || null, more) })
               : choices.length <= 5 && (choices.length <= 2 || ['textAlign', 'align', 'justify', 'alignSelf'].includes(name)) ? segments({ ...common, choices }) : select({ ...common, choices });
     const from = make('span', { className: 'build-from' });
@@ -432,6 +465,7 @@ export class Panel {
         const [value, where, by] = this.styleOf(name);
         const isOwn = by === 'own';
         const isHere = isOwn && where === this.place;
+        if (!isMotion) field.hidden = !isHere && !saysSomething(name, (other) => this.styleOf(other)[0], this.width);
         if (isMotion) field.hidden = !isNeeded(name, this.book.find(this.id).style?.motion);
         made.show(value, isHere);
         field.dataset.from = isHere ? 'here' : isOwn ? 'wider' : by;
@@ -446,6 +480,48 @@ export class Panel {
     return field;
   }
 
+  /** What a look can have that isn't one value from a list: a gradient, a picture, a video or an icon. */
+  whole({ name, type }, common) {
+    const { say } = this;
+    if (type === 'fill') return fill({ ...common, say, tokens: this.catalog.tokens.color, names: (token) => this.colorName(token), ...(name === 'overlay' && { kinds: ['plain', 'linear', 'glow'] }) });
+    if (type === 'icon') return icon({ ...common, icons: this.catalog.icons, own: this.catalog.own, say, changed: (value, more) => common.changed(value || null, more) });
+    if (type === 'video') return this.film(name, common);
+    return picture({ ...common, clear: { words: say('take-away'), act: () => this.style(name, null, true) }, words: say('choose-picture'), shotOf: (value) => this.pictures.shotOf(value), choose: () => this.chooseBehind(name) });
+  }
+
+  /** A video of the site's own is chosen or sent, and one from another website has its address in the field. */
+  film(name, common) {
+    const { say } = this;
+    const field = whole({ ...common, inputMode: 'url', placeholder: 'https://', read: (value) => value || null });
+    const file = make('input', { type: 'file', accept: 'video/mp4,video/quicktime,.mp4,.mov', hidden: true });
+    const button = (words, act) => {
+      const one = make('button', { type: 'button', className: 'button button-line button-small' }, say(words));
+      one.addEventListener('click', act);
+      return one;
+    };
+    const { id, place } = this;
+    const put = (props, pictures) => {
+      if (!this.book.find(id)) return false;
+      return this.edit([{ do: 'set_style', block: id, style: { [place]: { [name]: props.picture } } }], { about: [id], pictures });
+    };
+    file.addEventListener('change', () => {
+      const [chosen] = file.files;
+      file.value = '';
+      if (chosen) this.pictures.sendFilm(chosen, put);
+    });
+    const buttons = make('div', { className: 'build-row' }, button('film-send', () => file.click()), button('film-choose', () => this.pictures.chooseFilm(put)), file);
+    return { ...field, element: make('div', { className: 'build-length' }, field.element, buttons) };
+  }
+
+  /** The same for a picture behind something, on the width that somebody asked for it on. */
+  chooseBehind(name) {
+    const { id, place } = this;
+    this.pictures.choose((props, pictures) => {
+      if (!this.book.find(id)) return false;
+      return this.edit([{ do: 'set_style', block: id, style: { [place]: { [name]: props.picture } } }], { about: [id], pictures });
+    });
+  }
+
   /** Other fields are to be there now. Whoever is in one of them stays there. */
   rebuild() {
     const at = this.body.contains(document.activeElement) ? document.activeElement.closest('[data-setting]')?.dataset.setting : null;
@@ -458,7 +534,8 @@ export class Panel {
   }
 
   tokenName(token) {
-    return this.say(`token-${token.replace('.', '-')}`) || token.split('.')[1];
+    const own = token.startsWith('font.') && this.catalog.fontName(token.slice(5));
+    return own || this.say(`token-${token.replace('.', '-')}`) || token.split('.')[1];
   }
 
   /** The value of a property on this width: what it is, for which width that was said, and by what: the element's `own`, its

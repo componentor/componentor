@@ -14,6 +14,22 @@ const heading1 = (text, level = 2) => element('heading', { level, text });
 const text = (words, more) => element('paragraph', { text: words, ...more });
 const section = (...inside) => element('section', { width: 'wide' }, inside);
 
+test('a press on a tool is for that tool, also when the page moves in the middle of it', async ({ page, browserName }) => {
+  const it = await build(page, browserName, { root: [section(text('We bake.'), text('Rye'), text('Oats'))] });
+  const entry = await api(page, 'GET', `/entries/${it.id}`);
+  const [first] = entry.content.root[0].slots.default;
+  await it.canvas.getByText('Rye').click();
+  await it.canvas.getByRole('button', { name: 'Delete', exact: true }).hover();
+  await page.mouse.down();
+  // Somebody else writes above it, and what is chosen goes down.
+  const from = (await it.canvas.getByText('Rye').boundingBox()).y;
+  await api(page, 'POST', `/entries/${it.id}/edits`, { version: entry.version, edits: [{ do: 'replace_text', block: first.id, text: 'We bake each morning. '.repeat(60) }] });
+  await expect.poll(async () => (await it.canvas.getByText('Rye').boundingBox()).y).toBeGreaterThan(from + 40);
+  await page.mouse.up();
+  await expect(it.canvas.getByText('Rye')).toHaveCount(0);
+  await expect(it.canvas.getByText('Oats')).toBeVisible();
+});
+
 test('no letter of the code is lost when it gets its colors, whatever it is', () => {
   const pieces = ['<', '>', '</', '/>', 'heading', ' level', '=', '"', '2', '\n', ' ', '&lt;', 'Æ', '🍞', '<b>', '<!--', "'"];
   for (let turn = 0; turn < 2000; turn += 1) {
@@ -58,8 +74,8 @@ test('the code is only completed where something can be written', () => {
   expect(complete('<hea', 4, catalog).items[0].put).toBe('heading level="2"></heading>');
   // A tag that is whole already only gets its name.
   expect(complete('<hea level="2">Rye</heading>', 4, catalog).items[0].put).toBe('heading');
-  expect(words('<heading ')).toEqual(['level', 'style', 'style.tablet', 'style.phone', 'called']);
-  expect(words('<heading level="2" ')).toEqual(['style', 'style.tablet', 'style.phone', 'called']);
+  expect(words('<heading ')).toEqual(['level', 'style', 'style.tablet', 'style.phone', 'called', 'class']);
+  expect(words('<heading level="2" ')).toEqual(['style', 'style.tablet', 'style.phone', 'called', 'class']);
   for (const nothing of ['Rye', '<heading level="2"', '<heading level="2">Rye', '<nothing ', '']) expect(words(nothing), nothing).toBeNull();
 });
 

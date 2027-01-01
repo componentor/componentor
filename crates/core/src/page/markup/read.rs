@@ -6,8 +6,9 @@ use serde_json::{Map, Value as Json};
 
 use super::Lines;
 use super::write::{is_in_name, tag};
-use super::{MAX_TEXT, Places};
-use crate::page::element::{DEFAULT_SLOT, Definition, Elements, Kind};
+use super::{Begins, MAX_TEXT, Places};
+use crate::css::{self, Mistake};
+use crate::page::element::{CSS, DEFAULT_SLOT, Definition, Elements, Kind};
 use crate::page::motion::{self, MOTION};
 use crate::page::style::{self, Property, Takes};
 use crate::page::text::{Mark, MarkKind, Text};
@@ -33,7 +34,7 @@ pub(super) fn takes(part: &str, definition: Option<&Definition>) -> Option<Vec<&
     })
 }
 /// The attributes that aren't settings.
-pub(super) const RESERVED: &[&str] = &["called", "id", "motion", "named", "style", "version"];
+pub(super) const RESERVED: &[&str] = &["called", "class", "css", "id", "motion", "named", "style", "version"];
 
 /// An element in the text.
 #[derive(Debug)]
@@ -46,6 +47,8 @@ pub(super) struct Node {
     version: Option<u32>,
     props: Map<String, Json>,
     style: Map<String, Json>,
+    /// Where its CSS begins, in bytes.
+    css: Option<usize>,
     slots: BTreeMap<String, Vec<Node>>,
 }
 
@@ -99,7 +102,27 @@ impl<'a> Source<'a> {
         };
         let prefix = format!("the element {id}: ");
         let message = message.strip_prefix(&prefix).unwrap_or(&message);
-        self.error(places.get(&id).copied().unwrap_or_default(), message)
+        let place = places.get(&id).copied().unwrap_or_default();
+        if let Some((css, mistake)) = place.css.zip(Mistake::read(message)) {
+            return self.in_css(css, &mistake);
+        }
+        self.error(place.at, message)
+    }
+
+    /// A mistake in the CSS that begins at `css`, with its line and its character in the whole text.
+    fn in_css(&self, css: usize, mistake: &Mistake) -> Error {
+        let rest = self.text.get(css..).unwrap_or_default();
+        // The empty lines before it aren't in it.
+        let blank = rest.len() - rest.trim_start().len();
+        let start = rest[..blank].rfind('\n').map_or(css, |line| css + line + 1);
+        let first = self.lines.partition_point(|line| *line < start) + 1;
+        let mut column = mistake.column;
+        if mistake.line == 1 {
+            let line = self.text[..start].rfind('\n').map_or(0, |at| at + 1);
+            column += self.text[line..start].chars().count();
+        }
+        let line = first + mistake.line - 1;
+        Error::Invalid(format!("line {line}, character {column}: {}", mistake.says))
     }
 
     /// The elements in the text, as far as they can be read without knowing what is right in them.
@@ -172,10 +195,14 @@ impl<'a> Source<'a> {
                 let definition = reading.elements.get(&node.ty, version).cloned();
                 crate::page::say_no_picture(json, definition.as_deref());
             }
-            let known = Places::from([(id, node.at)]);
+            let place = Begins {
+                at: node.at,
+                css: node.css,
+            };
+            let known = Places::from([(id, place)]);
             let element = reading.element(&json, parent, 1);
             let mut element = element.map_err(|error| self.about(&known, id, &error))?;
-            places.insert(id, node.at);
+            places.insert(id, place);
             let definition = element.known.0.clone();
             for (name, inside) in &node.slots {
                 if inside.is_empty() {
@@ -552,6 +579,7 @@ impl<'a> Reader<'a> {
             version: None,
             props: Map::new(),
             style: Map::new(),
+            css: None,
             slots: BTreeMap::new(),
             ty,
         };
@@ -587,11 +615,20 @@ impl<'a> Reader<'a> {
             return wrong(at, format!("there's no element `<{name}>`. {}", names(set)));
         }
         for (at, name, value) in attributes {
+            if name == style::CSS && matches!(value, Value::Text(_)) {
+                let quote = self.text[at..].find(['"', '\'']);
+                node.css = quote.map(|quote| at + quote + 1);
+            }
             if !matches!(name.as_str(), "id" | "version") {
                 attribute(&mut node, definition, at, &name, value)?;
             }
         }
         if is_closed {
+            node.end = self.at;
+            return Ok(node);
+        }
+        if node.ty == CSS {
+            self.css(at, &mut node)?;
             node.end = self.at;
             return Ok(node);
         }
@@ -611,6 +648,21 @@ impl<'a> Reader<'a> {
                 .into_props(&mut node.props);
         }
         Ok(node)
+    }
+
+    /// What is between `<css>` and `</css>`, as it is.
+    fn css(&mut self, at: usize, node: &mut Node) -> Read<()> {
+        const END: &str = "</css>";
+        let Some(length) = self.rest().find(END) else {
+            return wrong(at, "`<css>` has no end. It ends with `</css>`");
+        };
+        let text = css::stored(&self.rest()[..length]);
+        node.css.get_or_insert(self.at);
+        self.at += length + END.len();
+        if !text.is_empty() && node.style.insert(style::CSS.to_owned(), text.into()).is_some() {
+            return wrong(at, "write this CSS once: between the tags, or as `css`");
+        }
+        Ok(())
     }
 
     /// The attributes of a tag, and whether it ends with `/>`.
@@ -741,6 +793,16 @@ fn attribute(node: &mut Node, definition: Option<&Definition>, at: usize, name: 
         node.style.insert(name.to_owned(), text.into());
         return Ok(());
     }
+    if name == style::CSS {
+        let Value::Text(text) = value else {
+            return wrong(at, format!("put the value of `{name}` in quotes: `{name}=\"…\"`"));
+        };
+        let text = css::stored(&text);
+        if !text.is_empty() {
+            node.style.insert(name.to_owned(), text.into());
+        }
+        return Ok(());
+    }
     if let Some(setting) = name.strip_prefix("from.") {
         let Value::Text(text) = value else {
             return wrong(
@@ -773,7 +835,7 @@ fn attribute(node: &mut Node, definition: Option<&Definition>, at: usize, name: 
         return wrong(at, format!("the text is between the tags: `<{tag}>…</{tag}>`"));
     }
     let value = match (value, kind) {
-        (Value::Text(text), Some(Kind::Number { .. } | Kind::TrueFalse)) => {
+        (Value::Text(text), Some(Kind::Number { .. } | Kind::Amount { .. } | Kind::TrueFalse)) => {
             serde_json::from_str(&text).unwrap_or(Json::String(text))
         }
         (Value::Text(text), _) => Json::String(text),

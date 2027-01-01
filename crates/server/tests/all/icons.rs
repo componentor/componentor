@@ -302,7 +302,7 @@ async fn an_item_shows_an_icon_of_ones_own(app: Application) {
     let uses = ann.get(&format!("/api/v1/icon-sets/{set}/uses")).await.json();
     assert_eq!(
         uses,
-        json!({ "entries": [], "menus": [{ "id": menu, "name": "Main" }], "others": 0 })
+        json!({ "entries": [], "menus": [{ "id": menu, "name": "Main" }], "design": [], "others": 0 })
     );
     let gone = ann
         .post(&format!("{PAGE}/{loaf}/delete"), &[("also_used", "yes")])
@@ -393,7 +393,7 @@ async fn the_elements_of_a_page_show_icons_of_ones_own(app: Application) {
     let used = ann.get(&uses).await.json();
     assert_eq!(
         used,
-        json!({ "menus": [], "others": 0, "entries": [
+        json!({ "menus": [], "design": [], "others": 0, "entries": [
             { "id": id, "type": "page", "title": "Bakery", "status": "draft", "unpublished_changes": false },
         ] })
     );

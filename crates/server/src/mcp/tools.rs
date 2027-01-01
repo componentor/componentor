@@ -97,12 +97,14 @@ pub(super) enum Does {
     FrontPage,
     GetIcons,
     SaveIconSet,
+    SiteCss,
+    AddFont,
     SearchEngines,
 }
 
 /// Every tool, in the order that an AI sees them. It's the same for everyone: a tool that a connection may not use
 /// says so, and who can change that.
-pub const TOOLS: [Tool; 31] = [
+pub const TOOLS: [Tool; 33] = [
     Tool {
         name: "get_site",
         title: "Look at the site",
@@ -186,7 +188,8 @@ pub const TOOLS: [Tool; 31] = [
         title: "Look at the design",
         description: "The design of the site: the tokens for colors, letters, sizes, room, corners and motion, its named styles, and the \
                       sections that are made already. With `section`, the text of one of those, for write_page. Use these, so \
-                      that a page looks like the rest of the site. You can't change the design.",
+                      that a page looks like the rest of the site. `css` is the site's own CSS, for change_site_css. add_font \
+                      brings a font. You can't change the rest.",
         effect: Effect::Reads,
         does: Does::Design,
     },
@@ -389,6 +392,25 @@ pub const TOOLS: [Tool; 31] = [
         does: Does::SaveIconSet,
     },
     Tool {
+        name: "change_site_css",
+        title: "Change the CSS of the site",
+        description: "Change the CSS of the whole site: send all of it, with the `version` from get_design. Visitors see it at once, \
+                      so only when asked to. Tokens are variables, such as `var(--color-accent)`. One element has \
+                      `css` in its `style`. No `@import` and no addresses outside of the site.",
+        effect: Effect::Publishes,
+        does: Does::SiteCss,
+    },
+    Tool {
+        name: "add_font",
+        title: "Add a font",
+        description: "Add one file of a font to the site: WOFF2, WOFF, TTF or OTF, one for each weight, or a variable one. \
+                      Send a small one in `file`, or its public https address in `web_address`. Ask the person first if they \
+                      may use the font on a website. Use the token that comes back, such as `font.nunito-sans`. Only a \
+                      person can delete it, or make it the font of all headings or texts.",
+        effect: Effect::Fetches,
+        does: Does::AddFont,
+    },
+    Tool {
         name: "change_search_engines",
         title: "Change what search engines are told",
         description: "Change what the site says to search engines: whether they may show it, and what it's about, for each \
@@ -574,6 +596,18 @@ impl Tool {
             Does::GetIcons => input(&[
                 ("find?", text("Words to look for, such as `arrow`.")),
                 ("set?", text("The id of a set of the site.")),
+            ]),
+            Does::SiteCss => input(&[
+                (
+                    "version",
+                    json!({ "type": "integer", "description": "The version from get_design." }),
+                ),
+                ("css", text("All of it. Empty takes it away.")),
+            ]),
+            Does::AddFont => input(&[
+                ("file?", text("The file as base64, up to 2 MiB before that.")),
+                ("web_address?", text("Or where it is on the web.")),
+                ("name?", text("Its name, if not the one in the file.")),
             ]),
             Does::SaveIconSet => {
                 let icon = api::object(&[
@@ -1193,6 +1227,8 @@ async fn perform(
         }
         Does::GetIcons => super::icons::get(&server.host, &storage, using, arguments).await?,
         Does::SaveIconSet => super::icons::save(&server.host, &storage, using, arguments).await?,
+        Does::SiteCss => super::design::change_css(&server.host, &storage, caller, arguments).await?,
+        Does::AddFont => return pictures.add_font(arguments).await,
         Does::SearchEngines => {
             let (seen, changes) = api::search_changes(arguments.all.clone())?;
             let engines = SearchEngines::new(&storage, &*server.host);
@@ -1239,9 +1275,10 @@ mod tests {
                 assert!(schema["$defs"][part].is_object(), "{name}: {one}");
             }
         }
-        // An AI has all of this in front of it in every conversation.
+        // An AI has all of this in front of it in every conversation. A new tool may make it longer, by about a
+        // thousand characters, and nothing else should.
         let long = Json::from(tools).to_string().len();
-        assert!(long < 51_000, "{long}");
+        assert!(long < 53_000, "{long}");
     }
 
     /// What browsers advise for the tools of a page, which are these too (record 0005, decision 39a).

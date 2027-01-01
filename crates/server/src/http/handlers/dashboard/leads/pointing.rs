@@ -42,7 +42,7 @@ impl Pointing<'_> {
             only: parts(asked.only.as_deref()).map(str::to_owned).collect(),
             language: Some(self.language.clone()),
             search: asked.find.clone(),
-            limit: Some(MOST),
+            limit: u32::try_from(MOST).ok(),
         };
         let (found, more) = self.desk.content().pointable(&caller(self.person), &wanted).await?;
         let found = self.leads(found).await?;
@@ -71,15 +71,32 @@ impl Pointing<'_> {
             true => self.taxonomies().await?,
             false => BTreeMap::new(),
         };
+        // An entry that isn't published has the address that it will have. All are asked for at once.
+        let posts = found.iter().filter_map(|one| match one {
+            Pointed::Entry { post, slug, .. } => Some(Post {
+                slug: if post.status == PostStatus::Publish {
+                    post.slug.clone()
+                } else {
+                    slug.clone()
+                },
+                ..Post::clone(post)
+            }),
+            _ => None,
+        });
+        let posts: Vec<Post> = posts.collect();
+        let mut addresses = posts.iter().zip(self.visitors.addresses_of(&posts).await?);
         let mut leads = Vec::new();
         for one in found {
             let id = one.id();
             leads.push(match one {
-                Pointed::Entry { post, title, slug } => {
+                Pointed::Entry { post, title, .. } => {
+                    let address = addresses
+                        .next()
+                        .and_then(|(post, address)| address.filter(|_| !post.slug.is_empty()));
                     let Some(ty) = types.iter().find(|ty| ty.name == post.post_type) else {
                         continue;
                     };
-                    self.post(*post, &title, &slug, ty).await?
+                    self.post(&post, &title, address, ty)?
                 }
                 Pointed::Term(term) => Lead {
                     kind: taxonomies.get(&term.taxonomy).cloned().unwrap_or(term.taxonomy),
@@ -92,17 +109,8 @@ impl Pointing<'_> {
         Ok(leads)
     }
 
-    async fn post(&self, post: Post, title: &str, slug: &str, ty: &PostType) -> laravel::Result<Lead> {
-        let id = post.id;
+    fn post(&self, post: &Post, title: &str, address: Option<String>, ty: &PostType) -> laravel::Result<Lead> {
         let is_live = post.status == PostStatus::Publish;
-        let post = Post {
-            slug: if is_live { post.slug.clone() } else { slug.to_owned() },
-            ..post
-        };
-        let address = match post.slug.as_str() {
-            "" => None,
-            _ => self.visitors.address(&post).await?,
-        };
         let state = state(post.status, false);
         Ok(Lead {
             name: match title {
@@ -111,7 +119,7 @@ impl Pointing<'_> {
             },
             kind: kind_of(self.visit, &ty.name)?.map_or_else(|| name_of(self.visit, ty), Ok)?,
             address: address.map(|address| encoded(&address)).unwrap_or_default(),
-            id: Some(id.to_string()),
+            id: Some(post.id.to_string()),
             state: match is_live {
                 true => None,
                 false => Some((state, self.visit.text(&format!("status-{state}"))?)),

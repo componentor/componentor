@@ -26,7 +26,7 @@ use std::sync::LazyLock;
 use serde_json::{Map, Value as Json};
 
 use super::element::template::{Around, Put};
-use super::element::{Definition, Holds, css};
+use super::element::{CAROUSEL, Definition, Holds, css};
 use super::style::{Property, Takes, property};
 use crate::Id;
 use crate::design::Group;
@@ -54,6 +54,7 @@ pub(super) const ALL: &[Property] = &[
         Takes::Choice(&[
             ("fade", "--m-x:0;--m-y:0;--m-s:1"),
             ("from-below", "--m-x:0;--m-y:calc(var(--m-strength)*1.5rem);--m-s:1"),
+            ("from-above", "--m-x:0;--m-y:calc(var(--m-strength)*-1.5rem);--m-s:1"),
             // Never further than there is room for beside the page.
             (
                 "from-start",
@@ -93,8 +94,10 @@ pub(super) fn taken_by(definition: &Definition) -> Vec<&'static Property> {
         return Vec::new();
     }
     let is_taken = |property: &&Property| match property.name {
-        EACH => !matches!(definition.holds(), Holds::Nothing),
-        SCROLL => ty == "core/picture",
+        // The slides are placed by what turns them.
+        EACH => !matches!(definition.holds(), Holds::Nothing) && ty != CAROUSEL,
+        // Also the picture behind what is in it.
+        SCROLL => ["core/picture", "core/section", "core/container"].contains(&ty),
         HOVER => !["core/section", "core/menu", "core/content", "core/languages"].contains(&ty),
         _ => true,
     };
@@ -254,20 +257,12 @@ static CSS: LazyLock<[String; 3]> = LazyLock::new(|| {
         include_str!("../../../motion/slow.css"),
     ]
     // The files are built in, so a mistake in one is found by the first test.
-    .map(|file| css::read(&without_notes(file), None).unwrap_or_else(|error| panic!("the CSS of motion: {error}")))
+    .map(|file| css::read(&css::without_notes(file), None).unwrap_or_else(|error| panic!("the CSS of motion: {error}")))
 });
 
 /// The script that waits for things to be seen. It's one for all pages, and only on those where something waits.
 pub(super) static SCRIPT: LazyLock<String> =
-    LazyLock::new(|| include_str!("../../../motion/seen.js").lines().map(str::trim).collect());
-
-fn without_notes(css: &str) -> String {
-    let mut parts = css.split("/*");
-    let first = parts.next().unwrap_or_default().to_owned();
-    parts.fold(first, |all, part| {
-        all + part.split_once("*/").map_or("", |(_, after)| after)
-    })
-}
+    LazyLock::new(|| super::extra::on_one_line(include_str!("../../../motion/seen.js")));
 
 #[cfg(test)]
 mod tests;

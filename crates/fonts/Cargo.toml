@@ -1,0 +1,22 @@
+[package]
+name = "componentor-fonts"
+description = "Font files from people in, checked files for visitors out."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+# No Tokio and no Laravel: bytes in, bytes out, all in Rust. The server decides when and on which thread.
+[dependencies]
+# Reads what is in a font. It's a part of Fontations, which Chrome reads fonts with.
+read-fonts = "0.47"
+# Writes WOFF2, which every browser reads.
+ttf2woff2 = { version = "0.14", default-features = false }
+# Unpacks WOFF and WOFF2.
+wuff = "0.2"
+
+[lints]
+workspace = true

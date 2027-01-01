@@ -1,5 +1,6 @@
 // What can come next in the code: elements, settings, properties and values, all from what the core knows. So nobody has to
 // remember any of it.
+import { cssNext } from './css-words.js';
 
 const short = (type) => (type.startsWith('core/') ? type.slice(5) : type.replace('/', ':'));
 const long = (name) => (name.includes(':') ? name.replace(':', '/') : `core/${name}`);
@@ -17,26 +18,34 @@ function openIn(text) {
   return open;
 }
 
-const match = (all, typed) => {
+const fitting = (all, typed) => {
   const wanted = typed.toLowerCase();
   const begins = all.filter(({ word }) => word.toLowerCase().startsWith(wanted));
   const has = all.filter((one) => !begins.includes(one) && wanted.length > 1 && `${one.word} ${one.says ?? ''}`.toLowerCase().includes(wanted));
   return [...begins, ...has];
 };
 
+/** Those of `all` that fit what is `typed` before `at`, or null when there's nothing more to say. */
+export const match = (all, typed, at) => {
+  const items = fitting(all, typed).slice(0, 40);
+  return items.length && !(items.length === 1 && items[0].put === typed) ? { from: at - typed.length, items } : null;
+};
+
 /** What fits at `at` in `text`: `{ from, items }`, where each item has the `word`, what it `says`, and what to `put` there, with
  * the cursor at `cursor` in it. */
 export function complete(text, at, catalog) {
   const before = text.slice(0, at);
+  const css = /<css(?:\s[^>]*)?>((?:(?!<\/css)[^])*)$/.exec(before);
+  if (css) {
+    const next = cssNext(css[1], catalog);
+    return next && match(next.all, next.typed, at);
+  }
   const start = before.lastIndexOf('<');
   if (start < 0) return null;
   const tag = before.slice(start);
   const quotes = tag.split('"').length - 1;
   if (quotes % 2 === 0 && /^<[^>]*>/.test(tag)) return null;
-  const offer = (typed, all) => {
-    const items = match(all, typed).slice(0, 40);
-    return items.length && !(items.length === 1 && items[0].put === typed) ? { from: at - typed.length, items } : null;
-  };
+  const offer = (typed, all) => match(all, typed, at);
 
   const name = /^<\/?([^\s>/"=]*)$/.exec(tag);
   const open = openIn(before.slice(0, start));
@@ -63,7 +72,7 @@ export function complete(text, at, catalog) {
     const settings = kind.settings.filter(({ name: one, type }) => !has.has(one) && !(one === 'text' && catalog.textOf(kind.type)) && type !== 'image')
       .map(({ name: word, label, type }) => (type === 'true_false' ? { word, says: label, put: word } : { word, says: label, put: `${word}=""`, cursor: word.length + 2 }));
     const styles = STYLES.filter((word) => !has.has(word)).map((word, index) => ({ word, says: catalog.widths[index].label, put: `${word}=""`, cursor: word.length + 2 }));
-    const offered = { called: true, named: catalog.namedFor(kind.type).length, motion: kind.motion?.length };
+    const offered = { called: true, class: true, css: catalog.mayWriteCss, named: catalog.namedFor(kind.type).length, motion: kind.motion?.length };
     const own = Object.keys(offered).filter((word) => !has.has(word) && offered[word])
       .map((word) => ({ word, says: catalog.says(word), put: `${word}=""`, cursor: word.length + 2 }));
     return offer(typed, [...settings, ...styles, ...own]);
@@ -104,6 +113,7 @@ function fresh(type, catalog, line) {
 function empty(type, catalog) {
   const name = short(type);
   const { settings, holds } = catalog.kind(type);
+  if (type === 'core/css') return `${name}>|</${name}>`;
   const first = type === 'core/heading' ? ' level="2"' : settings.filter(({ required }) => required).map((setting) => ` ${setting.name}="|"`)[0] ?? '';
   if (catalog.textOf(type)) return `${name}${first}>|</${name}>`;
   if (holds) return `${name}${first}>|</${name}>`;

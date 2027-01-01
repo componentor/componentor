@@ -1,6 +1,10 @@
 //! The addresses of videos. Only what is in the address of a video at a site we know is used, and the address of its
 //! player is made here. So nobody can put another page in a frame on the site.
 
+use std::fmt::Write as _;
+
+use crate::Id;
+
 /// A video at one of the sites that a page can show it from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Video<'a> {
@@ -79,6 +83,70 @@ impl<'a> Video<'a> {
             Self::YouTube(id) => format!("https://www.youtube-nocookie.com/embed/{id}?autoplay=1"),
             Self::Vimeo(id, None) => format!("https://player.vimeo.com/video/{id}?dnt=1&autoplay=1"),
             Self::Vimeo(id, Some(key)) => format!("https://player.vimeo.com/video/{id}?dnt=1&autoplay=1&h={key}"),
+        }
+    }
+}
+
+impl Video<'_> {
+    /// The website that its player is from.
+    pub const fn outside(self) -> &'static str {
+        match self {
+            Self::YouTube(_) => "https://www.youtube-nocookie.com",
+            Self::Vimeo(..) => "https://player.vimeo.com",
+        }
+    }
+
+    /// The address of its player behind something else: silent, from one second to another and again, and with nothing to press.
+    pub fn behind(self, from: Option<f64>, to: Option<f64>) -> String {
+        match self {
+            Self::YouTube(id) => {
+                let mut address = format!(
+                    "{}/embed/{id}?autoplay=1&mute=1&controls=0&disablekb=1&playsinline=1&rel=0&iv_load_policy=3&enablejsapi=1&loop=1&playlist={id}",
+                    self.outside()
+                );
+                // It only takes whole seconds. The script does the rest.
+                for (name, second) in [("start", from.map(f64::floor)), ("end", to.map(f64::ceil))] {
+                    if let Some(second) = second {
+                        let _ = write!(address, "&{name}={second}");
+                    }
+                }
+                address
+            }
+            Self::Vimeo(id, key) => {
+                let key = key.map(|key| format!("&h={key}")).unwrap_or_default();
+                let from = from.map(|second| format!("#t={second}s")).unwrap_or_default();
+                format!("{}/video/{id}?background=1&dnt=1{key}{from}", self.outside())
+            }
+        }
+    }
+}
+
+/// A video behind something else: one from another website, or one of the site's own.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(in crate::page) enum Film<'a> {
+    Outside(Video<'a>),
+    Own(Id),
+}
+
+impl<'a> Film<'a> {
+    pub fn read(text: &'a str) -> Option<Self> {
+        let own = || text.parse().ok().map(Self::Own);
+        Video::read(text).map(Self::Outside).or_else(own)
+    }
+
+    /// The website that it's from.
+    pub const fn outside(self) -> Option<&'static str> {
+        match self {
+            Self::Outside(video) => Some(video.outside()),
+            Self::Own(_) => None,
+        }
+    }
+
+    /// What that is called.
+    pub const fn site(self) -> Option<&'static str> {
+        match self {
+            Self::Outside(video) => Some(video.site()),
+            Self::Own(_) => None,
         }
     }
 }

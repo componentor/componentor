@@ -14,7 +14,7 @@ use componentor_core::operations::{
     Part, QUIET_MINUTES, Save, Sort, Types, Version,
 };
 use componentor_core::page::{Elements, Page, What};
-use componentor_core::ports::{Applied, ChangeQuery, Clock, PlaceLeft, Seq, Storage, StoredChange, Unused};
+use componentor_core::ports::{Applied, ChangeQuery, Clock, Outline, PlaceLeft, Seq, Storage, StoredChange, Unused};
 use componentor_core::record::Scalar;
 use componentor_core::schema::Location;
 use componentor_core::visitors::{At, OtherVersion, Shown, Visitors};
@@ -147,6 +147,7 @@ pub(crate) const EVERYTHING: Permissions = Permissions {
     types: true,
     upload: true,
     templates: true,
+    css: true,
     plugins: true,
     publish: true,
 };
@@ -1414,6 +1415,10 @@ impl<S: Storage> Storage for Meanwhile<'_, S> {
     async fn apply(&self, changes: &ChangeSet) -> Result<Applied> {
         self.reach(Moment::Write).await;
         self.ask().apply(changes).await
+    }
+
+    async fn newest_of_each(&self, query: &Query, most: u32, copies_by: Option<Id>) -> Result<Vec<Outline>> {
+        self.ask().newest_of_each(query, most, copies_by).await
     }
 
     async fn last_save(&self, window: Id) -> Result<Option<Saved>> {

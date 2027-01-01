@@ -12,9 +12,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value as Json, json};
 
-use super::{ALL, HIDDEN, Property, check_among, own_tokens};
+use super::{ALL, HIDDEN, Property, Screens, Takes, check_among, own_tokens};
 use crate::design::is_name;
 use crate::page::element::one_line;
+use crate::page::own_icons::icons_in;
 use crate::schema::describe;
 use crate::{Error, Result};
 
@@ -51,14 +52,25 @@ impl NamedStyle {
     }
 }
 
-/// The named styles of a site, by their short names.
+/// The named styles of a site, by their short names, and how wide the windows are that all its styles change on. Whoever shows
+/// an element has both.
 #[derive(Debug, Clone, PartialEq, Default)]
-pub struct NamedStyles(BTreeMap<String, NamedStyle>);
+pub struct NamedStyles(BTreeMap<String, NamedStyle>, Screens);
 
 /// Those of a site that has none.
-pub(in crate::page) static NONE: NamedStyles = NamedStyles(BTreeMap::new());
+pub(in crate::page) static NONE: NamedStyles = NamedStyles(BTreeMap::new(), Screens::USUAL);
 
 impl NamedStyles {
+    /// Below which widths a window is a tablet and a phone.
+    #[must_use]
+    pub const fn screens(&self) -> Screens {
+        self.1
+    }
+
+    pub(crate) const fn set_screens(&mut self, screens: Screens) {
+        self.1 = screens;
+    }
+
     /// The one with this short name.
     #[must_use]
     pub fn get(&self, name: &str) -> Option<&NamedStyle> {
@@ -128,7 +140,16 @@ impl NamedStyles {
         let style = match says.get("style") {
             None => before.map(|before| before.style.clone()).unwrap_or_default(),
             Some(Json::Object(style)) => {
-                let takes: Vec<&'static Property> = ALL.iter().filter(|property| property.name != HIDDEN).collect();
+                // A picture belongs to the page that it's on, and so does an icon of the site's own.
+                let is_look = |property: &&'static Property| {
+                    property.name != HIDDEN && !matches!(property.takes, Takes::Picture | Takes::Video)
+                };
+                let takes: Vec<&'static Property> = ALL.iter().filter(is_look).collect();
+                if icons_in(style).next().is_some() {
+                    return invalid(format!(
+                        "the style `{short}` can only have an icon that every site has, not one of its own"
+                    ));
+                }
                 check_among(&takes, "named style", style.clone())?
             }
             Some(other) => {

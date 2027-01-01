@@ -56,6 +56,7 @@ pub(super) async fn perform<S: Storage>(
                 earlier.ok_or_else(|| Error::Invalid("`earlier` must be the id of an earlier file".into()))?;
             media::picture(&library.bring_back(caller, asked.id()?, earlier).await?)
         }
+        OnPictures::TakeFilm => media::picture(&library.save_film(caller, asked.id()?, None, None).await?),
         OnPictures::Trash => media::picture(&library.trash(caller, asked.id()?).await?),
         OnPictures::Restore => media::picture(&library.restore(caller, asked.id()?).await?),
         OnPictures::Delete => {
@@ -68,7 +69,7 @@ pub(super) async fn perform<S: Storage>(
             media::delete_files();
             json!({ "deleted": emptied.deleted, "more": emptied.more })
         }
-        OnPictures::Upload | OnPictures::Replace | OnPictures::Original | OnPictures::Copy => {
+        OnPictures::Upload | OnPictures::Replace | OnPictures::GiveFilm | OnPictures::Original | OnPictures::Copy => {
             return Err(Error::Invalid("this is about a file, and not about JSON".into()));
         }
     }))
@@ -83,6 +84,7 @@ async fn space<S: Storage>(library: &Library<'_, S, ServerHost>, caller: &Caller
         "used": used,
         "most": settings.room(),
         "largest_file": settings.largest(),
+        "largest_video": settings.largest_video(),
         "formats": PictureFormat::ALL.map(PictureFormat::as_str),
         "pictures": counts.all,
         "without_description": counts.without_description,
@@ -205,7 +207,8 @@ pub(super) async fn receive(
     let (upload, asker) = match begin(endpoint, caller, host, uploads, &request).await? {
         Ok(begun) => begun,
         Err(response) => {
-            sent.read_away(config().section::<Pictures>().largest()).await;
+            let settings = config().section::<Pictures>().clone();
+            sent.read_away(settings.largest().max(settings.largest_video())).await;
             return Ok(response);
         }
     };
@@ -262,9 +265,20 @@ pub(super) async fn receive(
 }
 
 /// Who uploads, and in which language they read what is wrong with the file.
-struct Asker {
-    caller: Caller,
+pub(super) struct Asker {
+    pub(super) caller: Caller,
     language: Language,
+}
+
+impl Asker {
+    pub(super) async fn of(caller: Caller, request: &Request) -> laravel::Result<Self> {
+        let person = people::find(uuid(caller.user)).await?;
+        let language = Language::of(
+            person.and_then(|person| person.language).as_deref(),
+            request.header("accept-language"),
+        );
+        Ok(Self { caller, language })
+    }
 }
 
 /// Everything before the first byte of the file. It also finds out in which language to say what is wrong with it.
@@ -275,21 +289,14 @@ async fn begin(
     uploads: &Arc<Uploads>,
     request: &Request,
 ) -> laravel::Result<std::result::Result<(Upload, Asker), Response>> {
-    if !is_file(request) {
-        // As with JSON: a page of another site can't send these types without asking the browser first.
-        let message = "send the file as it is, with `content-type: application/octet-stream` or its own type";
-        let error = json!({ "code": "not_a_file", "message": message });
-        return Ok(Err(answer::wrong(StatusCode::UNSUPPORTED_MEDIA_TYPE, &error, None)));
-    }
-    let person = people::find(uuid(caller.user)).await?;
-    let language = Language::of(
-        person.and_then(|person| person.language).as_deref(),
-        request.header("accept-language"),
-    );
-    let asker = Asker {
-        caller: caller.clone(),
-        language,
+    let kind = match endpoint.operation {
+        Operation::Pictures(OnPictures::GiveFilm) => "video/mp4",
+        _ => "image/",
     };
+    if !is_file(request, kind) {
+        return Ok(Err(not_a_file()));
+    }
+    let asker = Asker::of(caller.clone(), request).await?;
     // It counts as a call, but doesn't take a turn from the calls of the editor while it arrives.
     let begun = match limits::enter(&caller).await? {
         Ok(_) => match incoming(endpoint, request) {
@@ -309,16 +316,24 @@ async fn begin(
 
 fn incoming(endpoint: &Endpoint, request: &Request) -> Result<Incoming> {
     let asked = Asked::read(endpoint, request)?;
-    if endpoint.operation == Operation::Pictures(OnPictures::Replace) {
-        return Ok(Incoming::For(asked.id()?));
-    }
-    Ok(Incoming::New(asked.query.get("name").cloned().unwrap_or_default()))
+    Ok(match endpoint.operation {
+        Operation::Pictures(OnPictures::Replace) => Incoming::For(asked.id()?),
+        Operation::Pictures(OnPictures::GiveFilm) => Incoming::Film(asked.id()?),
+        _ => Incoming::New(asked.query.get("name").cloned().unwrap_or_default()),
+    })
 }
 
-fn is_file(request: &Request) -> bool {
+/// As with JSON: a page of another site can't send these types without asking the browser first.
+pub(super) fn is_file(request: &Request, kind: &str) -> bool {
     let ty = request.header("content-type").unwrap_or_default();
     let ty = ty.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
-    ty == "application/octet-stream" || ty.starts_with("image/")
+    ty == "application/octet-stream" || ty.starts_with(kind)
+}
+
+pub(super) fn not_a_file() -> Response {
+    let message = "send the file as it is, with `content-type: application/octet-stream` or its own type";
+    let error = json!({ "code": "not_a_file", "message": message });
+    answer::wrong(StatusCode::UNSUPPORTED_MEDIA_TYPE, &error, None)
 }
 
 /// How long a file will be, if whoever sends it says so.
@@ -341,7 +356,7 @@ async fn explain(endpoint: &Endpoint, wrong: &Wrong, asker: &Asker) -> laravel::
     wrong.describe_to(&asker.caller, asker.language)
 }
 
-async fn refused(endpoint: &Endpoint, wrong: &Wrong, asker: &Asker) -> laravel::Result<Response> {
+pub(super) async fn refused(endpoint: &Endpoint, wrong: &Wrong, asker: &Asker) -> laravel::Result<Response> {
     let (status, error) = explain(endpoint, wrong, asker).await?;
     Ok(answer::wrong(status, &error, wrong.wait()))
 }

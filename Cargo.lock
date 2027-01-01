@@ -1034,6 +1034,20 @@ name = "bytemuck"
 version = "1.25.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797"
+dependencies = [
+ "bytemuck_derive",
+]
+
+[[package]]
+name = "bytemuck_derive"
+version = "1.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6a1f896587b6f2c069c73d2f0913e2d590c3990285cd2f0b6aa02b786b4c679c"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
 
 [[package]]
 name = "byteorder"
@@ -1293,7 +1307,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-accounts"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "base64 0.23.1",
  "componentor-accounts",
@@ -1315,14 +1329,14 @@ dependencies = [
 
 [[package]]
 name = "componentor-cli"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "notify",
 ]
 
 [[package]]
 name = "componentor-control-plane"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "async-trait",
  "aws-lc-rs",
@@ -1349,21 +1363,22 @@ dependencies = [
 
 [[package]]
 name = "componentor-core"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
+ "cssparser",
  "serde_json",
 ]
 
 [[package]]
 name = "componentor-design"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "laravel-rust",
 ]
 
 [[package]]
 name = "componentor-email"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "async-trait",
  "aws-lc-rs",
@@ -1386,7 +1401,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-email-plugin"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "componentor-email",
  "componentor-plugin-sdk",
@@ -1394,8 +1409,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "componentor-fonts"
+version = "0.10.0"
+dependencies = [
+ "read-fonts",
+ "ttf2woff2",
+ "wuff",
+]
+
+[[package]]
 name = "componentor-forms-plugin"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "componentor-plugin-sdk",
  "serde",
@@ -1404,7 +1428,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-hosting-wire"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "hmac",
  "serde",
@@ -1415,7 +1439,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-hosting-worker"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "aws-lc-rs",
  "componentor-hosting-wire",
@@ -1431,7 +1455,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-migrations"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "laravel-rust",
  "tokio",
@@ -1440,7 +1464,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-pictures"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "base64 0.23.1",
  "fast_image_resize",
@@ -1462,11 +1486,11 @@ dependencies = [
 
 [[package]]
 name = "componentor-platform-android"
-version = "0.9.0"
+version = "0.10.0"
 
 [[package]]
 name = "componentor-platform-browser"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "componentor-core",
  "serde_json",
@@ -1474,15 +1498,15 @@ dependencies = [
 
 [[package]]
 name = "componentor-platform-desktop"
-version = "0.9.0"
+version = "0.10.0"
 
 [[package]]
 name = "componentor-platform-ios"
-version = "0.9.0"
+version = "0.10.0"
 
 [[package]]
 name = "componentor-plugin-host"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "async-trait",
  "componentor-plugin-host",
@@ -1501,7 +1525,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-plugin-kit"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "componentor-migrations",
  "componentor-plugin-package",
@@ -1512,7 +1536,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-plugin-package"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "componentor-core",
  "componentor-migrations",
@@ -1528,7 +1552,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-plugin-sdk"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1536,7 +1560,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-releases"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "aws-lc-rs",
  "base64 0.23.1",
@@ -1551,7 +1575,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-server"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "argon2",
  "async-trait",
@@ -1560,6 +1584,7 @@ dependencies = [
  "componentor-accounts",
  "componentor-core",
  "componentor-design",
+ "componentor-fonts",
  "componentor-migrations",
  "componentor-pictures",
  "componentor-plugin-host",
@@ -1609,7 +1634,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-shop-plugin"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "componentor-plugin-sdk",
  "serde",
@@ -1618,7 +1643,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-storage-conformance"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "componentor-core",
  "serde_json",
@@ -1626,7 +1651,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-store-laravel"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "componentor-core",
  "laravel-rust",
@@ -1636,7 +1661,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-stripe-plugin"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "componentor-plugin-sdk",
  "serde",
@@ -1645,7 +1670,7 @@ dependencies = [
 
 [[package]]
 name = "componentor-test-plugin"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "componentor-plugin-sdk",
  "serde_json",
@@ -2117,6 +2142,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "cssparser"
+version = "0.38.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "11119743ad110e8c1bdccd930d7f5c30c99e5fc76a7b63ec9807e84eef0c5f59"
+dependencies = [
+ "dtoa-short",
+ "itoa",
+ "smallvec",
+]
+
+[[package]]
 name = "ctr"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2314,6 +2350,21 @@ name = "dotenvy"
 version = "0.15.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1aaf95b3e5c8f23aa320147307562d361db0ae0d51242340f558153b4eb2439b"
+
+[[package]]
+name = "dtoa"
+version = "1.0.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4c3cf4824e2d5f025c7b531afcb2325364084a16806f6d47fbc1f5fbd9960590"
+
+[[package]]
+name = "dtoa-short"
+version = "0.3.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cd1511a7b6a56299bd043a9c167a6d2bfb37bf84a6dfceaba651168adfb43c87"
+dependencies = [
+ "dtoa",
+]
 
 [[package]]
 name = "dunce"
@@ -2665,6 +2716,15 @@ name = "foldhash"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
+
+[[package]]
+name = "font-types"
+version = "0.12.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "835ae9d781464a79026cde387f9cbc650c9a4909d7cf7e658b127e3c35d2f35d"
+dependencies = [
+ "bytemuck",
+]
 
 [[package]]
 name = "form_urlencoded"
@@ -5285,6 +5345,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "read-fonts"
+version = "0.47.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a39d2f8f681030a7bcbbcf3e8568775ac2393afd51401a2e2133ee89e3953897"
+dependencies = [
+ "bytemuck",
+ "foldhash",
+ "font-types",
+ "once_cell",
+ "smallvec",
+ "yoke",
+]
+
+[[package]]
 name = "redox_syscall"
 version = "0.5.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6864,6 +6938,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
+name = "ttf2woff2"
+version = "0.14.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9e13bfd9cb6a94529c1d33b0f15b69746fe8583a52b9509f59ace80340f4dcf3"
+dependencies = [
+ "brotli",
+ "byteorder",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "twox-hash"
 version = "2.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7768,6 +7853,17 @@ name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
+
+[[package]]
+name = "wuff"
+version = "0.2.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f6a992b57b3d1ee972b2e3fd9225e44793104d49818836dd812d5459187712dd"
+dependencies = [
+ "brotli-decompressor",
+ "bytes",
+ "flate2",
+]
 
 [[package]]
 name = "x509-cert"

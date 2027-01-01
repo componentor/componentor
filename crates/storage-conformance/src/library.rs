@@ -91,6 +91,7 @@ fn photo(world: &World, content: u8) -> PictureFile {
         height: 500,
         hash: format!("{content:02x}").repeat(32),
         copies: vec![copy(320, 10), copy(640, 20)],
+        film: None,
         hidden: vec![Hidden::Place, Hidden::Camera],
     }
 }
@@ -144,6 +145,24 @@ impl<'a, S: Storage> Rooms<'a, S> {
         let saved = saved.expect("it's uploaded");
         assert!(!saved.already, "{name}");
         saved.view
+    }
+
+    /// Keep the file of a font under a new key, as the server does.
+    pub(crate) async fn keep_font(&self, name: &str) -> FileKey {
+        self.world().pass(1);
+        let key = FileKey::generate(self.world()).expect("the random source never fails");
+        let until = Timestamp::from_unix_millis(self.world().now().unix_millis() + DAY);
+        self.storage.set_aside(&key, until).await.expect("the key is new");
+        let path = key.file(name).expect("it's a name of ours");
+        self.shelf.write(&path, vec![0]).await.expect("it's written");
+        key
+    }
+
+    /// Whether files that a clean-up a day later leaves are there.
+    pub(crate) async fn is_kept(&self, key: &FileKey) -> bool {
+        self.world().pass(DAY + 1);
+        self.clean_up().await;
+        self.shelf.count(key) > 0
     }
 
     async fn clean_up(&self) -> CleanedUp {
@@ -769,7 +788,35 @@ pub async fn the_library_has_a_total_that_can_be_limited<S: Storage>(storage: &S
     let replace = Incoming::For(id);
     assert_eq!(library.save(&ada, &replace, &second, Some(259)).await, full(260, 259));
     assert_eq!(library.get(&ada, id).await.unwrap().view, first, "nothing was done");
-    library.save(&ada, &replace, &second, Some(260)).await.unwrap();
+    let second = library
+        .save(&ada, &replace, &second, Some(260))
+        .await
+        .unwrap()
+        .view
+        .picture;
+
+    // A video counts too, belongs to one file of the picture, and goes away alone.
+    let film = PictureCopy {
+        name: "film-ab.mp4".into(),
+        kind: CopyKind::Film,
+        width: 640,
+        height: 360,
+        bytes: 40,
+    };
+    let key = &second.file.key;
+    let give = |room| library.save_film(&ada, id, Some((key, &film)), room);
+    assert_eq!(give(Some(299)).await, Err(Error::NoRoom { needed: 300, most: 299 }));
+    assert_eq!(give(Some(300)).await.unwrap().picture.file.film, Some(film.clone()));
+    assert_eq!(library.space_used(&ada).await, Ok(300));
+    let other = Some((&first.picture.file.key, &film));
+    let other = library.save_film(&ada, id, other, None).await;
+    assert!(
+        matches!(other, Err(Error::ReadAgain(_))),
+        "the file isn't the picture's any more"
+    );
+    let without = library.save_film(&ada, id, None, None).await.unwrap();
+    assert_eq!(without.picture.file, second.file);
+    assert_eq!(library.space_used(&ada).await, Ok(260));
     library.trash(&ada, id).await.unwrap();
     assert_eq!(library.space_used(&ada).await, Ok(260));
     library.delete(&ada, id).await.unwrap();

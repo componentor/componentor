@@ -3,58 +3,43 @@
 // line says what is wrong with it. And the page never disturbs that: what is half written stays, whatever happens on the page, until
 // it's whole or somebody takes it away. The core compares it with the page that it was begun from.
 import { carryPart } from '../editor/text.js';
+import { CodeField, indentOf } from './code-field.js';
 import { complete } from './complete.js';
-import { make } from './controls.js';
 import { linesOf } from './highlight.js';
 
-const indentOf = (line) => /^ */.exec(line)[0].length;
-
-export class Code {
+export class Code extends CodeField {
   /** `chosen` hears which element the cursor is in, and `half` whether something here is only half written. */
   constructor(root, { book, catalog, say, chosen, half }) {
-    Object.assign(this, { root, book, catalog, say, chosen, half });
-    this.input = root.querySelector('textarea');
-    this.colors = root.querySelector('pre');
-    this.problem = root.querySelector('[data-problem]');
-    this.scroller = root.querySelector('.build-code-text');
-    this.list = root.querySelector('[role="listbox"]');
+    super(root, { say, half });
+    Object.assign(this, { book, catalog, chosen });
     this.only = root.querySelector('[data-only]');
-    this.turns = 0;
-    this.shown = [];
     this.lines = [];
     this.id = null;
-    /** The text at each step since it was whole, to go back through, and those that were gone back from. */
-    this.typed = [];
-    this.untyped = [];
-    this.error = null;
     /** The element whose text is all that is shown, or null for the whole page. */
     this.part = null;
-    this.input.addEventListener('beforeinput', (event) => this.before(event));
-    this.input.addEventListener('input', () => {
-      this.untyped = [];
-      this.written();
-    });
-    this.input.addEventListener('keydown', (event) => this.pressed(event));
-    this.input.addEventListener('blur', () => {
-      this.turns += 1;
-      this.close();
-      // What was written is set as everything else is, when it's whole.
-      if (!this.error) this.read();
-    });
     for (const name of ['keyup', 'click']) this.input.addEventListener(name, (event) => this.looked(event));
     this.only.addEventListener('change', () => {
       this.part = this.only.checked ? this.id : null;
       this.read(true);
     });
-    this.list.addEventListener('pointerdown', (event) => {
-      event.preventDefault();
-      const option = event.target.closest('[role="option"]');
-      if (option) this.take(Number(option.dataset.index));
-    });
   }
 
-  get isOpen() {
-    return !this.root.hidden;
+  linesOf(text) {
+    return linesOf(text);
+  }
+
+  offers(text, at) {
+    return complete(text, at, this.catalog);
+  }
+
+  /** What was written is set as everything else is, when it's whole. */
+  left() {
+    if (!this.error) this.read();
+  }
+
+  fail(error) {
+    super.fail(error);
+    this.only.disabled = Boolean(error) || (!this.id && !this.part);
   }
 
   open(isOpen) {
@@ -130,32 +115,6 @@ export class Code {
 
   // From the text to the page.
 
-  /** The next letters. What stood here before them is a step, for each word and each line. */
-  before({ inputType, data }) {
-    const { value } = this.input;
-    const isStep = !this.typed.length || !inputType?.startsWith('insertText') || /\s/.test(data ?? '') || inputType !== this.lastInput;
-    this.lastInput = inputType;
-    if (isStep) this.step(value);
-  }
-
-  step(value = this.input.value) {
-    if (this.typed.at(-1)?.value !== value) this.typed.push({ value, at: this.input.selectionStart });
-  }
-
-  /** Go back here first, as long as something is half written. Whether there was anything to go back to. */
-  turn(what) {
-    const [from, to] = what === 'undo' ? [this.typed, this.untyped] : [this.untyped, this.typed];
-    if (!this.isOpen || (what === 'undo' && !this.error) || !from.length) return false;
-    const { value, at } = from.pop();
-    const { input } = this;
-    to.push({ value: input.value, at: input.selectionStart });
-    input.value = value;
-    input.setSelectionRange(at, at);
-    this.written(true);
-    this.close();
-    return true;
-  }
-
   written(isTurn = false) {
     const { all, first, last, indent } = this.range();
     const lines = this.input.value.split('\n').map((line) => (line ? ' '.repeat(indent) + line : line));
@@ -164,7 +123,7 @@ export class Code {
     this.paint();
     const answer = this.book.write(text, `code ${this.turns}`);
     if (answer.error) {
-      this.fail({ says: answer.error, language: answer.language, line: (answer.line ?? 1) - first });
+      this.fail({ says: answer.error, language: answer.language, line: (answer.line ?? 1) - first, character: answer.character });
     } else {
       this.fail(null);
       this.full = text;
@@ -214,48 +173,7 @@ export class Code {
     if (!this.part) this.read(true);
   }
 
-  fail(error) {
-    this.error = error;
-    const { problem, input } = this;
-    problem.hidden = !error;
-    input.setAttribute('aria-invalid', String(Boolean(error)));
-    this.only.disabled = Boolean(error) || (!this.id && !this.part);
-    // Each time, so that all of it is kept.
-    if (error || this.isHalf) {
-      this.isHalf = Boolean(error);
-      this.half(this.isHalf);
-    }
-    for (const line of this.colors.querySelectorAll('.is-wrong')) line.classList.remove('is-wrong');
-    if (!error) return;
-    const line = Math.max(1, Math.min(error.line, this.colors.childElementCount));
-    this.colors.children[line - 1]?.classList.add('is-wrong');
-    problem.querySelector('b').textContent = this.say('line', { line });
-    // What is to be written as it is stands between ` and `.
-    const words = problem.querySelector('[lang]');
-    words.lang = error.language ?? 'en';
-    words.replaceChildren(...error.says.split('`').map((words, index) => (index % 2 ? make('code', {}, words) : words)));
-  }
-
   // Colors, and what is chosen.
-
-  /** Only the lines that are different are made again. */
-  paint() {
-    const lines = linesOf(this.input.value);
-    const keys = lines.map((line) => JSON.stringify(line));
-    const { colors, shown } = this;
-    let start = 0;
-    while (start < keys.length && keys[start] === shown[start]) start += 1;
-    let end = 0;
-    while (end < Math.min(keys.length, shown.length) - start && keys.at(-1 - end) === shown.at(-1 - end)) end += 1;
-    for (let index = shown.length - end - 1; index >= start; index -= 1) colors.children[index].remove();
-    const next = colors.children[start] ?? null;
-    for (let index = start; index < keys.length - end; index += 1) {
-      const line = make('div', {}, ...lines[index].map(([kind, words]) => (kind ? make('span', { className: `is-${kind}` }, words) : words)));
-      if (!lines[index].length) line.append(document.createElement('br'));
-      colors.insertBefore(line, next);
-    }
-    this.shown = keys;
-  }
 
   lineAt(at) {
     return this.range().first + this.input.value.slice(0, at).split('\n').length;
@@ -310,109 +228,5 @@ export class Code {
       this.seen = null;
       if (line.isConnected && !this.root.hidden) line.scrollIntoView({ block: 'nearest' });
     }));
-  }
-
-  // Completing.
-
-  suggest(isAsked = false) {
-    const { input } = this;
-    const at = input.selectionStart;
-    const found = at === input.selectionEnd && (isAsked || /[\w<"./:;\s-]/.test(input.value[at - 1] ?? '')) ? complete(input.value, at, this.catalog) : null;
-    if (!found || (!isAsked && /\n/.test(input.value[at - 1]))) return this.close();
-    this.found = { ...found, at };
-    this.list.replaceChildren(...found.items.map(({ word, says }, index) => {
-      const option = make('div', { role: 'option', id: `build-code-${index}`, 'aria-selected': 'false' }, make('b', {}, word), says ? make('span', {}, says) : '');
-      option.dataset.index = index;
-      return option;
-    }));
-    this.list.hidden = false;
-    const { left, bottom, top } = this.pointOf(found.from);
-    const { left: near, top: over, width, height } = this.root.getBoundingClientRect();
-    const isAbove = bottom - over + this.list.offsetHeight + 8 > height;
-    Object.assign(this.list.style, { left: `${Math.max(8, Math.min(left - near, width - this.list.offsetWidth - 8))}px`, top: `${isAbove ? top - over - this.list.offsetHeight - 4 : bottom - over + 4}px` });
-    return this.point(0);
-  }
-
-  /** Where a character is on the screen. */
-  pointOf(at) {
-    const lines = this.input.value.slice(0, at).split('\n');
-    const line = this.colors.children[lines.length - 1];
-    let left = lines.at(-1).length;
-    const range = document.createRange();
-    range.selectNodeContents(line);
-    const texts = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
-    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
-      if (left <= node.length) {
-        range.setStart(node, left);
-        range.setEnd(node, left);
-        break;
-      }
-      left -= node.length;
-    }
-    const spot = range.getBoundingClientRect();
-    return spot.height ? spot : line.getBoundingClientRect();
-  }
-
-  point(index) {
-    const options = [...this.list.children];
-    this.index = (index + options.length) % options.length;
-    options.forEach((option, at) => option.setAttribute('aria-selected', String(at === this.index)));
-    options[this.index].scrollIntoView({ block: 'nearest' });
-    this.input.setAttribute('aria-activedescendant', options[this.index].id);
-  }
-
-  close() {
-    this.list.hidden = true;
-    this.input.removeAttribute('aria-activedescendant');
-  }
-
-  take(index) {
-    const { from, items } = this.found;
-    const { put, cursor = -1, isMore } = items[index];
-    this.close();
-    this.type(put, from, cursor < 0 ? put.length : cursor);
-    if (isMore || /""$/.test(put)) this.suggest(true);
-    else this.close();
-  }
-
-  /** Put words in the text, as if somebody had written them. */
-  type(words, from = this.input.selectionStart, cursor = words.length) {
-    const { input } = this;
-    this.step();
-    this.untyped = [];
-    input.setRangeText(words, from, input.selectionEnd, 'end');
-    input.setSelectionRange(from + cursor, from + cursor);
-    this.written();
-  }
-
-  pressed(event) {
-    const { key } = event;
-    if (event.isComposing) return;
-    // The cursor may be somewhere else by now.
-    if (!this.list.hidden && this.found.at !== this.input.selectionStart) this.close();
-    const isOpen = !this.list.hidden;
-    if (key === ' ' && event.ctrlKey) this.suggest(true);
-    else if (isOpen && key === 'ArrowDown') this.point(this.index + 1);
-    else if (isOpen && key === 'ArrowUp') this.point(this.index - 1);
-    else if (isOpen && (key === 'Enter' || key === 'Tab') && !event.metaKey && !event.ctrlKey) this.take(this.index);
-    else if (isOpen && key === 'Escape') this.close();
-    else if (key === 'Enter' && !event.metaKey && !event.ctrlKey) this.newLine();
-    else return;
-    event.preventDefault();
-    event.stopPropagation();
-  }
-
-  /** The next line begins below this one, or further in when something was opened. */
-  newLine() {
-    const { input } = this;
-    const before = input.value.slice(0, input.selectionStart);
-    const line = before.slice(before.lastIndexOf('\n') + 1);
-    const indent = ' '.repeat(indentOf(line));
-    const isOpened = /<[a-z][^>]*[^/]>$|<[a-z]+>$/i.test(line);
-    const isBetween = isOpened && input.value.slice(input.selectionEnd).startsWith('</');
-    this.turns += 1;
-    const inside = `\n${indent}${isOpened ? '  ' : ''}`;
-    this.type(isBetween ? `${inside}\n${indent}` : inside, input.selectionStart, inside.length);
-    this.close();
   }
 }

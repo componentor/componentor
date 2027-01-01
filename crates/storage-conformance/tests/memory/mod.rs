@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use componentor_core::files::FileKey;
-use componentor_core::ports::{Applied, ChangeQuery, PlaceLeft, Seq, Storage, StoredChange, Unused};
+use componentor_core::ports::{Applied, ChangeQuery, Outline, PlaceLeft, Seq, Storage, StoredChange, Unused};
 use componentor_core::record::Scalar;
 use componentor_core::{
     ChangeSet, Comparison, Error, Filter, Id, Kind, LanguageTag, Operation, Page, Query, Record, Result, Revision,
@@ -272,6 +272,10 @@ impl Storage for Memory {
         let applied = next.apply(changes)?;
         *self.0.borrow_mut() = next;
         Ok(applied)
+    }
+
+    async fn newest_of_each(&self, _: &Query, _: u32, _: Option<Id>) -> Result<Vec<Outline>> {
+        unimplemented!()
     }
 
     async fn last_save(&self, _: Id) -> Result<Option<Saved>> {

@@ -569,7 +569,14 @@ async function writesProduct(page, browserName, info, fields) {
   await page.goto(`/dashboard/entries/${id}`);
   await expect(page.locator('c-editor[data-ready]')).toBeAttached();
   const sent = [];
-  page.on('response', (answer) => answer.request().method() === 'POST' && answer.url().endsWith('/edits') && sent.push('edits'));
+  // A save has a number. The same one is sent again when the connection comes back while it's on its way, and the site does it once.
+  const saves = new Set();
+  page.on('response', (answer) => {
+    if (answer.request().method() !== 'POST' || !answer.url().endsWith('/edits')) return;
+    const { number } = answer.request().postDataJSON().save;
+    if (!saves.has(number)) sent.push('edits');
+    saves.add(number);
+  });
   page.on('request', (request) => request.method() === 'POST' && request.url().endsWith('/panel') && sent.push('panel'));
   const section = (name) => page.locator('.write-sections > details > summary', { hasText: new RegExp(`^\\s*${name}\\s*$`) });
   return { id, sent, section, panel: page.locator('#panel') };
@@ -642,7 +649,7 @@ test('a button of a plugin is not sent when what was written before it can’t b
   expect(sent).toEqual([]);
   // Without a connection nothing is sent either, also when nothing was written.
   await page.unroute('**/edits');
-  await said.getByRole('button', { name: 'Try again' }).click();
+  // The page finds the way back by itself.
   await expect(said).toBeHidden();
   await page.route('**/api/v1/entries/**', (route) => route.abort());
   await make.click();
@@ -655,6 +662,46 @@ test('a button of a plugin is not sent when what was written before it can’t b
   expect(sent).toEqual(['edits', 'panel']);
   forgetLostRequests(problems);
 });
+
+// On a screen that shows all of it, nothing can be scrolled to keep the button where it is.
+for (const height of [3000, 800]) {
+  test(`a button is not moved while somebody presses it, when what is above it comes and goes, on a screen of ${height}`, async ({ page, browserName, problems }, info) => {
+    await page.setViewportSize({ width: 1280, height });
+    const { panel } = await writesProduct(page, browserName, info, { ...SIZES, attributes: [{ ...SIZES.attributes[0], variation: true }] });
+    const make = panel.getByRole('button', { name: 'Make every variation' });
+    const said = page.locator('[data-notice="saving"]');
+    const state = page.locator('[data-save]');
+    // It comes while the button is held down.
+    await make.hover();
+    const { y } = await make.boundingBox();
+    const top = async () => Math.abs((await make.boundingBox()).y - y);
+    await page.route('**/edits', (route) => route.abort());
+    await page.mouse.down();
+    await page.getByLabel('Title', { exact: true }).evaluate((element) => {
+      element.value = 'Warm cap';
+      element.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await expect(state).toHaveAttribute('data-save', /^(no-answer|offline)$/);
+    expect(await top()).toBeLessThan(2);
+    await expect(said).toHaveCount(0);
+    // Whoever lets go somewhere else presses nothing.
+    await page.mouse.move(2, y);
+    await page.mouse.up();
+    await expect(said).toBeVisible();
+    if (height === 800) expect(await top()).toBeLessThan(2);
+
+    // And it goes, when the site is there again.
+    await make.hover();
+    const { y: now } = await make.boundingBox();
+    await page.mouse.down();
+    await page.unroute('**/edits');
+    await expect(state).toHaveAttribute('data-save', 'saved');
+    expect(Math.abs((await make.boundingBox()).y - now)).toBeLessThan(2);
+    await page.mouse.up();
+    await notice(page).toContainText('2 variations are in the draft.');
+    forgetLostRequests(problems);
+  });
+}
 
 test('the shop is set up: where it sends to, what the taxes are, and how people pay', async ({ page, browserName }, info) => {
   test.setTimeout(180_000);
@@ -680,17 +727,22 @@ test('the shop is set up: where it sends to, what the taxes are, and how people 
   await main.getByLabel('Name', { exact: true }).fill('Norway');
   await main.getByLabel('Countries').fill('Norway');
   await main.getByRole('button', { name: 'Save the zone' }).click();
+  // Whoever opens another page before the answer is there can lose what was sent.
+  await notice(page).toBeVisible();
   await to('shipping');
   await main.getByRole('link', { name: 'Norway' }).click();
   await main.getByRole('link', { name: 'New way of sending' }).click();
   await main.getByLabel('Name', { exact: true }).fill('By post');
   await main.getByLabel(/^Price/).fill('99');
   await main.getByRole('button', { name: 'Save', exact: true }).click();
+  // The form says "By post" too, as an example.
+  await notice(page).toBeVisible();
   await expect(main).toContainText('By post');
   await check(page, 'shop-shipping');
 
   await to('taxes');
   await main.getByRole('button', { name: 'Fill in the usual rates' }).click();
+  await notice(page).toBeVisible();
   await expect(main).toContainText('25');
   await check(page, 'shop-taxes');
 
@@ -700,6 +752,7 @@ test('the shop is set up: where it sends to, what the taxes are, and how people 
   await main.getByLabel(/^How much/).fill('10');
   await check(page, 'shop-coupon');
   await main.getByRole('button', { name: 'Save', exact: true }).click();
+  await notice(page).toBeVisible();
   await to('coupons');
   await expect(main).toContainText('summer');
 

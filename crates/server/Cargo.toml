@@ -24,6 +24,8 @@ base64 = "0.23"
 componentor-accounts.workspace = true
 componentor-core.workspace = true
 componentor-design.workspace = true
+# Reads the fonts that a site gets itself (record 0005, Decision 42).
+componentor-fonts.workspace = true
 componentor-migrations.workspace = true
 componentor-pictures.workspace = true
 componentor-plugin-host.workspace = true

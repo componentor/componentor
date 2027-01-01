@@ -61,6 +61,7 @@ pub fn in_the_browser_of(person: Id) -> Caller {
                 types: true,
                 upload: true,
                 templates: true,
+                css: true,
                 plugins: true,
                 publish: true,
             },

@@ -80,6 +80,7 @@ mod tests {
             upload: true,
             publish: true,
             templates: true,
+            css: true,
             plugins: true,
         };
         for (role, _) in roles::BUILT_IN {

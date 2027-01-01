@@ -6,9 +6,11 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde_json::{Value as Json, json};
+use serde_json::{Map, Value as Json, json};
 
+use super::details::BULLET;
 use super::element::Kind;
+use super::style::WIDTHS;
 use super::{Element, Page};
 use crate::Id;
 use crate::content::OwnIcon;
@@ -102,20 +104,28 @@ impl Icons {
     }
 }
 
+/// The icons of the site's own in a style as it's stored.
+pub(super) fn icons_in(style: &Map<String, Json>) -> impl Iterator<Item = Id> {
+    let widths = WIDTHS.iter().filter_map(|width| style.get(*width));
+    widths.filter_map(|says| own_icon(says.get(BULLET)?.as_str()?))
+}
+
 impl Element {
-    /// The icon of the site's own that this element shows, if it has one.
-    fn own_icon(&self) -> Option<Id> {
-        let has_one = self
-            .definition()?
-            .setting("icon")
-            .is_some_and(|setting| setting.kind == Kind::Icon);
-        has_one.then(|| own_icon(self.props.get("icon")?.as_str()?)).flatten()
+    /// The icons of the site's own that this element shows.
+    fn own_icons(&self) -> impl Iterator<Item = Id> {
+        let settings = self
+            .definition()
+            .into_iter()
+            .flat_map(|definition| &definition.settings);
+        let icons = settings.filter(|setting| setting.kind == Kind::Icon);
+        icons.filter_map(|setting| own_icon(self.props.get(&setting.name)?.as_str()?))
     }
 }
 
 impl Page {
     /// The icons of the site's own on it, from top to bottom.
     pub fn own_icons(&self) -> impl Iterator<Item = Id> {
-        self.elements().filter_map(Element::own_icon)
+        self.elements()
+            .flat_map(|element| element.own_icons().chain(icons_in(&element.style)))
     }
 }

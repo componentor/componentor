@@ -133,13 +133,13 @@ fn uploader(visit: &Visit, person: &Person, names: &Names, uploader: Option<Id>)
     })
 }
 
-/// An entry or a menu that uses a picture.
+/// An entry or a menu that uses a picture, or the CSS of the site.
 #[derive(Debug, Serialize)]
 pub struct Page {
     pub title: String,
     /// Its page in the dashboard, for whoever may write in it.
     pub link: Option<String>,
-    /// Where an entry stands. `None` for a menu.
+    /// Where an entry stands. `None` for others.
     pub state: Option<&'static str>,
 }
 
@@ -173,6 +173,14 @@ impl Used {
             link: Some(format!("/dashboard/menus/{id}")),
             state: None,
         }));
+        // Of the site's design, only its CSS can have a picture.
+        if !uses.design.is_empty() {
+            pages.push(Page {
+                title: visit.text("css-of-site")?,
+                link: None,
+                state: None,
+            });
+        }
         Ok(Self {
             count: pages.len() + uses.others,
             others: uses.others,

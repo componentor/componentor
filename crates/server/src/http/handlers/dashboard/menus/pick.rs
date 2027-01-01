@@ -8,7 +8,7 @@ use std::str::FromStr;
 
 use componentor_core::content::PostStatus;
 use componentor_core::content::menu::{Goes, MenuItem, Where, entries, places, tidy_address};
-use componentor_core::operations::Find;
+use componentor_core::operations::Choice;
 use componentor_core::operations::menus::MenuDetails;
 use componentor_core::page::is_link;
 use componentor_core::{Id, LanguageTag};
@@ -24,7 +24,7 @@ use crate::api::ServerHost;
 use crate::people::Person;
 
 /// How many of each type are shown. Those who look for another one search.
-const SHOWN: u32 = 20;
+const SHOWN: usize = 20;
 
 /// What the choice is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -285,28 +285,31 @@ async fn found(
 ) -> laravel::Result<Vec<Group>> {
     let there: BTreeSet<_> = entries(&menu.view.menu.items).collect();
     let main = componentor_core::content::language::main(desk.storage()).await?;
+    let types = types_for(person).await?;
+    let names: Vec<&str> = types.iter().map(|ty| ty.name.as_str()).collect();
+    let content = desk.content();
+    // Twice as many, because several can be the same in other languages.
+    let mut choices = content
+        .choices(&caller(person), &names, None, search, SHOWN * 2)
+        .await?;
     let mut found = Vec::new();
-    for ty in types_for(person).await? {
-        let find = Find {
-            post_type: ty.name.clone(),
-            search: Some(search.to_owned()).filter(|search| !search.is_empty()),
-            limit: Some(SHOWN * 2),
-            ..Find::default()
+    for ty in types {
+        let Some(list) = choices.remove(&ty.name) else {
+            continue;
         };
-        let list = desk.content().list(&caller(person), &find).await?;
         // Every version of an entry stands for all of them, so only one is shown: that in the main language, if it's here.
         let mut all = list.entries;
         all.sort_by_key(|entry| entry.post.language != main);
         let mut groups = BTreeSet::new();
         all.retain(|entry| groups.insert(entry.post.translation_group));
-        let more = list.next.is_some() || all.len() > SHOWN as usize;
+        let more = list.more || all.len() > SHOWN;
         all.sort_by_key(|entry| (entry.post.status != PostStatus::Publish, entry.title.to_lowercase()));
-        all.truncate(SHOWN as usize);
+        all.truncate(SHOWN);
         if all.is_empty() {
             continue;
         }
-        let entry = |entry: componentor_core::operations::FoundEntry| Entry {
-            id: entry.id.to_string(),
+        let entry = |entry: Choice| Entry {
+            id: entry.post.id.to_string(),
             is_in: there.contains(&entry.post.translation_group),
             is_now: now.is_some_and(|now| now.to == Goes::Entry(entry.post.translation_group)),
             state: state(entry.post.status, entry.unpublished_changes),

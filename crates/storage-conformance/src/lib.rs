@@ -12,6 +12,7 @@
 //! componentor_storage_conformance::for_each_term_case!(my_test_macro);
 //! componentor_storage_conformance::for_each_field_case!(my_test_macro);
 //! componentor_storage_conformance::for_each_access_case!(my_test_macro);
+//! componentor_storage_conformance::for_each_design_case!(my_test_macro);
 //! componentor_storage_conformance::for_each_operation_case!(my_test_macro);
 //! componentor_storage_conformance::for_each_row_case!(my_test_macro);
 //! componentor_storage_conformance::for_each_type_case!(my_test_macro);
@@ -30,6 +31,7 @@ pub mod addresses;
 pub mod ai_tools;
 mod approved;
 pub mod cases;
+pub mod design;
 pub mod fields;
 pub mod languages;
 pub mod library;
@@ -353,6 +355,7 @@ macro_rules! for_each_type_case {
         $callback!(changes_to_types_are_undone);
         $callback!(the_history_of_a_type_says_what_moved);
         $callback!(many_types_are_one_list);
+        $callback!(choosing_among_types_is_one_question);
         $callback!(two_people_make_one_type);
         $callback!(posts_get_fields_too);
         $callback!(a_type_without_entries_is_deleted);
@@ -372,6 +375,16 @@ macro_rules! for_each_template_case {
         $callback!(a_template_is_nothing_by_itself);
         $callback!(a_list_has_only_what_visitors_can_see);
         $callback!(a_template_is_where_its_rules_say);
+    };
+}
+
+/// Calls `$callback!(name)` for every case in [`design`].
+#[macro_export]
+macro_rules! for_each_design_case {
+    ($callback:ident) => {
+        $callback!(administrators_write_css);
+        $callback!(the_site_has_css_of_its_own);
+        $callback!(a_site_has_fonts_of_its_own);
     };
 }
 

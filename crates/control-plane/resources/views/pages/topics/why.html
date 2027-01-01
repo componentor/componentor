@@ -65,7 +65,7 @@
     <div class="in in-rise"><dt>One page that never changes</dt><dd>An invitation for Saturday is a file. Let an AI make it, put it on the web, and be done.</dd></div>
     <div class="in in-rise"><dt>A program more than a website</dt><dd>A game or a calculator has rules of its own. Componentor is for posts, pages and what people read on them.</dd></div>
     <div class="in in-rise"><dt>A site that has to work this week</dt><dd>Componentor is an early test version. Look at it now, and wait with the site that your business needs.</dd></div>
-    <div class="in in-rise"><dt>A shop, for now</dt><dd>There’s nothing to sell with yet. A shop is planned as a plugin, after email and forms.</dd></div>
+    <div class="in in-rise">{% if facts and facts.has_shop %}<dt>A shop that takes cards, for now</dt><dd>The shop plugin has products, a cart, orders, shipping and VAT, and customers pay by invoice. Cards can only be tried with Stripe’s test keys so far.</dd>{% else %}<dt>A shop, for now</dt><dd>There’s nothing to sell with yet. A shop is planned as a plugin, after email and forms.</dd>{% endif %}</div>
   </dl>
 </section>
 {% endblock %}

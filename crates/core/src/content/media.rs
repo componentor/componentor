@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use serde_json::{Value as Json, json};
+use serde_json::{Map, Value as Json, json};
 
 use super::{Reader, all_with_ids, optional_id, relation, text, translation};
 use crate::files::FileKey;
@@ -92,10 +92,12 @@ pub enum CopyKind {
     Moving,
     /// It fits every size.
     Drawing,
+    /// It's a video, which somebody gave the picture to be behind something. The picture is what is seen until it plays.
+    Film,
 }
 
 impl CopyKind {
-    const ALL: [Self; 4] = [Self::Still, Self::FirstFrame, Self::Moving, Self::Drawing];
+    const ALL: [Self; 5] = [Self::Still, Self::FirstFrame, Self::Moving, Self::Drawing, Self::Film];
 
     /// The name in the database and the API.
     #[must_use]
@@ -105,6 +107,7 @@ impl CopyKind {
             Self::FirstFrame => "first_frame",
             Self::Moving => "moving",
             Self::Drawing => "drawing",
+            Self::Film => "film",
         }
     }
 
@@ -113,6 +116,7 @@ impl CopyKind {
     pub const fn mime(self) -> &'static str {
         match self {
             Self::Drawing => PictureFormat::Svg.mime(),
+            Self::Film => "video/mp4",
             _ => PictureFormat::Webp.mime(),
         }
     }
@@ -177,6 +181,8 @@ pub struct PictureFile {
     pub hash: String,
     /// From small to large.
     pub copies: Vec<PictureCopy>,
+    /// The video that somebody gave the picture, to be behind something. The picture is what is seen until it plays.
+    pub film: Option<PictureCopy>,
     /// What the original says besides its picture.
     pub hidden: Vec<Hidden>,
 }
@@ -189,7 +195,7 @@ impl PictureFile {
     /// What the original and all copies take together.
     #[must_use]
     pub fn stored_bytes(&self) -> u64 {
-        self.bytes + self.copies.iter().map(|copy| copy.bytes).sum::<u64>()
+        self.bytes + self.copies.iter().chain(&self.film).map(|copy| copy.bytes).sum::<u64>()
     }
 
     /// The address of a copy on the site. It has the random part, so nobody can guess it.
@@ -201,19 +207,10 @@ impl PictureFile {
     /// The copy with this name.
     #[must_use]
     pub fn copy(&self, name: &str) -> Option<&PictureCopy> {
-        self.copies.iter().find(|copy| copy.name == name)
+        self.copies.iter().chain(&self.film).find(|copy| copy.name == name)
     }
 
     fn write_into(&self, record: Record) -> Record {
-        let copy = |copy: &PictureCopy| {
-            json!({
-                "name": copy.name,
-                "kind": copy.kind.as_str(),
-                "width": copy.width,
-                "height": copy.height,
-                "bytes": copy.bytes,
-            })
-        };
         record
             .with("file_key", Scalar::Text(self.key.as_str().into()))
             .with("mime_type", Scalar::Text(self.format.mime().into()))
@@ -222,7 +219,7 @@ impl PictureFile {
             .with("width", int(self.width.into()))
             .with("height", int(self.height.into()))
             .with("hash", Scalar::Text(self.hash.clone()))
-            .with("copies", Scalar::Json(self.copies.iter().map(copy).collect()))
+            .with("copies", Scalar::Json(self.copies.iter().map(copy_to_json).collect()))
             .with(
                 "hidden",
                 Scalar::Json(self.hidden.iter().map(|hidden| hidden.as_str()).collect()),
@@ -251,12 +248,35 @@ impl PictureFile {
                 .iter()
                 .map(|copy| read_copy(copy).ok_or_else(|| read.wrong("copies")))
                 .collect::<Result<_>>()?,
+            film: None,
             hidden: hidden
                 .iter()
                 .map(|hidden| Hidden::read(hidden).ok_or_else(|| read.wrong("hidden")))
                 .collect::<Result<_>>()?,
         })
     }
+}
+
+/// Where a picture has its video, among the values that any version keeps: `{"key": …, "name": …, "bytes": …}`. The key is that
+/// of the file that the video lies beside. When a version that knows nothing of it gives the picture another file, the video
+/// isn't there any more.
+const FILM: &str = "film";
+
+fn copy_to_json(copy: &PictureCopy) -> Json {
+    json!({
+        "name": copy.name,
+        "kind": copy.kind.as_str(),
+        "width": copy.width,
+        "height": copy.height,
+        "bytes": copy.bytes,
+    })
+}
+
+/// The video that is beside the file `key`, as `fields` has it.
+#[must_use]
+pub fn film_of(fields: &Json, key: &str) -> Option<PictureCopy> {
+    let film = &fields[FILM];
+    read_copy(film).filter(|copy| copy.kind == CopyKind::Film && film["key"] == key)
 }
 
 fn read_copy(copy: &Json) -> Option<PictureCopy> {
@@ -303,14 +323,18 @@ impl Picture {
         };
         let side = |name: &str| u32::try_from(json[name].as_u64()?).ok();
         let mut key = None;
-        let mut copies = Vec::new();
-        for copy in json["copies"].as_array().into_iter().flatten() {
+        let mut read = |copy: &Json| {
             let (folder, name) = copy["address"].as_str()?.strip_prefix("/media/")?.split_once('/')?;
             key = FileKey::parse(folder);
             let mut copy = copy.clone();
             copy["name"] = name.into();
-            copies.push(read_copy(&copy)?);
+            read_copy(&copy)
+        };
+        let mut copies = Vec::new();
+        for copy in json["copies"].as_array().into_iter().flatten() {
+            copies.push(read(copy)?);
         }
+        let film = read(&json["film"]);
         Some(Self {
             id,
             name: json["name"].as_str().unwrap_or_default().to_owned(),
@@ -328,6 +352,7 @@ impl Picture {
                 height: side("height")?,
                 hash: String::new(),
                 copies,
+                film: film.filter(|film| film.kind == CopyKind::Film),
                 hidden: Vec::new(),
             },
         })
@@ -342,8 +367,19 @@ impl Picture {
     /// `record`, the picture as it was read, with these values.
     #[must_use]
     pub fn write_into(&self, record: Record) -> Record {
+        let mut fields = match record.get(FIELDS) {
+            Some(Scalar::Json(Json::Object(fields))) => fields.clone(),
+            _ => Map::new(),
+        };
+        fields.remove(FILM);
+        if let Some(film) = &self.file.film {
+            let mut film = copy_to_json(film);
+            film["key"] = self.file.key.as_str().into();
+            fields.insert(FILM.into(), film);
+        }
         self.file
             .write_into(record)
+            .with(FIELDS, Scalar::Json(fields.into()))
             .with("name", Scalar::Text(self.name.clone()))
             .with("description", Scalar::Text(self.description.clone()))
             .with("decorative", Scalar::Bool(self.decorative))
@@ -359,6 +395,11 @@ impl Picture {
     /// Returns [`Error::Invalid`] when the record isn't a valid picture.
     pub fn from_record(record: &Record) -> Result<Self> {
         let read = Reader::new(record, Kind::Media)?;
+        let mut file = PictureFile::read(&read)?;
+        file.film = read
+            .json(FIELDS)
+            .ok()
+            .and_then(|fields| film_of(&fields, file.key.as_str()));
         Ok(Self {
             id: record.id,
             name: read.text("name")?,
@@ -367,7 +408,7 @@ impl Picture {
             caption: read.text("caption")?,
             uploader: read.optional_id("uploader_id"),
             trashed_at: read.optional_time("trashed_at"),
-            file: PictureFile::read(&read)?,
+            file,
         })
     }
 }
@@ -505,6 +546,7 @@ pub(crate) mod tests {
                     bytes: 300,
                 },
             ],
+            film: None,
             hidden: vec![Hidden::Camera],
         }
     }
@@ -533,6 +575,23 @@ pub(crate) mod tests {
             file: file(),
         };
         assert_eq!(EarlierFile::from_record(&earlier.to_record()).unwrap(), earlier);
+        // A video is beside the picture, where a version that doesn't know it keeps it and never looks.
+        let film = PictureCopy {
+            name: "film-ab.mp4".into(),
+            kind: CopyKind::Film,
+            width: 1280,
+            height: 720,
+            bytes: 5000,
+        };
+        picture.file.film = Some(film);
+        let record = picture.to_record();
+        assert_eq!(Picture::from_record(&record).unwrap(), picture);
+        assert_eq!(record.get("stored_bytes"), Some(&Scalar::Int(6320)));
+        assert!(!format!("{:?}", record.get("copies")).contains("film"));
+        // Such a version gives it another file.
+        let other = record.with("file_key", Scalar::Text("m".repeat(43)));
+        assert_eq!(Picture::from_record(&other).unwrap().file.film, None);
+
         for (column, wrong) in [("file_key", "../../etc/passwd"), ("mime_type", "text/html")] {
             let wrong = earlier.to_record().with(column, Scalar::Text(wrong.into()));
             assert!(EarlierFile::from_record(&wrong).is_err(), "{column}");

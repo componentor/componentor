@@ -99,6 +99,8 @@
   { "name": "back-arrow", "turns": true, "path": "M19.5 12h-15M11 5.5 4.5 12l6.5 6.5" },
   { "name": "check", "path": "m4.5 12.5 5 5 10-11" },
   { "name": "plus", "path": "M12 4.5v15M4.5 12h15" },
+  { "name": "minus", "path": "M4.5 12h15" },
+  { "name": "down", "path": "m6 9.500 6 6 6-6" },
   { "name": "grid", "path": "M4.5 4.5h6v6h-6ZM13.5 4.5h6v6h-6ZM4.5 13.5h6v6h-6ZM13.5 13.5h6v6h-6Z" },
   { "name": "list", "path": "M9 6.5h11.5M9 12h11.5M9 17.5h11.5M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" }
 ]

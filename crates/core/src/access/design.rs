@@ -42,22 +42,29 @@ impl Access {
         let has = |capability: &str| self.capabilities.contains(capability);
         match action {
             Action::UseDesign if !SEE.into_iter().any(has) => {
-                Some("it's for those who write on this site, and none of your roles does".into())
+                return Some("it's for those who write on this site, and none of your roles does".into());
             }
-            Action::UseDesign => match &self.caller.through {
-                Through::Ai(connection) => {
-                    let missing = connection.may.missing(action)?;
-                    Some(super::not_given(&connection.tool, missing))
-                }
-                _ => None,
-            },
-            Action::ChangeDesign if !has(CHANGE) => Some(format!(
-                "it needs the capability `{CHANGE}`, which none of your roles has"
-            )),
-            Action::ChangeDesign => matches!(self.caller.through, Through::Ai(_)).then(|| FOR_PEOPLE.into()),
+            Action::UseDesign => {}
             // Not about the design, so nobody may.
-            _ => Some("that isn't done with the design".into()),
+            _ if !Action::DESIGN.contains(&action) => return Some("that isn't done with the design".into()),
+            _ if !has(CHANGE) => {
+                return Some(format!(
+                    "it needs the capability `{CHANGE}`, which none of your roles has"
+                ));
+            }
+            _ => {}
         }
+        let Through::Ai(connection) = &self.caller.through else {
+            return None;
+        };
+        if action.is_for_people() {
+            return Some(FOR_PEOPLE.into());
+        }
+        if action == Action::ChangeSiteCss && !self.ai_may_publish {
+            return Some("visitors see it at once, and this site doesn't let AI tools publish. A person can".into());
+        }
+        let missing = connection.may.missing(action)?;
+        Some(super::not_given(&connection.tool, missing))
     }
 }
 
@@ -75,6 +82,7 @@ mod tests {
             types: true,
             upload: true,
             templates: true,
+            css: true,
             plugins: true,
             publish: true,
         };
@@ -89,11 +97,41 @@ mod tests {
                 expected,
                 "{role}"
             );
-            // An AI tool never changes it, whatever it was given.
-            let tool = access(role, ai(everything), true);
-            assert_eq!(tool.allowed_with_design(), &expected[..expected.len().min(1)], "{role}");
-            assert!(tool.check_design(Action::ChangeDesign).is_err());
-            assert!(tool.check_design(Action::Edit).is_err());
+            // An AI tool never changes the tokens or deletes a font, whatever it was given.
+            let given = |may: Permissions, site: bool| access(role, ai(may), site).allowed_with_design();
+            let all = [
+                Action::UseDesign,
+                Action::WriteCss,
+                Action::ChangeSiteCss,
+                Action::AddFont,
+            ];
+            let expected: Vec<_> = all.into_iter().filter(|action| expected.contains(action)).collect();
+            assert_eq!(given(everything, true), expected, "{role}");
+            // CSS and fonts take a permission each. The CSS of the whole site is seen at once, so it takes publishing too.
+            let without = |gone: &[Action]| {
+                let left = expected.iter().filter(|action| !gone.contains(action));
+                left.copied().collect::<Vec<_>>()
+            };
+            let [no_css, no_upload, no_publish] = [
+                Permissions {
+                    css: false,
+                    ..everything
+                },
+                Permissions {
+                    upload: false,
+                    ..everything
+                },
+                Permissions {
+                    publish: false,
+                    ..everything
+                },
+            ];
+            assert_eq!(given(no_css, true), without(&[Action::WriteCss, Action::ChangeSiteCss]));
+            assert_eq!(given(no_upload, true), without(&[Action::AddFont]));
+            assert_eq!(given(no_publish, true), without(&[Action::ChangeSiteCss]));
+            assert_eq!(given(everything, false), without(&[Action::ChangeSiteCss]));
+            assert_eq!(given(Permissions::default(), true), without(&all[1..]));
+            assert!(access(role, ai(everything), true).check_design(Action::Edit).is_err());
         }
         let blind = Permissions {
             read: false,

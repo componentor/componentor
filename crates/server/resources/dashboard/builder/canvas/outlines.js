@@ -36,7 +36,10 @@ const over = make('div', 'over');
 const drawn = over.attachShadow({ mode: 'open' });
 const drawnLook = new CSSStyleSheet();
 drawnLook.replaceSync(`
-  :host { all: initial; position: absolute; z-index: 2147483000; top: 0; left: 0; width: 0; height: 0; pointer-events: none; font: 500 13px/1 "Instrument Sans", system-ui, sans-serif; color-scheme: light; }
+  /* Whatever CSS somebody has on the page, these stay where they are: what is important in here wins over what is important there.
+   * How large it is comes from cover(). */
+  :host { all: initial !important; position: absolute !important; z-index: 2147483647 !important; top: 0 !important; left: 0 !important; width: var(--over-width, 0) !important; height: var(--over-height, 0) !important; overflow: var(--over-flow, visible) !important; pointer-events: none !important; font: 500 13px/1 "Instrument Sans", system-ui, sans-serif !important; color-scheme: light !important; }
+  :host::before, :host::after { content: none !important; }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   .box { position: absolute; border-radius: 5px; }
@@ -82,18 +85,25 @@ drawn.append(near, taking, chosen, line, before, after, tools);
 for (const one of [near, chosen, taking, line, tools, before, after]) one.hidden = true;
 document.body.append(over);
 
+/** No CSS of the page has a say in these. */
+const setOver = (name, value) => over.style.setProperty(name, value, 'important');
+const size = (flow, width, height) => {
+  setOver('--over-flow', flow);
+  setOver('--over-width', width);
+  setOver('--over-height', height);
+};
+
 /** How wide the page is by itself. */
 let pageWidth = 0;
 /** Lie over all of the page and no more. What is drawn at its edge is cut off there: if it stuck out, it would give the page a
  * scrollbar, which takes room from the page, so that more sticks out. */
 function cover() {
-  const { style } = over;
   const root = document.documentElement;
-  Object.assign(style, { overflow: 'clip', width: '0', height: '0' });
+  size('clip', '0', '0');
   const { scrollWidth, scrollHeight, clientWidth } = root;
   pageWidth = scrollWidth;
   // Beside the window, a page that is wider goes to the left or to the right.
-  Object.assign(style, { overflow: scrollWidth > clientWidth ? 'visible' : 'clip', width: '100%', height: `${scrollHeight}px` });
+  size(scrollWidth > clientWidth ? 'visible' : 'clip', '100%', `${scrollHeight}px`);
 }
 
 /** Where an element is on the whole page, and not only in the window. */
@@ -135,6 +145,19 @@ document.addEventListener('pointerdown', (event) => {
   pressed = event.composedPath().includes(over) ? null : { left: x - room, top: y - room, right: x + room, bottom: y + room };
 }, { capture: true });
 document.addEventListener('keydown', () => { pressed = null; }, { capture: true });
+
+/** The tool that somebody has pressed and not let go of yet. Until they do, the tools stay where they are, or it would be let go of
+ * on another one. */
+let held = null;
+const letGoOfTool = () => {
+  if (!held) return;
+  held = null;
+  drawAgain();
+};
+document.addEventListener('pointerdown', (event) => { held = event.composedPath().find((one) => one.nodeName === 'BUTTON' && drawn.contains(one)) ?? null; }, { capture: true });
+// It ends with a click, after what the click does. Where it's let go of somewhere else, there's none.
+for (const name of ['click', 'pointercancel', 'contextmenu', 'keydown']) addEventListener(name, letGoOfTool);
+addEventListener('pointerup', (event) => event.composedPath().includes(held) || letGoOfTool());
 
 function button(name, act, words = say(name)) {
   const one = make('button', '', drawing(name));
@@ -336,7 +359,7 @@ function drawChosen() {
   if (!element) toolsAt = { id: null, name: null };
   if (!isHere) {
     before.hidden = after.hidden = true;
-    toolsFor = null;
+    toolsFor = held = null;
     return;
   }
   const area = areaOf(element);
@@ -347,12 +370,14 @@ function drawChosen() {
     return;
   }
   put(chosen, around(area));
+  if (held && toolsFor === toolsOf(element)) return;
   if (toolsFor !== toolsOf(element)) fillTools(element);
   const one = 1 / state.scale;
-  over.style.setProperty('--one', one);
-  const box = placeTools(element, area, one);
+  setOver('--one', one);
   const small = isSmall();
+  // Before they get their place, which is for how wide they are.
   for (const more of tools.querySelectorAll('[data-more]')) more.hidden = !small;
+  const box = placeTools(element, area, one);
   // What was in the tools before, such as with the keyboard, is there again, unless somebody works somewhere else by now.
   if (isToolFocused && !writing && document.activeElement !== over) tools.querySelector('.name')?.focus({ preventScroll: true });
   isToolFocused = false;

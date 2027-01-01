@@ -1,8 +1,11 @@
 // The page in its frame, seen from outside: it's told what to show, and says what somebody did there. Nothing in the frame can
 // reach out of it, so everything between the two is a message (see `canvas/begin.js`).
 
-/** As wide as the windows that each of them is for. A computer's is as wide as there's room, but never narrower. */
-const WIDTHS = { base: 1200, tablet: 820, phone: 390 };
+/** As wide as most windows of each kind are. A computer's is as wide as there's room, but never narrower. */
+const USUAL = { base: 1200, tablet: 820, phone: 390 };
+
+/** The same where the site says itself below which widths a window is a tablet and a phone: always one that it counts as that. */
+const widthsOf = ({ tablet, phone }) => ({ base: Math.max(USUAL.base, tablet), tablet: Math.min(Math.max(USUAL.tablet, phone), tablet - 1), phone: Math.min(USUAL.phone, phone - 1) });
 
 /** How small the page can be drawn before nobody reads it. */
 const READABLE = .63;
@@ -13,6 +16,7 @@ export class Frame {
     this.element = element;
     this.room = element.parentElement;
     this.width = 'base';
+    this.widths = USUAL;
     this.scale = 1;
     this.heard = heard;
     /** How often it was told what to show, and the last of them that is on its screen. */
@@ -73,7 +77,13 @@ export class Frame {
   /** The widest one with letters that can be read here. On a phone, that is a phone. */
   widthThatFits() {
     const { clientWidth } = this.room;
-    return Object.keys(WIDTHS).find((name) => clientWidth / WIDTHS[name] >= READABLE) ?? 'phone';
+    return Object.keys(this.widths).find((name) => clientWidth / this.widths[name] >= READABLE) ?? 'phone';
+  }
+
+  /** What the site counts as a tablet and a phone, as the tokens of its design. */
+  screens(tokens) {
+    this.widths = widthsOf(Object.fromEntries(tokens.map(({ name, value }) => [name.slice(name.indexOf('.') + 1), value])));
+    this.fit();
   }
 
   /** Show it as it is on a wide or a narrow window. */
@@ -86,7 +96,7 @@ export class Frame {
   fit() {
     const { clientWidth, clientHeight } = this.room;
     if (!clientWidth) return;
-    const wanted = WIDTHS[this.width];
+    const wanted = this.widths[this.width];
     const width = this.width === 'base' ? Math.max(wanted, clientWidth) : wanted;
     this.scale = Math.min(1, clientWidth / width);
     const { style } = this.element;

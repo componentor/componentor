@@ -290,7 +290,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         let loaded = self.load(&access, id).await?;
         access.check(Action::Preview, &loaded.subject())?;
         let body = &loaded.state.body;
-        let used = body.page.pictures().map(|placed| placed.id);
+        let used = body.page.picture_ids();
         let pictures = media::with_ids(self.storage, used).await?;
         let icons = icon_set::shown_with(self.storage, body.page.own_icons()).await?;
         let (design, _) = design::load(self.storage).await?;

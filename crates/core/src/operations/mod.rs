@@ -30,6 +30,7 @@
 //! | `edit`, `lifecycle`, `undo`, `marks`, `news`, `find`, `history`, `site` | the operations |
 
 mod body;
+mod choices;
 mod design;
 mod edit;
 mod entry;
@@ -56,7 +57,8 @@ mod undo;
 mod uses;
 
 pub use body::{Clash, Overtaken, Part};
-pub use design::{DesignView, Designs};
+pub use choices::{Choice, Choices};
+pub use design::{DesignView, Designs, FontRemoved, NewFont};
 pub use edit::{Changes, EditedEntry, MAX_EDITS};
 pub use entry::{EntryView, Preview, Version};
 pub use find::{Find, Found, FoundEntry, Sort};

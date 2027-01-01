@@ -22,11 +22,11 @@ impl Page {
     #[must_use]
     pub fn room_above(&self, look: &Look<'_>) -> String {
         let mut css = String::from("@layer page{");
-        for (index, (_, below)) in WIDTHS.iter().enumerate() {
+        for index in 0..WIDTHS.len() {
             let all = sum(self.root.iter().map(|element| height(element, look, index)));
             // Whatever is in it, there's room under it.
             let rule = format!("html{{scroll-padding-block-start:min({all} + .5rem,60vh)}}");
-            let _ = match below {
+            let _ = match look.styles.screens().below(index) {
                 None => write!(css, "{rule}"),
                 Some(below) => write!(css, "@media (width<{below}px){{{rule}}}"),
             };

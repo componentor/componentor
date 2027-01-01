@@ -49,6 +49,7 @@ fn file(file: &PictureFile, copies: Copies<'_>) -> Json {
         })
     };
     json!({
+        "film": file.film.as_ref().map(copy),
         "format": file.format.as_str(),
         "bytes": file.bytes,
         "stored_bytes": file.stored_bytes(),
@@ -93,7 +94,7 @@ pub fn found(found: &FoundPictures) -> Json {
     })
 }
 
-/// What uses a picture or an icon, or any of several.
+/// What uses a picture, an icon or a font, or any of several.
 #[must_use]
 pub fn uses(uses: &Uses) -> Json {
     let entry = |used: &componentor_core::operations::EntryUse| {
@@ -109,6 +110,7 @@ pub fn uses(uses: &Uses) -> Json {
     json!({
         "entries": uses.entries.iter().map(entry).collect::<Json>(),
         "menus": uses.menus.iter().map(menu).collect::<Json>(),
+        "design": uses.design,
         "others": uses.others,
     })
 }

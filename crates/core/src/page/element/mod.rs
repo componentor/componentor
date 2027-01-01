@@ -22,7 +22,7 @@
 //! Which elements there are is a value, [`Elements`], and nothing global: it can be another one a moment from now
 //! (record 0001, decision 86).
 
-mod catalog;
+pub(super) mod catalog;
 mod check;
 pub(super) mod css;
 mod example;
@@ -40,6 +40,7 @@ pub use catalog::style_schemas;
 pub use given::{About, FromPlugins, Wanted};
 pub use set::{Elements, Folder, Pack};
 use template::{Around, Put, Template};
+pub(super) use video::Film;
 pub(crate) use video::Video;
 pub use words::LANGUAGES;
 use words::Words;
@@ -48,8 +49,12 @@ pub(super) use words::closest;
 use super::style::{self, Property};
 use crate::{Error, Result};
 
+pub(super) const LIST: &str = "core/list";
 pub(super) const LIST_ITEM: &str = "core/list-item";
 pub(super) const HEADING: &str = "core/heading";
+pub(super) const CAROUSEL: &str = "core/carousel";
+pub(super) const ACCORDION: &str = "core/accordion";
+pub(super) const ACCORDION_ITEM: &str = "core/accordion-item";
 pub(super) const LOGO: &str = "core/logo";
 /// The one that shows other entries.
 pub(super) const ENTRIES: &str = "core/entries";
@@ -59,6 +64,8 @@ pub(super) const ROWS: &str = "core/rows";
 pub(super) const FORMATTED: &str = "core/formatted";
 /// The one that goes from edge to edge.
 pub(super) const SECTION: &str = "core/section";
+/// The one that is CSS for the page it's on. Nothing is seen of it.
+pub(super) const CSS: &str = "core/css";
 
 /// The most characters of the description of a picture, and of what is written under it.
 pub const MAX_WORDS: usize = 2_000;
@@ -74,6 +81,9 @@ pub(super) const MENU_WORDS: [&str; 6] = [
     "menu-empty",
     "menu-new-tab",
 ];
+
+/// What the buttons of a slide show say.
+const SLIDE_WORDS: [&str; 4] = ["slide", "back", "on", "halt"];
 
 /// What a list says around the entries.
 const LIST_WORDS: [&str; 5] = [
@@ -99,6 +109,8 @@ pub(super) enum Kind {
     Text { most: usize },
     /// A whole number between two others.
     Number { min: u64, max: u64 },
+    /// A number that can have decimals and be below nothing.
+    Amount { min: i64, max: i64 },
     /// Yes or no. No when nobody says.
     TrueFalse,
     /// One of these. The first when nobody says.
@@ -239,6 +251,11 @@ pub(super) fn check_place(
 }
 
 impl Definition {
+    /// What its style can say that is called `name`.
+    pub(super) fn property(&self, name: &str) -> Option<&'static Property> {
+        self.properties.iter().find(|property| property.name == name).copied()
+    }
+
     /// Read the files of an element, and check that they fit each other.
     pub fn read(files: &Folder) -> std::result::Result<Self, String> {
         let json: Json = serde_json::from_str(&files.element).map_err(|error| format!("an element.json: {error}"))?;
@@ -413,6 +430,7 @@ impl Definition {
                 Put::Around(Around::Entries) => names.extend(LIST_WORDS.map(str::to_owned)),
                 Put::Around(Around::Rows | Around::Formatted) => names.extend(FIELD_WORDS.map(str::to_owned)),
                 Put::Around(Around::Content) => names.push("content-here".to_owned()),
+                Put::Around(Around::Slides) => names.extend(SLIDE_WORDS.map(str::to_owned)),
                 _ => {}
             }
         }
@@ -468,6 +486,13 @@ impl Setting {
                     .and_then(|most| usize::try_from(most).ok())
                     .unwrap_or(MAX_WORDS),
             },
+            "number" if json["whole"] == false => {
+                let limit = |key: &str| json[key].as_i64().ok_or_else(|| format!("`{name}` has no `{key}`"));
+                Kind::Amount {
+                    min: limit("min")?,
+                    max: limit("max")?,
+                }
+            }
             "number" => Kind::Number {
                 min: number("min")?,
                 max: number("max")?,
@@ -484,8 +509,8 @@ impl Setting {
             "image" if name == "picture" => Kind::Image,
             "image" => return Err("a picture is always called `picture`".into()),
             "link" => Kind::Link,
-            "icon" if name == "icon" => Kind::Icon,
-            "icon" => return Err("an icon is always called `icon`".into()),
+            "icon" if name == "icon" || name.starts_with("icon-") => Kind::Icon,
+            "icon" => return Err("an icon is called `icon`, or something that begins with `icon-`".into()),
             "video" => Kind::Video,
             "menu" if name == "menu" => Kind::Menu,
             "menu" => return Err("a menu is always called `menu`".into()),

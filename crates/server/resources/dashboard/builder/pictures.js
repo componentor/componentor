@@ -19,6 +19,30 @@ const imageOf = (copies = []) => {
   return image;
 };
 
+/** A picture from the beginning of a video, or null when this browser can't play it. */
+async function stillOf(file) {
+  const film = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto', src: URL.createObjectURL(file) });
+  try {
+    const heard = (name) => new Promise((resolve, reject) => {
+      film.addEventListener(name, resolve, { once: true });
+      film.addEventListener('error', reject, { once: true });
+    });
+    await heard('loadeddata');
+    // The very first one is often black.
+    const isThere = heard('seeked');
+    film.currentTime = Math.min(.1, film.duration / 2);
+    await isThere;
+    const canvas = Object.assign(document.createElement('canvas'), { width: film.videoWidth, height: film.videoHeight });
+    canvas.getContext('2d').drawImage(film, 0, 0);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', .9));
+    return blob && new File([blob], `${file.name.replace(/\.[^.]*$/, '')}.jpg`, { type: blob.type });
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(film.src);
+  }
+}
+
 export class Library {
   /** `waiting` keeps those that are on their way, and those that never arrived. */
   constructor({ files, say, waiting }) {
@@ -54,11 +78,47 @@ export class Library {
     this.picker.open();
   }
 
+  /** Let somebody choose one that has a video. */
+  chooseFilm(then) {
+    this.choose((props, [picture]) => {
+      if (picture.film) return then(props, [picture]);
+      toast(this.say('film-none'));
+      return true;
+    });
+  }
+
+  /** Send a video of somebody's own. What is seen before it plays is a picture from its beginning, which is made here: only a
+   * browser can read it. The picture is in the library then, and the video belongs to it. */
+  async sendFilm(file, then) {
+    const key = `film ${crypto.randomUUID()}`;
+    const wrong = (text) => this.waiting.set(key, { isShort: false, title: this.say('film-not-there', { name: file.name }), text, acts: [{ label: 'waiting-let-go', run: () => this.waiting.drop(key) }] });
+    this.waiting.set(key, { isShort: true });
+    toast(this.say('film-on-its-way'));
+    const still = await stillOf(file);
+    if (!still) return wrong(this.say('film-unplayable'));
+    try {
+      const send = async (what, address) => {
+        const said = await sendTo(() => address, { ...this.files, largest: Infinity })(what, () => {}, new AbortController().signal);
+        if (said.error) throw said.error;
+        return said.picture;
+      };
+      const { id } = await send(still, `/api/v1/media?name=${encodeURIComponent(still.name)}`);
+      const picture = await send(file, `/api/v1/media/${id}/film`);
+      this.picked(picture, then);
+      this.waiting.drop(key);
+    } catch (error) {
+      if (error instanceof Lost) wrong(this.say('picture-lost'));
+      else if (error.code) wrong(error.code === 'video' ? error.message : problemOf(error, this.files).text);
+      else throw error;
+    }
+    return undefined;
+  }
+
   /** Somebody chose this one. Whether it's on the page. */
   picked({ id, name, description, decorative, trash, file }, then = this.then) {
-    const { width, height, copies } = file;
+    const { width, height, copies, film } = file;
     this.known.set(id, copies);
-    return then({ picture: id, ...(description && { description }), ...(decorative && { decorative }) }, [{ id, name, state: trash ? 'trash' : 'there', width, height, copies }]) !== false;
+    return then({ picture: id, ...(description && { description }), ...(decorative && { decorative }) }, [{ id, name, state: trash ? 'trash' : 'there', width, height, copies, ...(film && { film }) }]) !== false;
   }
 
   upload(file, { then } = this) {

@@ -120,10 +120,18 @@ pub enum Action {
     ChangeIcon,
     /// Delete an icon or a set for good.
     DeleteIcon,
-    /// See the design of the site, and use it. This and the next are in [`Action::DESIGN`].
+    /// See the design of the site, and use it. This and the next five are in [`Action::DESIGN`].
     UseDesign,
     /// Change the design, which every page shows at once.
     ChangeDesign,
+    /// Write CSS for a page or for an element, in a draft.
+    WriteCss,
+    /// Change the CSS of the whole site, which every page has at once.
+    ChangeSiteCss,
+    /// Bring a font. Nothing looks different until somebody chooses it.
+    AddFont,
+    /// Delete a font for good.
+    DeleteFont,
     /// See what the front page of the site shows. This and the next are in [`Action::FRONT_PAGE`].
     UseFrontPage,
     /// Choose what the front page shows, which visitors see at once.
@@ -185,7 +193,14 @@ impl Action {
     /// Every action on icons.
     pub const ICONS: [Self; 4] = [Self::UseIcon, Self::AddIcon, Self::ChangeIcon, Self::DeleteIcon];
     /// Every action on the design.
-    pub const DESIGN: [Self; 2] = [Self::UseDesign, Self::ChangeDesign];
+    pub const DESIGN: [Self; 6] = [
+        Self::UseDesign,
+        Self::ChangeDesign,
+        Self::WriteCss,
+        Self::ChangeSiteCss,
+        Self::AddFont,
+        Self::DeleteFont,
+    ];
 
     /// Every action on what the front page shows.
     pub const FRONT_PAGE: [Self; 2] = [Self::UseFrontPage, Self::ChangeFrontPage];
@@ -233,6 +248,10 @@ impl Action {
             Self::DeleteIcon => "delete_icon",
             Self::UseDesign => "use_design",
             Self::ChangeDesign => "change_design",
+            Self::WriteCss => "write_css",
+            Self::ChangeSiteCss => "change_site_css",
+            Self::AddFont => "add_font",
+            Self::DeleteFont => "delete_font",
             Self::UseFrontPage => "use_front_page",
             Self::ChangeFrontPage => "change_front_page",
             Self::UseSearchEngines => "use_search_engines",
@@ -257,6 +276,7 @@ impl Action {
                 | Self::DeleteMenu
                 | Self::DeleteIcon
                 | Self::ChangeDesign
+                | Self::DeleteFont
                 | Self::DiscardType
                 | Self::PublishType
                 | Self::DeleteType
@@ -282,11 +302,13 @@ pub struct Permissions {
     pub trash: bool,
     /// Make content types, with their fields.
     pub types: bool,
-    /// Add pictures to the library (record 0009, decision 22).
+    /// Add pictures to the library (record 0009, decision 22), and fonts to the site.
     pub upload: bool,
     /// Work on templates, which are around every page (record 0005, step 6). What it may do with them is what it may do with
     /// other content.
     pub templates: bool,
+    /// Write CSS. In a draft that is all it takes, and for the whole site it takes `publish` too.
+    pub css: bool,
     /// Use what plugins have in the API, such as the orders of a shop (record 0019, decision 21). Whoever reads there needs `read`
     /// too, and whoever changes something `write`. The core has none of it, so the site asks.
     pub plugins: bool,
@@ -304,6 +326,7 @@ impl Default for Permissions {
             types: false,
             upload: false,
             templates: false,
+            css: false,
             plugins: false,
             publish: false,
         }
@@ -345,7 +368,11 @@ impl Permissions {
             | Action::PublishMenu
             | Action::ChangeFrontPage
             | Action::ChangeSearchEngines => (self.publish, "publish"),
-            Action::UploadPicture | Action::AddIcon => (self.upload, "upload pictures"),
+            Action::UploadPicture | Action::AddIcon | Action::AddFont => (self.upload, "upload pictures and fonts"),
+            Action::WriteCss => (self.css, "write CSS"),
+            // Visitors see it at once.
+            Action::ChangeSiteCss if self.css => (self.publish, "publish"),
+            Action::ChangeSiteCss => (false, "write CSS"),
             Action::Discard
             | Action::Delete
             | Action::ReplacePicture
@@ -354,6 +381,7 @@ impl Permissions {
             | Action::DeleteMenu
             | Action::DeleteIcon
             | Action::ChangeDesign
+            | Action::DeleteFont
             | Action::DiscardType
             | Action::PublishType
             | Action::DeleteType => (false, "do that"),
@@ -460,6 +488,10 @@ impl fmt::Display for Refusal {
         }
         let what = self.action.as_str();
         match what.split_once('_') {
+            _ if self.action == Action::WriteCss => write!(f, "you can't write CSS here: {}. ", self.reason)?,
+            _ if self.action == Action::ChangeSiteCss => {
+                write!(f, "you can't change the CSS of the site: {}. ", self.reason)?;
+            }
             Some((verb, thing)) => write!(f, "you can't {verb} this {thing}: {}. ", self.reason)?,
             None => write!(f, "you can't {what} this: {}. ", self.reason)?,
         }
@@ -761,6 +793,10 @@ impl Access {
             | Action::DeleteIcon
             | Action::UseDesign
             | Action::ChangeDesign
+            | Action::WriteCss
+            | Action::ChangeSiteCss
+            | Action::AddFont
+            | Action::DeleteFont
             | Action::UseFrontPage
             | Action::ChangeFrontPage
             | Action::UseSearchEngines

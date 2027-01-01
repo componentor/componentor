@@ -3,14 +3,16 @@
 use componentor_core::access::Action;
 use serde_json::{Value as Json, json};
 
-use super::{about, anything, list, may, object, text};
+use super::{about, anything, list, may, object, refer, text};
 
 pub(super) fn schemas() -> Vec<(&'static str, Json)> {
     let tokens = |says: &str| about(json!({ "type": "object" }), says);
     let change = "The tokens to change, by group and name, as in `{\"color\": {\"accent\": {\"light\": \"#7a4a1f\", \
                   \"dark\": \"#e0b184\"}}}`. The others stay. `null` brings the usual one back. Under `styles` are the named \
                   styles, as in `{\"styles\": {\"primary-button\": {\"name\": \"Primary button\", \"for\": \"core/button\", \
-                  \"style\": {\"base\": {\"radius\": \"radius.full\"}}}}}`. `null` takes one away.";
+                  \"style\": {\"base\": {\"radius\": \"radius.full\"}}}}}`. `null` takes one away. `css` is the CSS of the whole site, as text, and an empty one takes \
+                  it away. It can use the tokens as variables, such as `var(--color-accent)`, but no `@import` and no addresses \
+                  outside of the site.";
     let named = || ("name", text());
     let label = || ("label", about(text(), "What people call it."));
     let group = |more: &[(&str, Json)]| object(&[&[named(), label()], more].concat());
@@ -49,7 +51,15 @@ pub(super) fn schemas() -> Vec<(&'static str, Json)> {
                         "The named styles of the site, by their short names. An element with `named` in its style follows one.",
                     ),
                 ),
-                ("changed", tokens("Only what the site has changed.")),
+                ("fonts", list(&refer("Font"))),
+                (
+                    "css",
+                    about(
+                        text(),
+                        "The CSS of the site, as somebody wrote it. It's on every page, after everything that the site makes itself.",
+                    ),
+                ),
+                ("changed", tokens("Only what the site has changed, as it's stored.")),
                 ("allowed", may(&Action::DESIGN)),
             ]),
         ),

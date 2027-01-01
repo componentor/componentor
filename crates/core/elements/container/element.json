@@ -4,7 +4,7 @@
   "group": "layout",
   "icon": "M4.5 4.5h15v15h-15ZM8.5 8.5h7v3h-7ZM8.5 15h7",
   "holds": "anything",
-  "styles": ["layout", "direction", "padding", "margin", "background", "border", "typography", "size", "height", "place"],
+  "styles": ["layout", "direction", "padding", "margin", "background", "behind", "border", "frame", "typography", "size", "height", "place"],
   "starts": { "base": { "gap": "space.4" } },
   "example": {
     "style": { "base": { "direction": "row", "align": "center" } },

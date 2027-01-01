@@ -52,6 +52,8 @@ pub enum Operation {
     Menus(OnMenus),
     /// Something with the icon sets.
     Icons(OnIcons),
+    /// Something with the site's own fonts.
+    Fonts(OnFonts),
     /// Something with the content types.
     Types(OnTypes),
     Pointable,
@@ -95,6 +97,16 @@ pub enum OnIcons {
     Delete,
 }
 
+/// What can be done with the site's own fonts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(missing_docs)] // They are the operations' own names.
+pub enum OnFonts {
+    List,
+    Add,
+    Uses,
+    Delete,
+}
+
 /// What can be done with content types.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(missing_docs)] // They are the operations' own names.
@@ -122,6 +134,8 @@ pub enum OnPictures {
     Get,
     Change,
     Replace,
+    GiveFilm,
+    TakeFilm,
     BringBack,
     Trash,
     Restore,
@@ -206,7 +220,7 @@ const WRITE: Endpoint = Endpoint {
     ..READ
 };
 
-/// Every endpoint for content, content types, pictures, menus, icons and the design.
+/// Every endpoint for content, content types, pictures, menus, icons, the design and its fonts.
 pub static ENDPOINTS: &[Endpoint] = &[
     Endpoint {
         path: "/content/{type}",
@@ -633,6 +647,26 @@ pub static ENDPOINTS: &[Endpoint] = &[
         ..WRITE
     },
     Endpoint {
+        path: "/media/{id}/film",
+        operation: Operation::Pictures(OnPictures::GiveFilm),
+        name: "giveVideo",
+        about: "Give a picture a video, to be behind a section with `backVideo` and the id of the picture. The picture is what \
+                is seen until it plays, so upload that first. The file is sent as it is: an MP4 with H.264, AV1 or VP9. What it \
+                says besides its picture and sound is taken away. A picture has one video, and loses it with another file.",
+        gives: Some("UploadedPicture"),
+        takes_file: true,
+        ..WRITE
+    },
+    Endpoint {
+        path: "/media/{id}/film",
+        method: Method::Delete,
+        operation: Operation::Pictures(OnPictures::TakeFilm),
+        name: "takeVideo",
+        about: "Take the video of a picture away. The picture stays.",
+        gives: Some("Picture"),
+        ..WRITE
+    },
+    Endpoint {
         path: "/media/{id}/bring-back",
         operation: Operation::Pictures(OnPictures::BringBack),
         name: "bringBackPicture",
@@ -868,7 +902,7 @@ pub static ENDPOINTS: &[Endpoint] = &[
         path: "/design",
         operation: Operation::Design,
         name: "getDesign",
-        about: "The colors, fonts, sizes, room, corners and shadows that the whole site is made with.",
+        about: "The colors, fonts, sizes, room, corners and shadows that the whole site is made with, and its CSS.",
         gives: Some("Design"),
         ..READ
     },
@@ -876,10 +910,68 @@ pub static ENDPOINTS: &[Endpoint] = &[
         path: "/design",
         operation: Operation::ChangeDesign,
         name: "changeDesign",
-        about: "Change the design of the site. Visitors see it at once, on every page. AI tools can't.",
+        about: "Change the design of the site. Visitors see it at once, on every page. AI tools can only change `css`, and only with \
+                the permissions to write CSS and to publish.",
         takes: Some("DesignEdit"),
         gives: Some("Design"),
         can_clash: true,
+        ..WRITE
+    },
+    Endpoint {
+        path: "/fonts",
+        operation: Operation::Fonts(OnFonts::List),
+        name: "listFonts",
+        about: "The site's own fonts, by name, with their files. They are in the design too.",
+        gives: Some("FontList"),
+        ..READ
+    },
+    Endpoint {
+        path: "/fonts",
+        operation: Operation::Fonts(OnFonts::Add),
+        name: "addFont",
+        about: "Bring one file of a font: WOFF2, WOFF, TTF or OTF, of at most 10 MB. It goes into the font with its name, and takes the \
+                place of a file there with the same weight and slant. Visitors get it from the site itself, so the owner of the \
+                site must have the right to use it on a website.",
+        query: &[
+            optional("file", "What the file is called."),
+            optional("name", "What to call the font. Otherwise the name in the file."),
+            Parameter {
+                one_of: &["sans", "serif", "mono"],
+                ..optional(
+                    "like",
+                    "What it's like, for as long as it isn't there. Otherwise the file says it.",
+                )
+            },
+        ],
+        takes_file: true,
+        gives: Some("AddedFont"),
+        ..WRITE
+    },
+    Endpoint {
+        path: "/fonts/{id}/uses",
+        operation: Operation::Fonts(OnFonts::Uses),
+        name: "fontUses",
+        about: "Where a font is used: in the design, and in the entries with CSS that names it.",
+        gives: Some("FontUses"),
+        ..READ
+    },
+    Endpoint {
+        path: "/fonts/{id}",
+        operation: Operation::Fonts(OnFonts::Delete),
+        name: "deleteFont",
+        about: "Delete a font, or one file of it, for good. AI tools can't.",
+        query: &[
+            optional("file", "The id of one file of it. Otherwise all of the font."),
+            Parameter {
+                one_of: &["true"],
+                ..optional(
+                    "also_used",
+                    "Needed for one that is used somewhere. Those places then get the usual font.",
+                )
+            },
+        ],
+        method: Method::Delete,
+        gives: Some("Design"),
         ..WRITE
     },
     Endpoint {

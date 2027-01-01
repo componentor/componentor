@@ -5,7 +5,7 @@
   "icon": "M3.5 7.5h17v9h-17ZM3.5 4h17M3.5 20h17",
   "settings": [{ "name": "width", "type": "select", "choices": ["wide", "text", "full"] }],
   "holds": "anything",
-  "styles": ["layout", "padding", "background", "border", "typography", "height", "hiding"],
+  "styles": ["layout", "padding", "background", "behind", "border", "typography", "height", "hiding"],
   "starts": {
     "base": { "paddingBlockStart": "space.20", "paddingBlockEnd": "space.20", "gap": "space.6" },
     "phone": { "paddingBlockStart": "space.12", "paddingBlockEnd": "space.12" }

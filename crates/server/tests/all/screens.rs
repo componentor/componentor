@@ -3,10 +3,8 @@
 
 use app::changes;
 use componentor_core::Actor;
-use componentor_core::access::roles;
 use componentor_core::content::{FieldGroup, field_group};
 use componentor_core::ports::Storage;
-use componentor_core::record::{Kind, Record, Scalar};
 use componentor_core::schema::{Field, Location};
 use componentor_store_laravel::LaravelStore;
 use laravel::testing::TestResponse;
@@ -533,20 +531,6 @@ async fn pages_are_built_and_everything_else_is_written(app: Application) {
         .assert_see("We bake")
         .assert_dont_see("<c-builder");
     assert_eq!(ann.get(&build).await.header("location"), Some(page_of(&page).as_str()));
-}
-
-/// Add a type of the site's own, as an import or a plugin does.
-async fn own_type(storage: &LaravelStore, name: &str, labels: Value, settings: Value) {
-    let record = Record::new(Kind::PostType, changes::new_id().unwrap())
-        .with("name", Scalar::Text(name.into()))
-        .with("labels", Scalar::Json(labels))
-        .with("settings", Scalar::Json(settings))
-        .with("source", Scalar::Text("site".into()))
-        .with("schema_version", Scalar::Int(1));
-    let mut builder = changes::by(Actor::system()).unwrap();
-    builder.insert(record).unwrap();
-    roles::add_type(storage, &mut builder, name).await.unwrap();
-    storage.apply(&builder.build()).await.unwrap();
 }
 
 /// What a field points at is found by its name, but nobody finds an entry or a person that they may not know of.

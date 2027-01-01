@@ -1,0 +1,9 @@
+{
+  "type": "core/css",
+  "version": 1,
+  "group": "layout",
+  "icon": "M8.5 5C6.5 5 6.5 6.5 6.5 8s0 4-2.5 4c2.5 0 2.5 2.5 2.5 4s0 3 2 3M15.5 5c2 0 2 1.5 2 3s0 4 2.5 4c-2.5 0-2.5 2.5-2.5 4s0 3-2 3",
+  "alone": true,
+  "styles": [],
+  "example": {}
+}

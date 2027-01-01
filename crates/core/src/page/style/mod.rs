@@ -4,7 +4,7 @@
 //! {"base": {"paddingBlockStart": "space.20", "columns": 3}, "phone": {"columns": 1}}
 //! ```
 //!
-//! `base` counts everywhere, `tablet` below 1,024 pixels and `phone` below 768. What a style can say is the closed list
+//! `base` counts everywhere, `tablet` below 1,024 pixels and `phone` below 768, or what the design of the site says instead. What a style can say is the closed list
 //! in [`ALL`]. A value is a token of the site's [design](crate::design), such as `space.8`, or one of a few typed
 //! things, such as `12px` or `#7a4a1f`. **None of what someone wrote gets into the CSS as it was:** it's read, and
 //! written again from its parts. So a style can't have an address, a script, a rule for something else on the page, or
@@ -16,27 +16,38 @@
 //! build, `named`, the [named style](named) that it has the look of, and `example`, which says that its text came with
 //! something that was made already. `motion` says how it [moves](super::motion), on every width. And `from` says what it shows of the entry or the site: see [`value`](super::value). They are here, and not beside `props`, because every version so far keeps whatever is
 //! in a style and refuses a page with anything else that it doesn't know.
+//!
+//! Two more words are for an administrator who writes [CSS](crate::css): `class`, names of one's own that it can be about, and `css`
+//! itself. It's as it was written, and read each time a page is made.
 
+mod fill;
 mod named;
+mod screens;
 mod sheet;
 
 use std::fmt::Write as _;
 
 use serde_json::{Map, Value as Json, json};
 
+use super::NO_PICTURE;
+use super::behind;
 use super::element::{Definition, one_line};
 use super::motion::{self, MOTION};
 use super::value::{self, FROM};
+use crate::content::icon_set::own_icon;
+use crate::css;
 use crate::design::{self, Color, Group, Length, Number, rounded};
 use crate::schema::describe;
-use crate::{Error, Result};
+use crate::{Error, Id, Result, icons};
+pub(super) use fill::{Fill, NO_FILL, Shade};
 pub(super) use named::NONE;
 pub use named::{NamedStyle, NamedStyles};
-pub(super) use sheet::{Sheet, counts};
+pub use screens::Screens;
+pub(super) use sheet::{Said, Sheet, add, counts};
 
-/// The widths that a style can be for, with the one below which each counts. A narrower one takes over what the wider
+/// The widths that a style can be for. [`Screens`] says below which one each counts. A narrower one takes over what the wider
 /// ones say, until it says something itself.
-pub const WIDTHS: [(&str, Option<u32>); 3] = [("base", None), ("tablet", Some(1024)), ("phone", Some(768))];
+pub const WIDTHS: [&str; 3] = ["base", "tablet", "phone"];
 
 /// What people call an element, where they build. Visitors never get it.
 pub(super) const CALLED: &str = "called";
@@ -46,10 +57,18 @@ pub(super) const NAMED: &str = "named";
 /// example for as long as the text has the same mark. So whoever writes something else has nothing to take away, undo brings
 /// the example back as one, and nobody's own words are ever taken for one of ours.
 pub(super) const EXAMPLE: &str = "example";
+/// Names of one's own, with spaces between them, for the CSS of the page and the site.
+pub(super) const CLASS: &str = "class";
+/// [CSS](crate::css) for this element, as it was written.
+pub(super) const CSS: &str = "css";
 /// What a style says beside the widths.
-const WORDS: [&str; 3] = [CALLED, NAMED, EXAMPLE];
-/// Those that are written in the code.
-pub(super) const IN_CODE: [&str; 2] = [CALLED, NAMED];
+const WORDS: [&str; 5] = [CALLED, NAMED, EXAMPLE, CLASS, CSS];
+/// Those that are written in the code, apart from the CSS.
+pub(super) const IN_CODE: [&str; 3] = [CALLED, NAMED, CLASS];
+/// The most characters in the names of [`CLASS`].
+const MAX_CLASSES: usize = 200;
+/// What the names begin with that the program gives elements itself.
+const OUR_CLASSES: [&str; 4] = ["c-", "s-", "m-", "k-"];
 /// The most characters in what an element is called.
 const MAX_CALLED: usize = 80;
 /// The property that nothing is seen of an element with.
@@ -73,10 +92,23 @@ pub(super) enum Takes {
         least: f64,
         most: f64,
         is_whole: bool,
+        /// Whether it can be a length too, that isn't below 0.
+        or_length: bool,
     },
     /// Yes. There's no "no": that is the same as not saying it.
     Yes,
+    /// Gradients and colors in layers: see [`fill`].
+    Fill,
+    /// A picture of the site, by its id, or `none`.
+    Picture,
+    /// A video, as [`Behind`](super::behind::Video) reads it, or `none`.
+    Video,
+    /// An icon, as the setting of an element has it, or `none`.
+    Icon,
 }
+
+/// What says that there is none, for a width or an element that is to have none where it would have one.
+pub(super) const NOTHING: &str = "none";
 
 /// One thing that a style can say.
 #[derive(Debug)]
@@ -95,16 +127,27 @@ const fn length(from: Option<Group>) -> Takes {
 }
 
 const fn number(least: f64, most: f64, is_whole: bool) -> Takes {
-    Takes::Number { least, most, is_whole }
+    Takes::Number {
+        least,
+        most,
+        is_whole,
+        or_length: false,
+    }
 }
 
 pub(super) const fn property(name: &'static str, css: &'static str, takes: Takes) -> Property {
     Property { name, css, takes }
 }
 
+const RADIUS: Takes = length(Some(Group::Radius));
 const SPACE: Takes = length(Some(Group::Space));
 const MARGIN: Takes = Takes::Length {
     from: Some(Group::Space),
+    may_be_negative: true,
+};
+
+const ANYWHERE: Takes = Takes::Length {
+    from: None,
     may_be_negative: true,
 };
 
@@ -119,7 +162,16 @@ pub(super) const ALL: &[Property] = &[
     property("font", "font-family:$", Takes::Token(Group::Font)),
     property("fontSize", "font-size:$", length(Some(Group::Size))),
     property("fontWeight", "font-weight:$", number(100.0, 900.0, true)),
-    property("lineHeight", "line-height:$", number(0.8, 3.0, false)),
+    property(
+        "lineHeight",
+        "line-height:$",
+        Takes::Number {
+            least: 0.8,
+            most: 3.0,
+            is_whole: false,
+            or_length: true,
+        },
+    ),
     property(
         "letterSpacing",
         "letter-spacing:$",
@@ -129,16 +181,71 @@ pub(super) const ALL: &[Property] = &[
         },
     ),
     property(
+        "textCase",
+        "text-transform:$",
+        Takes::Choice(&[("upper", "uppercase"), ("as-written", "none")]),
+    ),
+    property(
         "textAlign",
         "text-align:$",
         Takes::Choice(&[("start", "start"), ("center", "center"), ("end", "end")]),
     ),
     property("color", "color:$", Takes::Color),
     property("background", "background-color:$", Takes::Color),
+    // Under a border that is seen through too, where it would begin from the start again.
+    property(
+        "gradient",
+        "background-image:$;background-origin:border-box",
+        Takes::Fill,
+    ),
+    // What is behind what is inside. `behind` writes these as something of its own.
+    property("backPicture", "", Takes::Picture),
+    property(
+        "backFit",
+        "",
+        Takes::Choice(&[("cover", "cover"), ("whole", "contain"), ("tile", "")]),
+    ),
+    property(
+        "backPosition",
+        "",
+        Takes::Choice(&[
+            ("center", "50% 50%"),
+            ("top", "50% 0"),
+            ("bottom", "50% 100%"),
+            ("left", "0 50%"),
+            ("right", "100% 50%"),
+            ("top-left", "0 0"),
+            ("top-right", "100% 0"),
+            ("bottom-left", "0 100%"),
+            ("bottom-right", "100% 100%"),
+        ]),
+    ),
+    property("backX", "", ANYWHERE),
+    property("backY", "", ANYWHERE),
+    property("backWidth", "", length(None)),
+    property(
+        "backRepeat",
+        "",
+        Takes::Choice(&[
+            ("everywhere", "repeat"),
+            ("across", "repeat-x"),
+            ("down", "repeat-y"),
+            ("once", "no-repeat"),
+        ]),
+    ),
+    property("backOpacity", "", number(0.0, 100.0, true)),
+    property("overlay", "", Takes::Fill),
+    property("backVideo", "", Takes::Video),
+    property("backStart", "", number(0.0, 36_000.0, false)),
+    property("backEnd", "", number(0.0, 36_000.0, false)),
     property("paddingBlockStart", "padding-block-start:$", SPACE),
     property("paddingBlockEnd", "padding-block-end:$", SPACE),
     property("paddingInlineStart", "padding-inline-start:$", SPACE),
     property("paddingInlineEnd", "padding-inline-end:$", SPACE),
+    // Before the margins, because it makes room for itself where there's none. `frame` writes the three together.
+    property("frameWidth", "", length(None)),
+    property("frameColor", "", Takes::Color),
+    property("frameGap", "", length(None)),
     property("marginBlockStart", "margin-block-start:$", MARGIN),
     property("marginBlockEnd", "margin-block-end:$", MARGIN),
     property("marginInlineStart", "margin-inline-start:$", MARGIN),
@@ -146,6 +253,11 @@ pub(super) const ALL: &[Property] = &[
     property("borderWidth", "border-style:solid;border-width:$", length(None)),
     property("borderColor", "border-color:$", Takes::Color),
     property("radius", "border-radius:$", length(Some(Group::Radius))),
+    // Each corner after all of them.
+    property("radiusTopStart", "border-start-start-radius:$", RADIUS),
+    property("radiusTopEnd", "border-start-end-radius:$", RADIUS),
+    property("radiusBottomStart", "border-end-start-radius:$", RADIUS),
+    property("radiusBottomEnd", "border-end-end-radius:$", RADIUS),
     property("shadow", "box-shadow:$", Takes::Token(Group::Shadow)),
     property("thickness", "border-block-start-width:$", length(None)),
     property("width", "width:$", length(Some(Group::Width))),
@@ -217,12 +329,42 @@ pub(super) const ALL: &[Property] = &[
         ]),
     ),
     property("round", "--round:$", length(Some(Group::Radius))),
+    property("imageHeight", "--high:$", length(None)),
+    // Not `opacity`, which how something comes into view counts with.
+    property("opacity", "filter:opacity($%)", number(0.0, 100.0, true)),
+    property(
+        "reach",
+        "",
+        Takes::Choice(&[("half-start", ""), ("half-end", ""), ("inside", "")]),
+    ),
+    property(
+        "order",
+        "order:$",
+        Takes::Choice(&[("usual", "0"), ("first", "-1"), ("last", "1")]),
+    ),
+    // The slides of a carousel. Its own CSS counts with these.
+    property("shown", "--shown:$", number(1.0, 12.0, false)),
+    property("slideGap", "--gap:$", SPACE),
+    property("dotSize", "--dot:$", length(None)),
+    property("dotGap", "--dot-gap:$", length(None)),
+    property("dotColor", "--dot-color:$", Takes::Color),
+    // The headings of an accordion, and what is under them.
+    property("titleFont", "--title-font:$", Takes::Token(Group::Font)),
+    property("titleSize", "--title-size:$", length(Some(Group::Size))),
+    property("titleWeight", "--title-weight:$", number(100.0, 900.0, true)),
+    property("titleColor", "--title-color:$", Takes::Color),
+    property("titleRoom", "--title-room:$", SPACE),
+    property("insideRoom", "--inside-room:$", SPACE),
+    property("iconSize", "--icon-size:$", length(Some(Group::Size))),
+    property("iconColor", "--icon-color:$", Takes::Color),
+    property("bullet", "", Takes::Icon),
+    property("bulletColor", "--bullet:$", Takes::Color),
     // Last, so that nothing before it shows the element again.
     property(HIDDEN, "display:none", Takes::Yes),
 ];
 
 /// The styles that belong together, as an element says which it takes.
-const GROUPS: [(&str, &[&str]); 17] = [
+const GROUPS: [(&str, &[&str]); 22] = [
     (
         "typography",
         &[
@@ -231,12 +373,30 @@ const GROUPS: [(&str, &[&str]); 17] = [
             "fontWeight",
             "lineHeight",
             "letterSpacing",
+            "textCase",
             "textAlign",
             "color",
         ],
     ),
     ("icon", &["fontSize", "color"]),
-    ("background", &["scheme", "background"]),
+    ("background", &["scheme", "background", "gradient"]),
+    (
+        "behind",
+        &[
+            "backPicture",
+            "backFit",
+            "backPosition",
+            "backX",
+            "backY",
+            "backWidth",
+            "backRepeat",
+            "backOpacity",
+            "overlay",
+            "backVideo",
+            "backStart",
+            "backEnd",
+        ],
+    ),
     (
         "padding",
         &[
@@ -255,7 +415,20 @@ const GROUPS: [(&str, &[&str]); 17] = [
             "marginInlineEnd",
         ],
     ),
-    ("border", &["borderWidth", "borderColor", "radius", "shadow"]),
+    (
+        "border",
+        &[
+            "borderWidth",
+            "borderColor",
+            "radius",
+            "radiusTopStart",
+            "radiusTopEnd",
+            "radiusBottomStart",
+            "radiusBottomEnd",
+            "shadow",
+        ],
+    ),
+    ("frame", &["frameWidth", "frameColor", "frameGap"]),
     ("line", &["thickness", "color"]),
     ("size", &["width", "maxWidth"]),
     ("height", &["minHeight"]),
@@ -265,7 +438,29 @@ const GROUPS: [(&str, &[&str]); 17] = [
     ("columns", &["columns", "columnWidth"]),
     ("place", &["alignSelf", "grow", "span", "hidden"]),
     ("hiding", &["hidden"]),
-    ("picture", &["ratio", "round"]),
+    (
+        "picture",
+        &["imageHeight", "ratio", "round", "opacity", "reach", "order"],
+    ),
+    (
+        "slides",
+        &["shown", "slideGap", "align", "dotSize", "dotGap", "dotColor"],
+    ),
+    (
+        "folds",
+        &[
+            "titleSize",
+            "titleWeight",
+            "titleFont",
+            "titleColor",
+            "iconColor",
+            "iconSize",
+            "gap",
+            "titleRoom",
+            "insideRoom",
+        ],
+    ),
+    ("bullets", &["bullet", "bulletColor"]),
     ("ratio", &["ratio"]),
 ];
 
@@ -317,7 +512,16 @@ impl Property {
             Takes::Choice(choices) => text
                 .filter(|text| choices.iter().any(|(name, _)| name == text))
                 .map(Json::from),
-            Takes::Number { least, most, is_whole } => {
+            Takes::Number {
+                least,
+                most,
+                is_whole,
+                or_length,
+            } => {
+                if let Some(text) = text.filter(|_| or_length) {
+                    let length = Length::read(text).filter(|length| !length.is_negative())?;
+                    return Some(length.to_string().into());
+                }
                 let number = value.as_f64().filter(|number| (least..=most).contains(number))?;
                 if number.fract() == 0.0 {
                     // One and the same number is stored as one and the same text.
@@ -327,6 +531,23 @@ impl Property {
                 (!is_whole).then(|| json!(rounded(number)))
             }
             Takes::Yes => (value == true).then_some(Json::Bool(true)),
+            Takes::Fill => Fill::read(text?).map(|fill| fill.to_string().into()),
+            Takes::Picture => match text? {
+                NOTHING => Some(NOTHING.into()),
+                // The empty one of our examples is no picture.
+                id => id
+                    .parse::<Id>()
+                    .ok()
+                    .filter(|_| id != NO_PICTURE)
+                    .map(|id| id.to_string().into()),
+            },
+            Takes::Video => text
+                .map(str::trim)
+                .filter(|text| *text == NOTHING || behind::is_video(text))
+                .map(Json::from),
+            Takes::Icon => text
+                .filter(|text| *text == NOTHING || icons::find(text).is_some() || own_icon(text).is_some())
+                .map(Json::from),
         }
     }
 
@@ -348,10 +569,14 @@ impl Property {
                 .iter()
                 .find(|(name, _)| *name == text)
                 .map_or_else(String::new, |(_, css)| (*css).to_owned()),
+            Takes::Number { .. } if value.is_string() => text.to_owned(),
             Takes::Number { .. } => Number(value.as_f64().unwrap_or_default()).to_string(),
-            Takes::Yes => String::new(),
+            Takes::Yes | Takes::Picture | Takes::Video | Takes::Icon => String::new(),
+            Takes::Fill => Fill::read(text).map_or_else(String::new, |fill| fill.css()),
             Takes::Color | Takes::Length { .. } | Takes::Token(_) => match design::token(text) {
                 Some((group, name)) => format!("var(--{group}-{name})"),
+                // Something is counted with these, which takes a unit.
+                None if text == "0" && self.css.starts_with("--") => "0px".into(),
                 None => text.to_owned(),
             },
         };
@@ -385,11 +610,32 @@ impl Property {
                 let names: Vec<_> = choices.iter().map(|(name, _)| *name).collect();
                 format!("`{}`", names.join("` or `"))
             }
-            Takes::Number { least, most, is_whole } => {
+            Takes::Number {
+                least,
+                most,
+                is_whole,
+                or_length,
+            } => {
                 let kind = if is_whole { "a whole number" } else { "a number" };
-                format!("{kind} from {least} to {most}")
+                let or = if or_length {
+                    ", or a length such as `24px` or `1.5em`"
+                } else {
+                    ""
+                };
+                format!("{kind} from {least} to {most}{or}")
             }
             Takes::Yes => "true, or left out".into(),
+            Takes::Fill => format!(
+                "gradients and colors in layers, the one on top first, such as `linear(120deg, color.accent, #7a4a1f 80%)` or \
+                 `radial(60% 40% at 50% 0%, color.accent/40%, transparent)`, or `{NO_FILL}`"
+            ),
+            Takes::Picture => format!("the id of a picture, or `{NOTHING}`"),
+            Takes::Video => {
+                format!(
+                    "the address of a video at YouTube or Vimeo, the id of a picture of the site that has a video, or `{NOTHING}`"
+                )
+            }
+            Takes::Icon => format!("the name of an icon, the id of one of the site's own, or `{NOTHING}`"),
         }
     }
 
@@ -404,11 +650,32 @@ impl Property {
             }),
             Takes::Token(group) => text(format!("A token of `{}`.", group.name())),
             Takes::Choice(choices) => json!({ "enum": choices.iter().map(|(name, _)| *name).collect::<Vec<_>>() }),
-            Takes::Number { least, most, is_whole } => {
+            Takes::Number {
+                least,
+                most,
+                or_length: true,
+                ..
+            } => json!({ "anyOf": [
+                { "type": "number", "minimum": least, "maximum": most },
+                { "type": "string", "description": "A length, such as `24px` or `1.5em`." },
+            ] }),
+            Takes::Number {
+                least, most, is_whole, ..
+            } => {
                 let kind = if is_whole { "integer" } else { "number" };
                 json!({ "type": kind, "minimum": least, "maximum": most })
             }
             Takes::Yes => json!({ "const": true }),
+            Takes::Fill => text(
+                "Layers, the one on top first: `linear(120deg, color.accent, #7a4a1f 80%)`, \
+                 `radial(60% 40% at 50% 0%, color.accent/40%, transparent)` or a color. `none` for none."
+                    .into(),
+            ),
+            Takes::Picture => text("The id of a picture, or `none`.".into()),
+            Takes::Video => text(
+                "The address of a video at YouTube or Vimeo, the id of a picture that has a video, or `none`.".into(),
+            ),
+            Takes::Icon => text("The name of an icon, or `none`.".into()),
         }
     }
 
@@ -423,20 +690,53 @@ impl Property {
             Takes::Choice(choices) => json!({
                 "type": "select", "choices": choices.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
             }),
-            Takes::Number { least, most, is_whole } => {
-                json!({ "type": "number", "min": least, "max": most, "whole": is_whole })
+            Takes::Number {
+                least,
+                most,
+                is_whole,
+                or_length,
+            } => {
+                let mut json = json!({ "type": "number", "min": least, "max": most, "whole": is_whole });
+                if or_length {
+                    json["or_length"] = true.into();
+                }
+                json
             }
             Takes::Yes => json!({ "type": "true_false" }),
+            Takes::Fill => json!({ "type": "fill", "tokens": "color" }),
+            Takes::Picture => json!({ "type": "picture" }),
+            Takes::Video => json!({ "type": "video" }),
+            Takes::Icon => json!({ "type": "icon" }),
         }
     }
 
     /// The group of tokens that it takes one of.
     pub const fn tokens(&self) -> Option<Group> {
         match self.takes {
-            Takes::Color => Some(Group::Color),
+            Takes::Color | Takes::Fill => Some(Group::Color),
             Takes::Length { from, .. } => from,
             Takes::Token(group) => Some(group),
-            Takes::Choice(_) | Takes::Number { .. } | Takes::Yes => None,
+            Takes::Choice(_) | Takes::Number { .. } | Takes::Yes | Takes::Picture | Takes::Video | Takes::Icon => None,
+        }
+    }
+
+    /// What in `value` can be a token: all of it, or each color in a fill.
+    fn values_in<'a>(&self, value: &'a Json) -> Vec<&'a str> {
+        let text = value.as_str();
+        match self.takes {
+            Takes::Fill => text.map(|text| fill::colors(text).collect()).unwrap_or_default(),
+            _ => text.into_iter().collect(),
+        }
+    }
+
+    /// What this choice is in CSS.
+    pub fn css_of_choice(&self, value: &str) -> &'static str {
+        match self.takes {
+            Takes::Choice(choices) => choices
+                .iter()
+                .find(|(name, _)| *name == value)
+                .map_or("", |(_, css)| css),
+            _ => "",
         }
     }
 }
@@ -467,7 +767,7 @@ pub(super) fn check(definition: &Definition, style: Map<String, Json>) -> Result
     let mut checked = Map::new();
     for (name, value) in style {
         if WORDS.contains(&name.as_str()) {
-            let word = check_word(&name, &value)?;
+            let word = check_word(definition, &name, &value)?;
             checked.extend(word.map(|word| (name, word)));
         } else if name == FROM {
             let Json::Object(patterns) = value else {
@@ -536,18 +836,31 @@ fn not_properties(part: &str, value: &Json) -> Error {
 }
 
 /// One of the [`WORDS`] in the form to store. `None` when it says nothing.
-fn check_word(name: &str, value: &Json) -> Result<Option<Json>> {
+fn check_word(definition: &Definition, name: &str, value: &Json) -> Result<Option<Json>> {
+    if name == CSS {
+        return check_css(definition, value);
+    }
     let text = value.as_str().map(|text| one_line(text).trim().to_owned());
     let is_right = |text: &String| match name {
         CALLED => text.chars().count() <= MAX_CALLED,
+        CLASS => text.chars().count() <= MAX_CLASSES && classes(text).count() == text.split(' ').count(),
         EXAMPLE => text.is_empty() || (text.len() == 8 && text.bytes().all(|byte| byte.is_ascii_alphanumeric())),
         _ => text.is_empty() || design::is_name(text),
     };
-    match text.filter(is_right) {
+    let text = text.map(|text| match name {
+        CLASS => text.split_whitespace().collect::<Vec<_>>().join(" "),
+        _ => text,
+    });
+    match text.filter(|text| text.is_empty() || is_right(text)) {
         Some(text) if text.is_empty() => Ok(None),
         Some(text) => Ok(Some(text.into())),
         None if name == CALLED => Err(Error::Invalid(format!(
             "`{CALLED}` is what people call the element, in at most {MAX_CALLED} characters"
+        ))),
+        None if name == CLASS => Err(Error::Invalid(format!(
+            "`{CLASS}` is names of your own for CSS, such as `card wide`: letters, digits, `-` and `_`, in at most \
+             {MAX_CLASSES} characters. None of them can begin with `{}`",
+            OUR_CLASSES.join("` or `")
         ))),
         None if name == EXAMPLE => Err(Error::Invalid(format!(
             "`{EXAMPLE}` is the mark of a text that somebody still has to write. Take it away with `null`"
@@ -558,13 +871,44 @@ fn check_word(name: &str, value: &Json) -> Result<Option<Json>> {
     }
 }
 
+/// The names in `text` that can be classes of one's own.
+pub(super) fn classes(text: &str) -> impl Iterator<Item = &str> {
+    text.split_whitespace().filter(|name| {
+        let mut letters = name.trim_start_matches('-').chars();
+        name.chars()
+            .all(|letter| letter.is_ascii_alphanumeric() || matches!(letter, '-' | '_'))
+            && letters.next().is_some_and(|first| !first.is_ascii_digit())
+            && !OUR_CLASSES.iter().any(|ours| name.starts_with(ours))
+    })
+}
+
+/// CSS that somebody wrote, in the form to store. `None` when there's nothing in it.
+fn check_css(definition: &Definition, value: &Json) -> Result<Option<Json>> {
+    let Some(text) = value.as_str() else {
+        return Err(Error::Invalid(format!("`{CSS}` is CSS, as text")));
+    };
+    let text = css::stored(text);
+    css::read(&text, place_of(&definition.name, "k"), &|_| None)
+        .map_err(|mistake| Error::Invalid(mistake.to_string()))?;
+    Ok((!text.is_empty()).then(|| text.into()))
+}
+
+/// What the CSS in the style of an element is for.
+pub(super) fn place_of<'a>(ty: &str, class: &'a str) -> css::Place<'a> {
+    if ty == super::element::CSS {
+        css::Place::Page
+    } else {
+        css::Place::Element(class)
+    }
+}
+
 fn check_width(width: &str) -> Result<()> {
-    if WIDTHS.iter().any(|(name, _)| *name == width) {
+    if WIDTHS.contains(&width) {
         return Ok(());
     }
     Err(Error::Invalid(format!(
-        "a `style` has no `{}`. It has `base` for every width, `tablet` below 1024 pixels, `phone` below 768, \
-         `motion`, `called` and `named`",
+        "a `style` has no `{}`. It has `base` for every width, `tablet` and `phone` for narrower ones, \
+         `motion`, `called`, `named`, `class` and `css`",
         width.chars().take(60).collect::<String>()
     )))
 }
@@ -613,7 +957,7 @@ pub(super) fn change(
             let word = if properties.is_null() {
                 None
             } else {
-                check_word(width, properties)?
+                check_word(definition, width, properties)?
             };
             put(style, width, word);
             names.push(width.clone());
@@ -699,7 +1043,7 @@ pub(super) fn to_look_like(
     names.sort();
     names.dedup();
     let is_of_look = |name: &String| {
-        ![CALLED, EXAMPLE].contains(&name.as_str())
+        ![CALLED, EXAMPLE, CLASS, CSS].contains(&name.as_str())
             && !name.starts_with(&format!("{FROM}."))
             && !name.ends_with(&format!(".{HIDDEN}"))
     };
@@ -782,11 +1126,24 @@ pub(super) fn hides(style: &Map<String, Json>) -> bool {
 
 /// The values in a style that aren't tokens, where there are tokens for them.
 pub(super) fn free_values(style: &Map<String, Json>) -> impl Iterator<Item = (&'static str, &str)> {
-    let widths = style.values().filter_map(Json::as_object);
-    widths.flat_map(Map::iter).filter_map(|(name, value)| {
-        let property = property_called(name)?;
-        let (group, text) = (property.tokens()?, value.as_str()?);
+    with_tokens(style).filter_map(|(_, property, group, text)| {
         (!is_token_of(text, group) && !["0", "transparent"].contains(&text)).then_some((property.name, text))
+    })
+}
+
+/// Everything in a style that can be a token: the width that it's for, the property, the group of its tokens and what it says.
+fn with_tokens(style: &Map<String, Json>) -> impl Iterator<Item = (&str, &'static Property, Group, &str)> {
+    let widths = style
+        .iter()
+        .filter_map(|(width, says)| Some((width.as_str(), says.as_object()?)));
+    let values = widths.flat_map(|(width, says)| says.iter().map(move |(name, value)| (width, name, value)));
+    let known = values.filter_map(|(width, name, value)| {
+        let property = property_called(name)?;
+        Some((width, property, property.tokens()?, value))
+    });
+    known.flat_map(|(width, property, group, value)| {
+        let values = property.values_in(value).into_iter();
+        values.map(move |text| (width, property, group, text))
     })
 }
 
@@ -800,33 +1157,20 @@ pub(crate) fn tokens_for(name: &str) -> String {
 
 /// The names of the parts of a style with a token that `is_one`.
 pub(super) fn parts_with_tokens(style: &Map<String, Json>, is_one: impl Fn(&str) -> bool) -> Vec<String> {
-    let widths = style
-        .iter()
-        .filter_map(|(width, says)| Some((width, says.as_object()?)));
-    let mut found = Vec::new();
-    for (width, properties) in widths {
-        for (name, value) in properties {
-            let group = property_called(name).and_then(Property::tokens);
-            if let Some((group, text)) = group.zip(value.as_str())
-                && is_token_of(text, group)
-                && is_one(text)
-            {
-                found.push(format!("{width}.{name}"));
-            }
-        }
-    }
+    let mut found: Vec<String> = with_tokens(style)
+        .filter(|(_, _, group, text)| is_token_of(text, *group) && is_one(text))
+        .map(|(width, property, ..)| format!("{width}.{}", property.name))
+        .collect();
+    found.dedup();
     found
 }
 
 /// The tokens in a style that not every design has.
 pub(super) fn own_tokens(style: &Map<String, Json>) -> impl Iterator<Item = &str> {
-    let widths = style.values().filter_map(Json::as_object);
-    let values = widths.flat_map(|properties| properties.iter());
-    values.filter_map(|(name, value)| {
-        let group = property_called(name)?.tokens()?;
-        let text = value.as_str()?;
+    let own = |(_, _, group, text): (_, _, Group, _)| {
         (is_token_of(text, group) && !design::is_standard(text)).then_some(text)
-    })
+    };
+    with_tokens(style).filter_map(own)
 }
 
 #[cfg(test)]

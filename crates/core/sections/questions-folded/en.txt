@@ -1,0 +1,15 @@
+Questions that open
+<section width="text">
+  <heading level="2">What people ask</heading>
+  <accordion open="first">
+    <accordion-item>How long does it take?
+      <paragraph style="color: color.soft">Answer as you would on the phone: short, and with a number if there is one.</paragraph>
+    </accordion-item>
+    <accordion-item>What does it cost?
+      <paragraph style="color: color.soft">If it depends, say what it depends on, and give an example.</paragraph>
+    </accordion-item>
+    <accordion-item>Can I change my mind?
+      <paragraph style="color: color.soft">Say what happens then, and who to call.</paragraph>
+    </accordion-item>
+  </accordion>
+</section>

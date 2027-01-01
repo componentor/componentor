@@ -105,6 +105,7 @@ pub async fn can_give(person: &Person, door: Door) -> laravel::Result<Permission
         types: person.access.has(MANAGE_OPTIONS),
         upload: person.access.has(UPLOAD),
         templates: person.access.has(design::CHANGE),
+        css: person.access.has(design::CHANGE),
         plugins: door == Door::Api,
         publish: site::ai_may_publish().await?,
     })
@@ -143,7 +144,7 @@ async fn show(
 pub fn switches(may: Permissions) -> impl serde::Serialize {
     data! {
         read => may.read, write => may.write, trash => may.trash, types => may.types, upload => may.upload,
-        templates => may.templates, plugins => may.plugins, publish => may.publish,
+        templates => may.templates, css => may.css, plugins => may.plugins, publish => may.publish,
     }
 }
 
@@ -156,6 +157,7 @@ pub struct Rights {
     types: Option<String>,
     upload: Option<String>,
     templates: Option<String>,
+    css: Option<String>,
     plugins: Option<String>,
     publish: Option<String>,
     answer: Option<String>,
@@ -171,6 +173,7 @@ impl Rights {
             types: self.types.is_some() && can.types,
             upload: self.upload.is_some() && can.upload,
             templates: self.templates.is_some() && can.templates,
+            css: self.css.is_some() && can.css,
             plugins: self.plugins.is_some() && can.plugins,
             publish: self.publish.is_some() && can.publish,
         }

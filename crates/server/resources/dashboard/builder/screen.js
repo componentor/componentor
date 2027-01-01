@@ -16,6 +16,7 @@ import { Catalog } from './catalog.js';
 import { Code } from './code.js';
 import { make } from './controls.js';
 import { core } from './core.js';
+import { Css } from './css.js';
 import { Design } from './design.js';
 import { PictureField } from './details.js';
 import { Dragging } from './dragging.js';
@@ -73,7 +74,7 @@ class Builder extends HTMLElement {
     const ask = await core(data.core);
     const hints = Object.fromEntries(['heading', 'paragraph', 'list-item', 'button', 'link'].map((name) => [name, this.say(`hint-${name}`)]));
     this.waiting = new Waiting($('[data-notices]', this), this.say);
-    this.book = new Book(ask, { parted: (what) => this.parted(what), wroteOver: (elements) => this.saver.wroteOver(elements), page: data.entry.content, pictures: [...data.given.pictures, ...data.entry.pictures], language: data.contentLanguage, speaks: data.language, packs: data.packs, site: data.site, given: { ...data.given.given, pictures: undefined }, refused: (says) => this.refused(says) });
+    this.book = new Book(ask, { parted: (what) => this.parted(what), wroteOver: (elements) => this.saver.wroteOver(elements), page: data.entry.content, pictures: [...data.given.pictures, ...data.entry.pictures], language: data.contentLanguage, speaks: data.language, packs: data.packs, site: data.site, given: { ...data.given.given, pictures: undefined }, noCss: !data.design.allowed.includes('write_css'), refused: (says) => this.refused(says) });
     this.design = new Design(ask, data.design);
     this.icons = new OwnIcons(ask, { template: $('[data-bring-icons]', this) });
     this.icons.learn(data.entry.icons);
@@ -117,7 +118,7 @@ class Builder extends HTMLElement {
     this.frame = new Frame($('iframe', this), { heard: this.hears() });
     const names = ['out', 'up', 'down', 'copy', 'remove', 'bold', 'italic', 'link', 'done', 'move', 'unknown', 'text-tools', 'add-before', 'add-after', 'from-none', 'play'];
     this.siteLook = await this.frame.open(data.address, { kinds: this.catalog.forFrame(), texts: Object.fromEntries(names.map((name) => [name, this.say(name)])), language: data.language });
-    this.look = lookOf(this.siteLook);
+    this.wear();
     this.parts(this.look);
     this.design.addEventListener('changed', ({ detail }) => this.designed(detail));
     this.design.addEventListener('overtaken', () => toast(this.say('design-clash')));
@@ -133,6 +134,7 @@ class Builder extends HTMLElement {
       told: (ids, count) => this.showMarked(ids, count),
     });
     this.listen();
+    this.frame.screens(this.design.now.tokens.screen);
     this.lookAs(this.frame.widthThatFits());
     this.show(true);
     this.book.addEventListener('given', () => this.showPage(false, 'site'));
@@ -143,6 +145,7 @@ class Builder extends HTMLElement {
       this.saver.changed();
     });
     this.waiting.addEventListener('changed', () => {
+      this.cssHere();
       this.told(this.saver.state);
       if (this.waiting.onScreen === 'long') this.saver.keep();
       else if (this.saver.isSaved()) this.saver.forget();
@@ -199,8 +202,19 @@ class Builder extends HTMLElement {
     change();
   }
 
+  /** Over the page, where it moves nothing. */
   notice(what) {
-    return notice(this, what);
+    const made = notice(this, what);
+    $('[data-notices]', this).append(made);
+    return made;
+  }
+
+  unsay(kind) {
+    $(`[data-notice="${kind}"]`, this)?.remove();
+  }
+
+  rearrange(change) {
+    change();
   }
 
   /** What to call a place that isn't an element. */
@@ -298,8 +312,16 @@ class Builder extends HTMLElement {
       values: this.values,
       become: (id, kind) => this.become(id, kind),
       act: (what) => this.act(what),
+      writeCss: () => this.showCss('element'),
     });
-    this.code = new Code($('.build-code', this), { ...common, chosen: (id) => this.choose(id, 'code'), half: (isHalf) => this.halfWritten(isHalf) });
+    this.code = new Code($('.build-code:not(.build-css)', this), { ...common, chosen: (id) => this.choose(id, 'code'), half: (isHalf) => this.halfWritten(isHalf) });
+    const css = $('.build-css', this);
+    if (css) {
+      this.css = new Css(css, {
+        ...common, design: this.design, picture: (then) => this.library.choose(then), half: (isHalf, what) => this.halfCss(isHalf, what), aimed: () => this.cssHere(),
+        stray: (text) => this.beside(`css ${crypto.randomUUID()}`, { title: 'css-taken', text: 'css-taken-text', words: text }),
+      });
+    }
     this.find = new Find($('#build-add', this), {
       ...common,
       commands: () => this.commands(),
@@ -311,7 +333,7 @@ class Builder extends HTMLElement {
       back: () => this.toPage(),
     });
     const side = $('#build-design', this);
-    if (side) this.tokens = new Tokens(side, { design: this.design, say, names: this.panel, waiting: this.waiting, save: () => this.saveDesign(), letGo: () => this.leaveDesign() });
+    if (side) this.tokens = new Tokens(side, { design: this.design, say, names: this.panel, waiting: this.waiting, save: () => this.saveDesign(), letGo: () => this.leaveDesign(), question: (what) => this.question(what) });
     const start = $('[data-start] [data-tiles]', this);
     // A header or a footer can begin as any of its own.
     const first = isPart ? catalog.sections : FIRST.map((name) => catalog.sections.find((section) => section.name === name));
@@ -340,15 +362,30 @@ class Builder extends HTMLElement {
     for (const button of $$('[data-do="turn-round"]', this)) button.setAttribute('aria-pressed', String(dir === 'rtl'));
   }
 
+  /** Show the page, and everything that is drawn small beside it, in the design as it is now. */
+  wear() {
+    const { css, faces, own } = this.design.now;
+    this.look = lookOf(this.siteLook + css + own, this.look);
+    // The letters of what is drawn small belong to the window itself.
+    if (!this.faces) document.adoptedStyleSheets.push(this.faces = new CSSStyleSheet());
+    if (this.faceRules !== faces) this.faces.replaceSync(faces);
+    this.faceRules = faces;
+    // The frame counts as another site. See `for_building`.
+    this.frame.tell('design', { css, own, faces: faces.replaceAll('.woff2"', '.woff2?frame"') });
+  }
+
   /** The design of the site is another one, or somebody tries one out. */
   designed({ isNewStyle }) {
     const { design, panel } = this;
-    const { css } = design.now;
-    lookOf(this.siteLook + css, this.look);
-    this.frame.tell('design', { css });
-    if (isNewStyle) this.showPage(true);
+    this.wear();
+    if (isNewStyle) {
+      this.frame.screens(design.now.tokens.screen);
+      this.showPage(true);
+    }
     panel.redesigned();
     this.tokens?.show();
+    this.css?.changed('design');
+    this.showSteps();
     if (!design.isTried) this.waiting.drop('design');
     else {
       this.waiting.set('design', {
@@ -429,12 +466,19 @@ class Builder extends HTMLElement {
     this.offerFields();
     this.marks?.place(this.chosen);
     this.code.changed(by);
-    for (const [name, can] of [['undo', book.undoes], ['redo', book.redoes]]) for (const button of $$(`[data-do="${name}"]`, this)) button.disabled = !can;
+    this.css?.changed(by);
+    this.showSteps();
     $('[data-start]', this).hidden = book.page.root.length > 0;
     const { length } = book.reminders;
     const missing = $('[data-missing]', this);
     missing.hidden = !length;
     reword($('span', missing), this.countReminders());
+  }
+
+  /** Whether there's something to undo, or to do again. */
+  showSteps() {
+    const { book, css } = this;
+    for (const [name, can] of [['undo', book.undoes || css?.canTurn('undo')], ['redo', book.redoes || css?.canTurn('redo')]]) for (const button of $$(`[data-do="${name}"]`, this)) button.disabled = !can;
   }
 
   /** Choose an element, or nothing. `by` is where, so that the place somebody works in stays as it is. */
@@ -450,6 +494,7 @@ class Builder extends HTMLElement {
     this.panel.open(id);
     this.marks?.place(id);
     this.code.choose(id);
+    this.css?.choose(id);
   }
 
   /** The fields that can be put where something new goes now. */
@@ -464,7 +509,7 @@ class Builder extends HTMLElement {
     else delete this.dataset.sheet;
     for (const button of $$('[data-sheet-for]', this)) button.setAttribute('aria-expanded', String(button.dataset.sheetFor === now));
     if (now === 'add' || now === 'tree') this.tab(now);
-    if ((now === 'code') !== this.code.isOpen && isSmall()) this.openCode(now === 'code');
+    if (isSmall()) this.openBeside(['code', 'css'].includes(now) ? now : null);
   }
 
   tab(name) {
@@ -481,15 +526,70 @@ class Builder extends HTMLElement {
   showSide(name) {
     if (isSmall()) {
       if (!['add', 'tree'].includes(this.dataset.sheet)) this.sheet('add');
-    } else if (this.code.isOpen && !$('.build-left', this).offsetWidth) this.openCode(false);
+    } else if (this.isBeside && !$('.build-left', this).offsetWidth) this.openBeside(null);
     this.tab(name);
   }
 
+  /** Open the page as `code`, or the `css`, beside the page, or close whichever of them is open. There's room for one. */
+  openBeside(name) {
+    const was = this.isBeside ?? null;
+    if (name === was) return;
+    this.isBeside = name;
+    this.toggleAttribute('data-code', Boolean(name));
+    this.dataset.beside = name ?? '';
+    for (const button of $$('[data-do="code"]', this)) button.setAttribute('aria-pressed', String(name === 'code'));
+    if (was === 'css') this.css.open(false);
+    if (was === 'code') this.code.open(false);
+    if (name === 'css') this.css.open(true, this.chosen);
+    if (name === 'code') {
+      this.code.open(true);
+      this.code.choose(this.chosen);
+    }
+    this.showSteps();
+  }
+
   openCode(isOpen) {
-    this.toggleAttribute('data-code', isOpen);
-    for (const button of $$('[data-do="code"]', this)) button.setAttribute('aria-pressed', String(isOpen));
-    this.code.open(isOpen);
-    this.code.choose(this.chosen);
+    this.openBeside(isOpen ? 'code' : null);
+  }
+
+  /** Write CSS for `what`: the `element` that is chosen, the `page`, or the whole `site`. */
+  showCss(what, id = this.chosen) {
+    if (!this.css) return;
+    if (id && id !== this.chosen && this.book.find(id)) this.choose(id, 'panel');
+    if (isSmall()) {
+      if (this.dataset.sheet !== 'css') this.sheet('css');
+    } else this.openBeside('css');
+    this.css.aim(what);
+    this.css.input.focus();
+  }
+
+  /** CSS that is only half written waits, for each place by itself. */
+  halfCss(isHalf, { key, what, id, text }) {
+    const name = `css ${key}`;
+    if (!isHalf) {
+      this.waiting.drop(name);
+      return;
+    }
+    this.waiting.set(name, {
+      kept: { kind: 'css', what, id, text },
+      title: this.say('css-held'),
+      text: this.say(`css-held-${what}`),
+      acts: [{ label: 'waiting-show', run: () => this.showCss(what, id ?? undefined) }, { label: 'waiting-let-go', run: () => {
+        const was = this.css.letGo(key);
+        this.leftOut(() => this.css.bring(was) || this.cssBeside(text));
+      } }],
+    });
+  }
+
+  /** What is half written says so where somebody writes it. A notice is for what they don't see. */
+  cssHere() {
+    const here = this.css?.isOpen ? `css ${this.css.key}` : null;
+    for (const notice of $$('[data-waits^="css "]', this)) notice.toggleAttribute('data-here', notice.dataset.waits === here);
+  }
+
+  /** CSS that has no place any more, or whose place has other CSS that waits. */
+  cssBeside(text) {
+    this.beside(`css ${crypto.randomUUID()}`, { title: 'css-brought', text: 'css-brought-text', words: text });
   }
 
   announce(name, gaps) {
@@ -708,6 +808,7 @@ class Builder extends HTMLElement {
     const homeless = [];
     for (const { kind, words, ...more } of all) {
       if (kind === 'design') this.design.join(more.draft) || homeless.push({ kind, ...more });
+      else if (kind === 'css') this.css?.bring(more) || this.cssBeside(more.text);
       else if (kind === 'code' && this.code.isHalf) this.codeBeside(more);
       else if (kind === 'code') {
         if (!this.code.isOpen) this.openCode(true);
@@ -934,8 +1035,11 @@ class Builder extends HTMLElement {
 
   /** Undo, or do again. Somebody who writes stays in the text, with the cursor where it was changed. */
   turn(what) {
-    const { book, code, writing } = this;
-    if (code.turn(what)) return;
+    const { book, code, css, writing } = this;
+    if (code.turn(what) || css?.turn(what)) {
+      this.showSteps();
+      return;
+    }
     if (what === 'undo') code.untyped = [];
     // What isn't on the page is what was done last there.
     if (this.turnWords(what)) return;
@@ -990,7 +1094,7 @@ class Builder extends HTMLElement {
     dialog.showModal();
     input.select();
     this.leads.show(this.leads.isOn ? value : '');
-    this.leads.look('');
+    this.leads.offer();
   }
 
   async copyText(isCut) {
@@ -1029,8 +1133,9 @@ class Builder extends HTMLElement {
     const { chosen } = this;
     const { text } = await this.pasted();
     if (!chosen || !this.book.find(chosen)) return;
-    if (/^\s*<[a-z]/i.test(text) && this.book.wear([chosen], text)) this.announce('look-pasted');
-    else toast(this.say('look-nothing'));
+    const worn = /^\s*<[a-z]/i.test(text) && this.book.wear([chosen], text);
+    if (!worn) toast(this.say('look-nothing'));
+    else this.announce('look-pasted');
   }
 
   async pasteText() {
@@ -1042,6 +1147,7 @@ class Builder extends HTMLElement {
     if (answer.error) return toast(this.say('paste-wrong'));
     if (answer.blocks.length) this.insert(answer.blocks.map(withoutIds), at);
     if (answer.left) toast(this.say('pictures-left-out'));
+    if (answer.without_css) toast(this.say('css-left-out'));
   }
 
   /** Something with a form of its own was pasted in a text. Nobody writes there until it's on the page. When it can't be, the page
@@ -1264,6 +1370,11 @@ class Builder extends HTMLElement {
       ...catalog.widths.map(({ name, label }) => ({ label: say('show-on', { width: label }), icon: use(`on-${name}`), run: () => this.lookAs(name) })),
       { label: say('turn-round'), icon: use('turn'), run: () => this.turnRound() },
       { label: say('code'), icon: use('code'), keys: mod('E'), run: () => this.showCode() },
+      ...(this.css ? [
+        ...(element && element.type !== 'core/css' ? [{ label: say('css-element'), icon: use('code'), run: () => this.showCss('element') }] : []),
+        { label: say('css-page'), icon: use('code'), run: () => this.showCss('page') },
+        ...(design.may('change_site_css') ? [{ label: say('css-site'), icon: use('code'), run: () => this.showCss('site') }] : []),
+      ] : []),
       { label: say('tree'), icon: use('list'), run: () => { this.showSide('tree'); this.tree.focus(); } },
       ...(design.mayChange ? [{ label: say('design-change'), icon: use('design'), run: () => { this.showSide('design'); $('#build-tab-design', this).focus(); } }] : []),
       { label: say('preview'), icon: EYE, run: press('[data-preview]') },
@@ -1329,8 +1440,9 @@ class Builder extends HTMLElement {
         undo: () => this.turn('undo'), redo: () => this.turn('redo'), code: () => this.openCode(!this.code.isOpen), publish: () => this.publish(), missing: () => this.showMissing(), marks: () => this.openPage(), page: () => this.openPage(), 'turn-round': () => this.turnRound(),
       })[button.dataset.do]());
     }
+    for (const button of $$('[data-css]', this)) button.addEventListener('click', () => this.showCss(button.dataset.css));
     for (const button of $$('[data-sheet-for]', this)) button.addEventListener('click', () => this.sheet(button.dataset.sheetFor));
-    for (const button of $$('[data-close-sheet]', this)) button.addEventListener('click', () => this.sheet(null));
+    for (const button of $$('[data-close-sheet]', this)) button.addEventListener('click', () => (isSmall() ? this.sheet(null) : this.openBeside(null)));
     // These come and go with what the site says. Without this, they are plain buttons of a form.
     this.addEventListener('click', (event) => {
       const button = event.target.closest('[data-front-page]');

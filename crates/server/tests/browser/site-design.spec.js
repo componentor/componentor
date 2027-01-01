@@ -1,5 +1,6 @@
 // The design of the whole site, changed from the page that somebody builds, and the looks that the site gives a name. Only what
 // the site has afterwards counts, and what visitors see.
+import { readFileSync } from 'node:fs';
 import { contrast, ownLook, shortFor, together } from '../../resources/dashboard/builder/looks.js';
 import { MOD, api, build, element, go, publish, visitor } from './building.js';
 import { photo, put } from './pictures.js';
@@ -18,8 +19,10 @@ const again = async (page) => {
 /** The site is as it was for the next test. */
 const reset = async (page) => {
   const { version, changed } = await design(page);
-  const change = Object.fromEntries(Object.entries(changed).map(([group, all]) => [group, Object.fromEntries(Object.keys(all).map((name) => [name, null]))]));
+  const { fonts = {}, ...rest } = changed;
+  const change = Object.fromEntries(Object.entries(rest).map(([group, all]) => [group, typeof all === 'string' ? null : Object.fromEntries(Object.keys(all).map((name) => [name, null]))]));
   if (Object.keys(change).length) await api(page, 'POST', '/design', { version, change });
+  for (const font of Object.keys(fonts)) await api(page, 'DELETE', `/fonts/${font}?also_used=true`, {});
 };
 
 // They change what is on every page of a site, so they have one of their own, and wait for each other.
@@ -179,6 +182,40 @@ test('a press in the panel counts, also when somebody else saves another design 
   await expect(start).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('a press on a button counts, also when its words change in the middle of it', async ({ page, browserName }, info) => {
+  const it = await build(page, browserName, { port: designPort(info), root: [section(text('We bake.'), element('icon', { icon: 'check' }))] });
+  const [words, icon] = (await api(page, 'GET', `/entries/${it.id}`)).content.root[0].slots.default;
+  const edit = async (...edits) => api(page, 'POST', `/entries/${it.id}/edits`, { version: (await api(page, 'GET', `/entries/${it.id}`)).version, edits });
+  /** Hold the button down until it says something else, as it does when somebody else changes the same. */
+  const held = async (button, change, says) => {
+    await button.scrollIntoViewIfNeeded();
+    await button.hover();
+    await page.mouse.down();
+    await change();
+    await says();
+    await page.mouse.up();
+  };
+  await it.canvas.getByText('We bake.').click();
+  await it.panel.getByRole('tab', { name: 'Style' }).click();
+  const color = it.panel.locator('[data-setting="color"] button[popovertarget]');
+  await held(color, () => edit({ do: 'set_style', block: words.id, style: { base: { color: '#c2410c' } } }), () => expect(color).toContainText('#c2410c'));
+  await expect(it.panel.locator('[data-setting="color"] [popover]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await it.canvas.locator('.c-icon').click();
+  await it.panel.getByRole('tab', { name: 'Content' }).click();
+  const which = it.panel.locator('[data-setting="icon"] button[popovertarget]');
+  await held(which, () => edit({ do: 'set', block: icon.id, settings: { icon: 'heart' } }), () => expect(which).toContainText('Heart'));
+  await expect(it.panel.locator('[data-setting="icon"] [popover]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  // What others add to the design takes nothing away from under somebody's pointer, and nothing that they have written.
+  await page.getByRole('tab', { name: 'Design' }).click();
+  await page.getByLabel('A color of your own', { exact: true }).fill('Crust');
+  const add = page.locator('[data-group="color"]').getByRole('button', { name: 'Add' });
+  await held(add, async () => api(page, 'POST', '/design', { version: (await design(page)).version, change: { color: { berry: { light: '#8a2a5b', dark: '#d966a0' } } } }), () => expect.poll(() => it.canvas.locator('html').evaluate((root) => getComputedStyle(root).getPropertyValue('--color-berry'))).not.toBe(''));
+  for (const name of ['berry', 'crust']) await expect(page.locator(`[data-token="color.${name}"]`)).toBeVisible();
+  await reset(page);
+});
+
 test('whoever writes uses the design, and those who run the site change it', async ({ page, browserName }, info) => {
   const it = await build(page, browserName, { port: designPort(info), root: [section(button('Order', { base: { radius: 'radius.full' } }))], role: 'editor' });
   await expect(page.getByRole('tab', { name: 'Design' })).toHaveCount(0);
@@ -238,5 +275,132 @@ test('somebody chooses what is seen between pages for the whole site, and the pi
     await expect(site.locator('script:not([type])')).toHaveCount(0);
     await context.close();
   }
+  await reset(page);
+});
+
+const font = (name) => ({ name, mimeType: 'font/ttf', buffer: readFileSync(new URL(`../../../fonts/tests/files/${name}`, import.meta.url)) });
+const cssField = (page) => page.getByRole('textbox', { name: 'CSS', exact: true });
+
+test('two fonts of one’s own are brought, chosen and saved, and visitors get them from the site', async ({ page, browser, browserName }, info) => {
+  const it = await build(page, browserName, { port: designPort(info), root: [section(element('heading', { level: 2, text: 'Rye' }), text('We bake'), text('Light', { base: { fontWeight: 300 } }))] });
+  await reset(page);
+  await again(page);
+  await page.getByRole('tab', { name: 'Design' }).click();
+  const side = page.locator('#build-design');
+  await expect(side.getByText('Make sure you have the right to use the font on a website.', { exact: false })).toBeVisible();
+  await side.locator('input[type="file"]').setInputFiles([font('block-300.ttf'), font('block-400.woff2'), font('block-700.otf'), font('vary.ttf'), { name: 'no.ttf', mimeType: 'font/ttf', buffer: Buffer.from('no') }]);
+  await expect(side.locator('.build-fonts li')).toHaveCount(2);
+  await expect(side.locator('.build-fonts li').first()).toContainText('300, 400, 700');
+  await expect(side.locator('.build-fonts li').last()).toContainText('300–700');
+  // The name is in the letters of the dashboard, and what the font looks like is beside it.
+  expect(await colorOf(side.locator('.build-fonts li b').first(), 'fontFamily')).not.toContain('Test Block');
+  expect(await colorOf(side.locator('.build-font-letters').first(), 'fontFamily')).toContain('Test Block');
+  await expect(side.getByText('no.ttf: This isn’t a font that a website can use.', { exact: false })).toBeVisible();
+  await expect(side.getByText('Here now: Test Block, Test Vary.', { exact: false })).toBeVisible();
+  await page.getByLabel('Text', { exact: true }).and(page.locator('select')).selectOption({ label: 'Test Block' });
+  await page.getByLabel('Headings', { exact: true }).and(page.locator('select')).selectOption({ label: 'Test Vary' });
+  const words = it.canvas.getByText('We bake', { exact: true });
+  await expect.poll(() => colorOf(words, 'fontFamily')).toContain('Test Block');
+  const isThere = (locator, what) => locator.evaluate(async (one, what) => {
+    await document.fonts.load(what, 'We bake');
+    return [...document.fonts].filter(({ status }) => status === 'loaded').map(({ family, weight }) => `${family.replaceAll('"', '')} ${weight}`).sort();
+  }, what);
+  // In the frame, which counts as another site, too.
+  await expect.poll(() => isThere(words, '400 16px "Test Block"')).toContain('Test Block 400');
+  await check(page, 'builder-fonts', { widths: [1440] });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await page.getByRole('button', { name: 'Save for the whole site' }).filter({ visible: true }).click();
+  await expect(page.getByText('The whole site has the new design.')).toBeVisible();
+  const address = await publish(page, it.id);
+  const { page: site, problems, context } = await visitor(browser, info, { baseURL: new URL(address).origin });
+  const asked = [];
+  site.on('request', (request) => asked.push(request.url()));
+  await site.goto(address);
+  await site.evaluate(() => document.fonts.ready);
+  expect(await isThere(site.locator('body'), '400 16px "Test Block"')).toEqual(expect.arrayContaining(['Test Block 300', 'Test Block 400', 'Test Vary 300 700']));
+  expect(asked.every((one) => new URL(one).origin === new URL(address).origin)).toBe(true);
+  const { fonts } = await design(page);
+  const nameOf = new Map(fonts.flatMap(({ name, files }) => files.map(({ address, weight }) => [address, `${name} ${weight[0]}`])));
+  const files = asked.map((one) => new URL(one).pathname).filter((one) => one.startsWith('/fonts/')).map((one) => nameOf.get(one) ?? one);
+  // The name of the site is bolder than the text. Nobody uses the italic one, so nobody gets it.
+  expect(files.sort()).toEqual(['Test Block 300', 'Test Block 400', 'Test Block 700', 'Test Vary 300']);
+  expect(problems).toEqual([]);
+  await context.close();
+  // One that is used says where, and goes when somebody is sure.
+  await side.getByRole('button', { name: 'Delete Test Vary' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Delete Test Vary' });
+  await expect(dialog).toContainText('It’s used here: Design: Headings.');
+  await dialog.getByRole('button', { name: 'Delete the font' }).click();
+  await expect(side.locator('.build-fonts li')).toHaveCount(1);
+  await expect(page.getByLabel('Headings', { exact: true }).and(page.locator('select'))).toHaveValue('sans');
+  await reset(page);
+});
+
+test('the words stay where they are when a font arrives', async ({ page, browser, browserName }, info) => {
+  const words = Array.from({ length: 12 }, () => text('Bread is baked early in the morning, and the first loaves are sold when the doors open at seven.'));
+  const it = await build(page, browserName, { port: designPort(info), root: [section(...words, text('Last'))] });
+  await reset(page);
+  await page.evaluate(async (bytes) => fetch('/api/v1/fonts?file=a.ttf', { method: 'POST', headers: { 'content-type': 'font/ttf' }, body: Uint8Array.from(atob(bytes), (letter) => letter.charCodeAt(0)) }), font('block-400.woff2').buffer.toString('base64'));
+  await api(page, 'POST', '/design', { version: (await design(page)).version, change: { font: { text: 'test-block' } } });
+  const address = await publish(page, it.id);
+  const { page: site, context } = await visitor(browser, info, { viewport: { width: 700, height: 800 } });
+  let letGo;
+  const held = new Promise((done) => { letGo = done; });
+  await site.route('**/fonts/**', async (route) => { await held; await route.continue(); });
+  await site.goto(address, { waitUntil: 'commit' });
+  const last = site.getByText('Last', { exact: true });
+  const top = async () => Math.round((await last.boundingBox()).y);
+  const before = await top();
+  letGo();
+  await expect.poll(() => site.evaluate(() => [...document.fonts].some(({ status }) => status === 'loaded'))).toBe(true);
+  // At most a pixel for each text: no line more or less.
+  expect(Math.abs(await top() - before)).toBeLessThanOrEqual(12);
+  await context.close();
+  await reset(page);
+});
+
+test('CSS for the whole site is tried out, saved, undone by itself, and kept when it is only half written', async ({ page, browser, browserName }, info) => {
+  const it = await build(page, browserName, { port: designPort(info), root: [section(text('We bake', { class: 'card' }))] });
+  await reset(page);
+  await again(page);
+  const address = await publish(page, it.id);
+  const words = it.canvas.getByText('We bake', { exact: true });
+  await page.getByRole('tab', { name: 'Design' }).click();
+  await page.getByRole('button', { name: 'Write CSS for the whole site' }).click();
+  const field = cssField(page);
+  await expect(field).toBeFocused();
+  await field.fill('.card { color: rgb(1, 2, 3); }');
+  await expect.poll(() => colorOf(words)).toBe('rgb(1, 2, 3)');
+  expect((await design(page)).css).toBe('');
+  await field.fill('.card { color: rgb(9, 9, 9); }');
+  await expect.poll(() => colorOf(words)).toBe('rgb(9, 9, 9)');
+  await field.press(`${MOD}+z`);
+  await expect.poll(() => colorOf(words)).toBe('rgb(1, 2, 3)');
+  // Half written, and the window is closed: both what is tried out and that are there again.
+  await field.fill('.card { color: rgb(1, 2, 3); }\n@import "a.css";');
+  await expect(page.locator('.build-css [data-css-problem]')).toContainText('Line 2, character 1:');
+  expect(await colorOf(words)).toBe('rgb(1, 2, 3)');
+  page.on('dialog', (dialog) => dialog.accept());
+  await again(page);
+  await expect(page.locator('[data-waits="css site"]')).toBeVisible();
+  await expect.poll(() => colorOf(words)).toBe('rgb(1, 2, 3)');
+  await page.locator('[data-waits="css site"]').getByRole('button', { name: 'Show it' }).click();
+  await expect(cssField(page)).toHaveValue('.card { color: rgb(1, 2, 3); }\n@import "a.css";');
+  await cssField(page).fill('.card { color: rgb(1, 2, 3); }');
+  await expect(page.locator('[data-waits="css site"]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Save for the whole site' }).filter({ visible: true }).first().click();
+  await expect(page.getByText('The whole site has the new design.')).toBeVisible();
+  const { page: site, context, problems } = await visitor(browser, info);
+  await site.goto(address);
+  expect(await colorOf(site.getByText('We bake'))).toBe('rgb(1, 2, 3)');
+  expect(problems).toEqual([]);
+  // Somebody else changes it, and it's here at once.
+  await api(page, 'POST', '/design', { version: (await design(page)).version, change: { css: '.card { color: rgb(5, 5, 5); }' } });
+  await expect(cssField(page)).toHaveValue('.card { color: rgb(5, 5, 5); }');
+  await expect.poll(() => colorOf(words)).toBe('rgb(5, 5, 5)');
+  // Taken away, it leaves nothing on the page here either.
+  await api(page, 'POST', '/design', { version: (await design(page)).version, change: { css: null } });
+  await expect.poll(() => colorOf(words)).not.toBe('rgb(5, 5, 5)');
+  await context.close();
   await reset(page);
 });

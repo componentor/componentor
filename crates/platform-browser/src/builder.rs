@@ -2,10 +2,10 @@
 //!
 //! | Question | Answer |
 //! |---|---|
-//! | `open`: `page`, `language`, `pictures`, `design`, `speaks`, `packs`, `site`, `given` | What the page is, as below. `speaks` is the language of whoever works, `packs` has the elements of plugins, `site` what a page can show of the site it's on, and `given` what it can show of its entry and of others |
+//! | `open`: `page`, `language`, `pictures`, `design`, `speaks`, `packs`, `site`, `given`, `no_css` | What the page is, as below. `speaks` is the language of whoever works, who may write no CSS with `no_css`, `packs` has the elements of plugins, `site` what a page can show of the site it's on, and `given` what it can show of its entry and of others |
 //! | `know`: `icons` | Icons of the site's own, as they are now. Each `drawn`, by its id, and whether the page `is_different` with them |
-//! | `design`: `now`, `changes` | The `css`, `tokens` and `styles` of the site's design with these changes, which is what `show` uses then |
-//! | `wear`: `blocks`, `text`, `key`, `about` | The same as `edit`: these elements get the look of the first element in the text |
+//! | `design`: `now`, `changes`, `pictures` | The `css`, `tokens`, `styles` and `fonts` of the site's design with these changes, which is what `show` uses then. `faces` has the rules for its fonts, `own` the CSS that somebody wrote for the site, and `lacks` the pictures in that which nobody has said anything about |
+//! | `wear`: `blocks`, `text`, `key`, `about` | The same as `edit`: these elements get the look of the first element in the text. CSS that somebody wrote doesn't come along |
 //! | `edit`: `edits` as the API takes them, `key`, `about` | The same, and `inserted`. Nothing is done if one can't be |
 //! | `undo`, `redo` | The same, and `about`, or `clashed` when somebody else has changed it since |
 //! | `take`: `page`, `pictures` | The same. This is what the site has now, and nobody's step |
@@ -15,7 +15,7 @@
 //! | `text`: `is_held` | The page as `text`, and the `lines` of each element. It's what `write` compares with when it's held |
 //! | `hold`: `page`, `text` | The page that a field shows from an earlier time, or that a `text` was begun from |
 //! | `write`: `text`, `key` | The page as somebody has written it, or `error` with its `line`. `held` is the text as the page has it, and `over` what they changed that others have changed since |
-//! | `read`: `text` | The elements in a text, as `blocks`, for one that is put on the page |
+//! | `read`: `text` | The elements in a text, as `blocks`, for one that is put on the page, and `without_css` when it had CSS that whoever works here may not write |
 //! | `steps`: `from`, `to`, `most` | The `edits` from one page to another, and the `page` after the first of them |
 //! | `merge`: `base`, `mine`, `theirs` | The `page` with what both did, and what isn't on it or is somewhere else, as below |
 //! | `put_back`: `from`, `blocks` | The same as `edit`: elements of the page `from` that somebody has taken away |
@@ -45,6 +45,8 @@ use crate::history::{History, Turned};
 use crate::merge::{self, Merged};
 use crate::random::Browser;
 
+/// What to say to whoever may write no CSS and does. The site would refuse it, and nothing after it would be saved.
+const MAY_NOT_WRITE_CSS: &str = "only administrators can write CSS here";
 /// The most edits that go in one request to the site.
 const MOST_EDITS: usize = 500;
 
@@ -71,6 +73,8 @@ pub struct Builder {
     site: Site,
     /// What it can show of its entry and of others.
     given: Given,
+    /// Whether whoever works here may write no CSS. What the page has already stays, and can be copied within it.
+    no_css: bool,
     /// Whether more of that came since the page was shown.
     is_given: bool,
     /// What plugins have given its elements.
@@ -105,6 +109,7 @@ impl Builder {
                     speaks: words("speaks").unwrap_or("en").to_owned(),
                     site: Site::from_json(&question["site"]),
                     given: Given::from_json(&question["given"]),
+                    no_css: question["no_css"] == true,
                     from_plugins: FromPlugins::or_examples(),
                     ..Self::default()
                 };
@@ -136,12 +141,22 @@ impl Builder {
             }
             Some("wear") => self.wear(question, rng),
             Some("design") => {
+                self.pictures.extend(Pictures::from_json(&question["pictures"]));
                 let now = Design::from_stored(&question["now"]);
                 self.design = match &question["changes"] {
                     Json::Null => now,
                     changes => now.changed(changes)?,
                 };
+                let address_of = |id| self.pictures.address(id);
+                let own = self.design.own_css(&address_of).map(|(css, _)| css);
+                let lacks = self
+                    .design
+                    .pictures()
+                    .into_iter()
+                    .filter(|id| address_of(*id).is_none());
                 Ok(json!({
+                    "faces": self.design.all_faces(), "own": own.unwrap_or_default(), "fonts": self.design.fonts().view(),
+                    "lacks": lacks.map(|id| id.to_string()).collect::<Json>(),
                     "css": self.design.to_css(), "tokens": self.design.tokens(), "styles": self.design.styles().to_json(),
                     "changed": self.design.to_json(),
                 }))
@@ -188,8 +203,8 @@ impl Builder {
             Some("read") => {
                 let page = Page::from_new_text(words("text").unwrap_or_default(), &self.elements, rng)?;
                 // It can be from another site, with other colors.
-                let page = page.for_design(&self.design);
-                Ok(json!({ "blocks": page.to_json()["root"] }))
+                let (page, without) = self.without_css(page.for_design(&self.design));
+                Ok(json!({ "blocks": page.to_json()["root"], "without_css": without }))
             }
             Some("steps") => steps(question, &self.elements, rng),
             Some("merge") => {
@@ -246,6 +261,9 @@ impl Builder {
             "is_text_old": self.page != self.text,
             "wants": self.page.lists().iter().filter(|list| !self.given.lists.contains_key(&list.key()))
                 .map(EntryList::to_json).collect::<Json>(),
+            // Pictures that somebody has written the id of, and that nobody has said anything about yet.
+            "unseen": self.page.picture_ids().filter(|id| self.pictures.get(*id).is_none()).map(|id| id.to_string())
+                .collect::<BTreeSet<_>>(),
         })
     }
 
@@ -319,6 +337,14 @@ impl Builder {
         Ok(self.now())
     }
 
+    /// What is from somewhere else, without the CSS in it when whoever works here may write none, and whether there was any.
+    fn without_css(&self, page: Page) -> (Page, bool) {
+        match page.without_new_css(&self.page).filter(|_| self.no_css) {
+            Some(without) => (without, true),
+            None => (page, false),
+        }
+    }
+
     fn become_mine(&mut self, page: Page, question: &Json) {
         let about = question["about"].as_array().into_iter().flatten();
         let about = about.filter_map(Json::as_str).map(str::to_owned).collect();
@@ -356,6 +382,9 @@ impl Builder {
         if let Some((id, says)) = text.not_in_design(&self.text, &self.design) {
             let line = lines.iter().find(|lines| lines.id == id).map_or(1, |lines| lines.first);
             return Err(Error::Invalid(format!("line {line}: {says}")));
+        }
+        if self.no_css && text.without_new_css(&self.text).is_some() {
+            return Err(Error::Invalid(MAY_NOT_WRITE_CSS.into()));
         }
         let merged = (self.page != self.text)
             .then(|| merge::apply(&self.page, &edits, (&self.text, &text), rng))
@@ -496,14 +525,27 @@ fn explained(error: &Error, speaks: &str) -> Json {
         Error::Invalid(message) => message.clone(),
         other => other.to_string(),
     };
-    let line = message.strip_prefix("line ").and_then(|rest| rest.split_once(": "));
-    let line = line.and_then(|(line, says)| Some((line.parse::<usize>().ok()?, says)));
-    let (says, language) = mistake_in(speaks, line.map_or(message.as_str(), |(_, says)| says));
+    let place = place_in(&message);
+    let (says, language) = mistake_in(speaks, place.map_or(message.as_str(), |(_, _, says)| says));
     let mut answer = json!({ "error": says, "language": language });
-    if let Some((line, _)) = line {
+    if let Some((line, character, _)) = place {
         answer["line"] = line.into();
+        if let Some(character) = character {
+            answer["character"] = character.into();
+        }
     }
     answer
+}
+
+/// The line that a message is about, the character in it when it's about CSS, and what it says.
+fn place_in(message: &str) -> Option<(usize, Option<usize>, &str)> {
+    let from = message.split_once("in the CSS, line ").map(|(_, rest)| rest);
+    let (place, says) = from.or_else(|| message.strip_prefix("line "))?.split_once(": ")?;
+    let (line, character) = match place.split_once(", character ") {
+        Some((line, character)) => (line, Some(character.parse().ok()?)),
+        None => (place, None),
+    };
+    Some((line.parse().ok()?, character, says))
 }
 
 fn page_in(question: &Json, name: &str, elements: &Elements) -> Result<Page> {

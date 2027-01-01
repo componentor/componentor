@@ -14,7 +14,7 @@ use std::sync::LazyLock;
 use base64::Engine as _;
 use base64::prelude::BASE64_STANDARD;
 use componentor_core::design::Design;
-use componentor_core::page::{Rendered, between_pages};
+use componentor_core::page::{Pictures, Rendered, between_pages};
 use laravel::prelude::*;
 use serde::Serialize;
 use sha2::{Digest as _, Sha256};
@@ -23,8 +23,11 @@ use super::MadeFor;
 use crate::languages::Language;
 
 /// What wins over what: the site's own look, the elements, styles with a name, the styles of one page, and CSS that
-/// someone writes. Two of them have nothing in them yet, and their place is known.
+/// someone writes: for the site, for a page, and for one element.
 const LAYERS: &str = "@layer base,elements,named,page,custom;";
+
+/// The same with all of those that people write, for a page where one that isn't there yet can come.
+const ALL_LAYERS: &str = "@layer base,elements,named,page,custom.site,custom.page,custom.element;";
 
 /// The look that every page has, without the comments and the space that only people need.
 static BASE: LazyLock<String> = LazyLock::new(|| short(include_str!("../../../../resources/site/style.css")));
@@ -32,11 +35,37 @@ static BASE: LazyLock<String> = LazyLock::new(|| short(include_str!("../../../..
 /// What only some menus need: icons, headings and panels. No page without them has it.
 static MENUS: LazyLock<String> = LazyLock::new(|| short(include_str!("../../../../resources/site/menus.css")));
 
-/// The `<style>` of a page. `has_more` is whether its menus need more than the usual look.
-fn look(design: &Design, has_more: bool, css: &str) -> String {
-    let menus = if has_more { MENUS.as_str() } else { "" };
-    let mut all = String::with_capacity(BASE.len() + menus.len() + css.len() + 2_048);
-    let _ = write!(all, "{LAYERS}@layer base{{{}{}{menus}}}{css}", design.to_css(), *BASE);
+/// What the pages of a site have beside the design and what is on them.
+#[derive(Debug, Clone, Default)]
+pub struct Beside {
+    /// Whether the menus need more than the usual look.
+    pub has_more: bool,
+    /// The pictures in the CSS of the site.
+    pub pictures: Pictures,
+    /// Whether somebody builds it. The fonts of the site and its CSS aren't in the page then: both can be others in a moment, so
+    /// the page around it says what they are.
+    pub is_built: bool,
+}
+
+/// The `<style>` of a page.
+fn look(design: &Design, beside: &Beside, rendered: &Rendered) -> String {
+    let menus = if beside.has_more { MENUS.as_str() } else { "" };
+    let (own, faces) = if beside.is_built {
+        Default::default()
+    } else {
+        let (own, mut fonts) = design.own_css(&|id| beside.pictures.address(id)).unwrap_or_default();
+        fonts.extend(rendered.families.iter().cloned());
+        (own, design.font_faces(&fonts))
+    };
+    let css = &rendered.css;
+    let mut all = String::with_capacity(BASE.len() + menus.len() + faces.len() + own.len() + css.len() + 2_048);
+    // The CSS of the site comes first, so that of a page wins over it.
+    let _ = write!(
+        all,
+        "{LAYERS}{faces}@layer base{{{}{}{menus}}}{own}{css}",
+        design.to_css(),
+        *BASE
+    );
     all.push_str(&between_pages(design));
     all
 }
@@ -61,6 +90,23 @@ fn short(css: &str) -> String {
     short
 }
 
+/// Where the fonts are in the head of a page that a browser gets before it has read the rest.
+const FONTS: &str = "<!-- fonts -->\n";
+
+/// Those that the words at the top are written with, and no others: each one takes from what the rest of the page loads with.
+fn first_fonts(design: &Design, html: &str) -> String {
+    let has_headings = ["<h1", "<h2", "<h3", "<h4", "<h5", "<h6"]
+        .iter()
+        .any(|start| html.contains(start));
+    let (mut files, is_ours) = design.first_fonts(has_headings);
+    if is_ours {
+        files.push("/fonts/instrument-sans.woff2".to_owned());
+    }
+    let one =
+        |file: String| format!("<link rel=\"preload\" href=\"{file}\" as=\"font\" type=\"font/woff2\" crossorigin>\n");
+    files.into_iter().map(one).collect()
+}
+
 /// A page as visitors get it.
 #[derive(Debug, Clone)]
 pub struct Document {
@@ -72,23 +118,23 @@ pub struct Document {
 }
 
 impl Document {
-    /// The view `site.name` in the design of the site, with what is on the page. `has_more` is whether the menus around
-    /// it need more than the usual look.
+    /// The view `site.name` in the design of the site, with what is on the page.
     pub fn new(
         name: &str,
         language: Language,
         design: &Design,
-        has_more: bool,
+        beside: &Beside,
         rendered: &Rendered,
         data: impl Serialize,
     ) -> laravel::Result<Self> {
-        let look = look(design, has_more, &rendered.css);
+        let look = look(design, beside, rendered);
         let hash = BASE64_STANDARD.encode(Sha256::digest(&look));
         let page = view(
             format!("server::site.{name}"),
             data! { page => data, look => look, script => rendered.script },
         );
         let html = page.with_value("t", language.for_templates()).render()?.into_string();
+        let html = html.replacen(FONTS, &first_fonts(design, &html), 1);
         let mut policy = format!(
             "default-src 'none'; style-src 'sha256-{hash}'; font-src 'self'; img-src 'self'; base-uri 'none'; \
              form-action {}; frame-ancestors 'none'",
@@ -96,8 +142,11 @@ impl Document {
             if rendered.has_forms { "'self'" } else { "'none'" }
         );
         if !rendered.script.is_empty() {
-            let hash = BASE64_STANDARD.encode(Sha256::digest(rendered.script));
+            let hash = BASE64_STANDARD.encode(Sha256::digest(&rendered.script));
             let _ = write!(policy, "; script-src 'sha256-{hash}'");
+        }
+        if rendered.has_films {
+            policy.push_str("; media-src 'self'");
         }
         let outside: BTreeSet<&str> = rendered.outside.iter().map(String::as_str).collect();
         if !outside.is_empty() {
@@ -121,7 +170,7 @@ impl Document {
         // The frame counts as another site. A browser that has the letters from before they could go there asks once more.
         let (_, look) = self.html.split_once("<style>").unwrap_or_default();
         let (look, _) = look.split_once("</style>").unwrap_or_default();
-        let again = look.replace(".woff2", ".woff2?frame");
+        let again = look.replace(".woff2", ".woff2?frame").replacen(LAYERS, ALL_LAYERS, 1);
         let policy = self.policy.replace(&hash(look), &hash(&again));
         // Nothing on it is opened here, so nothing takes the focus either.
         let html = self
@@ -173,7 +222,7 @@ pub async fn from_before(Params(name): Params<String>) -> laravel::Result<Respon
         ("content-type", "text/css; charset=utf-8"),
         ("cache-control", "public, no-cache"),
     ];
-    Ok(look(&Design::default(), false, "")
+    Ok(look(&Design::default(), &Beside::default(), &Rendered::default())
         .with_headers(headers)
         .into_response())
 }

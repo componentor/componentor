@@ -234,7 +234,7 @@ impl Body {
         let in_fields = in_fields
             .filter(|pointer| pointer.to == Kind::Media)
             .map(|pointer| pointer.id);
-        in_fields.chain(self.page.pictures().map(|placed| placed.id)).collect()
+        in_fields.chain(self.page.picture_ids()).collect()
     }
 
     /// Take `pictures` off the page and out of the fields.
@@ -245,7 +245,9 @@ impl Body {
         let is_lost = |placed: Placed<'_>| pictures.contains(&placed.id);
         let elements = self.page.elements();
         let lost = elements.filter(|element| element.picture().is_some_and(is_lost));
-        self.page = self.page.without(&lost.map(crate::page::Element::id).collect());
+        let lost = lost.map(crate::page::Element::id).collect();
+        self.page = self.page.without(&lost).without_in_css(pictures);
+        self.page.lose_behind(pictures);
         schema.lose(&mut self.fields, pictures);
     }
 

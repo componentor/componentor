@@ -1,4 +1,4 @@
-//! Fetching a picture on the web for an AI tool (record 0009, Decision 22).
+//! Fetching a picture or a font on the web for an AI tool (record 0009, Decision 22).
 //!
 //! The tool chooses the address, and someone can have tricked the tool. [`outside`] says who may be asked, and each
 //! redirect is a new address that goes through all of it. What went wrong is never told: every failure gives the same
@@ -21,9 +21,10 @@ const LONGEST_ADDRESS: usize = 2_000;
 const MOST_REDIRECTS: usize = 3;
 /// For everything together: the redirects, and all of the file.
 const IN_TIME: Duration = Duration::from_secs(30);
-const PICTURES: &str = "image/webp,image/png,image/jpeg,image/gif,image/svg+xml";
+/// What a picture is asked for by.
+pub const PICTURES: &str = "image/webp,image/png,image/jpeg,image/gif,image/svg+xml";
 
-/// A picture that is on its way.
+/// A file that is on its way.
 #[allow(missing_debug_implementations)] // A stream has none.
 pub struct Fetched<S> {
     /// What the address calls the file. Empty when it doesn't.
@@ -32,7 +33,7 @@ pub struct Fetched<S> {
     pub file: S,
 }
 
-/// Ask for the picture at `address`.
+/// Ask for the file at `address`. `accept` says which kinds.
 ///
 /// # Errors
 ///
@@ -40,13 +41,14 @@ pub struct Fetched<S> {
 pub async fn fetch(
     outside: &Outside,
     address: &str,
+    accept: &str,
 ) -> Result<Fetched<impl Stream<Item = laravel::Result<Bytes>> + Send + use<>>, Wrong> {
     let mut url = outside::address(address, LONGEST_ADDRESS).ok_or(Wrong::NotFetched)?;
     let name = file_name(&url);
     let until = Instant::now() + IN_TIME;
     for _ in 0..=MOST_REDIRECTS {
         let left = until.saturating_duration_since(Instant::now());
-        let Some(response) = outside.get(&url, PICTURES, left).await else {
+        let Some(response) = outside.get(&url, accept, left).await else {
             break;
         };
         if response.status().is_success() {
@@ -61,7 +63,7 @@ pub async fn fetch(
         url = next;
     }
     // The address isn't in the log, because the tool could write anything in it.
-    tracing::info!("a picture on the web couldn't be fetched");
+    tracing::info!("a file on the web couldn't be fetched");
     Err(Wrong::NotFetched)
 }
 

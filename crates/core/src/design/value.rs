@@ -126,6 +126,26 @@ impl Color {
         }))
     }
 
+    pub(crate) const BLACK: Self = Self([0, 0, 0, 255]);
+    pub(crate) const WHITE: Self = Self([255, 255, 255, 255]);
+
+    /// Whether nothing behind it shines through.
+    pub(crate) const fn is_opaque(self) -> bool {
+        self.0[3] == 255
+    }
+
+    /// For the order from dark to light.
+    pub(crate) fn lightness(self) -> u32 {
+        let [r, g, b, _] = self.0.map(u32::from);
+        2_126 * r + 7_152 * g + 722 * b
+    }
+
+    /// This color with `part` of another over it, which can be seen through itself. None when this one is seen through.
+    pub(crate) fn with_over(self, other: Self, part: f64) -> Option<Self> {
+        let Self([r, g, b, a]) = other;
+        self.under(Self([r, g, b, 255]), part * f64::from(a) / 255.0)
+    }
+
     /// This color with `part` of another over it, from 0 to 1. None when something behind one of them shines through.
     pub(crate) fn under(self, other: Self, part: f64) -> Option<Self> {
         let (Self([_, _, _, 255]), Self([_, _, _, 255])) = (self, other) else {

@@ -9,6 +9,7 @@
 mod convert;
 mod files;
 mod log;
+mod newest;
 mod places;
 mod query;
 mod saves;
@@ -19,7 +20,7 @@ use std::sync::LazyLock;
 
 use componentor_core::changeset::conflict;
 use componentor_core::files::FileKey;
-use componentor_core::ports::{Applied, ChangeQuery, PlaceLeft, Seq, Storage, StoredChange, Unused};
+use componentor_core::ports::{Applied, ChangeQuery, Outline, PlaceLeft, Seq, Storage, StoredChange, Unused};
 use componentor_core::{
     ChangeSet, Error, Guard, Id, Kind, LanguageTag, Operation, Page, Query, Record, Result, Revision, RevisionInfo,
     Row, Saved, Timestamp, Write,
@@ -188,6 +189,11 @@ impl Storage for LaravelStore {
             })
         };
         rows.iter().map(read).collect()
+    }
+
+    async fn newest_of_each(&self, query: &Query, most: u32, copies_by: Option<Id>) -> Result<Vec<Outline>> {
+        query.validate()?;
+        newest::of_each(&self.connection()?, query, most, copies_by).await
     }
 
     async fn apply(&self, changes: &ChangeSet) -> Result<Applied> {

@@ -3,23 +3,26 @@
 //! A page only says which picture it is. What its files are is looked up when it's shown, so a picture that is replaced
 //! is another one everywhere at once.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use serde_json::{Value as Json, json};
 
+use super::behind::ids_behind;
 use super::element::{self, FromPlugins};
-use super::own_icons;
+use super::own_icons::{self, icons_in};
 use super::render::escape_all;
 use super::style::{self, NamedStyles};
 use super::{Element, Icons, NO_PICTURE, Page};
-use crate::Id;
 use crate::content::icon_set::own_icon;
 use crate::content::media::{CopyKind, PictureCopy};
 use crate::content::{Picture, PictureFile};
+use crate::{Id, css};
 
 /// The copy that a browser takes when it doesn't choose one itself isn't wider than this.
 const USUAL_WIDTH: u32 = 1280;
+/// A picture behind something isn't wider than this. CSS can't choose one for each window.
+const WIDE: u32 = 1920;
 
 /// The pictures that something uses, as they are now. Those that are gone for good are `None`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -48,6 +51,28 @@ impl Pictures {
     pub fn file(&self, id: Id) -> Option<&PictureFile> {
         let picture = self.get(id).filter(|picture| picture.trashed_at.is_none())?;
         Some(&picture.file)
+    }
+
+    /// The address of a picture for CSS, which takes one for every width: a wide one, and the first frame of one that moves.
+    #[must_use]
+    pub fn address(&self, id: Id) -> Option<String> {
+        let file = self.file(id)?;
+        let of = |kind: CopyKind| file.copies.iter().filter(move |copy| copy.kind == kind);
+        let copy = of(CopyKind::Drawing).next();
+        let copy = copy.or_else(|| of(CopyKind::FirstFrame).next());
+        let copy = copy.or_else(|| {
+            of(CopyKind::Still)
+                .filter(|copy| copy.width <= WIDE)
+                .max_by_key(|copy| copy.width)
+        });
+        let copy = copy.or_else(|| of(CopyKind::Still).min_by_key(|copy| copy.width))?;
+        Some(file.address(copy))
+    }
+
+    /// The address of a video.
+    pub(super) fn film(&self, id: Id) -> Option<String> {
+        let file = self.file(id)?;
+        file.film.as_ref().map(|film| file.address(film))
     }
 
     /// The ones that are gone for good.
@@ -92,6 +117,9 @@ impl Pictures {
             });
             if is_there {
                 json["copies"] = file.copies.iter().map(|copy| copy_to_json(file, copy)).collect();
+                if let Some(film) = &file.film {
+                    json["film"] = copy_to_json(file, film);
+                }
             }
             if named {
                 json["name"] = picture.name.clone().into();
@@ -217,6 +245,21 @@ impl Page {
     pub fn pictures(&self) -> impl Iterator<Item = Placed<'_>> {
         self.elements().filter_map(Element::picture)
     }
+
+    /// It without the pictures `gone` in its CSS.
+    #[must_use]
+    pub(crate) fn without_in_css(mut self, gone: &BTreeSet<Id>) -> Self {
+        fn clean(elements: &mut [Element], gone: &BTreeSet<Id>) {
+            for element in elements {
+                if let Some(css) = element.css().map(|text| css::without_pictures(text, gone)) {
+                    element.style.insert(style::CSS.to_owned(), css.into());
+                }
+                element.slots.values_mut().for_each(|inside| clean(inside, gone));
+            }
+        }
+        clean(&mut self.root, gone);
+        self
+    }
 }
 
 /// The pictures in a page as it's stored, and the icons of the site's own, without reading all of it.
@@ -230,7 +273,12 @@ pub(crate) fn ids_in(page: &Json) -> [Vec<Id>; 2] {
                     .filter(|id| *id != NO_PICTURE)
                     .and_then(|id| id.parse::<Id>().ok()),
             );
+            found[0].extend(setting("/style/css").into_iter().flat_map(css::pictures_in));
             found[1].extend(setting("/props/icon").and_then(own_icon));
+            if let Some(style) = element.get("style").and_then(Json::as_object) {
+                found[0].extend(ids_behind(style));
+                found[1].extend(icons_in(style));
+            }
             for inside in element
                 .get("slots")
                 .and_then(Json::as_object)
@@ -244,6 +292,88 @@ pub(crate) fn ids_in(page: &Json) -> [Vec<Id>; 2] {
     let mut found = [Vec::new(), Vec::new()];
     collect(page.get("root"), &mut found);
     found
+}
+
+/// The copies of a picture that a browser can choose among, and how large it's on each width.
+pub(super) struct Drawn<'a> {
+    file: &'a PictureFile,
+    copies: Vec<&'a PictureCopy>,
+    sizes: &'a str,
+}
+
+impl<'a> Drawn<'a> {
+    fn of(file: &'a PictureFile, kind: CopyKind, sizes: &'a str) -> Option<Self> {
+        let copies: Vec<_> = file.copies.iter().filter(|copy| copy.kind == kind).collect();
+        (!copies.is_empty()).then_some(Self { file, copies, sizes })
+    }
+
+    /// Those of a picture where nothing moves.
+    pub fn still(pictures: &'a Pictures, id: Id, sizes: &'a str) -> Option<Self> {
+        let file = pictures.file(id)?;
+        [CopyKind::Drawing, CopyKind::FirstFrame, CopyKind::Still]
+            .into_iter()
+            .find_map(|kind| Self::of(file, kind, sizes))
+    }
+
+    /// The attributes that a `<source>` has.
+    pub fn set(&self) -> String {
+        let set: Vec<_> = self
+            .copies
+            .iter()
+            .map(|copy| format!("{} {}w", self.file.address(copy), copy.width))
+            .collect();
+        format!(" srcset=\"{}\" sizes=\"{}\"", set.join(", "), self.sizes)
+    }
+
+    /// It as an `<img>` that says nothing to anybody.
+    pub fn img(&self, classes: &str, fetch: Fetch) -> String {
+        self.with(&format!(" class=\"{classes}\""), "", fetch)
+    }
+
+    fn with(&self, class: &str, description: &str, fetch: Fetch) -> String {
+        let mut html = String::new();
+        let usual = self.copies.iter().rfind(|copy| copy.width <= USUAL_WIDTH);
+        let Some(usual) = usual.or(self.copies.first()) else {
+            return html;
+        };
+        let _ = write!(html, "<img{class} src=\"{}\"", self.file.address(usual));
+        if self.copies.len() > 1 {
+            html.push_str(&self.set());
+        }
+        let _ = write!(
+            html,
+            " width=\"{}\" height=\"{}\" alt=\"",
+            self.file.width, self.file.height
+        );
+        escape_all(description, &mut html);
+        html.push('"');
+        html.push_str(match fetch {
+            Fetch::First => " fetchpriority=\"high\"",
+            Fetch::WithPage => "",
+            Fetch::Near => " loading=\"lazy\"",
+        });
+        html.push_str(" decoding=\"async\">");
+        html
+    }
+}
+
+/// Whether an element of a page, as it's stored, has a look with this in it: `is_it` is asked for each text there.
+pub(crate) fn any_look(page: &Json, is_it: &impl Fn(&str) -> bool) -> bool {
+    fn has(json: &Json, is_it: &impl Fn(&str) -> bool) -> bool {
+        match json {
+            Json::String(text) => is_it(text),
+            Json::Object(inside) => inside.values().any(|json| has(json, is_it)),
+            _ => false,
+        }
+    }
+    let mut elements = page["root"].as_array().into_iter().flatten();
+    elements.any(|element| {
+        let mut slots = element["slots"]
+            .as_object()
+            .into_iter()
+            .flat_map(|slots| slots.values());
+        has(&element["style"], is_it) || slots.any(|inside| any_look(&json!({ "root": inside }), is_it))
+    })
 }
 
 /// When a browser gets a picture.
@@ -278,30 +408,8 @@ pub fn picture_html(placed: &Placed<'_>, look: &Look<'_>, key: &str, fetch: Fetc
     }
     let sizes = look.sizes[usize::from(placed.wide)];
     let img = |kind: CopyKind, class: &str| {
-        let mut html = String::new();
-        let copies: Vec<&PictureCopy> = file.copies.iter().filter(|copy| copy.kind == kind).collect();
-        let usual = copies.iter().rfind(|copy| copy.width <= USUAL_WIDTH).or(copies.first());
-        let Some(usual) = usual else {
-            return html;
-        };
-        let _ = write!(html, "<img{class} src=\"{}\"", file.address(usual));
-        if copies.len() > 1 {
-            let set: Vec<_> = copies
-                .iter()
-                .map(|copy| format!("{} {}w", file.address(copy), copy.width))
-                .collect();
-            let _ = write!(html, " srcset=\"{}\" sizes=\"{sizes}\"", set.join(", "));
-        }
-        let _ = write!(html, " width=\"{width}\" height=\"{height}\" alt=\"");
-        escape_all(placed.description, &mut html);
-        html.push('"');
-        html.push_str(match fetch {
-            Fetch::First => " fetchpriority=\"high\"",
-            Fetch::WithPage => "",
-            Fetch::Near => " loading=\"lazy\"",
-        });
-        html.push_str(" decoding=\"async\">");
-        html
+        let drawn = Drawn::of(file, kind, sizes);
+        drawn.map_or_else(String::new, |drawn| drawn.with(class, placed.description, fetch))
     };
     let still = file.copies.iter().find(|copy| copy.kind == CopyKind::FirstFrame);
     let moves = file.copies.iter().any(|copy| copy.kind == CopyKind::Moving);

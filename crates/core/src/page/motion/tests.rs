@@ -248,7 +248,7 @@ fn it_is_checked_changed_and_undone_as_a_style() {
         json!({ "speed": "3s" }),
         json!({ "speed": "delay.short" }),
         json!({ "hover": "lift" }),
-        json!({ "scroll": "slow" }),
+        json!({ "scroll": "fast" }),
         json!("fade"),
     ] {
         assert!(edit(&was, wrong.clone()).is_err(), "{wrong}");

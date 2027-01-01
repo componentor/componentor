@@ -83,7 +83,7 @@ fn short(view: &PictureView) -> Json {
 fn to_look_at(copies: &[PictureCopy]) -> Option<&PictureCopy> {
     let fits = |copy: &&PictureCopy| match copy.kind {
         CopyKind::Still | CopyKind::FirstFrame => copy.bytes <= LARGEST_LOOK,
-        CopyKind::Moving | CopyKind::Drawing => false,
+        CopyKind::Moving | CopyKind::Drawing | CopyKind::Film => false,
     };
     let mut copies = copies.iter().filter(fits).collect::<Vec<_>>();
     copies.sort_by_key(|copy| copy.width);
@@ -244,7 +244,7 @@ impl Desk<'_> {
             return Ok(Err(Error::TooMuch { wait }.into()));
         }
         let done = async {
-            let fetched = media::fetch(&self.outside, address).await?;
+            let fetched = media::fetch(&self.outside, address, media::PICTURES).await?;
             let begun = begun.named(name.unwrap_or(fetched.name));
             let received = begun.receive(fetched.file).await.map_err(|wrong| match wrong {
                 Wrong::Broken => Wrong::NotFetched,
@@ -309,7 +309,7 @@ fn too_large(name: &str) -> Error {
 }
 
 /// The file in a call. Some programs write the start of a `data:` address before it.
-fn decode(file: &str) -> componentor_core::Result<Vec<u8>> {
+pub(super) fn decode(file: &str) -> componentor_core::Result<Vec<u8>> {
     let file = match file.split_once(";base64,") {
         Some((start, file)) if start.starts_with("data:") => file,
         _ => file,

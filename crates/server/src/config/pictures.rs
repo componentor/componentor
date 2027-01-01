@@ -16,6 +16,9 @@ pub struct Pictures {
     /// The same for a moving picture, all the pictures in it together.
     #[env("PICTURE_MAX_MOVING_MEGAPIXELS", default = 100)]
     pub moving_megapixels: u32,
+    /// The same for a video that is to be behind something. It's short and without much detail, or visitors on a phone wait.
+    #[env("VIDEO_MAX_MEGABYTES", default = 50)]
+    pub video_megabytes: u32,
     /// What all pictures of the site may take together, with their copies. No limit when it's left out.
     #[env("PICTURE_TOTAL_MAX_MEGABYTES")]
     pub total_megabytes: Option<u32>,
@@ -48,6 +51,12 @@ impl Pictures {
     #[must_use]
     pub fn largest(&self) -> u64 {
         u64::from(self.megabytes) << 20
+    }
+
+    /// The same for a video.
+    #[must_use]
+    pub fn largest_video(&self) -> u64 {
+        u64::from(self.video_megabytes) << 20
     }
 
     fn folder(&self) -> PathBuf {

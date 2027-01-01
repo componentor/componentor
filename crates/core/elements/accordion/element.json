@@ -1,0 +1,22 @@
+{
+  "type": "core/accordion",
+  "version": 1,
+  "group": "layout",
+  "icon": "M4.5 5.5h15v4h-15ZM4.5 13h15M4.5 18.500h15M14.500 7l1 1 1-1",
+  "settings": [
+    { "name": "level", "type": "number", "min": 2, "max": 6 },
+    { "name": "open", "type": "select", "choices": ["none", "first", "all"] },
+    { "name": "together", "type": "select", "choices": ["several", "one"] },
+    { "name": "icon", "type": "icon" },
+    { "name": "icon-open", "type": "icon" },
+    { "name": "icon-at", "type": "select", "choices": ["end", "start", "none"] }
+  ],
+  "holds": ["core/accordion-item"],
+  "styles": ["folds", "typography", "margin", "size", "place"],
+  "example": {
+    "slots": { "default": [
+      { "type": "core/accordion-item", "props": { "text": { "en": "Do you bake on Sundays?", "nb": "Baker dere på søndager?" } }, "slots": { "default": [{ "type": "core/paragraph", "props": { "text": { "en": "Yes, from 8 to 14.", "nb": "Ja, fra 8 til 14." } } }] } },
+      { "type": "core/accordion-item", "props": { "text": { "en": "Can I order a cake?", "nb": "Kan jeg bestille en kake?" } }, "slots": { "default": [{ "type": "core/paragraph", "props": { "text": { "en": "Yes, two days before.", "nb": "Ja, to dager før." } } }] } }
+    ] }
+  }
+}

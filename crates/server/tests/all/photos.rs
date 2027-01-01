@@ -35,3 +35,26 @@ pub fn drawing(inside: &str) -> Vec<u8> {
     )
     .into_bytes()
 }
+
+/// A video as small as one can be: it says where it was made, and what is in it is `inside`.
+pub fn video(codec: &str, inside: &[u8]) -> Vec<u8> {
+    let of = |name: &str, inside: &[u8]| {
+        let size = u32::try_from(inside.len() + 8).unwrap();
+        [&size.to_be_bytes(), name.as_bytes(), inside].concat()
+    };
+    let numbers = |all: &[u32]| all.iter().flat_map(|number| number.to_be_bytes()).collect::<Vec<_>>();
+    let mut entry = vec![0; 78];
+    entry[24..28].copy_from_slice(&[2, 128, 1, 104]);
+    let entries = [numbers(&[0, 1]), of(codec, &entry)].concat();
+    let handler = [&numbers(&[0, 0])[..], b"vide", &[0; 12]].concat();
+    let table = of("minf", &of("stbl", &of("stsd", &entries)));
+    let track = of("trak", &of("mdia", &[of("hdlr", &handler), table].concat()));
+    let header = of("mvhd", &numbers(&[0, 0, 0, 1000, 9000, 0]));
+    let place = of("udta", b"+59.9139+010.7522/");
+    [
+        of("ftyp", b"isom\0\0\0\0"),
+        of("moov", &[header, track, place].concat()),
+        of("mdat", inside),
+    ]
+    .concat()
+}

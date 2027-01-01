@@ -664,7 +664,7 @@ async fn draw_page(
         "plugin",
         words(&tag),
         visitors.design(),
-        frame.has_more,
+        &frame.beside.clone(),
         &rendered,
         data! {
             title => &page.title, text => &page.text, list => &page.list, back => href, back_to => title, on,

@@ -305,9 +305,24 @@ mod tests {
             "<section style={{\"motion\": 5}}/>",
             "<spacer motion=\"seen: fade\"/>",
             "<section><progress/></section>",
+            "<section><css>a { top: 0 }</css></section>",
+            "<css>",
+            "<css css=\"a { top: 0 }\">a { top: 0 }</css>",
+            "<section css={5}/>",
+            "<section style={{\"css\": 5}}/>",
+            "<section class={5}/>",
+            "<section class=\"c-menu\"/>",
+            "<section css=\"@import 'a'\"/>",
         ] {
             check(text);
         }
+        // Everything that can be wrong in CSS, in both places.
+        for css in crate::css::tests::wrong() {
+            check(&format!("<css>{css}</css>"));
+            let css = css.replace('&', "&amp;").replace('"', "&quot;");
+            check(&format!("<section css=\"{css}\"/>"));
+        }
+        check(&format!("<css>{}</css>", "a{top:0}".repeat(20_000)));
         check(&format!("<section called=\"{}\"/>", "x".repeat(200)));
         check(&format!("<paragraph>{}</paragraph>", "x".repeat(50_001)));
         check(&format!("<button>{}</button>", "x".repeat(3_000)));

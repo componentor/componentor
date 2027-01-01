@@ -1,0 +1,15 @@
+Spørsmål som åpnes
+<section width="text">
+  <heading level="2">Dette spør folk om</heading>
+  <accordion open="first">
+    <accordion-item>Hvor lang tid tar det?
+      <paragraph style="color: color.soft">Svar som du ville gjort på telefonen: kort, og med et tall hvis det finnes.</paragraph>
+    </accordion-item>
+    <accordion-item>Hva koster det?
+      <paragraph style="color: color.soft">Hvis det kommer an på noe, si hva, og gi et eksempel.</paragraph>
+    </accordion-item>
+    <accordion-item>Kan jeg ombestemme meg?
+      <paragraph style="color: color.soft">Si hva som skjer da, og hvem man kan ringe.</paragraph>
+    </accordion-item>
+  </accordion>
+</section>

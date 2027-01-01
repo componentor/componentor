@@ -5,7 +5,7 @@ members = ["crates/*", "crates/plugin-host/tests/plugin", "plugins/*", "plugins/
 exclude = ["vendor/laravel-rust"]
 
 [workspace.package]
-version = "0.9.0"
+version = "0.10.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -17,6 +17,7 @@ publish = false
 componentor-accounts = { path = "crates/accounts" }
 componentor-core = { path = "crates/core" }
 componentor-design = { path = "crates/design" }
+componentor-fonts = { path = "crates/fonts" }
 componentor-hosting-wire = { path = "crates/hosting-wire" }
 componentor-migrations = { path = "crates/migrations" }
 componentor-pictures = { path = "crates/pictures" }
@@ -29,6 +30,7 @@ componentor-store-laravel = { path = "crates/store-laravel" }
 componentor-storage-conformance = { path = "crates/storage-conformance" }
 # `float_roundtrip`: a number must read back exactly as it was saved.
 serde_json = { version = "1", features = ["float_roundtrip"] }
+cssparser = { version = "0.38", default-features = false }
 laravel-rust = { path = "vendor/laravel-rust", default-features = false }
 
 # A build with everything a debugger could want takes gigabytes for each copy of this repository.
@@ -55,6 +57,8 @@ opt-level = 2
 [profile.dev.package.wasmparser]
 opt-level = 2
 # Work on pictures is about 30 times slower without this, and so would its tests be.
+[profile.dev.package.brotli]
+opt-level = 3
 [profile.dev.package.componentor-pictures]
 opt-level = 2
 [profile.dev.package.fast_image_resize]

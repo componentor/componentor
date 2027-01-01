@@ -1,0 +1,32 @@
+{
+  "type": "core/carousel",
+  "version": 1,
+  "group": "layout",
+  "icon": "M7.500 5.500h9v10h-9ZM4 7.500v6M20 7.500v6M9.500 19h.01M12 19h.01M14.500 19h.01",
+  "settings": [
+    { "name": "every", "type": "number", "min": 0, "max": 60, "whole": false },
+    { "name": "pause", "type": "select", "choices": ["button", "none"] },
+    { "name": "pointed", "type": "select", "choices": ["waits", "goes-on"] },
+    { "name": "around", "type": "select", "choices": ["endless", "ends"] },
+    { "name": "dots", "type": "select", "choices": ["dots", "none"] },
+    { "name": "arrows", "type": "select", "choices": ["arrows", "none"] },
+    { "name": "moves", "type": "number", "min": 1, "max": 12 },
+    { "name": "speed", "type": "number", "min": 0, "max": 3000 },
+    { "name": "label", "type": "text", "max": 200 }
+  ],
+  "holds": "anything",
+  "styles": ["slides", "margin", "typography", "size", "place"],
+  "starts": {
+    "base": { "shown": 3, "slideGap": "space.6" },
+    "tablet": { "shown": 2 },
+    "phone": { "shown": 1, "slideGap": "space.4" }
+  },
+  "example": {
+    "slots": { "default": [
+      { "type": "core/quote", "slots": { "default": [{ "type": "core/paragraph", "props": { "text": { "en": "The best rye in town.", "nb": "Byens beste rugbrød." } } }] } },
+      { "type": "core/quote", "slots": { "default": [{ "type": "core/paragraph", "props": { "text": { "en": "Still warm at seven.", "nb": "Fortsatt varmt klokka sju." } } }] } },
+      { "type": "core/quote", "slots": { "default": [{ "type": "core/paragraph", "props": { "text": { "en": "We come back every Saturday.", "nb": "Vi kommer tilbake hver lørdag." } } }] } },
+      { "type": "core/quote", "slots": { "default": [{ "type": "core/paragraph", "props": { "text": { "en": "They know my name.", "nb": "De vet hva jeg heter." } } }] } }
+    ] }
+  }
+}

@@ -6,10 +6,16 @@ use sha2::{Digest as _, Sha256};
 use std::net::IpAddr;
 use std::process::{Child, Command, Output, Stdio};
 
+use app::changes;
 use app::people::links::{self, Purpose};
 use componentor_accounts::testing::copies::with_a_migrated_database;
 use componentor_accounts::testing::device::Device;
 use componentor_accounts::testing::pages::sent_cookie;
+use componentor_core::Actor;
+use componentor_core::access::roles;
+use componentor_core::ports::Storage;
+use componentor_core::record::{Kind, Record, Scalar};
+use componentor_store_laravel::LaravelStore;
 use laravel::db::{self, col};
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
@@ -280,6 +286,20 @@ pub async fn invited<'a>(ann: &mut Browser<'a>, (name, email): (&str, &str), rol
 
 pub fn site(who: (&'static str, &'static str)) -> [(&'static str, &'static str); 3] {
     [("title", "The Shop"), ("name", who.0), ("email", who.1)]
+}
+
+/// Add a type of the site's own, as an import or a plugin does.
+pub async fn own_type(storage: &LaravelStore, name: &str, labels: Value, settings: Value) {
+    let record = Record::new(Kind::PostType, changes::new_id().unwrap())
+        .with("name", Scalar::Text(name.into()))
+        .with("labels", Scalar::Json(labels))
+        .with("settings", Scalar::Json(settings))
+        .with("source", Scalar::Text("site".into()))
+        .with("schema_version", Scalar::Int(1));
+    let mut builder = changes::by(Actor::system()).unwrap();
+    builder.insert(record).unwrap();
+    roles::add_type(storage, &mut builder, name).await.unwrap();
+    storage.apply(&builder.build()).await.unwrap();
 }
 
 pub async fn id_of(app: &Application, email: &str) -> Uuid {

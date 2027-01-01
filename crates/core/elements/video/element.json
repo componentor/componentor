@@ -7,7 +7,7 @@
     { "name": "video", "type": "video", "required": true },
     { "name": "title", "type": "text", "max": 200 }
   ],
-  "styles": ["ratio", "size", "margin", "place"],
+  "styles": ["ratio", "frame", "size", "margin", "place"],
   "outside": ["https://www.youtube-nocookie.com", "https://player.vimeo.com"],
   "example": { "props": { "video": "https://vimeo.com/76979871", "title": { "en": "How we shape a loaf", "nb": "Slik former vi et brød" } } }
 }

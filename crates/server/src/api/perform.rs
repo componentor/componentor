@@ -14,7 +14,7 @@ use serde_json::{Map, Value as Json, json};
 
 use super::endpoints::{Endpoint, Operation};
 use super::host::ServerHost;
-use super::{icons, menus, pictures, pointing, types};
+use super::{fonts, icons, menus, pictures, pointing, types};
 use crate::address;
 use crate::changes;
 use crate::mcp::in_the_browser_of;
@@ -288,13 +288,16 @@ pub(super) async fn perform<S: Storage>(
         }
         Operation::Elements => {
             // Whoever may use the design makes pages.
-            Designs::new(storage, host).get(caller).await?;
+            let site = Designs::new(storage, host).get(caller).await?;
             let language = asked.query.get("language").map_or("en", String::as_str);
-            host.elements().catalog(language, language)
+            let mut catalog = host.elements().catalog(language, language);
+            site.design.screens().tell_in(&mut catalog);
+            catalog
         }
         Operation::Types(wanted) => return types::perform(storage, host, caller, wanted, asked).await,
         Operation::Pointable => pointing::find(&content, caller, &pointing::Sent::of(&asked.query)).await?,
         Operation::Icons(wanted) => return icons::perform(storage, host, caller, wanted, asked).await,
+        Operation::Fonts(wanted) => return fonts::perform(storage, host, caller, wanted, asked).await.map(Some),
         Operation::Menus(wanted) => return menus::perform(storage, host, caller, wanted, asked).await,
         Operation::Pictures(wanted) => return pictures::perform(storage, host, caller, wanted, asked).await,
         Operation::UndoMarks => {

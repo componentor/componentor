@@ -8,7 +8,6 @@ mod pointing;
 use std::collections::BTreeSet;
 
 use componentor_core::content::{Post, PostStatus, post};
-use componentor_core::operations::Find;
 use componentor_core::schema::Target;
 use componentor_core::visitors::{At, Visitors};
 use componentor_core::{Id, LanguageTag};
@@ -27,7 +26,7 @@ use crate::limits::Counted;
 use crate::people::Person;
 
 /// How many of each type are given. Those who look for another one write more of its title.
-const MOST: u32 = 12;
+const MOST: usize = 12;
 
 pub fn routes(route: &mut Router) {
     route.get("/dashboard/leads", found);
@@ -130,45 +129,51 @@ async fn found(host: Inject<ServerHost>, session: Session, request: Request) -> 
         }
     }
     let (mut more, mut without) = (false, false);
-    for ty in types_for(person).await? {
-        let wanted = Find {
-            post_type: ty.name.clone(),
-            language: Some(tag.clone()),
-            search: Some(find.to_owned()).filter(|find| !find.is_empty()),
-            limit: Some(MOST),
-            ..Find::default()
+    let types = types_for(person).await?;
+    let names: Vec<&str> = types.iter().map(|ty| ty.name.as_str()).collect();
+    let content = desk.content();
+    let mut choices = content.choices(&caller(person), &names, Some(&tag), find, MOST).await?;
+    let mut posts = Vec::new();
+    for ty in types {
+        let Some(list) = choices.remove(&ty.name) else {
+            continue;
         };
-        let list = desk.content().list(&caller(person), &wanted).await?;
-        more |= list.next.is_some();
+        more |= list.more;
         let mut entries = list.entries;
         entries.sort_by_key(|entry| (entry.post.status != PostStatus::Publish, entry.title.to_lowercase()));
         let kind = kind_of(&visit, &ty.name)?.map_or_else(|| name_of(&visit, &ty), Ok)?;
         // The front page is there already.
-        for entry in entries.into_iter().filter(|entry| Some(entry.id) != chosen) {
+        for entry in entries.into_iter().filter(|entry| Some(entry.post.id) != chosen) {
             let is_live = entry.post.status == PostStatus::Publish;
             let post = Post {
                 slug: if is_live { entry.post.slug.clone() } else { entry.slug },
                 ..entry.post
             };
-            let Some(address) = visitors.address(&post).await?.filter(|_| !post.slug.is_empty()) else {
-                without = true;
-                continue;
-            };
-            let state = state(post.status, false);
-            leads.push(Lead {
-                name: match entry.title.as_str() {
-                    "" => visit.text("no-title")?,
-                    title => title.to_owned(),
-                },
-                kind: kind.clone(),
-                address: encoded(&address),
-                id: None,
-                state: match is_live {
-                    true => None,
-                    false => Some((state, visit.text(&format!("status-{state}"))?)),
-                },
-            });
+            posts.push((post, entry.title, kind.clone()));
         }
+    }
+    // All of them at once, because each is asked for with the pages above it.
+    let addresses = visitors.addresses_of(posts.iter().map(|(post, ..)| post)).await?;
+    for ((post, title, kind), address) in posts.into_iter().zip(addresses) {
+        let Some(address) = address.filter(|_| !post.slug.is_empty()) else {
+            without = true;
+            continue;
+        };
+        let state = state(post.status, false);
+        leads.push(Lead {
+            name: if title.is_empty() {
+                visit.text("no-title")?
+            } else {
+                title
+            },
+            kind,
+            address: encoded(&address),
+            id: None,
+            state: match post.status {
+                PostStatus::Publish => None,
+                _ => Some((state, visit.text(&format!("status-{state}"))?)),
+            },
+        });
     }
     let mut says = Vec::new();
     for (is_so, text) in [

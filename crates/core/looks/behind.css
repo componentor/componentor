@@ -1,0 +1,10 @@
+/* What is behind what is inside a section or a container (record 0005, step 7). It's under everything in it, above its own
+   color, and nobody can point at it. */
+.b-on { position: relative; isolation: isolate; }
+/* What comes after it is painted over it, also when it's moved up over its edge. Of a section that's what is in it, and not its
+   color, so that what hangs out of the one before is over that. Not with a position: a picture out to the edge counts from its
+   section. */
+:where(.b-on ~ :not(.c-section), .b-on ~ .c-section > *) { isolation: isolate; }
+.b-back { position: absolute; z-index: -1; inset: 0; overflow: clip; border-radius: inherit; pointer-events: none; }
+.b-back * { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; }
+.b-back img { margin: 0; border-radius: 0; aspect-ratio: auto; }

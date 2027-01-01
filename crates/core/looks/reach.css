@@ -1,0 +1,7 @@
+/* A picture that fills half of the section it's in, out to the edge of the window and as high as what is beside it. `--reach` is
+   where it begins: 0 for the first half and 50% for the other. On a phone it's above or below what it was beside, from edge to
+   edge. */
+.c-section:has(.r-wide, .r-tablet) { position: relative; }
+@media (width>=1024px) { .r-wide { position: static; margin: 0; } .r-wide > * { position: absolute; inset-block: 0; inset-inline-start: var(--reach); width: 50%; height: 100%; } .r-wide img { width: 100%; height: 100%; aspect-ratio: auto; object-fit: cover; border-radius: var(--round, 0); } .r-wide > img { width: 50%; } .r-wide > figcaption { display: none; } }
+@media (768px<=width<1024px) { .r-tablet { position: static; margin: 0; } .r-tablet > * { position: absolute; inset-block: 0; inset-inline-start: var(--reach); width: 50%; height: 100%; } .r-tablet img { width: 100%; height: 100%; aspect-ratio: auto; object-fit: cover; border-radius: var(--round, 0); } .r-tablet > img { width: 50%; } .r-tablet > figcaption { display: none; } }
+@media (width<768px) { .r-phone { margin-inline: calc(var(--edge) * -1); } .is-full .r-phone { margin-inline: 0; } .r-phone img { width: 100%; border-radius: var(--round, 0); } }

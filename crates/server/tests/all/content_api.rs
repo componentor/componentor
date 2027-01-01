@@ -23,7 +23,7 @@ use laravel::testing::prelude::*;
 use serde_json::Value as Json;
 
 use crate::icons::{gradient, line, svg};
-use crate::photos::photo;
+use crate::photos::{photo, video};
 
 /// Knows who is calling because the test says so.
 #[derive(Default)]
@@ -121,7 +121,14 @@ impl Client {
         let endpoint = endpoint.unwrap();
         self.called.lock().unwrap().insert(endpoint.name);
         let request = self.app.post(format!("/api/v1{path}"));
-        let response = request.header("content-type", "image/png").body(file).await;
+        let kind = if endpoint.name == "giveVideo" {
+            "video/mp4"
+        } else if bare == "/fonts" {
+            "font/ttf"
+        } else {
+            "image/png"
+        };
+        let response = request.header("content-type", kind).body(file).await;
         let status = response.status().as_u16();
         let answer = &self.document["paths"][endpoint.path]["post"]["responses"][status.to_string()];
         self.check(
@@ -781,7 +788,11 @@ async fn an_entry_lives_its_whole_life_over_the_api(app: Application) -> laravel
     let elsewhere = |of| {
         matches!(
             of,
-            Operation::Pictures(_) | Operation::Menus(_) | Operation::Icons(_) | Operation::Types(_)
+            Operation::Pictures(_)
+                | Operation::Menus(_)
+                | Operation::Icons(_)
+                | Operation::Fonts(_)
+                | Operation::Types(_)
         )
     };
     let all = ENDPOINTS.iter().filter(|one| !elsewhere(one.operation));
@@ -821,6 +832,13 @@ async fn a_picture_lives_its_whole_life_over_the_api(app: Application) {
         .ok("post", &at("/bring-back"), json!({ "earlier": earlier }))
         .await;
     assert_eq!(client.file(&at("/original")).await, first);
+    let (status, moving) = client.send_file(&at("/film"), video("avc1", b"BREAD")).await;
+    assert_eq!(
+        (status, &moving["picture"]["file"]["film"]["width"]),
+        (200, &json!(640))
+    );
+    let still = client.ok("delete", &at("/film"), json!({})).await;
+    assert_eq!(still["file"]["film"], Json::Null);
 
     let list = client
         .ok(
@@ -1146,7 +1164,7 @@ async fn an_icon_set_lives_its_whole_life_over_the_api(app: Application) {
     let uses = client.ok("get", &at("/uses"), json!({})).await;
     assert_eq!(
         uses,
-        json!({ "entries": [], "menus": [{ "id": menu["id"], "name": "Main" }], "others": 0 })
+        json!({ "entries": [], "menus": [{ "id": menu["id"], "name": "Main" }], "design": [], "others": 0 })
     );
 
     for (method, path, body) in [
@@ -1192,6 +1210,73 @@ async fn an_icon_set_lives_its_whole_life_over_the_api(app: Application) {
 
     let is_ours = |one: &&Endpoint| matches!(one.operation, Operation::Icons(_) | Operation::Menus(OnMenus::Create));
     let all: BTreeSet<_> = ENDPOINTS.iter().filter(is_ours).map(|endpoint| endpoint.name).collect();
+    assert_eq!(*client.called.lock().unwrap(), all, "every endpoint is tried");
+}
+
+/// The same for a font: it's a part of the design from when it's brought.
+#[laravel::test]
+async fn a_font_lives_its_whole_life_over_the_api(app: Application) {
+    let storage = LaravelStore::new();
+    let office = Office::open(&storage).await;
+    let ada = office.person("administrator").await;
+    let client = Client::new(app);
+    client.sign_in(&ada);
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../fonts/tests/files");
+    let file = |name: &str| std::fs::read(format!("{folder}/{name}")).unwrap();
+    for name in ["stair-400.ttf", "stair-500.woff"] {
+        let (status, made) = client.send_file(&format!("/fonts?file={name}"), file(name)).await;
+        assert_eq!((status, &made["font"]), (201, &json!("test-stair")), "{made}");
+    }
+    let (status, named) = client
+        .send_file(
+            "/fonts?file=x.woff2&name=Another%20Name&like=serif",
+            file("block-400.woff2"),
+        )
+        .await;
+    assert_eq!((status, &named["font"]), (201, &json!("another-name")), "{named}");
+    let fonts = client.ok("get", "/fonts", json!({})).await;
+    assert_eq!(fonts["fonts"], named["design"]["fonts"]);
+    assert_eq!(
+        (&fonts["fonts"][0]["like"], &fonts["fonts"][1]["name"]),
+        (&json!("serif"), &json!("Test Stair"))
+    );
+    let change = json!({ "version": named["design"]["version"], "change": { "font": { "text": "test-stair" } } });
+    client.ok("post", "/design", change).await;
+    let uses = client.ok("get", "/fonts/test-stair/uses", json!({})).await;
+    assert_eq!(
+        uses,
+        json!({ "entries": [], "menus": [], "design": ["font.text"], "others": 0 })
+    );
+    client
+        .refused("delete", "/fonts/test-stair", json!({}), (422, "invalid"))
+        .await;
+    let one = fonts["fonts"][1]["files"][1]["id"].as_str().unwrap();
+    let left = client
+        .ok("delete", &format!("/fonts/test-stair?file={one}"), json!({}))
+        .await;
+    assert_eq!(left["fonts"][1]["files"].as_array().unwrap().len(), 1);
+    let (status, wrong) = client.send_file("/fonts?file=x.ttf", b"no".to_vec()).await;
+    assert_eq!((status, &wrong["error"]["code"]), (422, &json!("font")));
+    client.sign_in(&office.person("editor").await);
+    client.ok("get", "/fonts", json!({})).await;
+    client
+        .refused(
+            "delete",
+            "/fonts/test-stair?also_used=true",
+            json!({}),
+            (403, "refused"),
+        )
+        .await;
+    client.sign_in(&ada);
+    client.ok("delete", "/fonts/test-stair?also_used=true", json!({})).await;
+    let all = ENDPOINTS
+        .iter()
+        .filter(|one| matches!(one.operation, Operation::Fonts(_)));
+    let mut all: BTreeSet<_> = all.map(|endpoint| endpoint.name).collect();
+    let changes = ENDPOINTS
+        .iter()
+        .find(|one| one.path == "/design" && one.method == Method::Post);
+    all.extend(changes.map(|endpoint| endpoint.name));
     assert_eq!(*client.called.lock().unwrap(), all, "every endpoint is tried");
 }
 

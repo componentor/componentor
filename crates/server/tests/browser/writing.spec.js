@@ -319,6 +319,36 @@ test('an attack in pasted text or in a link is only text', async ({ page, browse
   await saved(page);
 });
 
+// The list of pages comes and goes under the field, and would move the button below it from under the mouse.
+for (const isThere of [true, false]) {
+  test(`the button of the window for a link is pressed while the list of pages is ${isThere ? 'there' : 'on its way'}`, async ({ page, browserName }) => {
+    await join(page, browserName, 'editor', 'Kari Writer');
+    await api(page, 'POST', '/content/post', { title: 'Something to find' });
+    await open(page);
+    let arrives;
+    const held = new Promise((done) => { arrives = done; });
+    await page.route('**/dashboard/leads?*', async (route) => {
+      if (!isThere) await held;
+      await route.continue();
+    });
+    await text(page).focus();
+    await page.keyboard.press(`${MOD}+k`);
+    const dialog = page.getByRole('dialog', { name: 'Link' });
+    await expect(dialog).toBeVisible();
+    if (isThere) await expect(dialog.getByRole('option').first()).toBeVisible();
+    const done = dialog.getByRole('button', { name: 'Done' });
+    await done.hover();
+    const { y } = await done.boundingBox();
+    await page.mouse.down();
+    arrives();
+    // Whatever was asked before this has its answer by then.
+    await page.evaluate(() => fetch('/dashboard/leads?find=').then((answer) => answer.text()));
+    expect(Math.abs((await done.boundingBox()).y - y)).toBeLessThan(2);
+    await page.mouse.up();
+    await expect(dialog.getByText('Write a web address')).toBeVisible();
+  });
+}
+
 const problem = (page) => page.locator('[data-notice="saving"]');
 
 test('without a connection, what is written waits in the browser', async ({ page, context, browserName, problems }) => {
@@ -1405,13 +1435,14 @@ test('what a closed window saved without hearing it doesn’t come back over wha
   await one.goto(`/dashboard/entries/${entry.id}`);
   await ready(one);
   await caret(one, 'First one');
-  // The save arrives, but its answer is lost, and nothing else gets through.
+  // The save arrives, but its answer is lost, and nothing after it gets through. What is read before it isn't the save.
   await one.evaluate((id) => {
     const { fetch } = window;
     let isLost = false;
     window.fetch = async (address, more) => {
       if (!String(address).startsWith(`/api/v1/entries/${id}`)) return fetch(address, more);
       if (!isLost) {
+        if (!String(address).endsWith('/edits')) return fetch(address, more);
         isLost = true;
         await fetch(address, more);
       }

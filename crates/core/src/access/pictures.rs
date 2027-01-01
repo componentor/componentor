@@ -205,6 +205,7 @@ mod tests {
                         types: bits & 8 != 0,
                         upload: bits & 16 != 0,
                         templates: false,
+                        css: false,
                         plugins: false,
                         publish: bits & 32 != 0,
                     };
@@ -244,6 +245,7 @@ mod tests {
             types: true,
             upload: true,
             templates: true,
+            css: true,
             plugins: true,
             publish: true,
         };

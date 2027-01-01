@@ -4,6 +4,8 @@ import { expect, join } from './support.js';
 
 export const isMac = process.platform === 'darwin';
 export const MOD = isMac ? 'Meta' : 'Control';
+/** The key for the end of a line. */
+export const END = isMac ? 'Meta+ArrowRight' : 'End';
 
 export const api = (page, method, path, body) => page.evaluate(async ([method, path, body]) => {
   const headers = body ? { 'content-type': 'application/json' } : {};

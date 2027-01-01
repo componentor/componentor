@@ -3,8 +3,9 @@
 use super::{Library, Loaded, PictureView};
 use crate::access::{Access, Action, Caller, PictureSubject};
 use crate::changeset::conflict;
-use crate::content::media::{EarlierFile, name_from};
+use crate::content::media::{EarlierFile, PictureCopy, name_from};
 use crate::content::{Picture, PictureFile};
+use crate::files::FileKey;
 use crate::operations::{Host, until_written};
 use crate::ports::Storage;
 use crate::query::{Filter, Query, Target};
@@ -18,6 +19,8 @@ pub enum Incoming {
     New(String),
     /// The picture that gets it in place of its own.
     For(Id),
+    /// A video for this picture, which is then what is seen until the video plays.
+    Film(Id),
 }
 
 /// What became of an uploaded file.
@@ -55,7 +58,7 @@ impl<S: Storage, H: Host> Library<'_, S, H> {
                 access.check_picture(Action::UploadPicture, PictureSubject::default())?;
                 Ok((access, None))
             }
-            Incoming::For(id) => {
+            Incoming::For(id) | Incoming::Film(id) => {
                 let (access, loaded) = self.load_for(caller, *id, Action::ReplacePicture).await?;
                 loaded.not_in_trash()?;
                 Ok((access, Some(loaded)))
@@ -77,6 +80,9 @@ impl<S: Storage, H: Host> Library<'_, S, H> {
 
     async fn try_known(&self, caller: &Caller, incoming: &Incoming, hash: &str) -> Result<Option<Saved>> {
         let (access, before) = self.check_upload(caller, incoming).await?;
+        if matches!(incoming, Incoming::Film(_)) {
+            return Ok(None);
+        }
         let already = |view| Some(Saved { view, already: true });
         let Some(before) = before else {
             let found = self.storage.query(&same_file(hash)).await?.records.pop();
@@ -118,6 +124,7 @@ impl<S: Storage, H: Host> Library<'_, S, H> {
             match (&before, incoming) {
                 (Some(before), _) => {
                     builder.does(before.picture.id, "replace");
+                    builder.fields_are_checked(Kind::Media, before.picture.id);
                     put_away(&mut builder, &before.picture)?;
                     let mut after = before.picture.clone();
                     after.file = file.clone();
@@ -141,12 +148,56 @@ impl<S: Storage, H: Host> Library<'_, S, H> {
                     let refused = conflict(Kind::Media, id);
                     builder.require(Guard::new(same_file(&file.hash), vec![id], refused))?;
                 }
-                (None, Incoming::For(_)) => return Err(Error::NotFound),
+                (None, Incoming::For(_) | Incoming::Film(_)) => return Err(Error::NotFound),
             }
             builder.take(file.key.clone(), room);
             let view = self.written(&access, &builder)?.ok_or(Error::NotFound)?;
             self.storage.apply(&builder.build()).await?;
             Ok(Saved { view, already: false })
+        })
+    }
+
+    /// The key of the file that a picture has now, for a video that is to lie beside it.
+    ///
+    /// # Errors
+    ///
+    /// The same as [`may_upload`](Self::may_upload).
+    pub async fn film_place(&self, caller: &Caller, id: Id) -> Result<FileKey> {
+        let (_, before) = self.check_upload(caller, &Incoming::Film(id)).await?;
+        before.map(|before| before.picture.file.key).ok_or(Error::NotFound)
+    }
+
+    /// Give a picture the video that was written beside its file `key`, or take away the one that it has.
+    ///
+    /// # Errors
+    ///
+    /// The same as [`may_upload`](Self::may_upload), [`Error::NoRoom`] when all of them would take more than `room` bytes, and
+    /// [`Error::ReadAgain`] when the picture has got another file meanwhile.
+    pub async fn save_film(
+        &self,
+        caller: &Caller,
+        id: Id,
+        film: Option<(&FileKey, &PictureCopy)>,
+        room: Option<u64>,
+    ) -> Result<PictureView> {
+        until_written!(async {
+            let (access, before) = self.load_for(caller, id, Action::ReplacePicture).await?;
+            before.not_in_trash()?;
+            let mut after = before.picture.clone();
+            after.file.film = None;
+            if let Some((key, film)) = film {
+                if *key != after.file.key {
+                    return Err(Error::ReadAgain(
+                        "the picture has got another file since. Send the video again".into(),
+                    ));
+                }
+                let needed = self.storage.space_used().await?.saturating_add(film.bytes);
+                if let Some(most) = room.filter(|most| needed > *most) {
+                    return Err(Error::NoRoom { needed, most });
+                }
+                after.file.film = Some(film.clone());
+            }
+            self.write(&access, &before, &after, "film", Vec::new()).await
         })
     }
 
@@ -168,6 +219,7 @@ impl<S: Storage, H: Host> Library<'_, S, H> {
     async fn swap(&self, access: &Access, before: &Loaded, file: &EarlierFile, row: &Record) -> Result<PictureView> {
         let mut builder = self.builder(access.actor(), [&before.record, row])?;
         builder.does(before.picture.id, "bring_back");
+        builder.fields_are_checked(Kind::Media, before.picture.id);
         put_away(&mut builder, &before.picture)?;
         builder.delete(row)?;
         let mut after = before.picture.clone();

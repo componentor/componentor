@@ -1,4 +1,5 @@
 // The colors of the code. A text becomes lines, and each line is parts: a kind and the words.
+import { cssParts } from './css-words.js';
 
 const IN_TAG = /(\/?>)|("[^"]*"?|=\s*[^\s">/]+)|([^\s=>/"]+)|(\s+|[=/])/y;
 
@@ -30,13 +31,23 @@ function* parts(text) {
       if (end) break;
       if (text[at] === '<') break;
     }
+    // What is between these two tags is CSS, up to where it ends.
+    if (begin === '<css' && text[at - 1] === '>' && text[at - 2] !== '/') {
+      const end = text.indexOf('</css', at);
+      const css = text.slice(at, end < 0 ? text.length : end);
+      yield* cssParts(css);
+      at += css.length;
+    }
   }
 }
 
 /** The lines of a text, each as its parts. */
-export function linesOf(text) {
+export const linesOf = (text) => byLine(parts(text));
+
+/** Parts of a text, by the line that they're on. */
+export function byLine(all) {
   const lines = [[]];
-  for (const [kind, words] of parts(text)) {
+  for (const [kind, words] of all) {
     words.split('\n').forEach((piece, index) => {
       if (index) lines.push([]);
       if (piece) lines.at(-1).push([kind, piece]);

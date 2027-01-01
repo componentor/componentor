@@ -1,6 +1,6 @@
 // The header and the footer of a site, made in the builder and seen around every page. They are on every page of a site, so each
 // browser has a site of its own here, and the tests wait for each other.
-import { MOD, api, carry, element, go, hear, letGoLate, letters, live, on } from './building.js';
+import { MOD, api, carry, element, go, hear, letGoLate, letters, live, on, publish as makePublic, visitor } from './building.js';
 import { templatesPort } from './servers.js';
 import { photo, put } from './pictures.js';
 import { check, expect, join, notice, PHONE, press, test } from './support.js';
@@ -777,4 +777,41 @@ test('a drag that only the frame hears the end of lands in a template, and never
   await page.locator('[data-do="undo"]').click();
   await expect.poll(() => types(header)).toEqual([['section', 'logo', 'paragraph', 'quote']]);
   await header.saved();
+});
+
+test('a header stays at the top on every width, with a background that follows the scrolling', async ({ page, browser, browserName }, info) => {
+  const css = `header { position: sticky; top: 0; z-index: 10; background: rgb(255, 255, 255); }
+@supports (animation-timeline: scroll()) {
+  header { background: rgb(255 255 255 / 0); animation: shown linear both; animation-timeline: scroll(); animation-range: 0 200px; }
+  @keyframes shown { to { background: rgb(255, 255, 255); } }
+}`;
+  await begin(page, browserName, info);
+  const text = (words, style) => element('paragraph', { text: words }, undefined, style);
+  const section = (...inside) => element('section', { width: 'wide' }, inside);
+  const colorOf = (header, name = 'backgroundColor') => header.evaluate((one, name) => getComputedStyle(one)[name], name);
+  const lines = Array.from({ length: 12 }, (_, index) => text(`Line ${index}`, { base: { marginBlockEnd: '12rem' } }));
+  const long = await api(page, 'POST', '/content/page', { title: 'Our bakery', slug: `long-${crypto.randomUUID()}`, content: { root: [section(...lines)] } });
+  const { id } = await api(page, 'POST', '/content/_template', { title: 'Top', fields: { part: 'header' }, content: { root: [element('css', undefined, undefined, { css }), section(text('Our bakery'))] } });
+  await makePublic(page, id);
+  const address = await makePublic(page, long.id);
+  for (const width of [390, 800, 1300]) {
+    const { page: site, context } = await visitor(browser, info, { viewport: { width, height: 700 } });
+    await site.goto(address);
+    const header = site.locator('header');
+    const hasTimeline = await site.evaluate(() => CSS.supports('animation-timeline: scroll()'));
+    expect(await colorOf(header)).toMatch(hasTimeline ? /, 0\)$/ : /^rgb\(255, 255, 255\)$/);
+    await site.evaluate(() => scrollTo({ top: 900, behavior: 'instant' }));
+    expect(Math.round((await header.boundingBox()).y)).toBe(0);
+    await expect.poll(() => colorOf(header)).toBe('rgb(255, 255, 255)');
+    await context.close();
+  }
+  // Where somebody builds a page, and where they build the header itself.
+  await go(page, long.id);
+  const { canvas } = on(page, long.id);
+  const header = canvas.locator('header');
+  await canvas.getByText('Line 9').scrollIntoViewIfNeeded();
+  await expect.poll(async () => header.evaluate((one) => Math.round(one.getBoundingClientRect().top))).toBe(0);
+  await go(page, id);
+  await expect.poll(() => colorOf(canvas.locator('header'), 'position')).toBe('sticky');
+  await api(page, 'POST', `/entries/${id}/trash`, {});
 });

@@ -6,6 +6,8 @@
 //! The async ports use `async fn` in traits without a `Send` bound on purpose: futures in the
 //! browser (`wasm32` and `wasm64`) are not `Send`. Native adapters can still be `Send`.
 
+use serde_json::Value as Json;
+
 use crate::changeset::{Actor, ActorKind, ChangeEvent, ChangeSet, Revision, RevisionInfo, Saved};
 use crate::files::{FileKey, FilePath};
 use crate::query::{Page, Query, Row};
@@ -232,6 +234,29 @@ pub struct Applied {
     pub seqs: Vec<Seq>,
 }
 
+/// An entry without what is in it, and its working copy.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Outline {
+    /// The columns of the entry, without its fields and with when it changed last.
+    pub entry: Row,
+    /// Its working copy.
+    pub copy: Option<CopyOutline>,
+}
+
+/// A working copy without what is in it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CopyOutline {
+    /// Its title.
+    pub title: String,
+    /// Its slug.
+    pub slug: String,
+    /// When it changed last.
+    pub updated_at: Timestamp,
+    /// The [snapshot](Record::to_snapshot) of the entry that it was made from, when the entry has changed since and that version is
+    /// kept.
+    pub base: Option<Json>,
+}
+
 /// The database, in the core's own terms: records, queries and changesets, never SQL (record
 /// 0002, decision 10).
 ///
@@ -264,6 +289,19 @@ pub trait Storage {
     /// [validate](Query::validate) or the kind has [no such column](Query::columns), or
     /// [`Error::Port`](crate::Error::Port) when the database fails.
     async fn rows(&self, query: &Query, columns: &[&str]) -> Result<Vec<Row>>;
+
+    /// The `most` entries of each type that changed last, of those that `query` matches, which is for entries. They come
+    /// without what is in them and in no order, and it's one question however many types there are. The order, the start and the
+    /// limit of `query` don't matter.
+    ///
+    /// An entry changed when its working copy did too, if that was later. With `copies_by`, only those of entries by this author
+    /// count, for somebody who can't see the others.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) when the query doesn't
+    /// [validate](Query::validate), or [`Error::Port`](crate::Error::Port) when the database fails.
+    async fn newest_of_each(&self, query: &Query, most: u32, copies_by: Option<Id>) -> Result<Vec<Outline>>;
 
     /// Write `changes` in one transaction: every row, revision and change event, or none of them. The
     /// revisions they supersede are deleted in it, and the log says which of its changes those were.

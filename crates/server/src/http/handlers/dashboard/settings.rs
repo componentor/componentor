@@ -76,6 +76,7 @@ fn row(visit: &Visit, one: &Connection, person: Option<String>) -> laravel::Resu
         (may.trash, "right-trash-short"),
         (may.upload, "right-upload-short"),
         (may.templates, "right-templates-short"),
+        (may.css, "right-css-short"),
         (may.plugins, "right-plugins-short"),
         (may.types, "right-types-short"),
         (may.publish, "right-publish-short"),

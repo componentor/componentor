@@ -24,6 +24,15 @@ const REFUSED: [&str; 13] = [
     "|",
 ];
 
+/// The CSS of a file of ours without the notes in it, which nobody gets.
+pub(in crate::page) fn without_notes(css: &str) -> String {
+    let mut parts = css.split("/*");
+    let first = parts.next().unwrap_or_default().to_owned();
+    parts.fold(first, |all, part| {
+        all + part.split_once("*/").map_or("", |(_, after)| after)
+    })
+}
+
 /// The CSS on one line, without the space that only people need. With `class`, every rule must be about that. Our own elements
 /// come with the program, and a few of them have rules for what is around them, such as the menu that opens over a page.
 pub(in crate::page) fn read(css: &str, class: Option<&str>) -> Result<String, String> {

@@ -18,7 +18,7 @@
 
 ## What there is
 
-1. **One library of built-in icons, for menus and for pages.** It has 102 icons, in `crates/core/icons`, with names and search words in English and Norwegian. *Before:* the menus and the website builder each had one while they were being made, and some icons were in both with different drawings.
+1. **One library of built-in icons, for menus and for pages.** It has 104 icons, in `crates/core/icons`, with names and search words in English and Norwegian. *Before:* the menus and the website builder each had one while they were being made, and some icons were in both with different drawings.
 2. **A set belongs to the site, not to a menu or a page.** It has a name and up to 1,000 icons, and a site has up to 50 sets. Each icon has an id that stays, so a menu or a page keeps its icon when a set gets another name, or when an icon gets a newer drawing. The sets are in two tables, `icon_sets` and `icons`, with history like everything else. *Alternative:* the files in the media library. It has pictures of any size with copies for screens, and an icon is a part of the page itself, so that it can have the color of the text.
 
 ## Reading what people send

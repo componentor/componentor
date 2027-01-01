@@ -19,13 +19,14 @@ macro_rules! ready {
     };
 }
 
-const ALL: [[&str; 3]; 8] = [
+const ALL: [[&str; 3]; 9] = [
     ready!("welcome"),
     ready!("reasons"),
     ready!("steps"),
     ready!("prices"),
     ready!("quote"),
     ready!("questions"),
+    ready!("questions-folded"),
     ready!("contact"),
     ready!("last-word"),
 ];

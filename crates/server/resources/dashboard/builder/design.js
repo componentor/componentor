@@ -5,26 +5,35 @@
 import { api } from '../media/api.js';
 import { isSame } from './book.js';
 
+/** Whether it's a group of things, such as the colors. The CSS of the site is one text. */
+const isGroup = (all) => all !== null && typeof all === 'object';
 /** What `design` says about the same things as `change` does: null where it says nothing. */
-const sameOf = (design, change) => Object.fromEntries(Object.entries(change).map(([group, all]) => [group, Object.fromEntries(Object.keys(all).map((name) => [name, design[group]?.[name] ?? null]))]));
+const sameOf = (design, change) => Object.fromEntries(Object.entries(change).map(([group, all]) => [group, isGroup(all) ? Object.fromEntries(Object.keys(all).map((name) => [name, design[group]?.[name] ?? null])) : design[group] ?? null]));
 
 export class Design extends EventTarget {
   /** `stored` is the design as the API gives it. */
   constructor(ask, stored) {
     super();
     Object.assign(this, { ask, stored, draft: {} });
+    /** The pictures in the CSS of the site that were asked for. */
+    this.asked = new Set();
     this.last = Promise.resolve();
     this.now = this.asIf({});
   }
 
   /** How the site would be with `draft`, or `{ error }`. */
-  asIf(draft) {
+  asIf(draft, pictures) {
     const isNothing = !Object.keys(draft).length;
-    return this.ask({ do: 'design', now: this.stored.changed, changes: isNothing ? null : draft });
+    return this.ask({ do: 'design', now: this.stored.changed, changes: isNothing ? null : draft, pictures });
+  }
+
+  /** Whether whoever works here may do this, such as `change_design` or `change_site_css`. */
+  may(action) {
+    return this.stored.allowed.includes(action);
   }
 
   get mayChange() {
-    return this.stored.allowed.includes('change_design');
+    return this.may('change_design');
   }
 
   /** Whether somebody has tried out something that the site doesn't have. */
@@ -42,11 +51,19 @@ export class Design extends EventTarget {
     return this.bring({ ...this.draft, [group]: { ...this.draft[group], [name]: value } });
   }
 
-  /** Show the page with all of `draft`. */
-  bring(draft) {
-    const now = this.asIf(draft);
+  /** The same for what is one text, such as `css`. Gives null, or what is wrong with it. */
+  put(name, value, pictures) {
+    return this.bring({ ...this.draft, [name]: value }, pictures) ? null : this.refused;
+  }
+
+  /** Show the page with all of `draft`. The core reads its `pictures` first. */
+  bring(draft, pictures) {
+    const now = this.asIf(draft, pictures);
     // The core goes on with what was there.
-    if (now.error) return false;
+    if (now.error) {
+      this.refused = now;
+      return false;
+    }
     // Back at what the site has, there's nothing to save.
     this.draft = isSame(now.changed, this.stored.changed) ? {} : draft;
     this.take(now);
@@ -57,14 +74,29 @@ export class Design extends EventTarget {
   join(draft) {
     if (!this.mayChange) return false;
     const groups = new Set([...Object.keys(draft), ...Object.keys(this.draft)]);
-    const both = Object.fromEntries([...groups].map((group) => [group, { ...draft[group], ...this.draft[group] }]));
+    const both = Object.fromEntries([...groups].map((group) => {
+      const [theirs, ours] = [draft[group], this.draft[group]];
+      return [group, isGroup(theirs ?? ours) ? { ...theirs, ...ours } : ours === undefined ? theirs : ours];
+    }));
     return this.bring(both) && isSame(sameOf(both, draft), sameOf(draft, draft));
   }
 
   take(now) {
-    const isNewStyle = !isSame(now.styles, this.now.styles);
+    // How wide a phone is, is in the CSS and the pictures of the page too.
+    const isNewStyle = !isSame(now.styles, this.now.styles) || !isSame(now.tokens.screen, this.now.tokens.screen);
     this.now = now;
     this.dispatchEvent(new CustomEvent('changed', { detail: { isNewStyle } }));
+    this.learn(now.lacks);
+  }
+
+  /** Somebody else has put a picture in the CSS of the site that nobody here has heard of. */
+  async learn(lacks) {
+    const news = lacks.filter((id) => !this.asked.has(id));
+    if (!news.length) return;
+    for (const id of news) this.asked.add(id);
+    const answers = await Promise.all(news.map((id) => api('GET', `/media/${id}`)));
+    const pictures = answers.filter(({ ok }) => ok).map(({ json: { id, file: { width, height, copies }, trash } }) => ({ id, state: trash ? 'trash' : 'there', width, height, copies }));
+    if (pictures.length) this.take(this.asIf(this.draft, pictures));
   }
 
   letGo() {

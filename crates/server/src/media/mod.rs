@@ -43,7 +43,7 @@ pub use refused::{Rejected, Said, Wrong, left_out};
 pub use sent::Sent;
 pub use serve::{copy, original, visit};
 pub use upload::{Done, Received, Step, Upload};
-pub use web::fetch;
+pub use web::{PICTURES, fetch};
 
 use crate::api::ServerHost;
 use crate::backup::in_use::{Deleting, deleting};

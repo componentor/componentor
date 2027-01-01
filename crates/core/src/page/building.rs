@@ -51,9 +51,24 @@ pub(super) fn assert_safe_css(css: &str) {
         assert!(depth >= 0, "{css}");
     }
     assert_eq!(depth, 0, "{css}");
+    // What somebody wrote themselves can say more, and has tests of its own.
+    let css = css.split("@layer custom.").next().unwrap_or_default();
     let Some((_, page)) = css.split_once("@layer page{") else {
         return;
     };
+    // The only address there is: that of one of the site's own pictures behind something.
+    let mut parts = page.split("url(");
+    let mut page = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let (address, rest) = part.split_once(')').unwrap_or_else(|| panic!("{css}"));
+        let is_ours = |one: char| one.is_ascii_alphanumeric() || "/._-".contains(one);
+        assert!(
+            address.starts_with("/media/") && address.chars().all(is_ours),
+            "{address}"
+        );
+        page.push_str(rest);
+    }
+    let page = page.replace("object-position", "");
     for bad in [
         "url",
         "@import",
@@ -89,7 +104,7 @@ pub(super) fn assert_safe_css(css: &str) {
                 property.bytes().all(|byte| byte.is_ascii_lowercase() || byte == b'-'),
                 "{property}"
             );
-            let is_plain = |byte: u8| byte.is_ascii_alphanumeric() || b"-#%.,()/* ".contains(&byte);
+            let is_plain = |byte: u8| byte.is_ascii_alphanumeric() || b"-+#%.,()/* ".contains(&byte);
             assert!(!value.is_empty() && value.bytes().all(is_plain), "{value} in {css}");
         }
     }
@@ -101,7 +116,7 @@ fn our_own_elements_are_right_and_their_examples_can_be_put_on_a_page() {
     for language in ["en", "nb"] {
         let catalog = set.catalog("en", language);
         let elements = catalog["elements"].as_array().unwrap();
-        assert_eq!(elements.len(), 23);
+        assert_eq!(elements.len(), 28);
         for element in elements {
             let mut example = element["example"].clone();
             example["type"] = element["type"].clone();

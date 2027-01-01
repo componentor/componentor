@@ -15,6 +15,7 @@
 pub mod access;
 pub mod changeset;
 pub mod content;
+pub mod css;
 pub mod design;
 pub mod error;
 pub mod files;

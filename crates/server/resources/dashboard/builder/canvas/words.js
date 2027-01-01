@@ -8,7 +8,7 @@ const hostOf = (element) => (state.filled.has(idOf(element)) ? null : wordsOf(el
 function wordsOf(element) {
   const { text } = kindOf(element);
   if (!text) return null;
-  if (text === 'plain') return element.querySelector(':scope > span');
+  if (text === 'plain') return element.querySelector(':scope > span, :scope > .fold > .title > span');
   return element.querySelector(':scope > [data-words]') ?? element;
 }
 

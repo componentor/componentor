@@ -1,0 +1,14 @@
+.c-accordion-item { min-width: 0; border-block-end: 1px solid var(--color-rule); }
+.c-accordion-item > .fold { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.75rem; padding-block: var(--title-room, .75rem); color: var(--title-color, inherit); cursor: pointer; list-style: none; }
+.c-accordion-item > .fold::-webkit-details-marker { display: none; }
+.c-accordion-item > .fold > .title { min-width: 0; margin: 0; font-family: var(--title-font, inherit); font-size: var(--title-size, var(--size-l)); font-weight: var(--title-weight, 600); line-height: 1.4; letter-spacing: inherit; }
+.c-accordion-item > .fold > .icon { flex: none; width: 1em; height: 1em; font-size: var(--icon-size, 1.5rem); color: var(--icon-color, inherit); }
+.c-accordion-item > .fold > .is-turned { transition: rotate .2s; }
+.c-accordion-item[open] > .fold > .is-turned { rotate: 180deg; }
+.c-accordion-item[open] > .fold > .is-closed, .c-accordion-item:not([open]) > .fold > .is-opened { display: none; }
+.c-accordion-item > .in { display: flow-root; padding-block-end: var(--inside-room, 1.25rem); }
+.c-accordion-item > .in > :first-child { margin-block-start: 0; }
+.c-accordion-item > .in > :last-child { margin-block-end: 0; }
+@media (prefers-reduced-motion: reduce) { .c-accordion-item > .fold > .is-turned { transition: none; } }
+@media (prefers-reduced-motion: no-preference) { @supports (interpolate-size: allow-keywords) { .c-accordion-item { interpolate-size: allow-keywords; } .c-accordion-item::details-content { height: 0; overflow: clip; transition: height .25s, content-visibility .25s allow-discrete; } .c-accordion-item[open]::details-content { height: auto; } } }
+@media print { .c-accordion-item::details-content { height: auto; content-visibility: visible; } }

@@ -4,6 +4,6 @@
   "group": "text",
   "icon": "M4 6h16M4 10h16M4 14h16M4 18h9",
   "settings": [{ "name": "text", "type": "rich_text" }],
-  "styles": ["typography", "margin", "place"],
+  "styles": ["typography", "margin", "size", "place"],
   "example": { "props": { "text": { "en": "We bake every morning.", "nb": "Vi baker hver morgen." } } }
 }

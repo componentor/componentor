@@ -1,0 +1,4 @@
+/* A list with an icon before each point. */
+.l-own { list-style: none; padding-inline-start: 0; }
+.l-own > li { position: relative; padding-inline-start: 1.75em; }
+.l-own > li > svg:first-child { position: absolute; inset-block-start: 0; inset-inline-start: 0; width: 1.125em; height: 1lh; color: var(--bullet, inherit); }

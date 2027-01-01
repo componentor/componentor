@@ -40,9 +40,9 @@ We make a note: a box with a title that can hold other elements. It's for a plug
 - **`type`** is the `slug` of your plugin and the name of the element.
 - **`group`** can be `basic`, `text`, `media` or `layout`. In the builder, all elements of a plugin are together under the plugin's name.
 - **`icon`** is its drawing in the panel, as the `d` of an SVG path: 24 by 24 units, drawn with one line.
-- **`settings`** can be `text` (with `max`), `rich_text`, `number` (with `min` and `max`), `true_false`, `select` (with `choices`), `image`, `link`, `icon` or `video`. A `rich_text` must be called `text`, and an `image` must be called `picture`. With `"required": true`, the element can't be without it. The panel, the checks, the API and what AI tools are told all come from this list.
+- **`settings`** can be `text` (with `max`), `rich_text`, `number` (with `min` and `max`, and `"whole": false` when it can have decimals, from 0.10.0 on), `true_false`, `select` (with `choices`), `image`, `link`, `icon` or `video`. A `rich_text` must be called `text`, an `image` must be called `picture`, and an `icon` must be called `icon`, or from 0.10.0 on something that begins with `icon-`. With `"required": true`, the element can't be without it. The panel, the checks, the API and what AI tools are told all come from this list.
 - **`holds`** is what can be inside: `"anything"`, or a list such as `["core/paragraph", "acme/step"]`. Without it, nothing can. **`only_in`** lists the elements that it can be inside, when it can't be anywhere else. **`"alone": true`** is for what stands on the page itself and in nothing else, from 0.8.0 on.
-- **`styles`** are the groups that people can change: `typography`, `icon`, `background`, `padding`, `margin`, `border`, `line`, `size`, `height`, `space`, `layout`, `direction`, `columns`, `place`, `hiding`, `picture` and `ratio`. **`starts`** is what they begin with.
+- **`styles`** are the groups that people can change: `typography`, `icon`, `background`, `padding`, `margin`, `border`, `line`, `size`, `height`, `space`, `layout`, `direction`, `columns`, `place`, `hiding`, `picture` and `ratio`, and from 0.10.0 on also `behind`, `frame` and `bullets`. **`starts`** is what they begin with.
 - **`example`** is what a new element begins as, however it comes to a page: dragged, clicked, written in the code or made by an AI tool. **Write its texts in every language that you know:** `{ "en": "Good to know", "nb": "Godt å vite" }`. The site takes the language of the page, so a Norwegian page doesn't get English questions that somebody must translate. English must be there, and is what other languages get. A plain text is the same in all languages. This works for every setting in `props`, also of the elements in `slots`, and for what is in `given`.
 - **`named_by`** is for something that people press: the settings that say what it is, such as `["text", "label"]`. When all of them are empty, whoever publishes the page is told.
 
@@ -89,6 +89,7 @@ We make a note: a box with a title that can hold other elements. It's for a plug
   | `--width-…` | `text`, `wide` |
 
 - `url()`, `@import`, `!important`, comments and `position: fixed` can't be in it.
+- **In a `@media`, write `1024px` for where a tablet begins and `768px` for a phone,** such as `@media (width<768px)`. From 0.10.0 on a site can choose other widths, and those two are changed to them.
 - **Say start and end, not left and right.** Then it's right in Arabic and Hebrew too.
 
 ## 4. Name it

@@ -3,7 +3,8 @@
 
 use componentor_core::Error;
 use componentor_core::access::{Caller, Through};
-use componentor_pictures::{Finding, Format, Found, LeftOut, Other, Refused};
+use componentor_fonts as fonts;
+use componentor_pictures::{Finding, Format, Found, LeftOut, NotAVideo, Other, Refused};
 use fluent_bundle::FluentArgs;
 use laravel::http::StatusCode;
 use serde_json::{Value as Json, json};
@@ -26,6 +27,10 @@ pub enum Wrong {
     Core(Error),
     /// The file isn't a picture that we take.
     Picture(Rejected),
+    /// The same for a video.
+    Video(NotAVideo),
+    /// The file isn't a font that we take.
+    Font(fonts::Refused),
     /// There are as many uploads as there can be at once.
     NoPlace,
     /// The disk of the server has no room for the file, or none that isn't promised to others.
@@ -48,6 +53,12 @@ impl From<Error> for Wrong {
 impl From<Rejected> for Wrong {
     fn from(rejected: Rejected) -> Self {
         Self::Picture(rejected)
+    }
+}
+
+impl From<NotAVideo> for Wrong {
+    fn from(wrong: NotAVideo) -> Self {
+        Self::Video(wrong)
     }
 }
 
@@ -207,10 +218,16 @@ impl Wrong {
         let mut args = FluentArgs::new();
         let name = match self {
             Self::Picture(rejected) => return rejected.say(language).map(Some),
+            Self::Video(wrong) => match wrong {
+                NotAVideo::Other => "video-not-one",
+                NotAVideo::NotEverywhere => "video-not-everywhere",
+                NotAVideo::Broken => "video-broken",
+            },
             Self::Paused(wait) => {
                 args.set("minutes", wait.div_ceil(60).max(1));
                 "upload-paused"
             }
+            Self::Font(refused) => font_text(*refused),
             Self::NoPlace => "upload-no-place",
             Self::DiskFull => "upload-disk-full",
             Self::Broken => "upload-broken",
@@ -261,6 +278,24 @@ impl Wrong {
             Self::Paused(wait) => (StatusCode::TOO_MANY_REQUESTS, json!({ "code": "paused", "wait": wait })),
             Self::Broken => (StatusCode::BAD_REQUEST, json!({ "code": "broken" })),
             Self::NotFetched => (StatusCode::UNPROCESSABLE_ENTITY, json!({ "code": "not_fetched" })),
+            Self::Video(wrong) => {
+                let kind = match wrong {
+                    NotAVideo::Other => "not_a_video",
+                    NotAVideo::NotEverywhere => "not_everywhere",
+                    NotAVideo::Broken => "broken",
+                };
+                (
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    json!({ "code": "video", "video": kind }),
+                )
+            }
+            Self::Font(refused) => {
+                let status = match refused {
+                    fonts::Refused::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+                    _ => StatusCode::UNPROCESSABLE_ENTITY,
+                };
+                (status, json!({ "code": "font", "font": font_name(*refused) }))
+            }
             Self::Picture(rejected) => {
                 let picture = rejected.to_json(language, with_lines).map_err(laravel::Error::msg)?;
                 (rejected.status(), json!({ "code": "picture", "picture": picture }))
@@ -284,6 +319,29 @@ impl Wrong {
             Self::Paused(wait) | Self::Core(Error::TooMuch { wait }) => Some(*wait),
             _ => None,
         }
+    }
+}
+
+/// Why a file can't be a font, for programs.
+const fn font_name(refused: fonts::Refused) -> &'static str {
+    match refused {
+        fonts::Refused::NotAFont => "not_a_font",
+        fonts::Refused::Collection => "collection",
+        fonts::Refused::Old => "old",
+        fonts::Refused::Broken => "broken",
+        fonts::Refused::Empty => "empty",
+        fonts::Refused::TooLarge => "too_large",
+    }
+}
+
+const fn font_text(refused: fonts::Refused) -> &'static str {
+    match refused {
+        fonts::Refused::NotAFont => "font-not-one",
+        fonts::Refused::Collection => "font-collection",
+        fonts::Refused::Old => "font-old",
+        fonts::Refused::Broken => "font-broken",
+        fonts::Refused::Empty => "font-empty",
+        fonts::Refused::TooLarge => "font-too-large",
     }
 }
 

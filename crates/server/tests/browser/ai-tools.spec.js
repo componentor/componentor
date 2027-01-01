@@ -252,7 +252,7 @@ test('a browser without them loads nothing more and shows nothing', async ({ pag
   const asked = [];
   page.on('request', (request) => asked.push(new URL(request.url()).pathname));
   const it = await build(page, browserName, { root: [words('Bread')] });
-  await expect(it.canvas.getByText('Bread', { exact: true })).toBeVisible();
+  await expect(it.canvas.locator('#content').getByText('Bread', { exact: true })).toBeVisible();
   expect([...new Set(asked)].filter((path) => path.startsWith('/dashboard/ai/') || path.startsWith('/dashboard/tools')).sort()).toEqual(['/dashboard/ai/browser.js', '/dashboard/ai/offer.js']);
   await go(page, it.id);
   await on(page, it.id).saved();

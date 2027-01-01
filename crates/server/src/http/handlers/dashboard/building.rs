@@ -41,7 +41,7 @@ static CORE_TAG: LazyLock<String> = LazyLock::new(|| {
 const MOST_LISTS: usize = 10;
 
 /// Only our own scripts and pictures, and the core, which browsers count as something that is made while it runs.
-const POLICY: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob:; object-src 'none'; \
+const POLICY: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob:; media-src 'self' blob:; object-src 'none'; \
                       base-uri 'none'; frame-ancestors 'none'";
 
 /// What works inside the frame, one after another as one script.
@@ -65,7 +65,7 @@ macro_rules! files {
     };
 }
 /// The page around the frame. `screen.js` begins, and gets the others.
-const FILES: [(&str, &[u8]); 32] = files!(
+const FILES: [(&str, &[u8]); 38] = files!(
     "screen.js",
     "headline.js",
     "core.js",
@@ -92,8 +92,14 @@ const FILES: [(&str, &[u8]); 32] = files!(
     "tokens.js",
     "named.js",
     "looks.js",
+    "fill.js",
+    "more.js",
     "find.js",
     "code.js",
+    "code-field.js",
+    "css.js",
+    "css-words.js",
+    "fonts.js",
     "highlight.js",
     "complete.js",
     "icons.js",
@@ -304,7 +310,13 @@ async fn show(
         "widths",
         &Elements::built_in().catalog(visit.language.tag(), "en")["widths"],
     );
-    data.insert("may_design", design.allowed.contains(&Action::ChangeDesign));
+    for (name, action) in [
+        ("may_design", Action::ChangeDesign),
+        ("may_css", Action::WriteCss),
+        ("may_site_css", Action::ChangeSiteCss),
+    ] {
+        data.insert(name, design.allowed.contains(&action));
+    }
     data.insert(
         "brings_icons",
         desk.icons().may_add(&content::caller(person)).await.is_ok(),

@@ -3,7 +3,10 @@
 
 const look = new CSSStyleSheet();
 const design = new CSSStyleSheet();
-document.adoptedStyleSheets = [...document.adoptedStyleSheets, design, look];
+/** The rules for the fonts of the site, and the CSS that somebody wrote for all of it. */
+const fonts = new CSSStyleSheet();
+const siteCss = new CSSStyleSheet();
+document.adoptedStyleSheets = [...document.adoptedStyleSheets, fonts, design, siteCss, look];
 
 const read = (html) => {
   const template = document.createElement('template');

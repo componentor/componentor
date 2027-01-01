@@ -370,13 +370,17 @@ test.describe('1b. what the next key does', () => {
     await has(it, 'We bake every morning');
   });
 
-  test('after a link that was cancelled, Backspace takes a letter and not the whole text', async ({ page, browserName }) => {
+  // One Escape is enough, whether the pages to choose from have come by then or not.
+  for (const isThere of [true, false]) test(`after a link that was cancelled ${isThere ? 'with' : 'before'} the list of pages, Backspace takes a letter and not the whole text`, async ({ page, browserName }) => {
     const it = await build(page, browserName, { root: bakery() });
+    if (!isThere) await page.route('**/dashboard/leads?*', () => {});
     const p = it.canvas.locator('p[data-block]').first();
     await p.dblclick();
     await page.keyboard.press(END);
     await page.keyboard.press(`${MOD}+k`);
-    await expect(page.locator('#build-address')).toBeVisible();
+    const window = page.locator('#build-address');
+    await expect(window).toBeVisible();
+    if (isThere) await expect(window.getByRole('option').first()).toBeVisible();
     await page.keyboard.press('Escape');
     await expect.poll(() => focused(page)).toBe('in the frame: p Text');
     await page.keyboard.press('Backspace');

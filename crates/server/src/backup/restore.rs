@@ -650,7 +650,7 @@ mod tests {
         let original = Known {
             path: path.clone(),
             bytes: Some(9),
-            hash: Some([1; 32]),
+            hash: Some(vec![1; 32]),
         };
         let copy = Known {
             hash: None,

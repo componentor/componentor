@@ -1,0 +1,22 @@
+.c-carousel { width: 100%; min-width: 0; }
+.c-carousel .track { display: flex; gap: var(--gap); overflow-x: auto; scroll-snap-type: x mandatory; }
+.c-carousel .track > * { box-sizing: border-box; flex: none; width: calc((100% - (var(--shown) - 1) * var(--gap)) / var(--shown)); max-width: none; min-width: 0; margin-inline: 0; scroll-snap-align: start; }
+@media (scripting: enabled) { .c-carousel .track { scrollbar-width: none; } }
+.c-carousel .track.is-on { overflow: visible; overflow-x: clip; padding-block: 1px; margin-block: -1px; scroll-snap-type: none; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
+.c-carousel .track.is-on > * { transform: translateX(calc(var(--at) * (100% + var(--gap)) * var(--to-end))); }
+.c-carousel .track.is-held { cursor: grabbing; }
+.c-carousel .track:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.c-carousel .track { --to-end: 1; }
+.c-carousel .track:dir(rtl) { --to-end: -1; }
+.c-carousel .turns { visibility: hidden; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .25rem; min-height: 2.75rem; margin-top: .5rem; }
+.c-carousel .turns.is-on { visibility: visible; }
+.c-carousel .turns button { display: grid; place-items: center; min-width: 2.75rem; min-height: 2.75rem; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; font-size: 1.25rem; cursor: pointer; }
+.c-carousel .turns button:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.c-carousel .turns svg:dir(rtl) { scale: -1 1; }
+.c-carousel .dots { display: flex; flex-wrap: wrap; justify-content: center; }
+.c-carousel .dots button { min-width: calc(var(--dot, .5rem) + 2 * var(--dot-gap, .5rem)); border-radius: var(--radius-s); }
+.c-carousel .dots button::before { content: ""; width: var(--dot, .5rem); height: var(--dot, .5rem); border-radius: 50%; background: var(--dot-color, currentColor); opacity: .35; }
+.c-carousel .dots [aria-current="true"]::before { opacity: 1; }
+.c-carousel .halt[aria-pressed="true"] path + path, .c-carousel .halt[aria-pressed="false"] path:first-child { display: none; }
+@media (prefers-reduced-motion: reduce) { .c-carousel .turns .halt { display: none; } }
+@media print { .c-carousel .track { flex-wrap: wrap; overflow: visible; } .c-carousel .turns, .c-carousel [inert] { display: none; } }

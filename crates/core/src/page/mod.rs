@@ -24,20 +24,26 @@
 
 mod advice;
 mod back;
+mod behind;
 #[cfg(test)]
 mod building;
 mod compare;
 mod counted;
 #[cfg(test)]
 mod depth_review;
+mod details;
 mod edit;
 mod effort;
 mod element;
+mod extra;
 mod fields;
 mod flat;
+mod folding;
 mod gathered;
 mod linked;
 mod list;
+#[cfg(test)]
+mod looks_tests;
 mod markup;
 mod mistakes;
 mod motion;
@@ -60,7 +66,10 @@ mod tests;
 mod text;
 mod together;
 mod trace;
+mod turning;
 mod value;
+#[cfg(test)]
+mod written;
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
@@ -88,14 +97,14 @@ pub use mistakes::mistake_in;
 pub use motion::between_pages;
 pub use own_icons::Icons;
 pub use patch::Patch;
-pub(crate) use picture::ids_in;
 pub use picture::{Fetch, Look, Pictures, Placed, picture_html};
+pub(crate) use picture::{any_look, ids_in};
 pub use reminder::{Lacks, Reminder};
 pub use render::{OutlineItem, Rendered, Together};
 pub use sections::{ready_parts, ready_sections};
 pub use site::{Site, SiteLink};
 pub(crate) use style::tokens_for;
-pub use style::{NamedStyle, NamedStyles};
+pub use style::{NamedStyle, NamedStyles, Screens};
 pub(crate) use text::check_href;
 pub use text::is_link;
 pub use text::{MAX_CHARS, MAX_MARKS, Mark, MarkKind, Text};
@@ -320,6 +329,12 @@ impl Element {
     #[must_use]
     pub fn named(&self) -> Option<&str> {
         self.style.get(style::NAMED)?.as_str()
+    }
+
+    /// The CSS that somebody wrote for it. Of a `core/css` it's for the whole page.
+    #[must_use]
+    pub fn css(&self) -> Option<&str> {
+        self.style.get(style::CSS)?.as_str()
     }
 
     /// Whether somebody has chosen anything about its look.
@@ -679,6 +694,38 @@ impl Page {
             })
         }
         first(&self.root)
+    }
+
+    /// The CSS that people wrote in it, each with whether it's for the whole page.
+    pub(crate) fn own_css(&self) -> BTreeSet<(bool, &str)> {
+        let all = self.elements();
+        all.filter_map(|element| Some((element.ty == element::CSS, element.css()?)))
+            .collect()
+    }
+
+    /// It without the CSS that isn't in `known`, for somebody who may not write any. `None` when all of it is.
+    #[must_use]
+    pub fn without_new_css(&self, known: &Self) -> Option<Self> {
+        fn clean(elements: &mut Vec<Element>, known: &BTreeSet<(bool, &str)>) {
+            let is_new = |element: &Element| {
+                let is_of_page = element.ty == element::CSS;
+                element.css().is_some_and(|css| !known.contains(&(is_of_page, css)))
+            };
+            elements.retain(|element| element.ty != element::CSS || !is_new(element));
+            for element in elements {
+                if is_new(element) {
+                    element.style.remove(style::CSS);
+                }
+                element.slots.values_mut().for_each(|inside| clean(inside, known));
+            }
+        }
+        let known = known.own_css();
+        if self.own_css().is_subset(&known) {
+            return None;
+        }
+        let mut page = self.clone();
+        clean(&mut page.root, &known);
+        Some(page)
     }
 
     /// The tokens it uses that not every design has, such as `color.brand`.

@@ -1,0 +1,13 @@
+Your pages can look much more like your own now. Sections get pictures and video behind them, and you can bring your own fonts and write your own CSS.
+
+- Sections can have a picture, a pattern, gradients or a video behind them, with a color on top.
+- There are three new elements in the page builder: Carousel, Counter and Accordion.
+- Pictures can have their own width and opacity, or fill half a section out to the edge of the window.
+- You can set every corner by itself, put a gap inside a frame, use icons in lists and write exact sizes.
+- Give your own colors and corners a name, and choose where tablet and phone begin.
+- You can bring your own fonts. Add the files under Design, and choose them for headings, text or one element. Visitors get them from your own site, never from another company.
+- Administrators can write CSS for one element, one page or the whole site. You see it as you write, and a mistake is told with its line.
+- AI tools that you have connected can write CSS if an administrator allows it. It's off from the start.
+- Drawings no longer get a light square behind them.
+- Choosing what a menu item leads to is much faster on sites with many kinds of content.
+- A press on a button counts, even when a notice comes or goes or somebody else changes the page in the middle of it.

@@ -4,7 +4,7 @@
   "group": "layout",
   "icon": "M3.5 5.5h7v13h-7ZM13.5 5.5h7v13h-7Z",
   "holds": "anything",
-  "styles": ["layout", "columns", "padding", "margin", "background", "border", "typography", "size", "place"],
+  "styles": ["layout", "columns", "padding", "margin", "background", "border", "frame", "typography", "size", "place"],
   "starts": {
     "base": { "columns": 2, "gap": "space.8" },
     "phone": { "columns": 1, "gap": "space.6" }

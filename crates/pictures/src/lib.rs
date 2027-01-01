@@ -22,6 +22,7 @@
 //! | `webp` | writes a copy |
 //! | `parts` | what a WebP file is made of |
 //! | `moving` | writes a moving copy |
+//! | `video` | looks through a video, and takes away what it says besides its picture and sound |
 //! | `svg` | checks drawings against a list of what is allowed, and writes them anew |
 //!
 //! Nothing written in C ever reads a stranger's file. The copies have only what was drawn: no place, no time, no
@@ -57,6 +58,7 @@ mod returned;
 mod rows;
 mod shape;
 pub mod svg;
+mod video;
 mod webp;
 pub mod worker;
 
@@ -70,6 +72,7 @@ pub use hidden::Hidden;
 pub use refused::{Finding, Found, Refused};
 use serde::{Deserialize, Serialize};
 pub use svg::LeftOut;
+pub use video::{NotAVideo, Video, video};
 
 /// How wide the copies are, in pixels.
 pub const WIDTHS: [u32; 6] = [320, 640, 960, 1280, 1920, 2560];

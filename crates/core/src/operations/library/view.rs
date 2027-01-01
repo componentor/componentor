@@ -3,10 +3,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::trash::menus_with;
-use super::{Library, Loaded, PictureChange, kept_until};
+use super::{Library, Loaded, PictureChange, is_in_design, kept_until};
 use crate::access::{Access, Action, Caller, PictureSubject};
 use crate::content::media::{CopyKind, ORIGINAL};
 use crate::content::{Picture, PictureFile, all_with_ids};
+use crate::design::CSS;
 use crate::files::FilePath;
 use crate::operations::{Host, Uses};
 use crate::ports::Storage;
@@ -171,7 +172,11 @@ impl<S: Storage, H: Host> Library<'_, S, H> {
     async fn uses(&self, access: &Access, pictures: &[Id]) -> Result<Uses> {
         let menus = menus_with(self.storage, pictures).await?.into_iter();
         let menus = menus.map(|menu| (menu.id, menu.name)).collect();
-        Uses::of(self.storage, self.host, access, (Kind::Media, pictures), menus).await
+        let mut uses = Uses::of(self.storage, self.host, access, (Kind::Media, pictures), menus).await?;
+        if is_in_design(self.storage, pictures).await? {
+            uses.design.push(CSS.into());
+        }
+        Ok(uses)
     }
 
     /// Where the original is, and what to call it when it's saved. `earlier` is the one of an earlier file.

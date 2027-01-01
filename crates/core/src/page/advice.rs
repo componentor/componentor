@@ -8,8 +8,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value as Json, json};
 
-use super::{BlockId, Element, Lacks, NamedStyle, Page, element, motion, style};
-use crate::design::Design;
+use super::style::{Fill, Shade};
+use super::{BlockId, Element, Lacks, NamedStyle, Page, element, folding, motion, style};
+use crate::css;
+use crate::design::{Color, Design};
 
 /// The most texts that a page should have different sizes of.
 const MOST_SIZES: usize = 5;
@@ -26,7 +28,7 @@ const PHONE: f64 = 320.0;
 pub struct Advice {
     /// The element that it's about. None for the page.
     pub element: Option<BlockId>,
-    /// What it's about, in one word: `name`, `description`, `words`, `title`, `headings`, `empty`, `contrast`, `sizes` or `width`.
+    /// What it's about, in one word: `name`, `description`, `words`, `title`, `headings`, `empty`, `contrast`, `sizes`, `width` or `motion`.
     pub about: &'static str,
     /// What to do about it.
     pub says: String,
@@ -65,11 +67,22 @@ impl Page {
             design,
             all: &mut all,
             sizes: BTreeSet::new(),
+            pictures: BTreeSet::new(),
         };
         for element in &self.root {
             looking.at(element, &Around::default());
         }
         let sizes = looking.sizes.len();
+        for element in self.elements() {
+            let moves = element.css().filter(|_| element.is_known()).is_some_and(|text| {
+                css::read(text, style::place_of(&element.ty, "k"), &|_| None).is_ok_and(|sheet| sheet.moves_for_all)
+            });
+            if moves {
+                let says = "this CSS moves something for everybody. Put that in \
+                            `@media (prefers-reduced-motion: no-preference) { … }`, so that nobody who has asked for less motion gets it";
+                all.push(advice(element, "motion", says.into()));
+            }
+        }
         if sizes > MOST_SIZES {
             all.push(Advice {
                 element: None,
@@ -85,11 +98,24 @@ impl Page {
         // The title of the entry is shown above a page that has none of its own.
         let mut before = u64::from(!self.has_title());
         let mut titles = 0;
-        for element in self
+        // The parts of an accordion have headings too, and it says which level they are.
+        let accordions = self
             .elements()
-            .filter(|one| one.is_known() && one.ty == element::HEADING)
-        {
-            let level = element.props.get("level").and_then(Json::as_u64).unwrap_or(2);
+            .filter(|one| one.is_known() && one.ty == element::ACCORDION);
+        let folded: BTreeMap<_, _> = accordions
+            .flat_map(|accordion| {
+                let level = folding::level(&accordion.props);
+                accordion.children().map(move |part| (part.id, level))
+            })
+            .collect();
+        for element in self.elements().filter(|one| one.is_known()) {
+            let level = match folded.get(&element.id) {
+                Some(level) => *level,
+                None if element.ty == element::HEADING => {
+                    element.props.get("level").and_then(Json::as_u64).unwrap_or(2)
+                }
+                None => continue,
+            };
             titles += usize::from(level == 1);
             if titles > 1 && level == 1 {
                 let says = "a page has one heading of level 1, its title. Make this level 2".into();
@@ -121,10 +147,111 @@ struct Around {
     widths: [Colors; 3],
 }
 
+/// Something behind a text.
+#[derive(Debug, Clone, PartialEq)]
+enum Surface {
+    Color(String),
+    Fill(Fill),
+    /// A picture or a video of the element, of which so much is seen, from 0 to 1. Nobody knows its colors here.
+    Picture(BlockId, f64),
+}
+
+/// The most colors to count with of what is behind a text.
+const MOST_COLORS: usize = 32;
+
+impl Colors {
+    /// The colors that the surfaces can have together somewhere, in light or in dark.
+    fn grounds(&self, design: &Design, is_dark: bool) -> Vec<Color> {
+        let mut grounds: Vec<Color> = Vec::new();
+        let over = |grounds: &[Color], colors: &[(Color, f64)]| -> Vec<Color> {
+            let mixed = grounds.iter().flat_map(|ground| {
+                colors
+                    .iter()
+                    .filter_map(|(color, part)| ground.with_over(*color, *part))
+            });
+            let mut mixed: Vec<Color> = mixed.collect();
+            mixed.sort_by_key(|color| color.lightness());
+            mixed.dedup();
+            // The lightest and the darkest are always among those that stay.
+            let last = mixed.len().saturating_sub(1);
+            if last < MOST_COLORS {
+                return mixed;
+            }
+            (0..MOST_COLORS)
+                .map(|index| mixed[index * last / (MOST_COLORS - 1)])
+                .collect()
+        };
+        for surface in &self.behind {
+            match surface {
+                Surface::Color(name) => {
+                    let Some(color) = design.color(name, is_dark) else {
+                        continue;
+                    };
+                    grounds = if color.is_opaque() || grounds.is_empty() {
+                        vec![color]
+                    } else {
+                        over(&grounds, &[(color, 1.0)])
+                    };
+                }
+                Surface::Fill(fill) => {
+                    for shades in fill.layers() {
+                        // What is seen through has the color of what is on the other side of it.
+                        let color = |shade: &Shade| match shade.color.as_str() {
+                            "transparent" => Some((None, 0.0)),
+                            name => Some((Some(design.color(name, is_dark)?), shade.part / 100.0)),
+                        };
+                        let stops: Option<Vec<_>> = shades.into_iter().map(color).collect();
+                        let Some(stops) = stops else { continue };
+                        let mut colors = Vec::new();
+                        if stops.iter().any(|(color, _)| color.is_none()) {
+                            colors.push((Color::BLACK, 0.0));
+                        }
+                        for (index, (color, part)) in stops.iter().enumerate() {
+                            let next = stops.get(index + 1).copied().unwrap_or((*color, *part));
+                            let (one, other) = (color.or(next.0), next.0.or(*color));
+                            let Some((one, other)) = one.zip(other) else { continue };
+                            // Between two colors there are others, and a text can be hard to read on one of those alone.
+                            for step in [0.0, 0.25, 0.5, 0.75] {
+                                let part = part.mul_add(1.0 - step, next.1 * step);
+                                colors.extend(one.with_over(other, step).map(|color| (color, part)));
+                            }
+                        }
+                        if !colors.is_empty() {
+                            grounds = over(&grounds, &colors);
+                        }
+                    }
+                }
+                Surface::Picture(_, part) => {
+                    let ends = [Color::BLACK, Color::WHITE].map(|color| (color, *part));
+                    grounds = over(&grounds, &ends);
+                }
+            }
+        }
+        grounds
+    }
+
+    /// The element whose picture is behind it.
+    fn picture(&self) -> Option<BlockId> {
+        self.behind.iter().rev().find_map(|surface| match surface {
+            Surface::Picture(id, _) => Some(*id),
+            _ => None,
+        })
+    }
+
+    /// What it's on, in words.
+    fn in_words(&self) -> &str {
+        match self.behind.last() {
+            Some(Surface::Color(name)) => name,
+            _ => "a gradient",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 struct Colors {
     text: String,
-    behind: String,
+    /// What is behind it, from the lowest to the one on top.
+    behind: Vec<Surface>,
     scheme: Option<String>,
     /// How much of the color of the text comes over what is behind it, when somebody points at it.
     tint: f64,
@@ -134,7 +261,7 @@ impl Default for Colors {
     fn default() -> Self {
         Self {
             text: "color.text".into(),
-            behind: "color.page".into(),
+            behind: vec![Surface::Color("color.page".into())],
             scheme: None,
             tint: 0.0,
         }
@@ -145,7 +272,7 @@ impl Default for Colors {
 fn looks<'a>(design: &'a Design, element: &'a Element) -> [BTreeMap<&'a str, &'a Json>; 3] {
     let named = element.named().and_then(|name| design.styles().get(name));
     let mut look = BTreeMap::new();
-    style::WIDTHS.map(|(width, _)| {
+    style::WIDTHS.map(|width| {
         for style in named.map(NamedStyle::style).into_iter().chain([&element.style]) {
             let says = style.get(width).and_then(Json::as_object);
             look.extend(
@@ -162,6 +289,8 @@ struct Looking<'a> {
     design: &'a Design,
     all: &'a mut Vec<Advice>,
     sizes: BTreeSet<String>,
+    /// The elements with a picture behind a text that somebody has to look at, which is said once for each.
+    pictures: BTreeSet<BlockId>,
 }
 
 impl Looking<'_> {
@@ -183,12 +312,12 @@ impl Looking<'_> {
             let text = |name: &str| look.get(name).and_then(|value| value.as_str());
             if element.ty == "core/button" && element.props.get("look").is_none_or(|look| look == "main") {
                 colors.text = "color.on-accent".into();
-                colors.behind = "color.accent".into();
+                colors.behind = vec![Surface::Color("color.accent".into())];
             }
             if let Some(scheme) = text("scheme") {
                 colors.scheme = Some(scheme.to_owned());
                 colors.text = "color.text".into();
-                colors.behind = "color.page".into();
+                colors.behind = vec![Surface::Color("color.page".into())];
             }
             if let Some(strength) = tint {
                 colors.tint = (strength * motion::TINT).min(1.0);
@@ -197,8 +326,18 @@ impl Looking<'_> {
                 color.clone_into(&mut colors.text);
             }
             if let Some(behind) = text("background").filter(|behind| *behind != "transparent") {
-                behind.clone_into(&mut colors.behind);
+                colors.behind.push(Surface::Color(behind.to_owned()));
             }
+            let fill = |name: &str| text(name).and_then(Fill::read).map(Surface::Fill);
+            colors.behind.extend(fill("gradient"));
+            let has_picture = ["backPicture", "backVideo"]
+                .iter()
+                .any(|name| text(name).is_some_and(|picture| picture != style::NOTHING));
+            if has_picture {
+                let part = look.get("backOpacity").and_then(|part| part.as_f64()).unwrap_or(100.0);
+                colors.behind.push(Surface::Picture(element.id, part / 100.0));
+            }
+            colors.behind.extend(fill("overlay"));
         }
         let says = element.plain().map(str::trim);
         if says == Some("")
@@ -243,16 +382,31 @@ impl Looking<'_> {
                 if colors.scheme.as_deref().is_some_and(|chosen| chosen != scheme) {
                     continue;
                 }
-                let color = |name: &str| self.design.color(name, is_dark);
-                let Some(contrast) = color(&colors.text)
-                    .zip(color(&colors.behind))
-                    .and_then(|(one, other)| one.contrast(other))
-                else {
+                let Some(text) = self.design.color(&colors.text, is_dark) else {
                     continue;
                 };
-                let pointed_at = color(&colors.text)
-                    .zip(color(&colors.behind))
-                    .and_then(|(text, behind)| text.contrast(behind.under(text, colors.tint)?));
+                let grounds = colors.grounds(self.design, is_dark);
+                let least = |tint: f64| {
+                    let all = grounds.iter().filter_map(|ground| {
+                        let seen = ground.with_over(text, 1.0)?;
+                        seen.contrast(ground.under(seen, tint)?)
+                    });
+                    all.min_by(f64::total_cmp)
+                };
+                let Some(contrast) = least(0.0) else { continue };
+                if let Some(id) = colors.picture().filter(|_| contrast < enough) {
+                    if self.pictures.insert(id) {
+                        let says = format!(
+                            "nobody can tell from here whether this can be read: there's a picture behind it. In {scheme} it can be as \
+                             little as {:.1}, and it should be {enough} or more. Look at it, or put a color on top of the picture with \
+                             `overlay`, such as `#000000/60%`",
+                            (contrast * 10.0).floor() / 10.0,
+                        );
+                        self.all.push(advice(element, "contrast", says));
+                    }
+                    return;
+                }
+                let pointed_at = least(colors.tint);
                 if contrast >= enough
                     && let Some(contrast) = pointed_at.filter(|contrast| *contrast < enough)
                 {
@@ -266,11 +420,16 @@ impl Looking<'_> {
                 }
                 if contrast < enough {
                     let says = format!(
-                        "the text is {} on {}. In {scheme} that is a contrast of {:.1}, and it should be {enough} or more",
+                        "the text is {} on {}. In {scheme} that is a contrast of {:.1}{}, and it should be {enough} or more",
                         colors.text,
-                        colors.behind,
+                        colors.in_words(),
                         // Never rounded up to what would be enough.
                         (contrast * 10.0).floor() / 10.0,
+                        if colors.in_words() == "a gradient" {
+                            " in places"
+                        } else {
+                            ""
+                        },
                     );
                     self.all.push(advice(element, "contrast", says));
                     return;
@@ -361,6 +520,14 @@ mod tests {
                 r#"<container style="width: 700px" style.phone="width: 280px"><paragraph>Hi</paragraph></container>"#,
                 &[],
             ),
+            (
+                r#"<paragraph css="animation: up 2s infinite; @keyframes up { to { rotate: 9deg; } }">Hi</paragraph>"#,
+                &["motion"],
+            ),
+            (
+                r#"<paragraph css="@media (prefers-reduced-motion: no-preference) { animation: up 2s; } @keyframes up { to { rotate: 9deg; } }">Hi</paragraph>"#,
+                &[],
+            ),
         ] {
             assert_eq!(about(text), says, "{text}");
         }
@@ -369,6 +536,54 @@ mod tests {
             .map(|size| format!("<paragraph style=\"fontSize: size.{size}\">Hi</paragraph>"))
             .collect();
         assert_eq!(about(&sizes), ["sizes"]);
+    }
+
+    /// What a gradient or a picture does to the text on it, as far as anybody can know that here.
+    #[test]
+    fn what_is_behind_a_text_counts_with_all_of_its_layers() {
+        let on = |style: &str, text: &str| {
+            let text = format!(
+                r#"<section style="{style}"><paragraph style="color: {text}">Hi</paragraph><paragraph style="color: {text}">Ho</paragraph></section>"#
+            );
+            page(&text).advice(&Design::default())
+        };
+        let picture = "backPicture: 018f0000-0000-7000-8000-000000000001";
+        for (style, text, is_right) in [
+            ("gradient: linear(120deg, #0a0118, #1f0a38)", "#ffffff", true),
+            ("gradient: linear(120deg, #0a0118, #f0f0f0)", "#ffffff", false),
+            // Each end is far from the text, and the middle isn't.
+            ("gradient: linear(#000000, #ffffff)", "#777777", false),
+            // A soft glow on a dark color hardly changes it, and a strong one does.
+            (
+                "background: #0a0118; gradient: radial(#a040ff/20%, transparent)",
+                "#ffffff",
+                true,
+            ),
+            (
+                "background: #0a0118; gradient: radial(#ffe0f0/90%, transparent)",
+                "#ffffff",
+                false,
+            ),
+            ("background: #ffffff; gradient: #000000/90%", "#ffffff", true),
+            // The one on top hides what is under it.
+            ("gradient: #101010, linear(#ffffff, #eeeeee)", "#ffffff", true),
+        ] {
+            assert_eq!(on(style, text).is_empty(), is_right, "{style}");
+        }
+        assert_eq!(
+            on("gradient: linear(#ffffff, #eeeeee)", "#ffffff")[0].says,
+            "the text is #ffffff on a gradient. In light that is a contrast of 1.0 in places, and it should be 4.5 or more"
+        );
+        // Of a picture nobody knows. That is said once, and not at all when what is on top of it is enough for any picture.
+        let unknown = on(picture, "#ffffff");
+        assert_eq!(unknown.len(), 1);
+        assert!(unknown[0].says.starts_with("nobody can tell"), "{}", unknown[0].says);
+        assert_eq!(on(&format!("{picture}; overlay: #000000/80%"), "#ffffff"), []);
+        assert_eq!(
+            on(&format!("background: #000000; {picture}; backOpacity: 20"), "#ffffff"),
+            []
+        );
+        assert_eq!(on(&format!("{picture}; overlay: #000000/20%"), "#ffffff").len(), 1);
     }
 
     #[test]

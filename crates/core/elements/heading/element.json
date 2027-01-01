@@ -7,6 +7,6 @@
     { "name": "level", "type": "number", "min": 1, "max": 6, "required": true },
     { "name": "text", "type": "rich_text" }
   ],
-  "styles": ["typography", "margin", "place"],
+  "styles": ["typography", "margin", "size", "place"],
   "example": { "props": { "level": 2, "text": { "en": "Our bread", "nb": "Brødene våre" } } }
 }

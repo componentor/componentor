@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value as Json, json};
 
 use super::find::page_size;
-use super::{Content, Find, Host};
+use super::{Content, Host};
 use crate::access::{Access, Action, Caller, Subject, roles, users};
 use crate::content::{Post, PostStatus, Term, all_with_ids, post, post_type};
 use crate::ports::Storage;
@@ -98,7 +98,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         let limit = page_size(wanted.limit)?;
         let search = wanted.search.as_deref().unwrap_or_default().trim().to_lowercase();
         match wanted.to {
-            Target::Posts => self.entries_to_point_at(caller, wanted, &search).await,
+            Target::Posts => self.entries_to_point_at(caller, wanted, &search, limit).await,
             Target::Terms => self.terms_to_point_at(wanted, &search, limit).await,
             Target::Users => {
                 let mut people = self.known_people(&access).await?;
@@ -176,29 +176,25 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         caller: &Caller,
         wanted: &Wanted,
         search: &str,
+        limit: usize,
     ) -> Result<(Vec<Pointed>, bool)> {
+        let mut types = post_type::list(self.storage).await?;
+        types.retain(|ty| match wanted.only.is_empty() {
+            true => !ty.hidden,
+            false => wanted.only.contains(&ty.name),
+        });
+        let names: Vec<&str> = types.iter().map(|ty| ty.name.as_str()).collect();
+        let language = wanted.language.as_ref();
+        let mut choices = self.choices(caller, &names, language, search, limit).await?;
         let (mut found, mut more) = (Vec::new(), false);
-        for ty in post_type::list(self.storage).await? {
-            let is_wanted = if wanted.only.is_empty() {
-                !ty.hidden
-            } else {
-                wanted.only.contains(&ty.name)
-            };
-            if !is_wanted {
+        for name in names {
+            let Some(mut list) = choices.remove(name) else {
                 continue;
-            }
-            let find = Find {
-                post_type: ty.name,
-                language: wanted.language.clone(),
-                search: Some(search.to_owned()).filter(|search| !search.is_empty()),
-                limit: wanted.limit,
-                ..Find::default()
             };
-            let list = self.list(caller, &find).await?;
-            more |= list.next.is_some();
-            let mut entries = list.entries;
-            entries.sort_by_key(|entry| (entry.post.status != PostStatus::Publish, entry.title.to_lowercase()));
-            found.extend(entries.into_iter().map(|entry| Pointed::Entry {
+            more |= list.more;
+            list.entries
+                .sort_by_key(|entry| (entry.post.status != PostStatus::Publish, entry.title.to_lowercase()));
+            found.extend(list.entries.into_iter().map(|entry| Pointed::Entry {
                 post: Box::new(entry.post),
                 title: entry.title,
                 slug: entry.slug,

@@ -4,9 +4,12 @@
 /** From the widest. */
 const WIDTHS = ['base', 'tablet', 'phone'];
 
-/** What somebody has chosen for how an element itself looks. Whether it's seen at all isn't a look. */
+/** What a named style can't have: pictures belong to the page that they're on, and so do icons of the site's own. */
+const isOnlyHere = (name, value) => ['hidden', 'backPicture', 'backVideo'].includes(name) || (name === 'bullet' && /^[\da-f-]{36}$/i.test(value));
+
+/** What somebody has chosen for how an element itself looks, and a named style can have. Whether it's seen at all isn't a look. */
 export const ownLook = (style = {}) => Object.fromEntries(WIDTHS.map((width) => {
-  const { hidden, ...look } = style[width] ?? {};
+  const look = Object.fromEntries(Object.entries(style[width] ?? {}).filter(([name, value]) => !isOnlyHere(name, value)));
   return [width, look];
 }).filter(([, look]) => Object.keys(look).length));
 

@@ -217,13 +217,13 @@ pub(super) fn search_for(typed: &str) -> Result<Option<String>> {
 }
 
 /// Which entries belong in a list.
-struct Of<'a> {
+pub(super) struct Of<'a> {
     /// The types of them.
-    types: BTreeSet<&'a str>,
+    pub(super) types: BTreeSet<&'a str>,
     /// The rest of what was asked for.
-    find: &'a Find,
+    pub(super) find: &'a Find,
     /// Only those that the caller may see the history of.
-    with_history: bool,
+    pub(super) with_history: bool,
 }
 
 impl<'a> Of<'a> {
@@ -656,7 +656,7 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
 }
 
 /// The rows of `posts` that can be in the list. [`Content::found`] has the last word.
-fn posts_query(access: &Access, of: &Of<'_>, search: Option<&str>) -> Query {
+pub(super) fn posts_query(access: &Access, of: &Of<'_>, search: Option<&str>) -> Query {
     let find = of.find;
     let of_types = |types: &[&str]| Filter::In {
         target: Target::Column("type".into()),

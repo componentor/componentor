@@ -257,6 +257,8 @@ async fn there_are_no_tools_for_what_ai_must_not_do(app: Application) {
             "choose_front_page",
             "get_icons",
             "save_icon_set",
+            "change_site_css",
+            "add_font",
             "change_search_engines",
         ]
     );

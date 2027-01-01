@@ -245,7 +245,7 @@
     *Alternative:* letting the AI send any HTML. The result can't be edited properly in the panel. The text form of Decision 10b looks like HTML, but has only the site's own elements.
 38. **Keeping AI from making broken or ugly pages:**
     - **Broken is refused.** Every action is checked. The error says what is allowed, so the AI can correct itself, as MCP recommends (verified, version 2026-07-28).
-    - **Good building blocks:** ready-made sections, tokens and named styles. AI tools get only tokens, not free values, unless the site owner allows more.
+    - **Good building blocks:** ready-made sections, tokens and named styles. AI tools get only tokens, not free values, unless the site owner allows more. *Since 0.10.0* lengths can be exact for them too, and colors still can't: see [step 7](#step-7-what-a-company-site-looks-like).
     - **A design check** looks for overflow, low contrast, too many text sizes, uneven spacing, missing image texts and tiny buttons, at all three widths. Problems go back to the AI first.
     - Rules catch what is broken, not what is dull. Taste still needs a person.
     - Text on a page is never an instruction (0004, Decision 14).
@@ -322,7 +322,7 @@
 
 ## Not in the first version
 
-44. **Later:** live co-editing in the same text, popups, mega menus, a timeline for motion, extra breakpoints, formulas, showing elements by visitor or time, A/B tests, making new elements without code, and import from design programs. Writing a page as code is in the first version (Decision 10b).
+44. **Later:** live co-editing in the same text, popups, mega menus, a timeline for motion, more breakpoints than two, formulas, showing elements by visitor or time, A/B tests, making new elements without code, and import from design programs. Writing a page as code is in the first version (Decision 10b).
 
 ---
 
@@ -480,6 +480,7 @@ A page is built by dragging, in the panel, in the tree, and as text beside the p
 - **A text that is too long is never split by itself.** *Why:* nobody asked for two elements. It stays as it is and says how long it may be.
 - **The tools and the pluses lie on nothing.** The tools take the first free place around the element, and stay there while it's free. When there's none, and always on a phone, they are a strip at the bottom. A plus that has no free place isn't shown, and then "Add after" is in the tools.
 - **The second press of a double one is for the same element as the first.** The tools come at the first press, so they and the pluses are never drawn where somebody has just pressed, and the page doesn't scroll then. When the strip would be there, it's at the top of the window instead. No time decides this: the place counts until the next press, a key, or a choice in the tree or the panel. It's the same with a finger, with more room around it. *Why:* the second press could land on "Move up" or "Remove". **Chosen while building, and not seen by the founder yet.**
+- **What somebody presses stays where it is until they let go.** The tools at an element aren't placed again in the middle of a press, and where the design of the site is changed, a color that somebody else adds comes into the list afterwards. In the writing editor, a notice above the text comes or goes afterwards too, and what the person looks at doesn't move with it. The list of pages under the field for a link goes afterwards in the same way. Nobody waits for more than their own finger. *Why:* when the page or the list moved, the press was for the button that came there, or for none. **Chosen while building, and not yet seen by the founder.**
 - **Everything works without a pointer.** Enter on "Move" lifts the element, the arrows carry it and say where it would land, Enter lets it go, and Escape leaves it. The focus is at the same button after that, and at "Move" of the next element after deleting.
 - **Signed out:** a button opens the sign-in in a new tab, and the page goes on by itself. If somebody else signs in, nothing is saved as theirs.
 - **The browser of whoever writes gets the names of those who have changed this page,** and no longer of everybody on the site.
@@ -681,7 +682,7 @@ Being built, for version 0.5.0. **Chosen while building, and not seen by the fou
 
 ### Step 7: motion
 
-Built for version 0.8.0 (Decision 36). The rest of step 7, custom code, isn't. **Chosen while building, and not yet seen by the founder.**
+Built for version 0.10.0 (Decision 36). Of the rest of step 7, custom code, the CSS and the fonts came with 0.10.0, as told below. **Chosen while building, and not yet seen by the founder.**
 
 #### What there is
 
@@ -714,7 +715,7 @@ Built for version 0.8.0 (Decision 36). The rest of step 7, custom code, isn't. *
 
 #### What differs, and what isn't there
 
-- **The slow background is a slow picture.** A section can't have a picture as its background yet, so there's nothing else to move. It should come with that.
+- **The slow background is a slow picture.** A section couldn't have a picture as its background then. It can now, and that can be slow too: see below.
 - **The progress line stands on the page itself,** never inside a section, a grid or a template's part of one. A description of an element can say so (`"alone": true`). *Why:* the line is about the whole window. The first try by hand put it in a cell of a grid.
 - **The progress line needs a browser with scroll timelines.** They are new (Decision 43), and the Firefox of our tests has none. There the page is shown without the line. A script for it would run at every scroll, for something nice to have.
 - **A slide from a side goes no further than the margin of the page,** so nothing ever makes the page wider.
@@ -727,6 +728,176 @@ Built for version 0.8.0 (Decision 36). The rest of step 7, custom code, isn't. *
 #### Beside the version before
 
 - **0.7.0 keeps what it doesn't know** in a style, in the design and among the elements, and shows pages without motion for those seconds or after going back. Nothing is lost when it writes in the same page. A test with the released 0.7.0 holds that. There's no migration.
+
+### Step 7: what a company site looks like
+
+Backgrounds, frames, numbers that count and slides that turn, so that a site that somebody has already can be made again here and look the same. **Chosen while building, and not yet seen by the founder.** The founder has decided one thing: the pause button of a carousel is there from the start, and can be turned off.
+
+#### What there is
+
+| What | Where | How it's made |
+|---|---|---|
+| Gradients, straight and round, in up to 6 layers with up to 8 colors each | sections, containers, buttons, and everything with a background | `gradient` in the style, and one line of CSS |
+| A picture behind, whole or as a pattern | sections and containers | a real `<img>`, or `background` for a pattern |
+| A color or gradient on top of it | the same | `overlay` |
+| A video behind, from a second to a second | the same | the site's own as `<video>`, others in a frame that waits for a press |
+| A radius for each corner, a frame with a gap, capitals, opacity, icons as points | what has a border, a text or a list | CSS |
+| A width of its own, and out to the edge of the window | pictures | CSS |
+| From above | everything that can come into view | as the other motions |
+| **Counter** and **Carousel** | two new elements | CSS, and a script each |
+| **Accordion** | an element, and one for each part of it | `<details>` and CSS |
+| Exact values | wherever there are steps | the length as it was written |
+| Where a tablet and a phone begin | the design of the site | the `@media` of everything |
+
+- **All of it but the new elements is in the style of an element.** *Why:* every version keeps what it doesn't know there, and refuses a setting that it doesn't know. It's also what undo, copying a look, named styles, widths, the text form, the API and AI tools work with already, so none of them needed anything of its own.
+- **An AI asks for what only a few elements have.** The tools in front of it in every conversation name the usual settings, and `list_elements` has the rest: everything about slides, accordions, counters, lists of entries and menus, and what is behind a section. *Why:* those tools would have been 6,500 characters longer for everybody. They are 52,900 now, with CSS and fonts.
+- **The panel shows few things first.** How a pattern repeats is asked when it's a pattern, and from which second when there's a video. Exact places, single corners and the like are behind "More", which is open when something in it has been chosen.
+
+#### Backgrounds
+
+- **A gradient is written as `linear(120deg, #e8662a, color.accent/40% 80%)`** and `radial(60% 40% at 50% 0%, …)`, read into its parts, and written again as CSS from those. Nothing that somebody wrote gets into the page as it was. What is copied from CSS with the longer names is read too. The panel has fields for the two that most people want, "from one color to another" and "a soft glow", and a field for the text of any other.
+- **A picture that fills the place is an `<img>`.** *Why not CSS:* a browser finds it early, takes a copy that fits the window, waits with one that is far down, and gets none that this width doesn't show. The first one on the page is fetched before others. A pattern is in the CSS, because nothing else repeats it.
+- **From below:** the color, the gradient, the picture, the video, what is on top of those, and the words.
+- **The slow picture from step 7** works for one behind a section too.
+- **A named style can't have a picture, a video or an icon of the site's own.** They belong to a page, and a style goes along to other sites.
+
+#### Videos behind
+
+- **One from another website is fetched when a visitor presses "Show the video", and not before.** Until then nobody but the site itself is asked for anything, as with the element Video, and the picture is seen. *What it costs:* it doesn't play by itself, as such a background does elsewhere. That needs a video of the site's own.
+- **One of the site's own belongs to a picture in the library,** which is what is seen until it plays. So there's always such a picture, the library needs no second kind of thing, and the trash, the 30 days, the backup and the space count both together. The builder makes the picture from the beginning of the video. *Why not a record of its own:* 0.8.0 can't read a list with a file of a kind that it doesn't know, and its library would have been empty after going back.
+- **MP4 with H.264, AV1 or VP9,** 50 MB at most (`VIDEO_MAX_MEGABYTES`). It isn't made smaller, because a program that does that is larger than ours. HEVC is refused with the way to mend it, since some browsers can't play it. What a file says besides picture and sound is overwritten with zeros: the place, the names, and tracks with data that some cameras write.
+- **It's silent, starts when it's seen, stops when it isn't, and never plays for whoever wants less motion.** A button stops it. That button can't be turned off, since the founder's decision was about the carousel.
+
+#### Pictures and details
+
+- **Out to the edge** takes the half of the section that it's in, in a grid with two columns, and is cut to the height of what is beside it. On a phone it's as wide as the window. Where a tablet has one column, somebody chooses "Stays in its place" for that width. *Not solved:* it doesn't follow a grid whose columns aren't halves.
+- **What hangs over the edge of a section is seen,** down over the next one or up over the one before, also when that has a picture behind. *Not solved:* what hangs down over a section that has a picture or a video itself is under that.
+- **A frame is an outline,** so it takes no room by itself. A margin as large as the frame is added on the sides where nobody has chosen one.
+- **More colors and corners of one's own** are tokens as before, and the design has a field to add them now.
+- **A drawing had a light square behind it on dark sections.** It was a rule from the first pictures, for black drawings on a dark page. It's gone. A black drawing on a dark page is hard to see now, and the site can choose what is behind it.
+
+#### Counter
+
+- **The number on the page is the final one, always.** The script draws the counting over it, as generated content that nobody hears, and the width of the final number is kept. So search engines, screen readers, a print and a browser without scripts have the right number, and nothing jumps.
+- **It's written as the language of the page writes numbers,** by the core, with a table of its own. The browser would have to be asked otherwise, and the server has none.
+- **Four seconds at most,** so nothing goes on for longer than five.
+
+#### Carousel
+
+- **Everything inside is a slide.** It's a flex row that can be scrolled, and the script takes over from there. So without scripts nothing is lost.
+- **Each slide says by itself where it is,** as a number of places from its own. Nothing is measured but the width of one slide while somebody drags. Copies are made only for an endless one, only as many as are needed, and they are `inert`.
+- **It turns by itself only when it's seen, not pointed at, not used with the keyboard, not held and not stopped,** and the page is in front. These are reasons that come and go, and the clock runs when there's none. After a dot or an arrow it's stopped until somebody presses the button, and after a drag it goes on.
+- **The pause button is there from the start when it turns by itself, and can be turned off,** which the founder decided. The panel says what that costs: WCAG 2.2.2 asks for such a button.
+- **With less motion** it never turns by itself, and a press changes slides at once.
+- **On the canvas it's the row without the script.**
+
+#### Accordion
+
+- **It's what every browser has for this,** `<details>` and `<summary>`, with a real heading in it. So it works without a script, with the keyboard and for screen readers, and the search of the browser opens the part with what it found. "One at a time" is the `name` of those.
+- **Two elements,** because each part can have anything in it. The level of the headings, the icon and how it opens are said once, for all of them. The advice on headings counts them.
+- **Where somebody builds, every part is open,** and can't be closed. A key or a press there belongs to the text.
+- **The ready section "Questions" is as it was,** and "Questions that open" is a new one beside it.
+
+#### Exact values
+
+- **A length of one's own was there already** behind the steps of the design. Now line heights and weights have steps too, with one's own behind them, and a line can be as high as `24px` as well as `1.45`. A picture can have a height, for logos in a row. All of it is in the same place in the style as the steps are, so there's one way to store a look.
+- **A heading and a text can have a width of their own,** as a container could before. Where a line breaks depends on it.
+- **An AI tool can write an exact length,** which it couldn't before (Decision 38). *Why:* somebody who asks it to make a page look like another one needs 61 px, not the nearest step. It's told to use steps otherwise. **Colors still have to be those of the design,** because they are for light and dark.
+
+#### Where a tablet and a phone begin
+
+- **Two numbers in the design,** `screen.tablet` and `screen.phone`: a window is that *below* them. They are 1024 and 768 from the start, as before, and nothing changes for a site that has said nothing. A site that counts 1024 pixels itself as a tablet says 1025.
+- **One source.** The styles, the CSS of our own elements and of plugins, the menu, pictures behind and beside, which file of a picture is fetched, the room under a header, the widths of the canvas and what the API says of them all ask the same place. In the CSS of an element, `1024px` and `768px` in a `@media` stand for the two, and are changed when the page is written. *Why not variables:* CSS has none in `@media`.
+- **There are still two.** More of them would make every choice in the panel a longer one. Whoever needs a third writes it in CSS.
+- **0.8.0 keeps the numbers** and changes at 1024 and 768 while it runs.
+
+#### What a page pays
+
+A page that uses none of them gets no byte of them, and a test holds each to a limit. Measured beside 0.8.0, three plain pages are 51 bytes smaller, because the rule for drawings is gone. This is what the first one on a page adds, in bytes before the page is packed for its way, beside the same page without it. Pictures and videos themselves aren't counted.
+
+| | Bytes |
+|---|---|
+| A gradient | 86 |
+| A frame | 188 |
+| Icons as the points of a list | 490 |
+| A picture behind | 884 |
+| A picture out to the edge | 968 |
+| A number that counts | 1,458 |
+| An accordion with one part | 1,919 |
+| A video from another website behind | 4,309 |
+| A carousel that turns by itself | 9,698 |
+
+#### Advice
+
+- **Contrast is counted for every color of a gradient,** the worst one counts, and what is half seen through is counted on top of what is under it. With a picture or a video that nothing hides, the advice says that it can't know, and nothing about contrast.
+
+#### Beside the version before
+
+- **0.8.0 keeps all of it** and shows the pages without: the colors under a picture, no counter, and the slides under each other. Nothing is lost when it writes in the same page. When it gives a picture another file, the video of the picture is gone, and the picture stays.
+- **There's no migration.** A picture has its video in `fields`, which earlier versions keep and never look at.
+
+#### What isn't there
+
+- **A header that becomes less see-through while somebody scrolls,** and gradients in words.
+- **A contact form and a map** are asked for apart.
+### Step 7: CSS and fonts of one's own
+
+Built for version 0.10.0 (Decisions 40 and 42). Custom HTML, embed code and scripts aren't. **Chosen while building, and not yet seen by the founder.**
+
+#### CSS
+
+| For | Where it's kept | What it can reach | At most |
+|---|---|---|---|
+| One element | the word `css` in its style | itself and what is in it | 16 KB |
+| One page or template | the element `core/css`, right on the page | the page that it's on | 64 KB |
+| The whole site | `css` in the design | every page | 128 KB |
+
+- **It's kept where the rest of the look is kept.** So drafts, undo, versions, publishing, the text form, templates, copying, translations and backups have it without anything of their own. In the text form it's `css="…"` on an element, and `<css>…</css>` for the page.
+- **`cssparser` reads it,** version 0.38, the parser of Firefox (MPL-2.0, as is its own `dtoa-short`; our licence stays as it is). *Why not `lightningcss`:* it knows each property and value by name, so what is newer than it is would be lost or refused, and it's several times larger, in the browser too. We need to know where things are, not what they mean.
+- **What a page gets is written again from what was read,** never a piece of the text. So nothing can mean one thing to us and another to a browser. Brackets, strings and `</` can't end anything that they're in.
+- **The text is stored as it was written, and read again each time a page is made.** So a rule here that becomes stricter also counts for what is stored. What can't be read then isn't on the page, and the text isn't lost.
+- **CSS of an element can't leave it.** Each selector is followed step by step from the element. `:has`, `:is`, nesting, media and container queries, `@supports` and `@keyframes` work. The names of animations get the name of the element. What would reach a neighbour, a parent or the page, such as `& + p` and `body:has(&)`, is refused and says why. `body { … }` by itself means one inside the element, and there's none.
+- **Nobody else is asked for anything.** No `@import` and no `@font-face`, and `url()` takes a picture of the site (`picture:` and its id), a file under `/media/` or a `#part` of the page. That also ends the known way to read a page with CSS: a selector that matches a value can't tell anybody. A custom property can't carry an address either, and the policy of the page still allows only the site itself.
+- **A picture is known by its id,** so it survives another address, another site and a new file. It counts as used: the library says where, and in a backup it comes along. One that is gone leaves nothing there.
+- **It lies over everything else of the site,** in layers of its own: first that of the site, then of the page, then of the element. So nobody needs `!important` to win over our own CSS.
+- **`class` gives an element names of one's own.** Anybody who can edit may do that, because a name does nothing by itself. Ours begin with letters that are kept for us.
+- **What is wrong is told in plain words, with the line and the character,** in English and Norwegian, from the core: in the builder, in the API and to AI tools.
+- **What moves for everybody is a hint, not a refusal:** CSS that moves something without asking for `prefers-reduced-motion`.
+
+#### Who may
+
+- **`write_css` for elements and pages, `change_site_css` for the whole site, `add_font` and `delete_font`.** All four take the right to change the theme, which administrators have. The core checks each, whoever asks.
+- **Somebody without it can still edit a page that has CSS:** move, copy and delete it, and bring back an earlier version of the same page. What is refused is CSS that the page has never had. In the builder, CSS in something that is pasted is left out, and that is said.
+- **An AI tool needs a permission of its own, "Write CSS",** which is off, and which only an administrator can give. For the whole site it must also be allowed to publish, on a site where AI tools may, because the design has no draft. It can bring a font with the right to send files, and never delete one.
+
+#### Fonts
+
+- **WOFF2, WOFF, TTF and OTF come in, and WOFF2 goes out.** A file is read with `read-fonts` and written anew with only the tables that a browser needs, so nothing of what somebody sent is served as it was. Collections, Type 1 and what is broken are refused, each with its own words. At most 10 MB a file, 40 files in a family, 20 families and 100 MB in all.
+- **What the file says counts:** the family, how bold, italic, and the axes of a variable one. Files of one family come together, and one for the same words takes the place of the one before, unless that has other letters.
+- **Each family is a token, `font.` and its short name.** So it can be chosen wherever a font is chosen, it's a variable in CSS, and its real name works there too.
+- **No jump when it arrives.** Each family has a stand-in, made of a font that visitors have, with the measures of the real one (`size-adjust`, `ascent-override` and the others), and `font-display: swap`. The file of the text is asked for at the beginning of the page, and that of headings where there are any.
+- **A page only says what it needs:** the rules of the families that its design, its elements and its CSS name.
+- **The address has the fingerprint of the file,** `/fonts/{key}/{hash}.woff2`, and is kept for a year.
+- **They are part of the design,** and their files lie with those of the pictures. So a backup has both, going back to an earlier version keeps both, and a file that no design has is cleaned up after a day. A font is on the site as soon as it's brought: nothing looks different before somebody chooses it.
+- **Deleting one says first where it's used,** and those places get the usual font.
+
+#### Where somebody builds
+
+- **One place to write in, beside the page,** with "What is chosen", "This page" and "The whole site". It's the field of the code view, with its line numbers, colors and keys. No new dependency. It offers the properties that the browser knows, and the site's tokens and fonts as variables.
+- **Half-written CSS waits, for each of the three by itself,** as half-written code does. The page stays as it was, and "Saved" isn't said.
+- **The CSS of the site is tried out like the rest of the design,** and is on the site when somebody says so. Undo there goes through what was written there, and never touches the page.
+- **The site's CSS comes to the frame as a message,** and isn't in the page of the frame. *Why:* it would have stayed there after somebody took it away.
+- **Our own outlines and tools stay where they are, whatever is written about them.** They are in a shadow root of their own at the top, with every property set again. An administrator can still write a page that nobody can see, or draw something over all of it. The frame reaches nothing around it, so the tree, the panel and the CSS are there to mend that.
+
+#### What differs, and what isn't there
+
+- **The design has no versions yet,** so the CSS of the site has only undo, and the toast that takes the last change back.
+- **Not built:** fewer letters in a font than its file has, fonts from a supplier's address in the builder, CSS for one width only as a field (a media query does it), and a check of whether a browser knows a property.
+
+#### Beside the version before
+
+- **0.8.0 keeps `css`, `class`, `core/css` and the fonts,** and shows the page without them for those seconds or after going back. Nothing is lost when it writes in the same page or design.
+- **There's one migration,** a column for the permission of AI tools, which is off unless somebody says otherwise.
 
 ### What the next steps need to know
 

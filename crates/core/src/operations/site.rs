@@ -8,7 +8,7 @@ use super::{Content, Host};
 use crate::access::{Access, Action, Caller, PictureSubject, Subject, roles};
 use crate::content::{FieldGroup, Language, PostType, field_group, fields, language, post_type, template};
 use crate::ports::Storage;
-use crate::schema::{CONTENT, Field, Location};
+use crate::schema::{CONTENT, Field, Fields, Location};
 use crate::{Error, LanguageTag, Result};
 
 /// A content type, with what the caller may do with new entries of it.
@@ -100,11 +100,13 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         let access = self.access(caller).await?;
         access.check(Action::Find, &Subject::of_type("post"))?;
         let (mut types, mut templates) = (Vec::new(), None);
-        for ty in post_type::list(self.storage).await? {
+        let all = post_type::list(self.storage).await?;
+        let locations: Vec<_> = all.iter().map(|ty| Location::PostType(ty.name.clone())).collect();
+        for (ty, fields) in all.into_iter().zip(fields::of_each(self.storage, &locations).await?) {
             if ty.name == template::TYPE && access.check(Action::Edit, &Subject::of_type(template::TYPE)).is_ok() {
-                templates = Some(self.view_type(&access, ty).await?);
+                templates = Some(view_type(&access, ty, fields));
             } else if !ty.hidden {
-                types.push(self.view_type(&access, ty).await?);
+                types.push(view_type(&access, ty, fields));
             }
         }
         let may = |action| {
@@ -126,16 +128,6 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
                 .is_ok(),
             templates,
             types,
-        })
-    }
-
-    async fn view_type(&self, access: &Access, ty: PostType) -> Result<TypeView> {
-        let mut fields = fields::of(self.storage, &Location::PostType(ty.name.clone())).await?.0;
-        fields.retain(|field| field.name != CONTENT);
-        Ok(TypeView {
-            may_create: access.check(Action::Create, &Subject::of_type(&ty.name)).is_ok(),
-            fields,
-            ty,
         })
     }
 
@@ -171,6 +163,17 @@ impl<S: Storage, H: Host> Content<'_, S, H> {
         let ty = post_type::find(self.storage, &new.name).await?;
         // The roles have changed.
         let access = self.access(caller).await?;
-        self.view_type(&access, ty).await
+        let fields = fields::of(self.storage, &Location::PostType(ty.name.clone())).await?;
+        Ok(view_type(&access, ty, fields))
+    }
+}
+
+fn view_type(access: &Access, ty: PostType, fields: Fields) -> TypeView {
+    let mut fields = fields.0;
+    fields.retain(|field| field.name != CONTENT);
+    TypeView {
+        may_create: access.check(Action::Create, &Subject::of_type(&ty.name)).is_ok(),
+        fields,
+        ty,
     }
 }

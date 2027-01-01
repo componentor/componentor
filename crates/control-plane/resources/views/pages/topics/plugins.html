@@ -6,7 +6,7 @@
 {% block title %}Plugins with hooks and filters, in a sandbox | Componentor{% endblock %}
 {% block description %}Filters, checks and actions change what your site does. Each plugin runs in a program of its own and gets only what you approve.{% if not (facts and facts.has_plugins) %} Being built now.{% endif %}{% endblock %}
 {% set faq = [
-  ("Can I install a plugin today?", "Yes. Email and Forms come with the test version, and you can install one that you make yourself or that somebody gives you. There is no marketplace yet." if has_plugins else "No. Plugins aren’t in a version that you can download yet. What this page shows as being built works in development. The rest is planned, and says so."),
+  ("Can I install a plugin today?", "Yes. " ~ ("Email, Forms and a shop" if facts.has_shop else "Email and Forms") ~ " come with the test version, and you can install one that you make yourself or that somebody gives you. There is no marketplace yet." if has_plugins else "No. Plugins aren’t in a version that you can download yet. What this page shows as being built works in development. The rest is planned, and says so."),
   ("Can an AI tool install one?", "No. Installing, approving and updating take an administrator who confirms who they are. An AI tool will be able to suggest a plugin."),
   ("Is a plugin from a stranger safe, then?", "Safer, and not harmless. It can’t get past what you approved, but it can misuse what you did approve. So read the list before you say yes, and say no when a plugin asks for more than it should need."),
   ("What if a plugin breaks my site?", "A filter that fails is left out, and the visitor still gets the page. A plugin that keeps failing is paused, and you’re told why. The site can also be started without any plugins at all."),
@@ -88,7 +88,7 @@
 </section>
 
 <section class="topic wrap" id="marketplace">
-  <div class="words words-wide"><h2>What has to come before a marketplace</h2><p>We make our first plugins ourselves, with the same hooks as everyone else. Each one tests a part that others will need.{% if has_plugins %} Email and Forms are in the test version now. The other two are planned.{% endif %}</p></div>
+  <div class="words words-wide"><h2>What has to come before a marketplace</h2><p>We make our first plugins ourselves, with the same hooks as everyone else. Each one tests a part that others will need.{% if has_plugins %} {% if facts.has_shop %}Email, Forms and the shop are in the test version now. The shop takes orders that are paid by invoice, and cards can only be tried with Stripe’s test keys so far. The marketplace is planned.{% else %}Email and Forms are in the test version now. The other two are planned.{% endif %}{% endif %}</p></div>
   <ol class="road-ahead">
     {% for id, name, text in [("mail", "Email", "Tests the network, keys that a plugin can use and not read, and trying again."), ("form", "Forms", "Tests tables of its own, pages in the dashboard, and people’s data."), ("shop", "A shop", "Tests the rest, and is what the marketplace will run on."), ("plugins", "The marketplace", "Free and paid plugins, signed, and looked at before they get in. No date and no prices are set.")] %}<li class="in in-rise">{{ icon(id) }}<h3>{{ name }}</h3><p>{{ text }}</p></li>
     {% endfor %}

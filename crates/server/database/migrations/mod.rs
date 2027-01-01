@@ -63,5 +63,6 @@ componentor_migrations::sequence! {
             "2026_12_30_230000_create_package_times_table.rs",
             "2026_12_31_100000_add_api_to_connections.rs",
         ],
+        "0.10.0" => ["2026_12_31_120000_add_may_write_css_to_connections.rs"],
     }
 }

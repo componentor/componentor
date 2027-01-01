@@ -13,6 +13,7 @@ pub mod contact;
 pub mod emails;
 pub mod event_log;
 pub mod files;
+pub mod fonts;
 mod hidden;
 pub mod http;
 pub mod icons;

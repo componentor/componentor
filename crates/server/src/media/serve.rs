@@ -40,6 +40,9 @@ pub async fn visit(request: &Request, key: &str, name: &str) -> laravel::Result<
     let has_it = request
         .header("if-none-match")
         .is_some_and(|tags| tags.split(',').any(|known| known.trim() == tag));
+    if copy.kind == CopyKind::Film {
+        return film(&path).map(Some);
+    }
     let response = if has_it {
         let headers = headers(copy.kind, FOR_GOOD);
         headers
@@ -56,6 +59,13 @@ pub async fn visit(request: &Request, key: &str, name: &str) -> laravel::Result<
         }
     };
     Ok(Some(response.with_header("etag", tag)))
+}
+
+/// A video, or the part of it that a browser asks for: some play none that comes only as a whole.
+fn film(path: &FilePath) -> laravel::Result<Response> {
+    let film = FilesOn::chosen()?.show(path)?.content_type(CopyKind::Film.mime());
+    let film = film.into_response().with_header("cache-control", FOR_GOOD);
+    Ok(film.with_header("x-content-type-options", "nosniff"))
 }
 
 fn headers(kind: CopyKind, cache: &'static str) -> [(&'static str, &'static str); 4] {

@@ -50,7 +50,7 @@ impl File {
 }
 
 /// In the order that people read them.
-const FILES: [File; 13] = [
+const FILES: [File; 15] = [
     File {
         name: "install.md",
         address: "/guide/install",
@@ -113,6 +113,24 @@ const FILES: [File; 13] = [
         about: "How to let something move on a Componentor site when it comes into view, when somebody points at it and between two pages.",
         source: include_str!("../../../docs/guide/motion.md"),
         from: Some("0.8.0"),
+    },
+    File {
+        name: "looks.md",
+        address: "/guide/looks",
+        lang: ENGLISH,
+        who: "You",
+        about: "How to put a picture, a glow or a video behind a section of a Componentor site, and add slides and numbers that count.",
+        source: include_str!("../../../docs/guide/looks.md"),
+        from: Some("0.10.0"),
+    },
+    File {
+        name: "css-and-fonts.md",
+        address: "/guide/css-and-fonts",
+        lang: ENGLISH,
+        who: "You",
+        about: "How to use your own fonts on a Componentor site, and write CSS for one element, one page or the whole site.",
+        source: include_str!("../../../docs/guide/css-and-fonts.md"),
+        from: Some("0.10.0"),
     },
     File {
         name: "search-engines.md",
@@ -238,6 +256,8 @@ pub struct Facts {
     has_types: bool,
     /// Whether that version has motion in the website builder.
     has_motion: bool,
+    /// Whether that version has the shop.
+    has_shop: bool,
     /// The folder with the files, without a slash at the end.
     downloads: String,
     image: String,
@@ -335,6 +355,7 @@ pub fn opened(config: &Config) -> Option<Opened> {
         has_plugins: is_reached("0.6.0", newest),
         has_types: is_reached("0.7.0", newest),
         has_motion: is_reached("0.8.0", newest),
+        has_shop: is_reached("0.9.0", newest),
         downloads: settings.downloads.trim_end_matches('/').to_owned(),
         image: settings.image.clone(),
         source: source(&settings.downloads),
@@ -563,6 +584,7 @@ mod tests {
             has_plugins: false,
             has_types: false,
             has_motion: false,
+            has_shop: false,
             downloads: "https://downloads.example/files".into(),
             image: "images.example/componentor".into(),
             source: None,
@@ -650,6 +672,16 @@ mod tests {
         assert!(before.iter().all(|page| !page.html.contains("/guide/motion")));
         assert_eq!(after[6].address, "/guide/motion");
         assert!(after[4].html.contains("/guide/motion"));
+    }
+
+    #[test]
+    fn backgrounds_and_slides_are_in_the_guide_from_the_version_that_has_them() {
+        let (before, after) = (at("0.9.0"), at("0.10.0"));
+        assert_eq!((before.len(), after.len()), (13, 15));
+        assert!(before.iter().all(|page| !page.html.contains("/guide/looks")));
+        assert_eq!(after[7].address, "/guide/looks");
+        assert_eq!(after[8].address, "/guide/css-and-fonts");
+        assert!(after[4].html.contains("/guide/looks"));
     }
 
     #[test]
@@ -776,6 +808,7 @@ mod tests {
             has_plugins: false,
             has_types: false,
             has_motion: false,
+            has_shop: false,
             downloads: String::new(),
             image: "<script>".into(),
             source: None,

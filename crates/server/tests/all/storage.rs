@@ -10,11 +10,12 @@ use componentor_core::operations::{Content, EntryEdit, Find, NewEntry};
 use componentor_core::ports::{Seq, Storage};
 use componentor_core::{ChangeSet, Id, Kind, Query, Record, Scalar};
 use componentor_storage_conformance::{
-    World, access, addresses, ai_tools, cases, fields, for_each_access_case, for_each_address_case,
-    for_each_ai_tool_case, for_each_case, for_each_field_case, for_each_language_case, for_each_library_case,
-    for_each_mark_case, for_each_menu_case, for_each_operation_case, for_each_picture_case, for_each_picture_tool_case,
-    for_each_row_case, for_each_save_case, for_each_template_case, for_each_term_case, for_each_type_case, languages,
-    library, marks, menus, operations, picture_tools, pictures, rows, saves, templates, terms, types,
+    World, access, addresses, ai_tools, cases, design, fields, for_each_access_case, for_each_address_case,
+    for_each_ai_tool_case, for_each_case, for_each_design_case, for_each_field_case, for_each_language_case,
+    for_each_library_case, for_each_mark_case, for_each_menu_case, for_each_operation_case, for_each_picture_case,
+    for_each_picture_tool_case, for_each_row_case, for_each_save_case, for_each_template_case, for_each_term_case,
+    for_each_type_case, languages, library, marks, menus, operations, picture_tools, pictures, rows, saves, templates,
+    terms, types,
 };
 use componentor_store_laravel::LaravelStore;
 use futures_util::future::join_all;
@@ -203,6 +204,17 @@ macro_rules! template_conformance {
 }
 
 for_each_template_case!(template_conformance);
+
+macro_rules! design_conformance {
+    ($case:ident) => {
+        #[laravel::test]
+        async fn $case(_app: Application) {
+            design::$case(&LaravelStore::new()).await;
+        }
+    };
+}
+
+for_each_design_case!(design_conformance);
 
 macro_rules! picture_conformance {
     ($case:ident) => {

@@ -1,5 +1,8 @@
 //! Menus: the pages of the dashboard, what visitors see, and what a connected AI tool can do (record 0013).
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use componentor_core::content::language::{self, Language};
 use componentor_storage_conformance::{World, apply};
 use componentor_store_laravel::LaravelStore;
@@ -1105,6 +1108,53 @@ async fn a_menu_waits_for_a_page_to_be_seen(app: Application) {
     let shows = [("location", "header"), ("shows", id), ("back", id)];
     let placed = ann.post("/dashboard/menus/place", &shows).await;
     ann.follow(&placed).await.assert_see("Saved. Visitors see it now.");
+}
+
+/// Choosing what an item or a link leads to is as many questions for eight types as for two.
+#[laravel::test]
+async fn choosing_asks_no_more_when_there_are_many_types(app: Application) {
+    let mut ann = ann(&app).await;
+    let menu = ann.api("/menus", json!({ "name": "Main", "items": [] })).await;
+    let pages = [
+        format!("/dashboard/menus/{}/pick?to=last&find=", text(&menu["id"])),
+        format!("/dashboard/menus/{}/pick?to=last&find=bread", text(&menu["id"])),
+        "/dashboard/leads?find=".to_owned(),
+        "/dashboard/leads?find=bread".to_owned(),
+        "/dashboard/leads?to=posts&find=bread".to_owned(),
+    ];
+    let asked = Arc::new(AtomicUsize::new(0));
+    let counting = asked.clone();
+    db::listen(move |_| {
+        counting.fetch_add(1, Ordering::Relaxed);
+    });
+    let (mut number, mut counts) = (0, Vec::new());
+    for more in [2, 6] {
+        for _ in 0..more {
+            number += 1;
+            let name = format!("kind-{number}");
+            own_type(&LaravelStore::new(), &name, json!({ "plural": name }), json!({})).await;
+            for title in ["Rye bread", "Wheat bread"] {
+                let entry = ann.write(&name, title, "Text").await;
+                if title.starts_with("Rye") {
+                    ann.act(&entry, "publish").await;
+                }
+            }
+        }
+        let mut each = Vec::new();
+        for page in &pages {
+            // Once for what is read only the first time.
+            ann.get(page).await;
+            asked.store(0, Ordering::Relaxed);
+            let found = ann.get(page).await;
+            each.push(asked.load(Ordering::Relaxed));
+            found.assert_ok();
+            // A menu shows some of every type, and a link the first ones of all of them.
+            let least = if page.contains("/pick") { number } else { 1 };
+            assert!(found.text().matches("bread").count() >= least, "{page}");
+        }
+        counts.push(each);
+    }
+    assert_eq!(counts[0], counts[1]);
 }
 
 /// Whoever writes a link finds the pages of the site by their titles, with the address that each of them has.

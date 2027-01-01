@@ -7,16 +7,21 @@
 //!
 //! A site stores only what it has changed, as `{"color": {"accent": {"light": "#7a4a1f", "dark": "#e0b184"}}}`.
 
+mod fonts;
+#[cfg(test)]
+mod own;
 mod value;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::sync::LazyLock;
 
 use serde_json::{Map, Value as Json, json};
 
-use crate::page::NamedStyles;
-use crate::{Error, Result};
+use crate::css::{self, Place};
+use crate::page::{NamedStyles, Screens};
+use crate::{Error, Id, Result};
+pub use fonts::{Family, FontFile, Fonts, family_name, fewer_ranges, is_hash};
 pub use value::{Color, Length};
 pub(crate) use value::{Number, is_name, rounded, token};
 
@@ -26,8 +31,7 @@ const MAX_OWN: usize = 50;
 const NARROWEST: f64 = 22.5;
 const WIDEST: f64 = 80.0;
 
-/// The families that a page can be written with. Fonts of one's own come with themes (record 0005, decision 42), served
-/// from the site itself.
+/// The families that every site has. Its own are [beside them](Fonts).
 const FAMILIES: [(&str, &str); 4] = [
     (
         "sans",
@@ -77,11 +81,13 @@ pub enum Group {
     Delay,
     /// What is seen between two pages. It has one token, `pages.change`, that no element uses.
     Pages,
+    /// How wide windows are: `screen.tablet` and `screen.phone`, below which one is that. No element uses them either.
+    Screen,
 }
 
 impl Group {
     /// All of them.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Color,
         Self::Font,
         Self::Size,
@@ -93,11 +99,17 @@ impl Group {
         Self::Speed,
         Self::Delay,
         Self::Pages,
+        Self::Screen,
     ];
 
     /// Those that the style of an element can use.
     pub(crate) fn of_styles() -> impl Iterator<Item = Self> {
-        Self::ALL.into_iter().filter(|group| *group != Self::Pages)
+        Self::ALL.into_iter().filter(|group| !group.is_only_its_own())
+    }
+
+    /// Whether it's about the site itself, and has only the names that every design has.
+    const fn is_only_its_own(self) -> bool {
+        matches!(self, Self::Pages | Self::Screen)
     }
 
     /// Those that only say how something moves.
@@ -120,6 +132,7 @@ impl Group {
             Self::Speed => "speed",
             Self::Delay => "delay",
             Self::Pages => "pages",
+            Self::Screen => "screen",
         }
     }
 
@@ -221,6 +234,10 @@ impl Group {
                 .map(|(name, long)| (name, Some(Token::Time(long))))
                 .into(),
             Self::Pages => vec![("change", Some(Token::Between(0)))],
+            Self::Screen => vec![
+                ("tablet", Some(Token::Pixels(Screens::USUAL.tablet))),
+                ("phone", Some(Token::Pixels(Screens::USUAL.phone))),
+            ],
         };
         // Every one of them can be read, or the tests say so.
         all.into_iter()
@@ -230,7 +247,7 @@ impl Group {
 }
 
 /// What a token stands for.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 enum Token {
     Color {
         light: Color,
@@ -238,6 +255,8 @@ enum Token {
     },
     /// A place in [`FAMILIES`].
     Font(usize),
+    /// The short name of a family of the site's own.
+    OwnFont(String),
     /// On the narrowest windows and on the widest.
     Size {
         from: Length,
@@ -256,10 +275,12 @@ enum Token {
     Time(u64),
     /// A place in [`BETWEEN`].
     Between(usize),
+    /// Whole pixels.
+    Pixels(u32),
 }
 
 impl Token {
-    fn read(group: Group, json: &Json) -> Option<Self> {
+    fn read(group: Group, json: &Json, fonts: &Fonts) -> Option<Self> {
         let only = |keys: &[&str]| {
             let object = json.as_object()?;
             (object.len() == keys.len() && keys.iter().all(|key| object.contains_key(*key))).then_some(())
@@ -280,7 +301,8 @@ impl Token {
             }
             Group::Font => {
                 let name = json.as_str()?;
-                FAMILIES.iter().position(|(one, _)| *one == name).map(Self::Font)
+                let ours = FAMILIES.iter().position(|(one, _)| *one == name).map(Self::Font);
+                ours.or_else(|| fonts.get(name).map(|_| Self::OwnFont(name.to_owned())))
             }
             Group::Size => {
                 if let Some(same) = positive(json) {
@@ -307,13 +329,20 @@ impl Token {
                 let name = json.as_str()?;
                 BETWEEN.iter().position(|one| *one == name).map(Self::Between)
             }
+            Group::Screen => {
+                let (least, most) = Screens::LIMITS;
+                let pixels = json.as_u64().and_then(|pixels| u32::try_from(pixels).ok());
+                pixels
+                    .filter(|pixels| (least..=most).contains(pixels))
+                    .map(Self::Pixels)
+            }
         }
     }
 
     const fn looks_like(group: Group) -> &'static str {
         match group {
             Group::Color => "{\"light\": \"#7a4a1f\", \"dark\": \"#e0b184\"}",
-            Group::Font => "`sans`, `serif`, `system` or `mono`",
+            Group::Font => "`sans`, `serif`, `system`, `mono` or the short name of a font that was added to the site",
             Group::Size => {
                 "a length in rem, or {\"from\": \"2rem\", \"to\": \"3rem\"} for one that grows with the window"
             }
@@ -323,29 +352,34 @@ impl Token {
             Group::Speed => "a whole number of milliseconds from 0 to 1500",
             Group::Delay => "a whole number of milliseconds from 0 to 1000",
             Group::Pages => "`none`, `fade` or `grow`",
+            Group::Screen => "a whole number of pixels from 320 to 2560",
         }
     }
 
-    fn to_json(self) -> Json {
+    fn to_json(&self) -> Json {
         match self {
             Self::Color { light, dark } => json!({ "light": light.to_string(), "dark": dark.to_string() }),
-            Self::Font(place) => FAMILIES[place].0.into(),
+            Self::Font(place) => FAMILIES[*place].0.into(),
+            Self::OwnFont(name) => name.as_str().into(),
             Self::Size { from, to } if from == to => from.to_string().into(),
             Self::Size { from, to } => json!({ "from": from.to_string(), "to": to.to_string() }),
             Self::Length(length) => length.to_string().into(),
             Self::Shadow { down, blur, strength } => {
                 json!({ "down": down.to_string(), "blur": blur.to_string(), "strength": strength })
             }
-            Self::Share(number) | Self::Time(number) => number.into(),
-            Self::Between(place) => BETWEEN[place].into(),
+            Self::Share(number) | Self::Time(number) => (*number).into(),
+            Self::Between(place) => BETWEEN[*place].into(),
+            Self::Pixels(number) => (*number).into(),
         }
     }
 
-    fn write(self, css: &mut String) {
+    fn write(&self, css: &mut String, fonts: &Fonts) {
         let _ = match self {
             Self::Color { light, dark } if light == dark => write!(css, "{light}"),
             Self::Color { light, dark } => write!(css, "light-dark({light},{dark})"),
-            Self::Font(place) => css.write_str(FAMILIES[place].1),
+            Self::Font(place) => css.write_str(FAMILIES[*place].1),
+            // One that is gone is as it was from the start.
+            Self::OwnFont(name) => css.write_str(fonts.stack(name).as_deref().unwrap_or(FAMILIES[0].1)),
             Self::Size { from, to } => {
                 let (least, most) = (from.in_rem().unwrap_or_default(), to.in_rem().unwrap_or_default());
                 if from == to {
@@ -360,23 +394,26 @@ impl Token {
             Self::Length(length) => write!(css, "{length}"),
             Self::Shadow { down, blur, strength } => {
                 #[expect(clippy::cast_precision_loss, reason = "it's at most 100")]
-                let part = Number(strength as f64 / 100.0);
+                let part = Number(*strength as f64 / 100.0);
                 write!(css, "0 {down} {blur} rgb(20 23 26/{part})")
             }
             Self::Share(share) => {
                 #[expect(clippy::cast_precision_loss, reason = "it's at most 300")]
-                let part = Number(share as f64 / 100.0);
+                let part = Number(*share as f64 / 100.0);
                 write!(css, "{part}")
             }
             Self::Time(long) => write!(css, "{long}ms"),
             // It isn't in the CSS of the design.
-            Self::Between(_) => Ok(()),
+            Self::Between(_) | Self::Pixels(_) => Ok(()),
         };
     }
 }
 
 /// What the named styles are under, where the design is stored.
 const STYLES: &str = "styles";
+/// The fonts of the site's own, and the CSS that somebody wrote for all of it.
+pub(crate) const FONTS: &str = "fonts";
+pub(crate) const CSS: &str = "css";
 
 /// The design of a site.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -385,6 +422,9 @@ pub struct Design {
     changed: BTreeMap<(Group, String), Token>,
     /// The styles that the site has given a name.
     styles: NamedStyles,
+    fonts: Fonts,
+    /// CSS for the whole site, as it was written.
+    css: String,
     /// What is stored that this version can't read, because a newer one wrote it: its values by group and name. They
     /// change nothing here, and are still there when the site is on the newer version again.
     unread: Map<String, Json>,
@@ -396,20 +436,57 @@ impl Design {
     #[must_use]
     pub fn from_stored(stored: &Json) -> Self {
         let mut design = Self::default();
+        // First, because a token can say one of them.
+        for (short, family) in stored[FONTS].as_object().into_iter().flatten() {
+            if !design.fonts.read_one(short, family) {
+                design.keep(FONTS, short, family);
+            }
+        }
         for (group, tokens) in stored.as_object().into_iter().flatten() {
+            if group == FONTS && tokens.is_object() {
+                continue;
+            }
+            if let Some(css) = tokens.as_str().filter(|_| group == CSS) {
+                // It's kept also when it can't be read any longer. Then it isn't on the pages.
+                css.clone_into(&mut design.css);
+                continue;
+            }
             let Some(tokens) = tokens.as_object() else {
                 design.unread.insert(group.clone(), tokens.clone());
                 continue;
             };
             for (name, value) in tokens {
                 let one = json!({ group.as_str(): { name.as_str(): value.clone() } });
-                match design.changed(&one) {
+                match design.changed_one_by_one(&one) {
                     Ok(with_it) => design = with_it,
                     Err(_) => design.keep(group, name, value),
                 }
             }
         }
+        design.take_screens();
         design
+    }
+
+    /// How wide the windows are, from the tokens. What can't be together, such as in a design from somewhere else, is as from the
+    /// start.
+    fn take_screens(&mut self) {
+        let pixels = |name: &str, usual: u32| match self.changed.get(&(Group::Screen, name.to_owned())) {
+            Some(Token::Pixels(pixels)) => *pixels,
+            _ => usual,
+        };
+        let usual = Screens::USUAL;
+        let screens = Screens {
+            tablet: pixels("tablet", usual.tablet),
+            phone: pixels("phone", usual.phone),
+        };
+        let is_right = screens.phone < screens.tablet;
+        self.styles.set_screens(if is_right { screens } else { usual });
+    }
+
+    /// Below which widths a window is a tablet and a phone.
+    #[must_use]
+    pub const fn screens(&self) -> Screens {
+        self.styles.screens()
     }
 
     fn keep(&mut self, group: &str, name: &str, value: &Json) {
@@ -449,12 +526,39 @@ impl Design {
     ///
     /// As [`from_json`](Self::from_json).
     pub fn changed(&self, json: &Json) -> Result<Self> {
+        let mut design = self.changed_one_by_one(json)?;
+        design.take_screens();
+        let has = |name: &str| design.changed.contains_key(&(Group::Screen, name.to_owned()));
+        if design.screens() == Screens::USUAL && (has("tablet") || has("phone")) {
+            return Err(Error::Invalid(
+                "`screen.phone` must be less than `screen.tablet`: a phone is narrower than a tablet".into(),
+            ));
+        }
+        Ok(design)
+    }
+
+    /// The same without looking at what has to fit together.
+    fn changed_one_by_one(&self, json: &Json) -> Result<Self> {
         let invalid = |message: String| Err(Error::Invalid(message));
         let Some(groups) = json.as_object() else {
             return invalid("a design is an object with groups of tokens, such as {\"color\": {}}".into());
         };
         let mut design = self.clone();
         for (group_name, tokens) in groups {
+            if group_name == CSS {
+                let text = match tokens {
+                    Json::Null => String::new(),
+                    Json::String(text) => css::stored(text),
+                    _ => return invalid(format!("`{CSS}` of a design is CSS, as text")),
+                };
+                css::read(&text, Place::Site, &|_| None).map_err(|mistake| Error::Invalid(mistake.to_string()))?;
+                design.unread.remove(CSS);
+                design.css = text;
+                continue;
+            }
+            if group_name == FONTS {
+                return invalid("a font is added with its file. It has an address of its own".into());
+            }
             if group_name == STYLES {
                 let Some(styles) = tokens.as_object() else {
                     return invalid(format!(
@@ -469,7 +573,7 @@ impl Design {
             }
             let Some(group) = Group::from_name(group_name) else {
                 let mut names = Group::ALL.map(Group::name).to_vec();
-                names.push(STYLES);
+                names.extend([STYLES, CSS]);
                 return invalid(format!(
                     "a design has no `{}`. It has `{}`",
                     group_name.chars().take(60).collect::<String>(),
@@ -495,11 +599,15 @@ impl Design {
                     design.changed.remove(&key);
                     continue;
                 }
-                let Some(token) = Token::read(group, value) else {
+                let Some(token) = Token::read(group, value, &design.fonts) else {
                     return invalid(format!("`{group_name}.{name}` must be {}", Token::looks_like(group)));
                 };
-                if group == Group::Pages && !standard.iter().any(|(one, _)| one == name) {
-                    return invalid(format!("`{group_name}` of a design has only `change`"));
+                if group.is_only_its_own() && !standard.iter().any(|(one, _)| one == name) {
+                    let names: Vec<_> = standard.iter().map(|(name, _)| *name).collect();
+                    return invalid(format!(
+                        "`{group_name}` of a design has only `{}`",
+                        names.join("` and `")
+                    ));
                 }
                 design.forget(group_name, name);
                 if standard.iter().any(|(one, was)| one == name && *was == token) {
@@ -538,7 +646,93 @@ impl Design {
                 all.extend(styles);
             }
         }
+        if !self.fonts.is_empty() {
+            let all = groups.entry(FONTS).or_insert_with(|| json!({}));
+            if let Some(all) = all.as_object_mut() {
+                all.extend(self.fonts.to_json());
+            }
+        }
+        if !self.css.is_empty() {
+            groups.insert(CSS.to_owned(), self.css.as_str().into());
+        }
         groups.into()
+    }
+
+    /// The fonts of the site's own.
+    #[must_use]
+    pub const fn fonts(&self) -> &Fonts {
+        &self.fonts
+    }
+
+    /// The CSS that somebody wrote for the whole site.
+    #[must_use]
+    pub fn css(&self) -> &str {
+        &self.css
+    }
+
+    /// It with one more file of a font. The family is called `name`, and it's like `sans`, `serif` or `mono` when nobody has it yet.
+    /// Gives its short name too.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] when the name can't be one, or when there are too many.
+    pub fn with_font(&self, name: &str, like: &str, file: FontFile) -> Result<(Self, String)> {
+        let mut design = self.clone();
+        let short = design.fonts.add(name, like, file)?;
+        design.forget(FONTS, &short);
+        Ok((design, short))
+    }
+
+    /// It without a font, or without one file of it. What was written with that font is as it was from the start. `None` when
+    /// there's no such font or file.
+    #[must_use]
+    pub fn without_font(&self, short: &str, file: Option<&str>) -> Option<Self> {
+        let mut design = self.clone();
+        if !design.fonts.remove(short, file) {
+            return None;
+        }
+        if design.fonts.get(short).is_none() {
+            design
+                .changed
+                .retain(|_, token| !matches!(token, Token::OwnFont(name) if name == short));
+        }
+        Some(design)
+    }
+
+    /// The rules for all fonts of the site's own, for whoever builds a page.
+    #[must_use]
+    pub fn all_faces(&self) -> String {
+        self.fonts.faces(&self.fonts.iter().map(|(short, _)| short).collect())
+    }
+
+    /// What in the design uses this font: tokens such as `font.heading`, named styles as `styles.quiet`, and `css` for the CSS of
+    /// the site.
+    #[must_use]
+    pub fn parts_with_font(&self, short: &str) -> Vec<String> {
+        let mut parts = self.tokens_with_font(short);
+        let token = format!("{}.{short}", Group::Font.name());
+        let styles = self
+            .styles
+            .iter()
+            .filter(|(_, style)| style.own_tokens().any(|one| one == token));
+        parts.extend(styles.map(|(name, _)| format!("{STYLES}.{name}")));
+        if self
+            .fonts
+            .get(short)
+            .is_some_and(|family| family.is_named_in(short, &self.css))
+        {
+            parts.push(CSS.to_owned());
+        }
+        parts
+    }
+
+    /// The tokens that say this font, such as `font.heading`.
+    fn tokens_with_font(&self, short: &str) -> Vec<String> {
+        let tokens = self.changed.iter();
+        let with_it = tokens.filter(|(_, token)| matches!(token, Token::OwnFont(name) if name == short));
+        with_it
+            .map(|((group, name), _)| format!("{}.{name}", group.name()))
+            .collect()
     }
 
     /// Every token it has, by its group and name: first those that every design has, and then the site's own.
@@ -561,13 +755,21 @@ impl Design {
             .changed
             .iter()
             .filter(|((one, name), _)| *one == group && !standard.iter().any(|(standard, _)| standard == name))
-            .map(|((_, name), token)| (name.clone(), *token));
-        let own: Vec<_> = own.collect();
+            .map(|((_, name), token)| (name.clone(), token.clone()));
+        let mut own: Vec<_> = own.collect();
+        if group == Group::Font {
+            let families = self.fonts.iter().map(|(short, _)| short);
+            let families = families.filter(|short| !own.iter().any(|(name, _)| name == short));
+            let families: Vec<_> = families
+                .map(|short| (short.to_owned(), Token::OwnFont(short.to_owned())))
+                .collect();
+            own.extend(families);
+        }
         standard
             .iter()
             .map(|(name, token)| {
                 let changed = self.changed.get(&(group, (*name).to_owned()));
-                ((*name).to_owned(), changed.copied().unwrap_or(*token))
+                ((*name).to_owned(), changed.unwrap_or(token).clone())
             })
             .chain(own)
             .collect()
@@ -584,7 +786,10 @@ impl Design {
     pub fn has(&self, token: &str) -> bool {
         is_standard(token)
             || value::token(token).is_some_and(|(group, name)| {
-                Group::from_name(group).is_some_and(|group| self.changed.contains_key(&(group, name.to_owned())))
+                Group::from_name(group).is_some_and(|group| {
+                    let is_font = group == Group::Font && self.fonts.get(name).is_some();
+                    is_font || self.changed.contains_key(&(group, name.to_owned()))
+                })
             })
     }
 
@@ -658,13 +863,72 @@ impl Design {
         for group in Group::of_styles() {
             for (name, token) in self.of(group) {
                 let _ = write!(css, "--{}-{name}:", group.name());
-                token.write(&mut css);
+                token.write(&mut css, &self.fonts);
                 css.push(';');
             }
         }
         css.pop();
         css.push('}');
         css
+    }
+
+    /// The CSS that somebody wrote for the whole site, for a page, and the names in it that can be those of fonts. `None` when
+    /// there's none, or when it can't be read any longer.
+    #[must_use]
+    pub fn own_css(&self, address_of: &dyn Fn(Id) -> Option<String>) -> Option<(String, BTreeSet<String>)> {
+        if self.css.is_empty() {
+            return None;
+        }
+        let sheet = css::read(&self.css, Place::Site, address_of).ok()?;
+        Some((format!("@layer custom.site{{{}}}", sheet.css), sheet.families))
+    }
+
+    /// The pictures in that CSS.
+    #[must_use]
+    pub fn pictures(&self) -> BTreeSet<Id> {
+        if self.css.is_empty() {
+            return BTreeSet::new();
+        }
+        css::pictures_in(&self.css)
+    }
+
+    /// The rules for the fonts of the site's own that a page can need: those of the tokens, and those that are `named` in CSS.
+    #[must_use]
+    pub fn font_faces(&self, named: &BTreeSet<String>) -> String {
+        let of_tokens = self.changed.values().filter_map(|token| match token {
+            Token::OwnFont(name) => Some(name.as_str()),
+            _ => None,
+        });
+        let styles: Vec<&str> = self.styles.iter().flat_map(|(_, style)| style.own_tokens()).collect();
+        let is_named = |(short, family): &(&str, &Family)| {
+            let name = family.name.to_lowercase();
+            let (variable, token) = (fonts::variable(short), format!("{}.{short}", Group::Font.name()));
+            styles.contains(&token.as_str())
+                || named
+                    .iter()
+                    .any(|one| *one == name || *one == variable || one.ends_with(&format!(" {name}")))
+        };
+        let named = self.fonts.iter().filter(is_named).map(|(short, _)| short);
+        self.fonts.faces(&of_tokens.chain(named).collect())
+    }
+
+    /// The files that every page is written with, so that a browser gets them before it has read the rest: that of the text, and that
+    /// of headings where there are any. With whether our own font is among them.
+    #[must_use]
+    pub fn first_fonts(&self, has_headings: bool) -> (Vec<String>, bool) {
+        let mut files = Vec::new();
+        let mut is_ours = false;
+        for (name, weight, is_there) in [("text", 400, true), ("heading", 550, has_headings)] {
+            let token = self.changed.get(&(Group::Font, name.to_owned()));
+            match token {
+                _ if !is_there => {}
+                Some(Token::OwnFont(short)) => files.extend(self.fonts.first_file(short, weight)),
+                Some(Token::Font(place)) => is_ours |= *place == 0,
+                _ => is_ours = true,
+            }
+        }
+        files.dedup();
+        (files, is_ours)
     }
 }
 
@@ -698,7 +962,7 @@ mod tests {
         // Fewer would mean that one can't be read.
         assert_eq!(
             Group::ALL.map(|group| count(group.name())),
-            [10, 2, 9, 14, 4, 3, 2, 3, 3, 3, 1]
+            [10, 2, 9, 14, 4, 3, 2, 3, 3, 3, 1, 2]
         );
         let css = design.to_css();
         for part in [
@@ -777,6 +1041,44 @@ mod tests {
         assert_eq!(
             back.to_json(),
             json!({ "font": { "heading": "serif" }, "size": { "m": "1.0625rem" } })
+        );
+    }
+
+    #[test]
+    fn a_site_says_how_wide_a_tablet_and_a_phone_is() {
+        let changed = |json: Json| Design::from_json(&json).map(|design| design.screens());
+        assert_eq!(changed(json!({})), Ok(Screens::USUAL));
+        let wide = json!({ "screen": { "phone": 1100, "tablet": 1300 } });
+        let screens = Screens {
+            tablet: 1300,
+            phone: 1100,
+        };
+        assert_eq!(changed(wide.clone()), Ok(screens));
+        // The phone is read first, and is wider than the tablet from the start.
+        let design = Design::from_stored(&wide);
+        assert_eq!((design.screens(), design.to_json()), (screens, wide));
+        assert!(!design.to_css().contains("1300"));
+        for wrong in [
+            json!({ "phone": 1100 }),
+            json!({ "phone": 1024 }),
+            json!({ "tablet": 768 }),
+            json!({ "tablet": 100 }),
+            json!({ "tablet": "1025px" }),
+            json!({ "watch": 400 }),
+        ] {
+            let stored = json!({ "screen": wrong });
+            assert!(changed(stored.clone()).is_err(), "{stored}");
+            // One from somewhere else changes nothing, and is still there.
+            let design = Design::from_stored(&stored);
+            assert_eq!((design.screens(), design.to_json()), (Screens::USUAL, stored));
+        }
+        // Back to where it was.
+        assert_eq!(
+            design
+                .changed(&json!({ "screen": { "phone": null, "tablet": null } }))
+                .unwrap()
+                .to_json(),
+            json!({})
         );
     }
 

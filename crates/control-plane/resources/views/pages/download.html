@@ -44,7 +44,7 @@
   <div class="phase phase-done"><h3>In it today</h3><ul>{% for item in [
     "Setup in English or Norwegian", "Sign-in with a passkey, or a password" if facts.has_menus else "Sign-in with a passkey instead of a password",
     "Posts and pages: write, preview, publish, and go back", "Menus, and pictures with a library for them" if facts.has_menus else "Pictures, and a library for them",
-    "Users with different rights"] + (["A website builder" ~ (", also for the header and the footer" if facts.has_templates else "")] if facts.has_builder else []) + (["A sitemap and structured data for search engines"] if facts.has_templates else []) + (["Plugins, with emails and forms among them"] if facts.has_plugins else []) + ["A log of who did what",
+    "Users with different rights"] + (["A website builder" ~ (", also for the header and the footer" if facts.has_templates else "")] if facts.has_builder else []) + (["A sitemap and structured data for search engines"] if facts.has_templates else []) + (["Plugins, with " ~ ("emails, forms and a shop" if facts.has_shop else "emails and forms") ~ " among them"] if facts.has_plugins else []) + ["A log of who did what",
     "AI tools that connect to your site, and undo for what they change", "An API for developers",
     "Backup, restore and upgrade", "SQLite, PostgreSQL, MySQL and MariaDB"
   ] %}<li class="in in-tick">{{ item }}</li>{% endfor %}</ul></div>

@@ -9,7 +9,7 @@ use componentor_core::ports::Files;
 use componentor_core::{Error, Result};
 use futures_util::Stream;
 use laravel::axum::body::Bytes;
-use laravel::storage::{self, Disk, NotFound, ReadFile};
+use laravel::storage::{self, Disk, FileResponse, NotFound, ReadFile};
 
 /// No picture can have this name, because it isn't a key.
 const OWNER: &str = "media/owner";
@@ -88,6 +88,15 @@ impl FilesOn {
     /// When the storage can't be written to.
     pub async fn keep(&self, path: &FilePath, contents: Vec<u8>) -> laravel::Result<()> {
         self.0.put(path.as_str(), contents).await
+    }
+
+    /// The file as an answer, of which a browser can ask for a part.
+    ///
+    /// # Errors
+    ///
+    /// When the path isn't one, which ours always are.
+    pub fn show(&self, path: &FilePath) -> laravel::Result<FileResponse> {
+        self.0.response(path.as_str())
     }
 
     /// The file, to read piece by piece.

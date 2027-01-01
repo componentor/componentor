@@ -3,17 +3,18 @@
 use componentor_core::access::{Action, Caller, Permissions, roles};
 use componentor_core::content::fields;
 use componentor_core::operations::types::{Gone, TypeChanged, TypeDetails, TypeEdit};
-use componentor_core::operations::{EntryView, Find, FoundEntry, NewEntry, Pointed, Types, Wanted};
+use componentor_core::operations::{Choices, EntryView, Find, FoundEntry, NewEntry, NewType, Pointed, Types, Wanted};
 use componentor_core::page::{Elements, Given, Look, design_of_one};
 use componentor_core::ports::Storage;
+use componentor_core::record::Scalar;
 use componentor_core::schema::{Location, Target};
 use componentor_core::visitors::{Visitors, Wanted as Shows, Wording};
-use componentor_core::{Error, Id};
+use componentor_core::{Error, Id, Kind};
 use serde_json::{Value as Json, json};
 
-use crate::World;
 use crate::languages::tag;
-use crate::operations::{EVERYTHING, Office, ai};
+use crate::operations::{EVERYTHING, Meanwhile, Office, ai};
+use crate::{World, apply, page_saying, stored};
 
 fn edits(json: &Json) -> Vec<TypeEdit> {
     TypeEdit::list_from_json(json).expect("the edits are valid")
@@ -379,6 +380,152 @@ pub async fn many_types_are_one_list<S: Storage>(storage: &S) {
     };
     assert_eq!(lists("trips").await, ["Our trips"]);
     assert!(lists("boats").await.is_empty());
+}
+
+/// What someone chooses from is what the list of each type begins with, for everyone, and it's as many questions for many types as
+/// for one.
+pub async fn choosing_among_types_is_one_question<S: Storage>(storage: &S) {
+    let asking = Meanwhile::new(storage, async {});
+    let office = Office::open(&asking).await;
+    let admin = office.person("administrator").await;
+    let (ada, ben) = (office.person("author").await, office.person("contributor").await);
+    let content = office.content();
+    let mut types = vec!["page".to_owned(), "post".to_owned()];
+    for number in 0..4 {
+        let (name, label) = (format!("kind-{number}"), format!("Kind {number}"));
+        let new = NewType {
+            name: name.clone(),
+            label,
+            ..NewType::default()
+        };
+        content.create_type(&admin, &new).await.unwrap();
+        types.push(name);
+    }
+    let change = async |by: &Caller, entry: &EntryView, edit: Json| {
+        office.site.world.pass(1000);
+        office.edit(by, entry, json!([edit])).await.unwrap().entry
+    };
+    for (number, ty) in types.iter().enumerate() {
+        for (by, title) in [
+            (&ada, "Bread"),
+            (&admin, "ÅPENT"),
+            (&ben, "aapent"),
+            (&admin, "Éclair"),
+            (&ada, "Rye bread"),
+        ] {
+            office.site.world.pass(1000);
+            let new = NewEntry {
+                post_type: ty.clone(),
+                title: title.into(),
+                content: Some(page_saying("Words")),
+                ..NewEntry::default()
+            };
+            // Who may not write pages, writes none.
+            let Ok(entry) = content.create(by, &new).await else {
+                continue;
+            };
+            if *by == ben || (title == "Éclair" && number % 2 == 0) {
+                continue;
+            }
+            let live = content.publish(by, entry.id, entry.version).await.unwrap();
+            if title == "Rye bread" {
+                // Ben may read it, and not that it will be called something else.
+                change(by, &live, json!({ "do": "set_title", "title": "Secret cake" })).await;
+            }
+            if title == "ÅPENT" {
+                // What it's called changes under a working copy that somebody made for its address.
+                change(by, &live, json!({ "do": "set_slug", "slug": "hours" })).await;
+                let before = stored(storage, Kind::Post, entry.id).await;
+                let after = before.clone().with("title", Scalar::Text("Åpent nå".into()));
+                let changes = office
+                    .site
+                    .world
+                    .changes(|builder| builder.update(&before, after).map(|_| ()));
+                apply(storage, &changes).await;
+            }
+        }
+    }
+    let types: Vec<&str> = types.iter().map(String::as_str).collect();
+    let all_of = |access: &[(String, bool)], name: &str| access.iter().any(|(ty, may)| ty == name && *may);
+    for by in [&admin, &ada, &ben] {
+        let mut may = Vec::new();
+        for ty in &types {
+            let find = Find {
+                post_type: (*ty).to_owned(),
+                ..Find::default()
+            };
+            may.push(((*ty).to_owned(), content.list(by, &find).await.is_ok()));
+        }
+        let theirs: Vec<&str> = types.iter().copied().filter(|ty| all_of(&may, ty)).collect();
+        for (search, limit) in [
+            ("", 20),
+            ("", 2),
+            ("å", 1),
+            ("Å", 20),
+            ("bread", 1),
+            ("cake", 5),
+            ("hours", 5),
+            ("é", 1),
+        ] {
+            let choices = content.choices(by, &theirs, None, search, limit).await.unwrap();
+            for ty in &theirs {
+                let find = Find {
+                    post_type: (*ty).to_owned(),
+                    search: Some(search.to_owned()),
+                    limit: Some(u32::try_from(limit).unwrap()),
+                    ..Find::default()
+                };
+                let list = content.list(by, &find).await.unwrap();
+                let listed = list.entries.iter();
+                let listed: Vec<_> = listed
+                    .map(|one| (one.id, one.title.as_str(), one.slug.as_str(), one.unpublished_changes))
+                    .collect();
+                let none = Choices::default();
+                let found = choices.get(*ty).unwrap_or(&none);
+                let chosen = found.entries.iter();
+                let chosen: Vec<_> = chosen
+                    .map(|one| {
+                        (
+                            one.post.id,
+                            one.title.as_str(),
+                            one.slug.as_str(),
+                            one.unpublished_changes,
+                        )
+                    })
+                    .collect();
+                assert_eq!(chosen, listed, "{ty} {search}");
+                let all = Find {
+                    limit: Some(100),
+                    ..find
+                };
+                let all = content.list(by, &all).await.unwrap().entries.len();
+                assert_eq!(found.more, all > limit, "{ty} {search}");
+            }
+        }
+    }
+    // As many questions for all of them as for one, also when what is found isn't what was looked for.
+    for search in ["", "bread", "å"] {
+        let mut asked = Vec::new();
+        for some in [&types[..1], &types[1..2], &types[..]] {
+            asking.queries();
+            content.choices(&admin, some, None, search, 1).await.unwrap();
+            asked.push(asking.queries());
+        }
+        assert!(asked[2] <= asked[0].max(asked[1]), "{search}: {asked:?}");
+    }
+    asking.queries();
+    content.choices(&admin, &types, None, "", 20).await.unwrap();
+    let wanted = Wanted {
+        to: Target::Posts,
+        only: Vec::new(),
+        language: None,
+        search: None,
+        limit: Some(20),
+    };
+    let choosing = asking.queries();
+    content.pointable(&admin, &wanted).await.unwrap();
+    let pointing = asking.queries();
+    assert!(choosing < 12 && pointing < 12, "{choosing} {pointing}");
 }
 
 /// Two people work on one type, and each keeps what they did. Whoever publishes has seen what they publish.

@@ -2,14 +2,18 @@
 
 use serde_json::{Value as Json, json};
 
+mod fonts;
+
+pub use fonts::{FontRemoved, NewFont};
+
 use super::Host;
 use super::body::actor_to_json;
 use crate::access::{Access, Action, Caller};
 use crate::content::design;
-use crate::design::{Design, no_such_token};
+use crate::design::{CSS, Design, no_such_token};
 use crate::ports::{Seq, Storage, StoredChange};
 use crate::record::Kind;
-use crate::{Actor, ChangeSet, Error, Result};
+use crate::{Actor, Error, Result};
 
 /// The operations on the design.
 #[derive(Debug)]
@@ -37,6 +41,8 @@ impl DesignView {
             "version": self.version,
             "tokens": self.design.tokens(),
             "styles": self.design.styles().to_json(),
+            "fonts": self.design.fonts().view(),
+            "css": self.design.css(),
             "changed": self.design.to_json(),
             "allowed": self.allowed.iter().map(|action| action.as_str()).collect::<Json>(),
         })
@@ -113,8 +119,8 @@ impl<'a, S: Storage, H: Host> Designs<'a, S, H> {
         Ok(news.collect())
     }
 
-    /// Change some tokens and named styles. The others stay, and one that is `null` is as it was from the start. Every
-    /// page has the new design from the same moment.
+    /// Change some tokens and named styles, and the CSS of the site. The others stay, and one that is `null` is as it was from the
+    /// start. Every page has the new design from the same moment.
     ///
     /// # Errors
     ///
@@ -122,7 +128,13 @@ impl<'a, S: Storage, H: Host> Designs<'a, S, H> {
     /// [`Error::ReadAgain`] when someone has changed the design since `seen`.
     pub async fn change(&self, caller: &Caller, seen: u64, changes: &Json) -> Result<DesignView> {
         let access = Access::load(self.storage, caller).await?;
-        access.check_design(Action::ChangeDesign)?;
+        let parts = changes.as_object();
+        if parts.is_some_and(|parts| parts.contains_key(CSS)) {
+            access.check_design(Action::ChangeSiteCss)?;
+        }
+        if parts.is_none_or(|parts| parts.is_empty() || parts.keys().any(|part| part != CSS)) {
+            access.check_design(Action::ChangeDesign)?;
+        }
         let (before, row) = design::load(self.storage).await?;
         let version = row.as_ref().map_or(0, |row| row.version);
         let overtaken = || Error::ReadAgain("someone else has changed the design since. Read it again".into());
@@ -137,14 +149,10 @@ impl<'a, S: Storage, H: Host> Designs<'a, S, H> {
         if after == before {
             return self.get(caller).await;
         }
-        let clocks = row.iter().flat_map(|row| row.clocks.values().copied());
-        let hlc = self.host.tick(clocks.max())?;
-        let mut builder = ChangeSet::builder(self.host, self.host, hlc, access.actor(), self.host.origin())?;
-        design::save(&mut builder, row.as_ref(), &after)?;
-        match self.storage.apply(&builder.build()).await {
+        match self.write(&access, row.as_ref(), &before, &after).await {
             // Two at once: the other one was first.
-            Err(Error::Conflict { .. } | Error::Duplicate { .. }) => return Err(overtaken()),
-            done => drop(done?),
+            Err(Error::Conflict { .. }) => return Err(overtaken()),
+            done => done?,
         }
         self.get(caller).await
     }

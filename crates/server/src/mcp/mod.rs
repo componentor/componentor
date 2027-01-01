@@ -10,6 +10,7 @@
 //! | `protocol` | the envelopes of MCP, in two versions: 2026-07-28 and 2025-11-25 |
 //! | `tools` | the list of tools, and what each does |
 //! | `building` | the tools for building a page (record 0005, build step 5) |
+//! | `design` | the tools for the CSS and the fonts of the site (record 0005, decisions 40 and 42) |
 //! | `page` | the same tools for an AI in the browser, in an open page of the dashboard (record 0005, decision 39a) |
 //! | `plugins` | the tools of plugins, for a connected AI |
 //! | `pictures` | the tools for pictures, and the addresses that take a file (record 0009, build step 4) |
@@ -20,6 +21,7 @@
 //! Every request carries its token and stands alone. There are no sessions, and nothing is kept in memory.
 
 mod building;
+mod design;
 mod icons;
 mod menus;
 pub mod page;

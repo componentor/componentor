@@ -14,20 +14,20 @@ const inOrder = (_, value) => (value && typeof value === 'object' && !Array.isAr
 export const isSame = (one, other) => JSON.stringify(one, inOrder) === JSON.stringify(other, inOrder);
 
 export class Book extends EventTarget {
-  /** `packs` has the elements of the site's plugins. `ask` is the core, `speaks` is the language of whoever works here, `site` has what the page can show of the site it's on, `given` what it can show of its entry and of others, and `refused` hears what couldn't be done. `parted` hears what of somebody's work isn't where they put
+  /** `packs` has the elements of the site's plugins. `ask` is the core, `speaks` is the language of whoever works here, `site` has what the page can show of the site it's on, `given` what it can show of its entry and of others, and `refused` hears what couldn't be done. With `noCss`, whoever works here may write none. `parted` hears what of somebody's work isn't where they put
    * it, because others have changed the page meanwhile: see `merged`. `wroteOver` hears which elements somebody changed as they saw them, when
    * others have changed them since. */
-  constructor(ask, { page, pictures, language, speaks, packs, site, given, refused, parted, wroteOver }) {
+  constructor(ask, { page, pictures, language, speaks, packs, site, given, noCss, refused, parted, wroteOver }) {
     super();
     Object.assign(this, { ask, refused, parted, wroteOver });
-    this.take(this.ask({ do: 'open', page, pictures, language, speaks, packs, site, given }), 'open');
+    this.take(this.ask({ do: 'open', page, pictures, language, speaks, packs, site, given, no_css: noCss }), 'open');
   }
 
   /** What the core says that the page is now. `by` says where it was changed. */
-  take({ page, reminders, undo, redo, wants, is_text_old: isTextOld }, by) {
+  take({ page, reminders, undo, redo, wants, unseen, is_text_old: isTextOld }, by) {
     /** The page before this change: what is gone now is there. */
     this.before = { page: this.page, found: this.found };
-    Object.assign(this, { page, reminders, wants, undoes: undo, redoes: redo, isTextOld });
+    Object.assign(this, { page, reminders, wants, unseen, undoes: undo, redoes: redo, isTextOld });
     this.found = new Map();
     this.owners = new Map();
     for (const [element, owner] of walk(page.root)) {
@@ -39,7 +39,8 @@ export class Book extends EventTarget {
 
   /** What is in the lists that it `wants`. The page is the same, and shows more. */
   give({ given, pictures }) {
-    this.wants = this.ask({ do: 'give', given, pictures }).wants;
+    const { wants, unseen } = this.ask({ do: 'give', given, pictures });
+    Object.assign(this, { wants, unseen });
     this.dispatchEvent(new CustomEvent('given'));
   }
 
@@ -71,11 +72,12 @@ export class Book extends EventTarget {
   }
 
   /** Do `edits`. With the same `key` as the one before, both are one step to undo. Gives the ids of what is new, or null when
-   * it couldn't be done. Whoever says so themselves asks for it to be `isQuiet`. */
-  edit(edits, { key, about = [], pictures, by, isQuiet = false } = {}) {
+   * it couldn't be done. Whoever says so themselves asks for it to be `isQuiet`, and `wrong` hears all that there is to say. */
+  edit(edits, { key, about = [], pictures, by, isQuiet = false, wrong } = {}) {
     const answer = this.ask({ do: 'edit', edits, key, about, pictures });
     if (answer.error) {
       if (!isQuiet) this.refused(answer.error);
+      wrong?.(answer);
       return null;
     }
     this.take(answer, by);
@@ -124,7 +126,11 @@ export class Book extends EventTarget {
 
   /** What the site has now. */
   arrived(page, pictures) {
-    if (isSame(page, this.page)) return;
+    if (isSame(page, this.page)) {
+      // The page is the same, and what somebody wrote the id of can be shown now.
+      if (this.unseen.some((id) => pictures?.some((one) => one.id === id))) this.give({ pictures });
+      return;
+    }
     const answer = this.ask({ do: 'take', page, pictures });
     if (answer.error) this.refused(answer.error);
     else this.take(answer, 'site');

@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::clean_up::is_done;
-use super::{Library, Loaded, PictureView};
+use super::{Library, Loaded, PictureView, is_in_design};
 use crate::access::{Access, Action, Caller, PictureSubject};
 use crate::changeset::conflict;
 use crate::content::menu::places;
@@ -137,6 +137,9 @@ impl<S: Storage, H: Host> Library<'_, S, H> {
         let Some((entries, same)) = self.entries_with(picture).await? else {
             return Ok(None);
         };
+        if is_in_design(self.storage, &[picture]).await? {
+            return Ok(None);
+        }
         let menus = menus_with(self.storage, &[picture]).await?;
         if menus
             .iter()

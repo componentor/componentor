@@ -7,7 +7,9 @@ use std::io;
 
 use componentor_accounts::audit::Action;
 use componentor_core::Error;
-use componentor_core::content::media::ORIGINAL;
+use componentor_core::content::design::DESIGN;
+use componentor_core::content::media::{ORIGINAL, film_of};
+use componentor_core::design::Design;
 use componentor_core::files::{FileKey, FilePath};
 use laravel::ErrorContext as _;
 use laravel::db::{Connection, col, values};
@@ -16,7 +18,7 @@ use laravel::time::{Timestamp, ToSpan as _};
 use serde_json::Value as Json;
 use sha2::{Digest as _, Sha256};
 
-/// The tables whose rows have files.
+/// The tables whose rows have files. The files of fonts are in the design, which is a setting.
 const WITH_FILES: [&str; 2] = ["media", "media_files"];
 const UNUSED: &str = "unused_files";
 /// What lets somebody or something in. The codes that prove who somebody is, such as passkeys and passwords, aren't among them.
@@ -31,8 +33,8 @@ pub(super) async fn has(db: &Connection, table: &str) -> laravel::Result<bool> {
 pub struct Known {
     pub path: FilePath,
     pub bytes: Option<u64>,
-    /// Its SHA-256. Only an original has one.
-    pub hash: Option<[u8; 32]>,
+    /// Its SHA-256, or the beginning of it. An original and a font have one.
+    pub hash: Option<Vec<u8>>,
 }
 
 /// What a file really is.
@@ -74,8 +76,8 @@ pub enum Verdict {
 
 impl Known {
     pub fn judge(&self, content: Content) -> Verdict {
-        match self.hash {
-            Some(hash) if hash == content.hash => Verdict::Good,
+        match &self.hash {
+            Some(hash) if content.hash.starts_with(hash) => Verdict::Good,
             Some(_) => Verdict::Damaged,
             None if self.bytes.is_some_and(|bytes| bytes != content.bytes) => Verdict::Damaged,
             None => Verdict::Unknown,
@@ -83,7 +85,7 @@ impl Known {
     }
 }
 
-/// The files of all pictures, by their key.
+/// The files of all pictures and fonts, by their key.
 #[derive(Debug, Default)]
 pub struct Pictures {
     pub files: BTreeMap<FileKey, Vec<Known>>,
@@ -101,6 +103,12 @@ impl Pictures {
             hash: String,
             copies: Json,
         }
+        /// Only pictures have it, and the files that they had before don't.
+        #[derive(laravel::db::FromRow)]
+        struct Films {
+            file_key: String,
+            fields: Json,
+        }
         let mut pictures = Self::default();
         for table in WITH_FILES {
             if !has(db, table).await? {
@@ -111,16 +119,40 @@ impl Pictures {
                 .select(["file_key", "bytes", "stored_bytes", "hash", "copies"])
                 .get()
                 .await?;
+            let mut films = BTreeMap::new();
+            if table == "media" {
+                let with_fields: Vec<Films> = db.table(table).select(["file_key", "fields"]).get().await?;
+                films.extend(with_fields.into_iter().filter_map(|one| {
+                    let film = film_of(&one.fields, &one.file_key)?;
+                    Some((one.file_key, film))
+                }));
+            }
             for row in rows {
                 let (key, mut files) = files_of(&row.file_key, &row.copies)
                     .with_context(|| format!("`{table}` has a row whose files have no proper names"))?;
                 files[0].bytes = u64::try_from(row.bytes).ok();
                 files[0].hash = hash(&row.hash);
+                if let Some(film) = films.remove(&row.file_key) {
+                    files.push(Known {
+                        path: key.file(&film.name)?,
+                        bytes: Some(film.bytes),
+                        hash: None,
+                    });
+                }
                 // After damage, or in a backup from a stranger, a size can be anything.
                 let bytes = u64::try_from(row.stored_bytes).unwrap_or(0);
                 pictures.bytes = pictures.bytes.saturating_add(bytes);
                 pictures.files.insert(key, files);
             }
+        }
+        for file in design(db).await?.fonts().iter().flat_map(|(_, family)| &family.files) {
+            pictures.bytes = pictures.bytes.saturating_add(file.bytes);
+            let known = Known {
+                path: file.path()?,
+                bytes: Some(file.bytes),
+                hash: digits(&file.hash),
+            };
+            pictures.files.insert(file.key.clone(), vec![known]);
         }
         Ok(pictures)
     }
@@ -132,6 +164,21 @@ impl Pictures {
     pub fn paths(&self) -> impl Iterator<Item = &FilePath> {
         self.files.values().flatten().map(|file| &file.path)
     }
+}
+
+/// The design of the site, with its own fonts.
+async fn design(db: &Connection) -> laravel::Result<Design> {
+    #[derive(laravel::db::FromRow)]
+    struct Row {
+        value: Option<Json>,
+    }
+    if !has(db, "options").await? {
+        return Ok(Design::default());
+    }
+    let row = db.table("options").filter(col("name").eq(DESIGN));
+    let row: Vec<Row> = row.use_write_connection().select(["value"]).get().await?;
+    let stored = row.into_iter().next().and_then(|row| row.value);
+    Ok(stored.map(|stored| Design::from_stored(&stored)).unwrap_or_default())
 }
 
 /// The original first, and then its copies.
@@ -159,18 +206,21 @@ fn files_of(key: &str, copies: &Json) -> laravel::Result<(FileKey, Vec<Known>)> 
 }
 
 /// The SHA-256 that 64 hexadecimal digits are.
-fn hash(text: &str) -> Option<[u8; 32]> {
-    let digits: Vec<_> = text.chars().map(|digit| digit.to_digit(16)).collect::<Option<_>>()?;
-    let bytes: Vec<_> = digits
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .filter_map(|pair| u8::try_from(pair[0] * 16 + pair[1]).ok())
-        .collect();
-    (digits.len() == 64).then(|| bytes.try_into().ok()).flatten()
+fn hash(text: &str) -> Option<Vec<u8>> {
+    digits(text).filter(|bytes| bytes.len() == 32)
 }
 
-/// Whether some row of a picture has this key now.
+/// The bytes that hexadecimal digits are.
+fn digits(text: &str) -> Option<Vec<u8>> {
+    let digits: Vec<_> = text.chars().map(|digit| digit.to_digit(16)).collect::<Option<_>>()?;
+    let (pairs, []) = digits.as_chunks::<2>() else {
+        return None;
+    };
+    let bytes = pairs.iter().map(|pair| u8::try_from(pair[0] * 16 + pair[1]).ok());
+    bytes.collect()
+}
+
+/// Whether some picture or font has this key now.
 pub async fn is_used(db: &Connection, key: &FileKey) -> laravel::Result<bool> {
     for table in WITH_FILES {
         let row = db.table(table).filter(col("file_key").eq(key.as_str().to_owned()));
@@ -178,10 +228,10 @@ pub async fn is_used(db: &Connection, key: &FileKey) -> laravel::Result<bool> {
             return Ok(true);
         }
     }
-    Ok(false)
+    Ok(design(db).await?.fonts().keys().any(|one| one == key))
 }
 
-/// Every key that has files, or may have some: those of pictures, and those that wait to be deleted.
+/// Every key that has files, or may have some: those of pictures and fonts, and those that wait to be deleted.
 pub async fn all_keys(db: &Connection) -> laravel::Result<HashSet<FileKey>> {
     let mut keys = HashSet::new();
     for table in WITH_FILES.into_iter().chain([UNUSED]) {
@@ -190,6 +240,7 @@ pub async fn all_keys(db: &Connection) -> laravel::Result<HashSet<FileKey>> {
             keys.extend(found.iter().filter_map(|key| FileKey::parse(key)));
         }
     }
+    keys.extend(design(db).await?.fonts().keys().cloned());
     Ok(keys)
 }
 

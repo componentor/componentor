@@ -1,6 +1,6 @@
 // Something that somebody is told about the entry, above it, until it's no longer true or they have read it.
 
-/** Say it in `root`, which has the template and the place for it. `kind` names it, `quote` is what somebody else wrote, `link`
+/** Make one from the template in `root`, which then puts it in its place. `kind` names it, `quote` is what somebody else wrote, `link`
  * leads to the history, and `closed` hears that it was read. What is a `problem` goes away by itself. */
 export function notice(root, { title, text, quote, link, kind, closed, problem = false }) {
   const all = root.querySelector('template[data-notice-line]').content.firstElementChild.cloneNode(true);
@@ -20,6 +20,5 @@ export function notice(root, { title, text, quote, link, kind, closed, problem =
       closed?.();
     });
   }
-  root.querySelector('[data-notices]').append(all);
   return all;
 }

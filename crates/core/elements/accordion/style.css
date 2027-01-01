@@ -1,0 +1,2 @@
+.c-accordion { display: flex; flex-direction: column; min-width: 0; }
+.c-accordion.is-start > .c-accordion-item > .fold { flex-direction: row-reverse; justify-content: flex-end; }

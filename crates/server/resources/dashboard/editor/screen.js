@@ -1,6 +1,7 @@
 // The page where someone writes: the text, the tools above it, what is known about it at the side, and saving.
 import { at } from './actions.js';
 import { reword, toast } from '../media/common.js';
+import { pressing } from '../pressing.js';
 import { refresh, steady } from '../refresh.js';
 import { Details, Field } from './details.js';
 import { copyOfShot } from './dragging.js';
@@ -169,7 +170,7 @@ class Editor extends HTMLElement {
   }
 
   /** Change what is on the screen, and leave what the person looks at where it is: the line with the cursor, or else
-   * the first that can be seen. */
+   * the first that can be seen, or what comes after the text. */
   steady(change) {
     const { surface, text } = this;
     const isSeen = (id) => {
@@ -178,7 +179,8 @@ class Editor extends HTMLElement {
     };
     const at = page.activeElement === text && isSeen(surface.selection.focus.id) ? surface.selection.focus.id : surface.page.lines.find(({ id }) => isSeen(id))?.id;
     const holds = page.activeElement !== text && page.activeElement?.closest('.mark, .write-side, .write-title');
-    steady(change, () => (holds?.isConnected ? holds : surface.blockOf(at)));
+    const after = at ? null : [...this.querySelectorAll('.write-page > .write-top ~ *')].find((one) => one.getBoundingClientRect().bottom > 120);
+    steady(change, () => (holds?.isConnected ? holds : surface.blockOf(at) ?? after));
   }
 
   changed() {
@@ -240,8 +242,25 @@ class Editor extends HTMLElement {
     return this.details.words(...what);
   }
 
+  /** Above the entry, so everything below it moves. */
   notice(what) {
-    return notice(this, what);
+    const made = notice(this, what);
+    this.rearrange(() => this.querySelector('[data-notices]').append(made));
+    return made;
+  }
+
+  /** Take away what was said of this kind. */
+  unsay(kind) {
+    pressing.whenFree(() => {
+      const said = this.querySelector(`[data-notice="${kind}"]`);
+      if (said) this.steady(() => said.remove());
+    });
+  }
+
+  /** Put something above the entry, or take it away. What the person looks at stays where it is, and what they are pressing isn't
+   * moved before they let go. */
+  rearrange(change) {
+    pressing.whenFree(() => this.steady(change));
   }
 
   // Saving.
@@ -256,11 +275,15 @@ class Editor extends HTMLElement {
     }
     if (state === 'saving') return;
     const about = `${state} ${isKept}`;
-    if (this.querySelector('[data-notice="saving"]')?.dataset.about !== about) this.querySelector('[data-notice="saving"]')?.remove();
-    if (title && !this.querySelector('[data-notice="saving"]')) {
-      const notice = this.notice({ title: this.say(title), text: this.say(isKept || state === 'gone' || state === 'may-not' ? text : 'offline-unkept'), kind: 'saving', problem: true });
-      Object.assign(notice.dataset, { state, about });
-      for (const way of ways) notice.querySelector('.buttons').append(this.way(way));
+    const { problem } = this;
+    if (problem && problem.dataset.about !== about) {
+      this.problem = null;
+      this.rearrange(() => problem.remove());
+    }
+    if (title && !this.problem) {
+      this.problem = this.notice({ title: this.say(title), text: this.say(isKept || state === 'gone' || state === 'may-not' ? text : 'offline-unkept'), kind: 'saving', problem: true });
+      Object.assign(this.problem.dataset, { state, about });
+      for (const way of ways) this.problem.querySelector('.buttons').append(this.way(way));
     }
     if (state !== 'saved') return;
     const { version, entry } = this.saver;
@@ -311,7 +334,7 @@ class Editor extends HTMLElement {
       link: !isUnsaved,
       closed: read,
     });
-    return () => notice.remove();
+    return () => this.rearrange(() => notice.remove());
   }
 
   // Writing.
@@ -346,7 +369,7 @@ class Editor extends HTMLElement {
     // The page would take the files with it.
     if (this.pictures.onTheirWay().length) this.notice({ kind: 'waiting', text: this.say('waiting-for-pictures') });
     const isUploaded = await this.pictures.finish();
-    this.querySelector('[data-notice="waiting"]')?.remove();
+    this.unsay('waiting');
     if (!isUploaded) {
       this.announce('picture-not-uploaded');
       return;

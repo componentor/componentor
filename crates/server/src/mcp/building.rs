@@ -21,7 +21,10 @@ use crate::limits::Counted;
 /// How a page is written as text, for whoever has never seen one.
 const AS_TEXT: &str = "Write the page as in `example`: `<heading level=\"2\">Bread</heading>`. A setting is an attribute. \
                        `style=\"gap: space.4\"` is for every width, `style.tablet` and `style.phone` for narrower ones. \
-                       `motion=\"seen: fade; speed: speed.slow\"` moves it. In a text, `<b>`, `<i>`, `<br>` and `<a href=\"/about\">` work. Sections go outermost, and so does a `<progress/>`.";
+                       `motion=\"seen: fade; speed: speed.slow\"` moves it. In a text, `<b>`, `<i>`, `<br>` and `<a href=\"/about\">` work. Sections go outermost, and so does a `<progress/>`. \
+                       For what nothing else can do, `css=\"&:hover { translate: 0 -4px }\"` is for that element, and \
+                       `<css>.card { … }</css>`, outermost, for the page: `class=\"card\"` gives an element a name. Tokens are \
+                       variables, `var(--color-accent)`, and pictures are `url(\"picture:id\")`. Prefer styles and tokens.";
 
 /// How a setting gets its value from the entry or the site.
 const FROM: &str = "`from.text=\"By {entry.author}\"` on an element fills a setting in by itself: from the entry that is shown, from \
@@ -48,6 +51,20 @@ const NOT_CHECKED: &str =
 fn tag(ty: &str) -> String {
     ty.strip_prefix("core/")
         .map_or_else(|| ty.replace('/', ":"), str::to_owned)
+}
+
+/// What a value of a style is, when its type doesn't say it.
+fn in_words(ty: &str) -> Option<&'static str> {
+    Some(match ty {
+        "fill" => {
+            "layers, the one on top first: linear(120deg, color.…, color.… 80%), radial(60% 40% at 50% 0%, color.…/40%, \
+             transparent), or none"
+        }
+        "picture" => "the id of a picture, or none",
+        "video" => "an address at YouTube or Vimeo, the id of a picture that has a video (`film`), or none",
+        "icon" => "the name of an icon, or none",
+        _ => return None,
+    })
 }
 
 /// The elements in short, or everything about one. Its example is in the main language of the site.
@@ -105,6 +122,8 @@ pub(super) async fn elements(storage: &Counted, host: &ServerHost, wanted: Optio
     let takes = |property: &Json| -> (String, Json) {
         let takes = if property["choices"].is_array() {
             values(&property["choices"])
+        } else if let Some(words) = property["type"].as_str().and_then(in_words) {
+            words.into()
         } else {
             property["tokens"]
                 .as_str()
@@ -236,11 +255,21 @@ pub(super) async fn design_of(
         .styles()
         .iter()
         .map(|(name, style)| json!({ "named": name, "for": tag(&style.element), "is_called": style.name }));
+    let fonts = view.design.fonts().iter().map(|(short, family)| {
+        let weights = family.files.iter().map(|file| {
+            let (least, most) = file.weight;
+            json!({ "weight": [least, most], "italic": file.is_italic })
+        });
+        json!({ "token": format!("font.{short}"), "name": family.name, "files": weights.collect::<Json>() })
+    });
     let mut json = json!({
+        "version": view.version,
+        "css": view.design.css(),
+        "fonts": fonts.collect::<Json>(),
         "tokens": tokens,
         "named_styles": styles.collect::<Json>(),
         "ready_sections": sections.iter().map(|one| one["name"].clone()).collect::<Json>(),
-        "note": "A color is for light and for dark pages. Use tokens in `style`, never values of your own. A named style is \
+        "note": "A color is for light and for dark pages. Use tokens in `style`, and never colors of your own. An exact length, such as `61px`, is for whoever asks for just that. A named style is \
                  `named: its-name` in `style`. Ask for a ready section by its name, and change its words.",
     });
     if !templates.is_empty() {

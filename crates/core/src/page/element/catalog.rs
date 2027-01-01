@@ -6,10 +6,11 @@ use serde_json::{Map, Value as Json, json};
 
 use super::{DEFAULT_SLOT, Definition, Elements, Holds, Kind, LANGUAGES, Setting, Words, closest};
 use crate::icons;
+use crate::page::style::Screens;
 use crate::page::{motion, style, value};
 
 /// The names of the styles, and of the groups of elements.
-static WORDS: LazyLock<[Words; LANGUAGES.len()]> = LazyLock::new(|| {
+pub(in crate::page) static WORDS: LazyLock<[Words; LANGUAGES.len()]> = LazyLock::new(|| {
     // The files are built in, so a mistake in one is found by the first test.
     let read = |file| Words::read(file).unwrap_or_else(|error| panic!("the names of the styles: {error}"));
     [
@@ -72,7 +73,8 @@ impl Elements {
         });
         let widths = style::WIDTHS
             .iter()
-            .map(|(name, below)| json!({ "name": name, "label": words.get(&format!("width-{name}")), "below": below }));
+            .enumerate()
+            .map(|(index, name)| json!({ "name": name, "label": words.get(&format!("width-{name}")), "below": Screens::USUAL.below(index) }));
         json!({
             "language": LANGUAGES[language],
             "groups": groups.into_iter().map(group).collect::<Json>(),
@@ -126,8 +128,8 @@ pub fn style_schemas() -> [Json; 2] {
             "type": "object", "description": about,
             "properties": {
                 "base": one("On every width."),
-                "tablet": one("Below 1024 pixels, where it differs."),
-                "phone": one("Below 768 pixels, where it differs."),
+                "tablet": one("On tablets and phones, where it differs: below `screen.tablet` of the design, which is 1024 pixels from the start."),
+                "phone": one("On phones, where it differs: below `screen.phone`, which is 768 pixels from the start."),
                 "motion": {
                     "type": ["object", "null"],
                     "properties": motion::ALL.iter().map(|property| (property.name.to_owned(), property.schema())).collect::<Map<_, _>>(),
@@ -150,6 +152,20 @@ pub fn style_schemas() -> [Json; 2] {
                     "description": "The short name of one of the site's named styles for this type of element, such as \
                                     `primary-button`. The element gets its look, and follows it when it changes. The \
                                     design of the site says which there are.",
+                },
+                "class": {
+                    "type": ["string", "null"],
+                    "description": "Names of your own for the element, with spaces between, such as `card wide`. CSS that \
+                                    somebody writes for the page or the site finds it by them, as `.card`.",
+                },
+                "css": {
+                    "type": ["string", "null"],
+                    "description": "CSS for this element and what is in it, and for nothing else on the page. Properties \
+                                    are for the element itself, and so is `&`: `padding: 2rem; &:hover { translate: 0 \
+                                    -4px }`. Of a `core/css`, it's for the whole page. The tokens are variables, such as \
+                                    `var(--color-accent)`. There's no `@import`, and `url()` is only for the site's own \
+                                    files: `url(\"picture:\")` with the id of a picture after the colon. Only \
+                                    administrators can write CSS.",
                 },
                 "from": {
                     "type": ["object", "null"],
@@ -300,6 +316,7 @@ impl Setting {
             Kind::RichText => json!({ "type": "rich_text" }),
             Kind::Text { most } => json!({ "type": "text", "max": most }),
             Kind::Number { min, max } => json!({ "type": "number", "min": min, "max": max }),
+            Kind::Amount { min, max } => json!({ "type": "number", "min": min, "max": max, "whole": false }),
             Kind::TrueFalse => json!({ "type": "true_false" }),
             Kind::Select(_) => json!({ "type": "select" }),
             Kind::Image => json!({ "type": "image" }),
@@ -318,6 +335,7 @@ impl Setting {
             Kind::RichText | Kind::Video => json!({ "type": "string" }),
             Kind::Text { most } => json!({ "type": "string", "maxLength": most }),
             Kind::Number { min, max } => json!({ "type": "integer", "minimum": min, "maximum": max }),
+            Kind::Amount { min, max } => json!({ "type": "number", "minimum": min, "maximum": max }),
             Kind::TrueFalse => json!({ "type": "boolean" }),
             Kind::Select(choices) => json!({ "enum": choices }),
             Kind::Image => json!({ "type": "string", "description": "The id of a picture in the library." }),
@@ -406,7 +424,9 @@ mod tests {
                 .all()
                 .map(|definition| format!("elements-{}", definition.group));
             wanted.extend(groups);
-            wanted.extend(style::WIDTHS.iter().map(|(name, _)| format!("width-{name}")));
+            wanted.extend(style::WIDTHS.iter().map(|name| format!("width-{name}")));
+            // What a visitor reads on the button of a background.
+            wanted.extend(["behind-show", "behind-from"].map(str::to_owned));
             for name in words.names() {
                 assert!(wanted.iter().any(|one| one == name), "nobody uses {name}");
             }

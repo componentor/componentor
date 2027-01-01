@@ -9,10 +9,18 @@
 // on the page while somebody writes.
 import { carryPart, clean } from '../editor/text.js';
 import { Leads } from '../leads.js';
+import { reword } from '../media/common.js';
 import { drawing } from './add.js';
 
 let count = 0;
 export const newId = () => `build-field-${count += 1}`;
+
+/** Put `wanted` in `place`, in that order. What is there already stays where it is, with what somebody writes in it, and a press on
+ * it counts. */
+export function arrange(place, wanted) {
+  for (const one of [...place.children]) if (!wanted.includes(one)) one.remove();
+  for (const [index, one] of wanted.entries()) if (place.children[index] !== one) place.insertBefore(one, place.children[index] ?? null);
+}
 
 const make = (name, more = {}, ...inside) => {
   const element = document.createElement(name);
@@ -193,8 +201,8 @@ export function select({ id, choices, none, isNeeded, changed, read = (value) =>
   return { element: make('span', { className: 'input-icon' }, input, drawing('m7 10 5 5 5-5')), show: (value) => { input.value = value ?? ''; } };
 }
 
-export function number({ id, min, max, whole: isWhole, none, changed }) {
-  const input = make('input', { id, className: 'input', type: 'number', min, max, step: isWhole ? 1 : 0.05, placeholder: none, 'aria-describedby': `${id}-help` });
+export function number({ id, min, max, whole: isWhole, step = isWhole ? 1 : 0.05, none, changed }) {
+  const input = make('input', { id, className: 'input', type: 'number', min, max, step, placeholder: none, 'aria-describedby': `${id}-help` });
   const read = () => (input.value === '' ? null : Math.min(max ?? Infinity, Math.max(min ?? -Infinity, Number(input.value))));
   writes(input, changed, read);
   return { element: input, show: keeps(input, (value) => { input.value = value; }) };
@@ -208,55 +216,79 @@ const inPixels = (value) => {
 };
 const said = (value) => (typeof value === 'string' && value.length < 24 ? ` · ${inPixels(value)}` : '');
 
-/** One of the site's values, or one's own. */
-export function length({ id, tokens, own, none, changed, wrong, negative, such = '16px' }) {
+/** One of a few steps, or a value of one's own behind them. `choices` have the `value`, the `label`, and in `begins` what one's own
+ * begins as from there. `read` gives undefined for what isn't right. */
+function steps({ id, choices, own, none, such, read, changed, wrong }) {
   const input = make('input', { className: 'input', id: `${id}-own`, 'aria-label': own, placeholder: such, autocapitalize: 'none', spellcheck: false, hidden: true });
-  const choices = make('select', { id, className: 'input', 'aria-describedby': `${id}-help` }, new Option(none, ''), ...tokens.map(({ name, value }) => new Option(tokenName(name) + said(value), name)), new Option(own, 'own'));
-  const isToken = (value) => tokens.some(({ name }) => name === value);
+  const select = make('select', { id, className: 'input', 'aria-describedby': `${id}-help` }, new Option(none, ''), ...choices.map(({ value, label }) => new Option(label, value)), new Option(own, 'own'));
+  const choiceOf = (value) => choices.find((one) => String(one.value) === String(value));
   let shown = '';
   const open = (isOpen) => { input.hidden = !isOpen; };
-  choices.addEventListener('change', () => {
-    open(choices.value === 'own');
-    if (choices.value === 'own') {
-      const token = tokens.find(({ name }) => name === shown);
-      input.value = token ? token.value : shown;
+  select.addEventListener('change', () => {
+    const isOwn = select.value === 'own';
+    open(isOwn);
+    if (isOwn) {
+      input.value = choiceOf(shown)?.begins ?? shown;
       input.focus();
       input.select();
-    } else changed(choices.value || null, { isDone: true });
+    } else changed(choiceOf(select.value)?.value ?? null, { isDone: true });
   });
-  const told = late(input, {
-    changed,
-    wrong,
-    read(typed) {
-      // A number without a unit is pixels.
-      const value = typed.replace(/^(-?[\d.]+)$/, '$1px').replace(',', '.');
-      const isRight = !value || (/^-?(\d+\.?\d*|\.\d+)(px|rem|em|%|ch|vh|vw|svh|dvh)$/.test(value) && (negative || !value.startsWith('-'))) || value === '0' || value === 'auto';
-      return isRight ? value || null : undefined;
-    },
-  });
-  const element = make('div', { className: 'build-length' }, make('span', { className: 'input-icon' }, choices, drawing('m7 10 5 5 5-5')), input);
-  if (!tokens.length) {
-    choices.parentElement.hidden = true;
+  const told = late(input, { changed, wrong, read: (typed) => (typed ? read(typed) : null) });
+  const element = make('div', { className: 'build-length' }, make('span', { className: 'input-icon' }, select, drawing('m7 10 5 5 5-5')), input);
+  if (!choices.length) {
+    select.parentElement.hidden = true;
     input.hidden = false;
     input.id = id;
     input.removeAttribute('aria-label');
-    choices.id = `${id}-choices`;
+    select.id = `${id}-choices`;
   }
   return {
     element,
     bring(typed) {
-      choices.value = 'own';
+      select.value = 'own';
       open(true);
       told.bring(typed);
     },
     show(value) {
       shown = value ?? '';
       if (!told.isFree) return;
-      choices.value = value === undefined || value === null ? '' : isToken(value) ? value : 'own';
-      input.value = isToken(value) ? '' : value ?? '';
-      open(!tokens.length || choices.value === 'own');
+      const choice = choiceOf(shown);
+      select.value = shown === '' ? '' : choice?.value ?? 'own';
+      input.value = choice ? '' : shown;
+      open(!choices.length || select.value === 'own');
     },
   };
+}
+
+const LENGTH = /^-?(\d+\.?\d*|\.\d+)(px|rem|em|%|ch|vh|vw|svh|dvh)$/;
+
+/** One of the site's values, or one's own. */
+export function length({ tokens, negative, such = '16px', ...more }) {
+  return steps({
+    ...more,
+    such,
+    choices: tokens.map(({ name, value }) => ({ value: name, label: tokenName(name) + said(value), begins: value })),
+    read(typed) {
+      // A number without a unit is pixels.
+      const value = typed.replace(/^(-?[\d.]+)$/, '$1px').replace(',', '.');
+      return (LENGTH.test(value) && (negative || !value.startsWith('-'))) || value === '0' || value === 'auto' ? value : undefined;
+    },
+  });
+}
+
+/** A number: one of `all`, or one's own, which can be a length too when `or_length` says so. */
+export function numbers({ all, min, max, whole: isWhole, or_length: orLength, ...more }) {
+  return steps({
+    ...more,
+    such: orLength ? '1.45 / 24px' : String(all[0]),
+    choices: all.map((value) => ({ value, label: String(value), begins: value })),
+    read(typed) {
+      const value = typed.replace(',', '.');
+      if (orLength && LENGTH.test(value) && !value.startsWith('-')) return value;
+      const number = Number(value);
+      return number >= min && number <= max && (!isWhole || Number.isInteger(number)) ? number : undefined;
+    },
+  });
 }
 
 /** What a color is on a light page and on a dark one. */
@@ -301,7 +333,7 @@ export function color({ id, tokens, own, none, names, changed, wrong }) {
     show(value) {
       const token = tokens.find(({ name }) => name === value);
       paint(swatch, token?.value ?? (value || undefined));
-      words.textContent = token ? names(token.name) : value || none;
+      reword(words, token ? names(token.name) : value || none);
       for (const choice of choices) choice.setAttribute('aria-pressed', String(choice.dataset.value === value));
       if (told.isFree) input.value = token ? '' : value ?? '';
       const { light } = colorsOf(token?.value ?? value ?? {});
@@ -402,8 +434,9 @@ export function icon({ id, icons, own, say, none, isNeeded, changed }) {
       chosen = value;
       const found = icons.find(({ name }) => name === value);
       const drawn = found ? drawing(found.path) : own.drawing(value);
-      now.replaceChildren(...(drawn ? [drawn] : []));
-      words.textContent = found?.label ?? own.nameOf(value) ?? (own.isGone(value) ? say('menu-icon-gone') : value || none);
+      // Only when it's another one: somebody may be pressing it.
+      if (!drawn || !now.firstElementChild?.isEqualNode(drawn)) now.replaceChildren(...(drawn ? [drawn] : []));
+      reword(words, found?.label ?? own.nameOf(value) ?? (own.isGone(value) ? say('menu-icon-gone') : value || none));
       for (const choice of window.querySelectorAll('[data-value]')) mark(choice);
     },
   };

@@ -46,7 +46,7 @@ pub(crate) use changed::Asks;
 pub(crate) use changed::Changed;
 #[cfg(unix)]
 pub(crate) use changed::entry as entry_for_plugins;
-pub use document::Document;
+pub use document::{Beside, Document};
 use head::Head;
 pub use head::Told;
 
@@ -54,7 +54,7 @@ use super::start;
 use crate::api::ServerHost;
 use crate::changes::SystemRandom;
 use crate::languages::Language;
-use crate::{media, people, site};
+use crate::{fonts, media, people, site};
 
 /// How many posts the front page shows at once.
 const POSTS: u32 = 10;
@@ -63,6 +63,7 @@ pub fn routes(route: &mut Router) {
     route.get("/", front);
     route.get("/site/{name}", document::from_before);
     route.get("/media/{key}/{name}", picture);
+    route.get("/fonts/{key}/{name}", font);
     #[cfg(unix)]
     addresses::routes(route);
     route.fallback(other);
@@ -77,6 +78,18 @@ async fn picture(
 ) -> laravel::Result<Response> {
     match media::visit(&request, &key, &name).await? {
         Some(copy) => Ok(copy),
+        None => not_found(&request, host.elements()).await,
+    }
+}
+
+/// A file of one of the site's own fonts.
+async fn font(
+    Params((key, name)): Params<(String, String)>,
+    host: Inject<ServerHost>,
+    request: Request,
+) -> laravel::Result<Response> {
+    match fonts::visit(&request, &key, &name).await? {
+        Some(file) => Ok(file),
         None => not_found(&request, host.elements()).await,
     }
 }
@@ -300,9 +313,9 @@ struct Frame {
     has_parts: bool,
     /// Whether what is between the header and the footer is a template too.
     has_main: bool,
-    /// Whether its menus need more than the usual look.
+    /// What its look needs beside the design.
     #[serde(skip)]
-    has_more: bool,
+    beside: Beside,
     #[serde(skip)]
     made_for: MadeFor,
 }
@@ -498,7 +511,11 @@ async fn around(
         built: Built::default(),
         has_parts: false,
         has_main: false,
-        has_more: !is_plain,
+        beside: Beside {
+            has_more: !is_plain,
+            pictures: parts.of_site.clone(),
+            is_built: false,
+        },
         made_for,
     };
     Ok(Around {
@@ -738,7 +755,10 @@ impl Around {
             ..given.clone()
         };
         let (html, inside);
-        let mut together = Together::default();
+        let mut together = match building {
+            Some(_) => Together::being_built(),
+            None => Together::default(),
+        };
         built.header = header
             .as_ref()
             .map(|of| together.add(of.page, of.look(&usual, examples, &of_site)));
@@ -785,8 +805,9 @@ impl Around {
         let mut rendered = together.finish();
         rendered.html = html.unwrap_or_default();
         if building.is_some() {
+            self.frame.beside.is_built = true;
             // Whoever builds sees all of it, and a button shows how it moves.
-            rendered.script = "";
+            rendered.script.clear();
         }
         built.stays = match (instead.part, &parts.header) {
             (Some(draft), _) if draft.part == Part::Header => template::stays(draft.fields),
@@ -1053,7 +1074,7 @@ async fn entry_in(
         "entry",
         language,
         visitors.design(),
-        frame.has_more,
+        &frame.beside.clone(),
         &rendered,
         data! {
             frame, document_title, head, is_hidden, title => shown.post.title, date, edits, html => rendered.html, picture, picture_class, versions => others,
@@ -1130,7 +1151,7 @@ pub async fn preview(previewed: Previewed<'_>) -> laravel::Result<Document> {
         "entry",
         language,
         visitors.design(),
-        frame.has_more,
+        &frame.beside.clone(),
         &rendered,
         data! {
             frame, title => post.title, says_title, date, html => rendered.html, picture, picture_class,
@@ -1143,7 +1164,7 @@ pub async fn preview(previewed: Previewed<'_>) -> laravel::Result<Document> {
     )
 }
 
-/// What a page in this language can show of its site, for the core in the browser, and the pictures of the menus: with every
+/// What a page in this language can show of its site, for the core in the browser, and the pictures of the menus and of the site's CSS: with every
 /// menu in `menus` too, because somebody can choose another one there. It's what somebody sees who isn't signed in.
 pub async fn site_for_building(
     tag: &LanguageTag,
@@ -1156,7 +1177,9 @@ pub async fn site_for_building(
     let places = LOCATIONS.iter().map(|location| location.name);
     let names = ids.iter().map(String::as_str).chain(places).collect();
     let menus = menus_for(Who::Like(&Viewer::Visitor), &visitors, tag, &names, None).await?;
-    Ok((site_of(&visitors, tag, None, &menus.links).await?, menus.pictures))
+    let mut pictures = menus.pictures;
+    pictures.extend(visitors.pictures_of_site().await?);
+    Ok((site_of(&visitors, tag, None, &menus.links).await?, pictures))
 }
 
 /// What a page can show of its entry and of others, for the core in the browser: every value, because somebody can choose
@@ -1383,7 +1406,7 @@ async fn draw_part(
             ..Scene::entry(visitors, &shown.post, &shown.page)
         };
         let mut around = around(who, visitors, &changed, &scene, instead).await?;
-        around.frame.has_more |= says_more;
+        around.frame.beside.has_more |= says_more;
         if building.is_some() {
             around.given.example = Some(made_up(visitors.storage(), language, of_part).await?);
         }
@@ -1429,11 +1452,11 @@ async fn draw_part(
     let grows = around.grows && building.is_none();
     let posts = listed(&posts, starts, tag, grows.then_some(&mut rendered));
     let mut frame = around.frame;
-    frame.has_more |= says_more;
+    frame.beside.has_more |= says_more;
     let is_built = frame.has_main;
-    let has_more = frame.has_more;
+    let beside = frame.beside.clone();
     let data = data! { is_first => true, posts, edits, is_built, frame, preview };
-    Document::new("front", language, visitors.design(), has_more, &rendered, data)
+    Document::new("front", language, visitors.design(), &beside, &rendered, data)
 }
 
 /// A working copy in the site's look, for the frame where somebody builds it: each element says which it is.
@@ -1498,7 +1521,7 @@ pub async fn canvas(entry: &EntryView, at: Timestamp, language: &str) -> laravel
         "entry",
         words,
         visitors.design(),
-        frame.has_more,
+        &frame.beside.clone(),
         &rendered,
         data! {
             frame, title => entry.title, title_there => draft.title, says_title,
@@ -1622,7 +1645,7 @@ async fn newest(
         "front",
         words,
         visitors.design(),
-        frame.has_more,
+        &frame.beside.clone(),
         &rendered,
         data! {
             document_title, head, is_hidden, is_first => older.is_none() && !is_list, is_older => older.is_some(), is_list,
@@ -1779,7 +1802,7 @@ async fn not_found(request: &Request, elements: Elements) -> laravel::Result<Res
         "not-found",
         words(&tag),
         visitors.design(),
-        frame.has_more,
+        &frame.beside.clone(),
         &rendered,
         data! { is_built => frame.has_main, title => missing(words(&tag)), frame },
     )?;

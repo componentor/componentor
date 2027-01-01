@@ -555,6 +555,89 @@ fn mistakes_are_said_in_the_language_of_whoever_writes() {
     );
 }
 
+/// CSS is seen at once, and a mistake in it has a line and a character.
+#[test]
+fn css_is_shown_and_its_mistakes_have_a_place() {
+    let mut desk = Desk::new(&json!([text(A, "Rye")]));
+    let css = |css: &str| json!({ "do": "set_style", "block": A, "style": { "css": css } });
+    desk.edit(css("color: rgb(1, 2, 3)"), "");
+    let shown = desk.ask(json!({ "do": "show" }));
+    assert!(shown["css"].as_str().unwrap().contains("rgb(1,2,3)"), "{shown}");
+    let was = desk.page();
+    let wrong = desk.try_to(&json!({ "do": "edit", "edits": [css("top: 1px;\n& + p { top: 0 }")] }));
+    assert_eq!((&wrong["line"], &wrong["character"]), (&json!(2), &json!(3)), "{wrong}");
+    assert_eq!(desk.page(), was, "nothing has changed");
+}
+
+/// Somebody writes the id of a picture that nobody here has heard of. The site says what it is when it has the page.
+#[test]
+fn a_picture_that_is_written_is_asked_for_until_the_site_says_what_it_is() {
+    let mut desk = Desk::new(&json!([text(A, "Rye")]));
+    let id = "0197f000-0000-7000-8000-000000000001";
+    let css = format!("background: url(\"picture:{id}\")");
+    let edit = json!({ "do": "set_style", "block": A, "style": { "css": css } });
+    assert_eq!(desk.edit(edit, "")["unseen"], json!([id]));
+    let picture = json!({ "id": id, "state": "there", "width": 600, "height": 400, "copies": [] });
+    let now = desk.ask(json!({ "do": "give", "pictures": [picture] }));
+    assert_eq!(now["unseen"], json!([]), "{now}");
+}
+
+/// The site refuses CSS from somebody who may not write it, so it never gets into what they send.
+#[test]
+fn who_may_not_write_css_keeps_what_is_there_and_brings_none() {
+    let there = json!({ "id": A, "type": "core/paragraph", "version": 1, "props": { "text": "Rye" }, "style": { "css": "top: 1px" } });
+    let page = json!({ "format": 1, "root": [there, text(B, "Oat")] });
+    for no_css in [true, false] {
+        let mut desk = Desk(Builder::default(), Counting::default());
+        desk.ask(json!({ "do": "open", "page": page, "no_css": no_css }));
+        let old = "<paragraph css=\"top: 1px\">Hi</paragraph>";
+        let new = "<css>p { top: 0 }</css><paragraph css=\"top: 2px\" class=\"card\">Hi</paragraph>";
+        // What the page has already can be copied.
+        let read = desk.ask(json!({ "do": "read", "text": old }));
+        assert_eq!(
+            (&read["without_css"], &read["blocks"][0]["style"]["css"]),
+            (&json!(false), &json!("top: 1px"))
+        );
+        let read = desk.ask(json!({ "do": "read", "text": new }));
+        let blocks = read["blocks"].as_array().unwrap();
+        assert_eq!(
+            (&read["without_css"], blocks.len()),
+            (&json!(no_css), if no_css { 1 } else { 2 })
+        );
+        let last = &blocks.last().unwrap()["style"];
+        assert_eq!((last["css"].is_null(), &last["class"]), (no_css, &json!("card")));
+        let worn =
+            desk.ask(json!({ "do": "wear", "blocks": [B], "text": "<paragraph css=\"top: 2px\">Hi</paragraph>" }));
+        assert_eq!(worn.get("error"), None);
+        assert!(
+            !desk.page().contains("top: 2px"),
+            "CSS is of one element, and not of a look"
+        );
+        let held = desk.ask(json!({ "do": "text", "is_held": true }))["text"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let wrote = desk.try_to(&json!({ "do": "write", "text": held.replace("top: 1px", "top: 3px") }));
+        let says = no_css.then_some("only administrators can write CSS here");
+        assert_eq!(wrote["error"].as_str(), says, "{wrote}");
+        assert_eq!(desk.page().contains("top: 1px"), no_css);
+    }
+}
+
+/// The design with CSS and a font: what the frame needs to show them, and what it lacks for that.
+#[test]
+fn the_css_of_the_site_can_be_tried() {
+    let mut desk = Desk::new(&json!([text(A, "Rye")]));
+    let id = "0197f000-0000-7000-8000-000000000001";
+    let css = format!(".a {{ background: url(\"picture:{id}\"); top: 1px }}");
+    let tried = desk.ask(json!({ "do": "design", "now": {}, "changes": { "css": css } }));
+    assert!(tried["own"].as_str().unwrap().contains("top:"), "{tried}");
+    assert_eq!((&tried["lacks"], &tried["faces"]), (&json!([id]), &json!("")));
+    assert_eq!(tried["changed"]["css"], css);
+    let wrong = desk.try_to(&json!({ "do": "design", "now": {}, "changes": { "css": "a {}\n@import 'a.css';" } }));
+    assert_eq!((&wrong["line"], &wrong["character"]), (&json!(2), &json!(1)), "{wrong}");
+}
+
 #[path = "review_2.rs"]
 mod review_2;
 

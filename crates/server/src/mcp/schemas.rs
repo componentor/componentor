@@ -11,6 +11,60 @@ use crate::api;
 const THERE: &str = "#/components/schemas/";
 const HERE: &str = "#/$defs/";
 
+/// The elements whose settings an AI asks list_elements for when it wants one. The others are in most pages.
+const SETTINGS_IN_LIST: [&str; 8] = [
+    "core/accordion",
+    "core/carousel",
+    "core/counter",
+    "core/entries",
+    "core/formatted",
+    "core/logo",
+    "core/menu",
+    "core/rows",
+];
+
+/// What in a style only a few elements take. list_elements says which, and what it can be.
+const STYLES_IN_LIST: [&str; 38] = [
+    "backEnd",
+    "backFit",
+    "backOpacity",
+    "backPicture",
+    "backPosition",
+    "backRepeat",
+    "backStart",
+    "backVideo",
+    "backWidth",
+    "backX",
+    "backY",
+    "bullet",
+    "bulletColor",
+    "dotColor",
+    "dotGap",
+    "dotSize",
+    "frameColor",
+    "frameGap",
+    "frameWidth",
+    "iconColor",
+    "iconSize",
+    "imageHeight",
+    "insideRoom",
+    "opacity",
+    "order",
+    "overlay",
+    "radiusBottomEnd",
+    "radiusBottomStart",
+    "radiusTopEnd",
+    "radiusTopStart",
+    "reach",
+    "shown",
+    "slideGap",
+    "titleColor",
+    "titleFont",
+    "titleRoom",
+    "titleSize",
+    "titleWeight",
+];
+
 /// The members of what goes in. A name that ends in `?` may be left out.
 pub fn input(elements: &Elements, members: &[(&str, Json)]) -> Json {
     let mut schema = api::object(members);
@@ -82,6 +136,10 @@ fn shorten(parts: &mut Json) {
                 _ => part("Slots"),
             };
         }
+        if SETTINGS_IN_LIST.iter().any(|ty| properties["type"]["const"] == *ty) {
+            properties.remove("props");
+            continue;
+        }
         let Some(props) = properties.get_mut("props") else {
             continue;
         };
@@ -124,6 +182,7 @@ fn shorten(parts: &mut Json) {
         }
     }
     new["type"] = "object".into();
+    new["description"] = "One that says nothing here about its settings has them in list_elements.".into();
     new["properties"] = json!({ "id": { "type": "string" }, "style": part("Style") });
     new["required"] = json!(["type"]);
     if let Some(link) = link {
@@ -157,6 +216,11 @@ fn shorten(parts: &mut Json) {
     for (name, about) in [
         ("motion", "How it moves, such as `{\"seen\": \"fade\"}`."),
         ("named", "One of the named styles for this type, from get_design."),
+        ("class", "Names of your own for `css` to find it by."),
+        (
+            "css",
+            "CSS for this element, which is `&`. Of a `core/css`, for the page.",
+        ),
         (
             "from",
             "Settings that fill themselves in, such as `{\"text\": \"By {entry.author}\"}`.",
@@ -164,13 +228,22 @@ fn shorten(parts: &mut Json) {
     ] {
         style["properties"][name] = json!({ "type": ["object", "null"], "description": about });
     }
-    style["properties"]["named"]["type"] = json!(["string", "null"]);
+    for name in ["named", "class", "css"] {
+        style["properties"][name]["type"] = json!(["string", "null"]);
+    }
     // Both sides at once.
     for name in ["paddingBlock", "paddingInline", "marginBlock", "marginInline"] {
         parts["StyleProperties"]["properties"][name] = json!({ "type": "string" });
     }
-    parts["StyleProperties"]["description"] =
-        "`paddingBlock` is `paddingBlockStart` and `paddingBlockEnd` at once, and so on.".into();
+    let style = &mut parts["StyleProperties"];
+    if let Some(properties) = style["properties"].as_object_mut() {
+        properties.retain(|name, _| !STYLES_IN_LIST.contains(&name.as_str()));
+    }
+    style.as_object_mut().map(|style| style.remove("additionalProperties"));
+    style["description"] =
+        "`paddingBlock` is `paddingBlockStart` and `paddingBlockEnd` at once, and so on. list_elements has \
+                            more for some elements, such as a picture or a video behind a section."
+            .into();
     parts["Block"] = text("The id of an element.");
     parts["Edit"]["type"] = "object".into();
     for edit in parts["Edit"]["oneOf"].as_array_mut().into_iter().flatten() {
@@ -269,4 +342,22 @@ pub fn type_edit() -> Json {
         }
     }
     edit
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A name that is gone would hide nothing, and nobody would see it.
+    #[test]
+    fn what_is_asked_for_is_there() {
+        let all = api::schemas(&Elements::built_in());
+        for name in STYLES_IN_LIST {
+            assert!(all["StyleProperties"]["properties"][name].is_object(), "{name}");
+        }
+        for name in SETTINGS_IN_LIST {
+            let mut elements = all["NewElement"]["oneOf"].as_array().unwrap().iter();
+            assert!(elements.any(|one| one["properties"]["type"]["const"] == name), "{name}");
+        }
+    }
 }

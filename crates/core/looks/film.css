@@ -1,0 +1,17 @@
+/* A video there. Until it plays, and for whoever wants less motion, the picture under it is seen. */
+.b-back { container-type: size; }
+.b-back :is(video, iframe) { object-fit: cover; opacity: 0; border: 0; }
+.b-back iframe { inset: 50% auto auto 50%; width: max(100cqw, 177.78cqh); height: max(100cqh, 56.25cqw); translate: -50% -50%; }
+.b-back .b-plays { opacity: 1; }
+.b-stop, .b-ask { display: none; }
+.b-stop { inset-inline-end: .75rem; bottom: .75rem; width: 2.75rem; height: 2.75rem; margin: 0; }
+.b-stop + label { display: none; }
+/* One from another website plays because somebody asked for it, also with less motion. One of the site's own never does then. */
+.b-on:has(> .b-back iframe.b-plays) > .b-stop { display: block; }
+.b-on:has(> .b-back iframe.b-plays) > .b-stop + label { display: grid; }
+@media (prefers-reduced-motion: no-preference) {
+  .b-on:has(> .b-back .b-plays) > .b-stop { display: block; }
+  .b-on:has(> .b-back .b-plays) > .b-stop + label { display: grid; }
+}
+.b-ask.is-on { display: block; position: absolute; z-index: 1; inset-block-end: .75rem; inset-inline-end: .75rem; min-height: 2.75rem; max-width: calc(100% - 1.5rem); padding: .5rem 1rem; border: 0; border-radius: 1.375rem; background: rgb(20 23 26 / .78); color: #fff; font: inherit; font-size: 1rem; cursor: pointer; }
+.b-ask.is-on:hover { background: #14171a; }

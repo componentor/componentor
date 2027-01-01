@@ -40,8 +40,9 @@ function makeAfter(before, type, runs) {
 function open(element) {
   let host = hostOf(element);
   if (!host) return null;
+  const isWrapped = host === element && inside(element).length > 0;
   // In a list, the points inside a point aren't a part of its text.
-  if (host === element && inside(element).length) {
+  if (isWrapped) {
     host = make('span');
     host.dataset.words = '';
     const own = [...element.childNodes].filter((node) => !idOf(node));
@@ -50,7 +51,7 @@ function open(element) {
   }
   const { text, label, hint: words } = kindOf(element);
   /** `part` is what is chosen in the text while something new is shown, and `isHere` whether the keyboard is in it. */
-  writing = { element, host, rich: text === 'rich', last: storedFrom(runsIn(host)), part: null, isHere: false };
+  writing = { element, host, isWrapped, rich: text === 'rich', last: storedFrom(runsIn(host)), part: null, isHere: false };
   host.contentEditable = 'true';
   host.spellcheck = true;
   host.setAttribute('role', 'textbox');
@@ -92,7 +93,10 @@ function restOf(element) {
     return copy.outerHTML;
   };
   const isPart = (child) => idOf(child) || (kindOf(element).text === 'plain' && child.nodeName !== 'SPAN');
-  const inIt = [...element.children].filter(isPart).map((child) => bare(child) + [...child.querySelectorAll('*')].map(bare).join('') + child.textContent);
+  // The heading of a part of an accordion has the text in it, and an icon beside it.
+  const words = wordsOf(element);
+  const isAround = (child) => child !== words && child.contains(words) && words !== element;
+  const inIt = [...element.children].filter(isPart).map((child) => bare(child) + [...child.querySelectorAll('*')].map(bare).join('') + (isAround(child) ? '' : child.textContent));
   return bare(element) + inIt.join('');
 }
 
@@ -199,14 +203,14 @@ function placeUnder({ x, y }) {
 /** `isDone` when somebody said so, and wants to do something with the element itself next. */
 function stopWriting(isDone = false) {
   if (!writing) return;
-  const { element, host } = writing;
+  const { element, host, isWrapped } = writing;
   written();
   writing = null;
   for (const name of ['contenteditable', 'spellcheck', 'role', 'aria-label', 'aria-multiline']) host.removeAttribute(name);
   delete element.dataset.writing;
   // What browsers leave behind goes, such as an empty line.
   write(host, runsIn(host));
-  if ('words' in host.dataset) host.replaceWith(...host.childNodes);
+  if (isWrapped) host.replaceWith(...host.childNodes);
   hint(element);
   getSelection().removeAllRanges();
   tell('writing', { id: null, isDone: isDone === true });

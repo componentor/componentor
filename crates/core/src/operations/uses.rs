@@ -35,6 +35,9 @@ pub struct Uses {
     pub entries: Vec<EntryUse>,
     /// The menus, by id and name, when the caller may see menus.
     pub menus: Vec<(Id, String)>,
+    /// What in the design of the site: tokens such as `font.heading`, named styles as `styles.quiet`, and `css` for the CSS of the
+    /// site.
+    pub design: Vec<String>,
     /// How many more there are: those after the first, and those that the caller may not read. Above 1,000 it says
     /// 1,000.
     pub others: usize,
@@ -54,7 +57,7 @@ impl Uses {
     /// Whether nothing does.
     #[must_use]
     pub const fn is_empty(&self) -> bool {
-        self.entries.is_empty() && self.menus.is_empty() && self.others == 0
+        self.entries.is_empty() && self.menus.is_empty() && self.design.is_empty() && self.others == 0
     }
 
     /// What uses any of `ids`, which are of `kind`, as `access` may see it: the entries, live or only as they are being
@@ -74,9 +77,26 @@ impl Uses {
             kind == Kind::Post.as_str() || kind == Kind::Draft.as_str()
         });
         let entries: BTreeSet<Id> = entries.filter_map(|row| row.id_in("from_id")).collect();
+        let mut uses = Self::of_entries(storage, host, access, &entries).await?;
+        uses.others += users.len() - entries.len();
+        if access.check_menu(Action::UseMenu, None).is_ok() {
+            uses.menus = menus;
+        } else {
+            uses.others += menus.len();
+        }
+        Ok(uses)
+    }
+
+    /// These entries, as `access` may see them.
+    pub(super) async fn of_entries<S: Storage, H: Host>(
+        storage: &S,
+        host: &H,
+        access: &Access,
+        entries: &BTreeSet<Id>,
+    ) -> Result<Self> {
         let content = Content::new(storage, host);
         let mut named = Vec::new();
-        for entry in entries.into_iter().take(MOST_NAMED) {
+        for entry in entries.iter().copied().take(MOST_NAMED) {
             let known = content.known(access, entry).await?;
             if let Some((known, version)) = known.and_then(|known| known.version.map(|version| (known, version))) {
                 named.push(EntryUse {
@@ -88,12 +108,10 @@ impl Uses {
                 });
             }
         }
-        let may_see = access.check_menu(Action::UseMenu, None).is_ok();
-        let unnamed = if may_see { 0 } else { menus.len() };
         Ok(Self {
-            others: users.len() - named.len() + unnamed,
-            menus: if may_see { menus } else { Vec::new() },
+            others: entries.len() - named.len(),
             entries: named,
+            ..Self::default()
         })
     }
 }

@@ -10,6 +10,6 @@
     { "name": "caption", "type": "text" },
     { "name": "width", "type": "select", "choices": ["text", "wide"] }
   ],
-  "styles": ["picture", "margin", "size", "place"],
+  "styles": ["picture", "frame", "margin", "size", "place"],
   "example": { "props": { "picture": "018f0000-0000-7000-8000-000000000001", "description": { "en": "Loaves on a shelf", "nb": "Brød på en hylle" } } }
 }

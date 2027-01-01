@@ -99,5 +99,7 @@ arrow = Arrow, next, more, go
 back-arrow = Arrow back, back, previous
 check = Check mark, done, yes, ok
 plus = Plus, add, new, more
+minus = Minus, less, take away, close
+down = Arrow down, open, more, unfold
 grid = Grid, all, categories, overview
 list = List, menu, all, overview

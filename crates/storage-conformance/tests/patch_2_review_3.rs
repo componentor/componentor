@@ -28,6 +28,7 @@ const EVERYTHING: Permissions = Permissions {
     types: true,
     upload: true,
     templates: true,
+    css: true,
     plugins: true,
     publish: true,
 };

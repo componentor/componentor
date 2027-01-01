@@ -1,0 +1,13 @@
+Nå kan sidene dine se mye mer ut som dine egne. Seksjoner kan ha bilder og video bak seg, og du kan ta med egne skrifter og skrive din egen CSS.
+
+- Seksjoner kan ha et bilde, et mønster, fargeoverganger eller en video bak seg, med en farge oppå.
+- Det er tre nye elementer i sidebyggeren: Karusell, Teller og Trekkspill.
+- Bilder kan få egen bredde og gjennomsiktighet, eller fylle halve seksjonen helt ut til kanten av vinduet.
+- Du kan stille inn hvert hjørne for seg, ha mellomrom innenfor en ramme, bruke ikoner i lister og skrive nøyaktige mål.
+- Gi egne farger og hjørner et navn, og velg hvor nettbrett og mobil begynner.
+- Du kan ta med dine egne skrifter. Legg til filene under Design, og velg dem for overskrifter, tekst eller ett element. Besøkende får dem fra ditt eget nettsted, aldri fra et annet selskap.
+- Administratorer kan skrive CSS for ett element, én side eller hele nettstedet. Du ser det mens du skriver, og en feil vises med linjen den står på.
+- AI-verktøy som du har koblet til, kan skrive CSS hvis en administrator tillater det. Det er slått av fra starten.
+- Tegninger får ikke lenger en lys firkant bak seg.
+- Det går mye raskere å velge hva et menypunkt leder til på nettsteder med mange slags innhold.
+- Et trykk på en knapp teller, også når en melding kommer eller går, eller når noen andre endrer siden midt i trykket.
