@@ -1,7 +1,6 @@
 //! Menus: the pages of the dashboard, what visitors see, and what a connected AI tool can do (record 0013).
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use componentor_core::content::language::{self, Language};
 use componentor_storage_conformance::{World, apply};
@@ -1113,6 +1112,8 @@ async fn a_menu_waits_for_a_page_to_be_seen(app: Application) {
 /// Choosing what an item or a link leads to is as many questions for eight types as for two.
 #[laravel::test]
 async fn choosing_asks_no_more_when_there_are_many_types(app: Application) {
+    // Once a minute, a page also notes that somebody was there.
+    app.freeze_second();
     let mut ann = ann(&app).await;
     let menu = ann.api("/menus", json!({ "name": "Main", "items": [] })).await;
     let pages = [
@@ -1122,11 +1123,9 @@ async fn choosing_asks_no_more_when_there_are_many_types(app: Application) {
         "/dashboard/leads?find=bread".to_owned(),
         "/dashboard/leads?to=posts&find=bread".to_owned(),
     ];
-    let asked = Arc::new(AtomicUsize::new(0));
-    let counting = asked.clone();
-    db::listen(move |_| {
-        counting.fetch_add(1, Ordering::Relaxed);
-    });
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let hearing = asked.clone();
+    db::listen(move |query| hearing.lock().unwrap().push(query.sql.clone()));
     let (mut number, mut counts) = (0, Vec::new());
     for more in [2, 6] {
         for _ in 0..more {
@@ -1144,9 +1143,9 @@ async fn choosing_asks_no_more_when_there_are_many_types(app: Application) {
         for page in &pages {
             // Once for what is read only the first time.
             ann.get(page).await;
-            asked.store(0, Ordering::Relaxed);
+            asked.lock().unwrap().clear();
             let found = ann.get(page).await;
-            each.push(asked.load(Ordering::Relaxed));
+            each.push(std::mem::take(&mut *asked.lock().unwrap()));
             found.assert_ok();
             // A menu shows some of every type, and a link the first ones of all of them.
             let least = if page.contains("/pick") { number } else { 1 };
@@ -1154,7 +1153,15 @@ async fn choosing_asks_no_more_when_there_are_many_types(app: Application) {
         }
         counts.push(each);
     }
-    assert_eq!(counts[0], counts[1]);
+    for (page, (few, many)) in pages.iter().zip(counts[0].iter().zip(&counts[1])) {
+        assert_eq!(
+            few.len(),
+            many.len(),
+            "{page}\n{}\n\n{}",
+            few.join("\n"),
+            many.join("\n")
+        );
+    }
 }
 
 /// Whoever writes a link finds the pages of the site by their titles, with the address that each of them has.

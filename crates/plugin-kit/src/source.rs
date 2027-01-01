@@ -106,9 +106,12 @@ fn build(folder: &Path) -> Result<Vec<u8>> {
         .args(["--message-format", "json-render-diagnostics"])
         .current_dir(folder)
         .stderr(Stdio::inherit());
-    // Flags for this computer are wrong for WebAssembly.
+    // Flags for this computer are wrong for WebAssembly. So is cargo-llvm-cov, which puts itself around the compiler and counts
+    // which lines are run. Another tool around it stays, such as one that keeps what was built.
+    let is_counted = std::env::var_os("CARGO_LLVM_COV").is_some();
     for (name, _) in std::env::vars_os() {
-        if name.to_string_lossy().contains("RUSTFLAGS") {
+        let text = name.to_string_lossy();
+        if text.contains("RUSTFLAGS") || (is_counted && (text.contains("WRAPPER") || text.contains("LLVM"))) {
             cargo.env_remove(&name);
         }
     }

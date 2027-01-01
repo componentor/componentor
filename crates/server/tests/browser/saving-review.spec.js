@@ -139,8 +139,12 @@ test('B. words that a window of 0.3.0 kept come to what somebody else wrote ther
   const { version, content } = await entryOf(bea.page, id);
   await api(bea.page, 'POST', `/entries/${id}/edits`, { version, edits: [{ do: 'replace_text', block: content.root[0].id, text: 'First one by Bea' }] });
   // The connection comes back for a moment: what others did is read, and the save doesn't get through.
-  await old.evaluate(() => { window.fetch = async (address, more) => { if (/\/edits$/.test(address)) throw new TypeError('cut'); return window.whole(address, more); }; dispatchEvent(new Event('online')); });
-  await expect.poll(async () => (await keptIn(old)).join()).toContain('by Bea');
+  await old.evaluate(() => { window.fetch = async (address, more) => { if (/\/edits$/.test(address)) throw new TypeError('cut'); return window.whole(address, more); }; });
+  // A window of 0.3.0 that is in the middle of a save can miss that it's back, so it hears it until it has read.
+  await expect.poll(async () => {
+    await old.evaluate(() => dispatchEvent(new Event('online')));
+    return (await keptIn(old)).join();
+  }).toContain('by Bea');
   await page.goto('/dashboard');
   await close(old);
   await editor.go(page, id);
