@@ -172,12 +172,10 @@ test.describe('for visitors', () => {
     expect(problems).toEqual([]);
     await context.close();
     const calm = await visitor(browser, info, { reducedMotion: 'reduce' });
-    const asked = [];
-    calm.page.on('request', (request) => request.url().includes('.mp4') && asked.push(request.url()));
     await calm.page.goto(address);
     await expect(calm.page.locator('.b-back img')).toBeVisible();
-    expect(await calm.page.locator('video').evaluate((one) => [one.paused, getComputedStyle(one).opacity])).toEqual([true, '0']);
-    expect(asked).toEqual([]);
+    // Nothing of it was fetched. The video says so itself: WebKit on Linux tells of a request that never reaches the site.
+    expect(await calm.page.locator('video').evaluate((one) => [one.paused, getComputedStyle(one).opacity, one.readyState, one.buffered.length])).toEqual([true, '0', 0, 0]);
     await calm.context.close();
   });
 
