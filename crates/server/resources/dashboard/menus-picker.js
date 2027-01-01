@@ -173,6 +173,10 @@ function say(notice) {
   button.hidden = !undo;
 }
 
+/** The part of a pixel that the list couldn't scroll last time, and where it was then. Some browsers scroll by whole ones only, and
+ * many small parts would become a step that somebody sees. */
+let rest = { at: 0, by: 0 };
+
 /** Bring what `page` has to the window. The person stays where they are in it. */
 function show(page) {
   const [found, theirs] = [$('#picker [data-found]'), $('[data-found]', page)];
@@ -183,13 +187,18 @@ function show(page) {
   const { activeElement } = document;
   const typed = [...found.querySelectorAll('.input')].filter(({ value, defaultValue }) => value !== defaultValue);
   const here = found.contains(activeElement) && (activeElement.id ? `#${activeElement.id}` : `[value="${CSS.escape(activeElement.value)}"]`);
-  const seen = found.scrollTop > 0 && firstSeen(found);
+  const before = found.scrollTop;
+  const seen = before > 0 && firstSeen(found);
   found.replaceChildren(...theirs.childNodes);
   for (const { id, value } of typed) if ($(`#${id}`, found)) $(`#${id}`, found).value = value;
   if (here) ($(here, found) ?? picker()).focus({ preventScroll: true });
   // What others brought above it moves nothing of what somebody looks at.
   const there = seen && $(seen.key, found);
-  if (there) found.scrollTop += topOf(there) - seen.top;
+  if (!there) return;
+  const wanted = seen.top - (rest.at === before ? rest.by : 0);
+  found.scrollTop += topOf(there) - wanted;
+  const by = topOf(there) - wanted;
+  rest = { at: found.scrollTop, by: Math.abs(by) < 1 ? by : 0 };
 }
 
 const topOf = (one) => one.getBoundingClientRect().top;

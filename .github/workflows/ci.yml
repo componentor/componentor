@@ -218,6 +218,10 @@ jobs:
         working-directory: crates/server/tests/browser
         run: npm run test:builder -- --project ${{ matrix.part }}
 
+      - name: Show the pages as they were when a test failed
+        if: failure()
+        run: find crates/*/tests/browser/test-results -name error-context.md -print -exec cat {} + || true
+
   coverage:
     # Decision 83: shows the lines that no test runs. It never blocks.
     name: Coverage

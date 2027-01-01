@@ -198,16 +198,20 @@ test('a key and a mouse that are held down count, also when something comes abov
     // On a Mac, Safari gives nothing the focus that is clicked on.
     const hasFocus = await field.evaluate((element) => element === document.activeElement);
     others += `<section class="group plugin" data-key="plugin-held-${index}" aria-label="Held ${index}"><h2>Held</h2></section>`;
-    await renew();
-    await expect(page.getByRole('region', { name: `Held ${index}` })).toBeVisible();
+    const renewed = renew();
+    // It comes while a key is down, and waits for a button of the mouse.
+    if (!index) await renewed;
     expect(await field.evaluate((element) => element === document.activeElement)).toBe(hasFocus);
     await Promise.all([page.waitForEvent('filechooser', { timeout: 15_000 }), release()]);
+    await renewed;
+    await expect(page.getByRole('region', { name: `Held ${index}` })).toBeVisible();
   }
   await field.focus();
   others = '';
   await renew();
   await expect(page.getByRole('region', { name: /^Held/ })).toHaveCount(0);
   await expect(field).toBeFocused();
+  await page.unrouteAll({ behavior: 'wait' });
 });
 
 test('a plugin gets its settings, sends an invitation and says how much it keeps', async ({ page, browser, browserName, baseURL }, info) => {

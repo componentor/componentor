@@ -1112,7 +1112,7 @@ async fn a_menu_waits_for_a_page_to_be_seen(app: Application) {
 /// Choosing what an item or a link leads to is as many questions for eight types as for two.
 #[laravel::test]
 async fn choosing_asks_no_more_when_there_are_many_types(app: Application) {
-    // Once a minute, a page also notes that somebody was there.
+    // What is kept for a while stays for as long as this takes.
     app.freeze_second();
     let mut ann = ann(&app).await;
     let menu = ann.api("/menus", json!({ "name": "Main", "items": [] })).await;
@@ -1125,7 +1125,12 @@ async fn choosing_asks_no_more_when_there_are_many_types(app: Application) {
     ];
     let asked = Arc::new(Mutex::new(Vec::new()));
     let hearing = asked.clone();
-    db::listen(move |query| hearing.lock().unwrap().push(query.sql.clone()));
+    // Only what is read. Nobody waits for some of what is written, such as how much a person has asked for, and it can come later.
+    db::listen(move |query| {
+        if query.sql.starts_with("select ") {
+            hearing.lock().unwrap().push(query.sql.clone());
+        }
+    });
     let (mut number, mut counts) = (0, Vec::new());
     for more in [2, 6] {
         for _ in 0..more {

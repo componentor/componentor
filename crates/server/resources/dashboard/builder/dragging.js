@@ -1,6 +1,7 @@
 // Dragging, from the panel and on the page. The frame says where it lands, scrolls, and draws the line. Here is what follows the
 // pointer everywhere, since nothing in the frame can be seen outside it.
 import { follow } from '../ghost.js';
+import { pressing } from '../pressing.js';
 import { draw } from './miniature.js';
 
 /** How far the pointer goes before a press is a drag, and how long a finger rests before it lifts something. */
@@ -49,6 +50,7 @@ export class Dragging {
         const taken = what(tile);
         if (!taken) return stop.abort();
         press.isDrag = true;
+        pressing.letUp();
         try {
           if (!signal.aborted) hold(tile);
         } catch { /* The finger is up already, and that is heard next. */ }

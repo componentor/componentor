@@ -730,9 +730,15 @@ for (const [name, editor] of Object.entries(EDITORS)) {
           for (const [one, writer] of words) if (writer === who.name && before.includes(one) && !after.includes(one)) known.add(one);
           log.push(`${step} ${who.name} takes back`);
         } else if (what === 13) {
-          const was = await titleOf(who.page).inputValue();
+          // In one step, or what somebody else wrote could come onto the screen in between, and be written over without being known.
+          const was = await titleOf(who.page).evaluate((field, title) => {
+            const { value } = field;
+            field.focus();
+            field.select();
+            document.execCommand('insertText', false, title);
+            return value;
+          }, `Title ${word}`);
           for (const one of words.keys()) if (was.includes(one)) known.add(one);
-          await titleOf(who.page).fill(`Title ${word}`);
           words.set(word, who.name);
           log.push(`${step} ${who.name} changes the title from ${was}${who.isOff ? ' offline' : ''}`);
         }

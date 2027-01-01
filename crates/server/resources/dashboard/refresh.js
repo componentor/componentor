@@ -4,6 +4,7 @@
 // it is: what is typed or chosen, the open menu, the focus, and what scripts have added. A window that someone has open
 // stays as it was too (see `meanwhile.js`).
 import { hold, isLost, isOpen, lose, release } from './meanwhile.js';
+import { pressing } from './pressing.js';
 import { showTimes } from './times.js';
 
 /** What the server sent last, for each part. This runs before any other script has changed the page. */
@@ -43,6 +44,7 @@ async function once() {
     .catch(() => null);
   if (answer === null) return false;
   const page = new DOMParser().parseFromString(answer, 'text/html');
+  await pressing.isOver();
   let isNew = page.title !== title;
   if (isNew) document.title = title = page.title;
   steady(() => {

@@ -6,11 +6,8 @@ export class Pressing {
     this.on = null;
     /** What waits until nothing is pressed. */
     this.waits = [];
-    const letUp = () => {
-      this.on = null;
-      after();
-      for (const change of this.waits.splice(0)) change();
-    };
+    this.after = after;
+    const letUp = () => this.letUp();
     root.addEventListener('pointerdown', ({ target, button }) => {
       // The other buttons of a mouse give no click.
       if (button === 0) this.on = target.closest('button, select, input, textarea, label') ?? target;
@@ -23,10 +20,23 @@ export class Pressing {
     addEventListener('pointerup', ({ target }) => (this.on?.contains(target) && !this.on.matches(':disabled')) || letUp());
   }
 
+  /** Nothing is pressed any more. A press that becomes a drag is over too: a finger that drags gives no click, and what others do
+   * is seen meanwhile. */
+  letUp() {
+    this.on = null;
+    this.after();
+    for (const change of this.waits.splice(0)) change();
+  }
+
   /** Do something that moves what is pressed: now, or as soon as it's let go. One after another, as they were asked for. */
   whenFree(change) {
     if (this.on) this.waits.push(change);
     else change();
+  }
+
+  /** Ends when nothing is pressed and the click has done what it does. Whoever waits goes on at once: no other press comes first. */
+  async isOver() {
+    while (this.on) await new Promise((done) => { this.whenFree(() => setTimeout(done)); });
   }
 }
 

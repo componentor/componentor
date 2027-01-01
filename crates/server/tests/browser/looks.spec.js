@@ -9,6 +9,27 @@ const text = (words, style) => element('paragraph', { text: words }, undefined, 
 const heading = (words, level = 2) => element('heading', { level, text: words });
 const section = (inside, base, more) => element('section', { width: 'wide' }, inside, { ...(base && { base }), ...more });
 
+/** How far apart two pictures of the same size are where they differ the most: 1 is black and white. Browsers round where a letter begins
+ * to parts of a pixel, and smooth its edges a little differently then. */
+const apart = async (context, ...shots) => {
+  // The pages of a site load no pictures from elsewhere.
+  const empty = await context.newPage();
+  const found = await empty.evaluate(async (shots) => {
+    const [one, other] = await Promise.all(shots.map(async (shot) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${shot}`;
+      await image.decode();
+      const { width, height } = image;
+      const context = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d');
+      context.drawImage(image, 0, 0);
+      return context.getImageData(0, 0, width, height).data;
+    }));
+    return one.length === other.length ? one.reduce((most, value, index) => Math.max(most, Math.abs(value - other[index])), 0) / 255 : 1;
+  }, shots.map((shot) => shot.toString('base64')));
+  await empty.close();
+  return found;
+};
+
 const make = async (page, root) => {
   const { id } = await api(page, 'POST', '/content/page', { title: 'Our bakery', slug: `looks-${crypto.randomUUID()}`, content: { root } });
   return { id, address: await publish(page, id) };
@@ -263,6 +284,13 @@ test.describe('for visitors', () => {
       await still.page.goto(address);
       await expect(still.page.locator('.number')).toHaveText('3,000');
       await expect(still.page.locator('[data-now]')).toHaveCount(0);
+      if (more.reducedMotion) {
+        // While it counts, the number stands where it ends up. One that is a pixel away is black where the other one is white.
+        const counted = still.page.locator('.number');
+        const after = await counted.screenshot();
+        await counted.evaluate((one) => { one.dataset.now = one.textContent; });
+        expect(await apart(still.context, after, await counted.screenshot())).toBeLessThan(0.4);
+      }
       await still.context.close();
     }
     expect(problems).toEqual([]);

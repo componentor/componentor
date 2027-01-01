@@ -198,6 +198,45 @@ test('the front page needs no title either, and is called what the site is', asy
   expect(text).not.toContain('"name":""');
   // When it isn't in front any more, it's called what the heading says that it doesn't have.
   await settings(page).getByRole('button', { name: 'Show the newest posts instead' }).click();
+  await expect(page.locator('c-toasts')).toContainText('The front page shows the newest posts now.');
   await expect(page.locator('.build-title')).toHaveAttribute('placeholder', 'Give the page a title');
+  await api(page, 'POST', `/entries/${id}/trash`, {});
+});
+
+test('a press counts when the news from the site moves the button in the middle of it', async ({ page, browserName }, info) => {
+  await join(page, browserName, 'administrator', 'Kari Baker', frontPort(info));
+  const { id } = await api(page, 'POST', '/content/page', { title: 'Bread', content: { root } });
+  const { version } = await api(page, 'GET', '/front-page');
+  await api(page, 'POST', '/front-page', { version, page: id });
+  await go(page, id);
+  // What the page asks for once it's published waits on its way until the button is pressed.
+  let letGo;
+  const held = new Promise((done) => { letGo = done; });
+  let arrived;
+  const news = new Promise((done) => { arrived = done; });
+  await page.route((url) => /build$/.test(url.pathname), async (route) => {
+    if (!route.request().headers()['x-by-itself']) return route.continue();
+    const response = await route.fetch();
+    await held;
+    await route.fulfill({ response });
+    arrived();
+  });
+  await page.locator('[data-do="publish"]').click();
+  await expect(page.locator('c-toasts')).toContainText('It’s published');
+  const button = settings(page).getByRole('button', { name: 'Show the newest posts instead' });
+  await button.hover();
+  // A button that is pressed is a little smaller, and what it stands in isn't.
+  const row = button.locator('..');
+  const before = await row.boundingBox();
+  await page.mouse.down();
+  letGo();
+  await news;
+  // Enough for the page to put it in, if it did.
+  await page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => setTimeout(done, 200)); }));
+  expect(await row.boundingBox()).toEqual(before);
+  await page.mouse.up();
+  await expect(page.locator('c-toasts')).toContainText('The front page shows the newest posts now.');
+  await expect(settings(page)).not.toContainText('This is the front page');
+  await page.unrouteAll({ behavior: 'wait' });
   await api(page, 'POST', `/entries/${id}/trash`, {});
 });

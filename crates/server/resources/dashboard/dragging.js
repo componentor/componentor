@@ -5,6 +5,7 @@
 // The ghost follows the pointer and says in words where it lands. What a row can be put between is up to the list: see
 // `sorting`.
 import { follow } from './ghost.js';
+import { pressing } from './pressing.js';
 
 /** How far the pointer goes before a press is a drag, and how far a finger may move while it's held. */
 const [NEAR, STILL] = [5, 10];
@@ -71,6 +72,7 @@ class Press {
     this.landing = this.list.lift(this.row);
     if (!this.landing?.read()) return;
     this.isLifted = true;
+    pressing.letUp();
     this.ghost = made('div', 'ghost ghost-row');
     this.words = made('small', '');
     const { landing } = this;

@@ -3,6 +3,7 @@
 import { follow } from '../ghost.js';
 import { $ } from '../media/common.js';
 import { dropping } from '../media/drop.js';
+import { pressing } from '../pressing.js';
 
 /** How far from the edges of the window the page begins to scroll, and how fast. */
 const [TOP, BOTTOM, SPEED] = [110, 60, 9];
@@ -118,6 +119,7 @@ export class Dragging {
         document.body.append(ghost);
         document.documentElement.classList.add('is-dragging');
         figure.classList.add('is-moving');
+        pressing.letUp();
         requestAnimationFrame(scroll);
       }
       show();
