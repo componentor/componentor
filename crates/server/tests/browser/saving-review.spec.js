@@ -119,10 +119,22 @@ for (const [name, editor] of Object.entries(EDITORS)) for (const isDone of [fals
   });
 }
 
-/** The writing editor as it was in 0.3.0. */
+/** The buttons that the writing editor of 0.3.0 marks. The page has fewer now. Without one of them, that editor breaks off in the
+ * middle of reading what the site answers, and then it keeps nothing. In its own page, it had them all. */
+const withButtons = () => {
+  const writing = document.querySelector('c-editor');
+  for (const name of ['bold', 'italic', 'link', 'list', 'numbers', 'quote', 'in', 'out', 'undo', 'redo']) {
+    if (writing.querySelector(`[data-do="${name}"]`)) continue;
+    const button = Object.assign(document.createElement('button'), { type: 'button', hidden: true });
+    button.dataset.do = name;
+    writing.append(button);
+  }
+};
+/** The writing editor as it was in 0.3.0. Its page has the buttons before it begins. */
 const released = (page) => page.route(/\/dashboard\/editor\/[^/]*\.js/, (route) => {
   const file = new URL(route.request().url()).pathname.split('/').at(-1);
-  return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL(`./released/0.3.0/${file}`, import.meta.url)) });
+  const script = readFileSync(new URL(`./released/0.3.0/${file}`, import.meta.url), 'utf8');
+  return route.fulfill({ contentType: 'text/javascript', body: file === 'screen.js' ? `(${withButtons})();\n${script}` : script });
 });
 // 0.3.0 keeps what the person has really seen as `seen` when that isn't its `base`.
 test('B. words that a window of 0.3.0 kept come to what somebody else wrote there: both are kept in 0.4.0, or that is told', async ({ page, context, browser, browserName, baseURL, problems }) => {
@@ -153,8 +165,8 @@ test('B. words that a window of 0.3.0 kept come to what somebody else wrote ther
   expect(`${await notices(page)}\n${await stored(page, id)}`).toContain('by Bea');
   await bea.context.close();
   quiet(problems);
-  // The editor of 0.3.0 tells the tools of 0.4.0 nothing about itself, and marks a button that isn't on the page any more.
-  problems.splice(0, Infinity, ...problems.filter((one) => !/saver|destructur|setAttribute/.test(one)));
+  // The editor of 0.3.0 tells the tools of 0.4.0 nothing about itself.
+  problems.splice(0, Infinity, ...problems.filter((one) => !/saver|destructur/.test(one)));
 });
 
 const call = (page, name, input = {}) => page.evaluate(async ([name, input]) => {
