@@ -450,7 +450,7 @@ Chosen while building, and approved on 28 December 2026:
 - **The set of elements is a value,** `Elements`, that can be shared and never changes. A request takes it once at the start and keeps it. `ServerHost::replace_elements` puts another in its place in one step. Nothing is global.
 - **An element whose pack is off or missing** stays in the page untouched. Visitors see what is inside it and nothing else. The outline in the API and MCP says `missing`, and the ordinary editor shows its box.
 - **Publishing and changing the design** are each one write in the database, and the HTML and CSS are made from it in the same request.
-- **Element versions:** an element on a page keeps its version, and its old folder stays in the program. A page is never rewritten by an update. *Differs from Decision 7,* which has steps that convert. *Why:* going back needs no steps then, and an old page looks as it did. A new version is first only read (`only_read`), and written one release later. So **any new setting or style of an element needs a new version of it.**
+- **Element versions:** an element on a page keeps its version, and its old folder stays in the program. A page is never rewritten by an update. *Differs from Decision 7,* which has steps that convert. *Why:* going back needs no steps then, and an old page looks as it did. A new version is first only read (`only_read`), and written one release later. So **any new setting or style of an element needs a new version of it.** *From 0.11.0 on, a version that only adds settings is in the same folder:* see [More settings for an element that is on a page](#more-settings-for-an-element-that-is-on-a-page).
 - **Tested with visitors** (`crates/server/tests/all/builder.rs`): three readers ask without a break while the elements are replaced 40 times, every fourth time with the pack off, and while a page and the design are published 40 times. None failed, and none was mixed. The same with three servers on one database, where two have a newer version of the pack than the third.
 
 ### Step 4: the editor
@@ -898,6 +898,32 @@ Built for version 0.10.0 (Decisions 40 and 42). Custom HTML, embed code and scri
 
 - **0.8.0 keeps `css`, `class`, `core/css` and the fonts,** and shows the page without them for those seconds or after going back. Nothing is lost when it writes in the same page or design.
 - **There's one migration,** a column for the permission of AI tools, which is off unless somebody says otherwise.
+
+### More settings for an element that is on a page
+
+Built for version 0.11.0. **Chosen while building, and not yet seen by the founder.**
+
+- **A setting says which version of its element it came in,** with `since`, and the element's `version` is raised. The folder, the template and the class stay. *Why not a new folder:* the counter on a page would have to be thrown away and made again to get a pace, and everybody would have the same element twice in the program.
+- **An element on a page has the lowest version that has everything it says.** So a page that doesn't use the new settings is stored as before, and an older version of Componentor reads it. A new setting that is at its usual value isn't stored, and doesn't count.
+- **A setting that came later can't be required,** and without it the element must look as it did.
+- **A new folder is still what it takes** to remove or change a setting, or to change a style.
+- **Plugins have it too,** from 0.11.0 on.
+- **The first that have it:** the counter (a number to start from, a pace, and the mark between the thousands), the question of the forms plugin (a hint in the field) and its dropdown (begins with its first choice).
+
+### Maps, and a film that plays by itself
+
+Built for version 0.11.0. **Chosen while building, and not yet seen by the founder.**
+
+- **A map is an element of its own,** from OpenStreetMap or Google Maps, in a frame from them. *Why not our own map:* it needs a server of map pictures, or a key from somebody. Neither of these two needs a key.
+- **OpenStreetMap takes coordinates only,** and Google an address too. *Why:* the frame of OpenStreetMap can't look up an address, and the site asks no other service on its own. Until there are coordinates, the address is shown with a link to the map.
+- **Nothing is fetched before a visitor presses,** unless whoever builds the page chooses "At once". *Why:* the other website can see who the visitor is. The panel says so, and that the privacy policy should.
+- **A video from another website behind a section** can play by itself (`backPlays`), with the same choice and the same warning. A visitor who has asked for less motion gets the button. Everybody can pause it, unless the next point is chosen.
+- **The button that stops a video can be left out** (`backPause`), for both kinds of video, as in a carousel. The founder asked for it on 2 January 2027. The panel says what it costs: some visitors can't stop what moves, which WCAG 2.2.2 asks for when it lasts more than five seconds. Whoever has asked for less motion always gets the button.
+
+#### Beside the version before
+
+- **0.10.0 keeps what it doesn't know,** and shows the page without the map, and an element with new settings is left out, for those seconds or after going back. A film behind a section waits for the button there.
+- **There's no migration.**
 
 ### What the next steps need to know
 

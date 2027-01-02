@@ -1,13 +1,16 @@
 {
   "type": "core/counter",
-  "version": 1,
+  "version": 2,
   "group": "text",
   "icon": "M5 17V7.500L3 9M9.500 9.500a2.500 2.500 0 1 1 4.300 1.700L9.500 17h5M17.500 7.500h4l-2.500 3.500a3 3 0 1 1-2 5",
   "settings": [
     { "name": "number", "type": "number", "min": -1000000000, "max": 1000000000000, "whole": false, "required": true },
     { "name": "before", "type": "text", "max": 40 },
     { "name": "after", "type": "text", "max": 40 },
-    { "name": "seconds", "type": "number", "min": 0, "max": 4 }
+    { "name": "seconds", "type": "number", "min": 0, "max": 4 },
+    { "name": "from", "type": "number", "min": -1000000000, "max": 1000000000000, "whole": false, "since": 2 },
+    { "name": "pace", "type": "select", "choices": ["slows", "gentle", "even"], "since": 2 },
+    { "name": "separator", "type": "select", "choices": ["language", "space", "point", "comma", "apostrophe", "none"], "since": 2 }
   ],
   "styles": ["typography", "margin", "place"],
   "example": { "props": { "number": 1200, "after": { "en": " loaves a day", "nb": " brød om dagen" } } }

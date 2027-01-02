@@ -425,6 +425,7 @@ impl Editing<'_> {
                 let mut props = element.props.clone();
                 props.extend(settings.clone());
                 element.props = definition.check(props)?;
+                element.settle_version();
                 let names = settings.keys().cloned();
                 self.touched.extend(names.map(|name| (*block, What::Setting(name))));
             }

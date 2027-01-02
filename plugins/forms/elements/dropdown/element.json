@@ -1,6 +1,6 @@
 {
   "type": "forms/dropdown",
-  "version": 1,
+  "version": 2,
   "group": "basic",
   "icon": "M4.500 7.500h15v9h-15ZM13.500 11l2 2l2-2M7 12h3.500",
   "settings": [
@@ -17,6 +17,15 @@
     {
       "name": "required",
       "type": "true_false"
+    },
+    {
+      "name": "begins",
+      "type": "select",
+      "choices": [
+        "empty",
+        "first"
+      ],
+      "since": 2
     }
   ],
   "named_by": [

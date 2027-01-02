@@ -421,6 +421,8 @@ test('a form is put on a page, a visitor answers, and the answers are in the das
   await first.click();
   await builder.panel.getByLabel('Question', { exact: true }).fill('What may we call you?');
   await expect(first).toContainText('What may we call you?');
+  await builder.panel.getByLabel('Hint in the field', { exact: true }).fill('Your first name is enough');
+  await expect(first.locator('input')).toHaveAttribute('placeholder', 'Your first name is enough');
   await builder.saved();
   await check(page, 'builder-form', { widths: [1440] });
   await press(page, 'Publish');
@@ -429,9 +431,21 @@ test('a form is put on a page, a visitor answers, and the answers are in the das
   await beginsInNorwegian(page, port);
 
   // A visitor has no scripts.
-  const { slug } = await api(page, 'GET', `/entries/${builder.id}`);
+  const entry = await api(page, 'GET', `/entries/${builder.id}`);
+  const { slug } = entry;
+  const all = (elements) => elements.flatMap((one) => [one, ...all(one.slots?.default ?? [])]);
+  const holder = all(entry.content.root).find((one) => one.type === 'forms/form');
+  // Only what says something new is of the new version.
+  expect(all([holder]).filter((one) => one.type === 'forms/question').map((one) => one.version)).toEqual([2, 1, 1]);
+  const sizes = ['Small', 'Large'].map((text) => ({ type: 'forms/dropdown-option', props: { text } }));
+  const block = { type: 'forms/dropdown', props: { label: 'Which size?', begins: 'first' }, slots: { default: sizes } };
+  const changed = await api(page, 'POST', `/entries/${builder.id}/edits`, { version: entry.version, edits: [{ do: 'insert', block, at: { end_of: holder.id } }] });
+  expect(changed.error).toBeUndefined();
+  await api(page, 'POST', `/entries/${builder.id}/publish`, { version: changed.entry.version });
   const visitor = await (await browser.newContext({ baseURL, javaScriptEnabled: false })).newPage();
   await visitor.goto(`/${slug}`);
+  await expect(visitor.getByPlaceholder('Your first name is enough')).toBeVisible();
+  await expect(visitor.getByLabel('Which size?')).toHaveValue('Small');
   await visitor.getByLabel('What may we call you?').fill('Bo Baker');
   await visitor.getByLabel('Email').fill('bo@example.com');
   await visitor.getByLabel('What is it about?').fill('Do you bake cakes?');
@@ -462,6 +476,7 @@ test('a form is put on a page, a visitor answers, and the answers are in the das
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.getByRole('link', { name: 'bo@example.com' }).click();
   await expect(page.getByRole('main')).toContainText('Do you bake cakes?');
+  await expect(page.getByRole('main')).toContainText('Small');
   await check(page, 'plugin-page-one');
   // On a phone now. Nobody hits Delete by mistake.
   const [button, link] = await Promise.all([page.getByRole('main').getByRole('button', { name: 'Delete' }), page.getByRole('link', { name: 'All answers' })].map((one) => one.boundingBox()));

@@ -194,6 +194,8 @@ pub(crate) enum Around {
     Slides,
     /// A number that counts, with what is before and after it.
     Counted,
+    /// A map of another website.
+    Mapped,
     /// The heading that somebody opens a part of an accordion with.
     Fold,
 }
@@ -208,6 +210,7 @@ impl Around {
             "languages" => Self::Languages,
             "slides" => Self::Slides,
             "counted" => Self::Counted,
+            "mapped" => Self::Mapped,
             "fold" => Self::Fold,
             _ => return None,
         })
@@ -769,6 +772,7 @@ mod tests {
                 name: name.into(),
                 kind,
                 required: false,
+                since: None,
             })
             .collect()
     }

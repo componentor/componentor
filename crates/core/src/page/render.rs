@@ -18,6 +18,7 @@ use super::element::{
 };
 use super::extra::{Extra, script_of};
 use super::folding::Folds;
+use super::map::{self, MapWords};
 use super::motion;
 use super::site::{self, MenuWords};
 use super::style::{self, Said, Screens, Sheet, add};
@@ -792,6 +793,18 @@ impl<'a> Writing<'a> {
                     self.sheet.extra(Extra::Counter);
                 }
             }
+            Around::Mapped => {
+                let [show, from, none, needs_coordinates] =
+                    ["show", "shows-from", "none", "needs-coordinates"].map(|name| self.own_words(name, subject));
+                let words = MapWords {
+                    show,
+                    from,
+                    none,
+                    needs_coordinates,
+                };
+                self.outside
+                    .extend(map::write(subject.props, &words, self.look.ids, &mut self.html));
+            }
             Around::Slides => self.slides(subject),
             Around::Languages => {
                 self.html.push_str("<ul>");
@@ -1204,7 +1217,7 @@ impl<'a> Writing<'a> {
                 let placed = subject.picture();
                 placed.is_some_and(|placed| self.look.pictures.file(placed.id).is_some())
             }
-            Test::Any(Around::Slides | Around::Counted | Around::Fold) => true,
+            Test::Any(Around::Slides | Around::Counted | Around::Mapped | Around::Fold) => true,
             Test::Any(Around::Content) => self.look.ids || self.look.given.content.is_some(),
             Test::Any(Around::Languages) => self.look.ids || !self.look.given.languages.is_empty(),
             Test::Any(Around::Rows) => {

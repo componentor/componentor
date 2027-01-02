@@ -17,13 +17,13 @@ export const OLD = process.env.OLD
   : null;
 /** The version that last changed the database, as the first two programs say it: not every version does. */
 export const DATABASE = [...readFileSync(join(repository, 'crates/server/database/migrations/mod.rs'), 'utf8').matchAll(/"(\d+\.\d+\.\d+)" => \[/g)].at(-1)[1];
-export const VERSIONS = [...(OLD ? [OLD] : []), '0.10.0', '0.10.1', '0.11.0'];
+export const VERSIONS = [...(OLD ? [OLD] : []), '0.11.0', '0.11.1', '0.12.0'];
 export const system = process.platform === 'darwin' ? 'mac' : `linux-${process.arch === 'arm64' ? 'arm64' : 'x86_64'}`;
 export const archiveOf = (version, platform) => join(work, 'files', `v${version}`, `componentor-${version}-${platform}.tar.gz`);
 export const signer = join(work, 'componentor-sign');
 
 /** Put a release in the list in `folder`, as release/sign-release.sh does. */
-export function sign(folder, version, { database = DATABASE, notes = `What is new in ${version}.`, security = false, from = '0.10.0' } = {}) {
+export function sign(folder, version, { database = DATABASE, notes = `What is new in ${version}.`, security = false, from = '0.11.0' } = {}) {
   mkdirSync(join(folder, 'updates'), { recursive: true });
   // A release has a file for each kind of computer. Nobody here gets those of the others.
   for (const platform of ['mac', 'linux-arm64', 'linux-x86_64']) {

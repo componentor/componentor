@@ -198,7 +198,7 @@ impl Page {
 /// The parts of one element that differ, apart from its place and what is inside it.
 pub(super) fn changed(was: &Element, now: &Element) -> Vec<What> {
     let mut found = Vec::new();
-    if (&was.ty, was.version) != (&now.ty, now.version) {
+    if !was.is_same_kind(now) {
         found.push(What::Setting("style".into()));
     }
     if was.style != now.style {

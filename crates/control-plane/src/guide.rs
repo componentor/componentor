@@ -258,6 +258,8 @@ pub struct Facts {
     has_motion: bool,
     /// Whether that version has the shop.
     has_shop: bool,
+    /// Own fonts, own CSS, and pictures and video behind sections.
+    has_looks: bool,
     /// The folder with the files, without a slash at the end.
     downloads: String,
     image: String,
@@ -356,6 +358,7 @@ pub fn opened(config: &Config) -> Option<Opened> {
         has_types: is_reached("0.7.0", newest),
         has_motion: is_reached("0.8.0", newest),
         has_shop: is_reached("0.9.0", newest),
+        has_looks: is_reached("0.10.0", newest),
         downloads: settings.downloads.trim_end_matches('/').to_owned(),
         image: settings.image.clone(),
         source: source(&settings.downloads),
@@ -585,6 +588,7 @@ mod tests {
             has_types: false,
             has_motion: false,
             has_shop: false,
+            has_looks: false,
             downloads: "https://downloads.example/files".into(),
             image: "images.example/componentor".into(),
             source: None,
@@ -809,6 +813,7 @@ mod tests {
             has_types: false,
             has_motion: false,
             has_shop: false,
+            has_looks: false,
             downloads: String::new(),
             image: "<script>".into(),
             source: None,

@@ -6,7 +6,7 @@
     "en": "A way to pay in the shop: by card and what else you turn on at Stripe. Only in test mode for now, so no real money is moved.",
     "nb": "En måte å betale på i butikken: med kort og det andre du slår på hos Stripe. Bare i testmodus foreløpig, så ingen ekte penger flyttes."
   },
-  "version": "0.10.0",
+  "version": "0.11.0",
   "author": "Componentor",
   "license": "MIT",
   "componentor": "0.9.0",

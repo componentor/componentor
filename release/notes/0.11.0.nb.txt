@@ -1,0 +1,11 @@
+Du kan sette et kart på en side, og en video fra YouTube bak en seksjon kan spilles av seg selv.
+
+- Det er et nytt element i sidebyggeren: Kart, fra OpenStreetMap eller Google Maps. Ingenting hentes derfra før noen trykker på det, hvis du ikke velger at det vises med en gang.
+- En video fra YouTube eller Vimeo bak en seksjon kan spilles av seg selv, hvis du velger det. Besøkende som har bedt om mindre bevegelse, får fortsatt knappen.
+- Telleren kan begynne på et annet tall, begynne og slutte rolig, og ha et annet tegn mellom tusenene.
+- I skjemaer kan et spørsmål ha et hint i feltet, og en nedtrekksliste kan begynne med det første valget.
+- Tallet i en teller står der det ender opp, også mens det teller.
+- En knapp som flytter seg mens du trykker på den, fordi noen andre har endret noe, gjør det den skal.
+- Listen over ikoner glir ikke lenger litt når andre legger til ikoner.
+- En video bak en seksjon som ikke vises på mobil, har ikke lenger knappen sin der.
+- Du kan velge at knappen som stopper en video bak en seksjon, ikke vises.

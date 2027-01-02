@@ -230,4 +230,5 @@ fn put(now: &mut Element, before: &Element, name: &str) {
         Some(value) => drop(now.props.insert(name.to_owned(), value.clone())),
         None => drop(now.props.remove(name)),
     }
+    now.settle_version();
 }

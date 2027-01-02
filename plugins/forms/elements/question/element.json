@@ -1,6 +1,6 @@
 {
   "type": "forms/question",
-  "version": 1,
+  "version": 2,
   "group": "basic",
   "icon": "M4.500 9h15v7h-15ZM7.500 11v3M4.500 5.500h7",
   "settings": [
@@ -29,6 +29,12 @@
     {
       "name": "required",
       "type": "true_false"
+    },
+    {
+      "name": "placeholder",
+      "type": "text",
+      "max": 200,
+      "since": 2
     }
   ],
   "named_by": [

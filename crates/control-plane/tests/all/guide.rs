@@ -499,6 +499,8 @@ async fn the_shop_is_in_the_test_version_from_0_9_0_on(app: Application) {
             assert_eq!(text.contains(before), !is_out, "{version} {page}");
             assert_eq!(text.contains(after), is_out, "{version} {page}");
         }
+        let said = app.get("/llms.txt").await.text();
+        assert_eq!(said.contains("A shop as a plugin"), is_out, "{version}");
     }
 }
 
@@ -533,7 +535,7 @@ async fn content_types_are_in_the_test_version_from_0_7_0_on(app: Application) {
 
 /// From 0.10.0 on, a site has fonts and CSS of its own.
 #[laravel::test]
-async fn css_and_fonts_are_in_the_guide_from_0_9_0_on(app: Application) {
+async fn css_and_fonts_are_in_the_test_version_from_0_10_0_on(app: Application) {
     drop(app);
     for (version, is_out) in [("0.9.0", false), ("0.10.0", true)] {
         let mut settings = SETTINGS;
@@ -546,6 +548,15 @@ async fn css_and_fonts_are_in_the_guide_from_0_9_0_on(app: Application) {
         );
         let said = app.get("/guide/ai-tools").await.text();
         assert_eq!(said.contains("/guide/css-and-fonts"), is_out, "{version}");
+        for (address, words) in [
+            ("/", "Your own fonts, your own CSS"),
+            ("/download", "Your own fonts and your own CSS"),
+            ("/website-builder", "<dt>Your own CSS</dt>"),
+            ("/llms.txt", "Fonts and CSS of your own"),
+        ] {
+            let said = app.get(address).await.text();
+            assert_eq!(said.contains(words), is_out, "{version} {address}");
+        }
     }
 }
 

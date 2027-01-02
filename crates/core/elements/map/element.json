@@ -1,0 +1,16 @@
+{
+  "type": "core/map",
+  "version": 1,
+  "group": "media",
+  "icon": "M12 21c-4.500-5-6.500-8.200-6.500-11.200a6.500 6.500 0 0 1 13 0c0 3-2 6.200-6.500 11.200ZM12 7.500a2.300 2.300 0 1 0 0 4.600a2.300 2.300 0 1 0 0-4.600Z",
+  "settings": [
+    { "name": "address", "type": "text", "max": 200 },
+    { "name": "from", "type": "select", "choices": ["openstreetmap", "google"] },
+    { "name": "zoom", "type": "number", "min": 1, "max": 19 },
+    { "name": "shows", "type": "select", "choices": ["asked", "at-once"] },
+    { "name": "title", "type": "text", "max": 200 }
+  ],
+  "styles": ["space", "frame", "size", "margin", "place"],
+  "starts": { "base": { "height": "400px" } },
+  "example": { "props": { "address": "59.9109, 10.7523", "title": { "en": "The bakery on the map", "nb": "Bakeriet på kartet" } } }
+}

@@ -16,8 +16,15 @@ A page can have a picture behind the words, a soft glow, a number that counts up
 - **A gradient:** choose **Gradient** under **Background**. It can go from one color to another, or be **A soft glow** behind a heading. Buttons can have one too. In **Your own, in several layers** you write as many as six, with the one on top first.
 - **A video of your own:** choose **Send a video**. It plays by itself, without sound, and starts again when it comes to the end. Under **More** you can say from which second to which. A picture from its beginning is seen until it plays. MP4 works, up to 50 MB, and shorter is better: visitors on a phone wait for all of it.
 - **A video that is somewhere else:** paste the address of one on YouTube or Vimeo. It's only fetched when a visitor presses the button for it, and until then the other website is told nothing. So choose a picture too, which is seen until then.
+<!-- from 0.11.0 -->
+- **Without the button:** choose **Plays by itself** under **A video from another website**. Then the other website hears of everybody who opens the page, so say that in your privacy policy. Visitors who have asked for less motion still get the button.
+<!-- always -->
 
 While a video plays there's a button that stops it.
+<!-- from 0.11.0 -->
+
+**Without that button too:** choose **Not shown** under **Button that stops the video**. Then some visitors have no way to stop what moves, and a website that must follow WCAG needs the button when the video plays for more than five seconds. Visitors who have asked for less motion always get it.
+<!-- always -->
 
 **Is it easy to read?** The builder looks at every color in a gradient, and says so when the words are hard to see on one of them. Of a picture it can't know, and says that too.
 
@@ -30,6 +37,20 @@ While a video plays there's a button that stops it.
 ## A number that counts
 
 Choose **Counter** under **Add**, and write the number. What is before and after it has fields of its own, such as “over” and “+”. The number is written the way the language of the page writes numbers. It counts up when it comes into view. The real number is on the page all the time, so search engines and screen readers get the right one.
+
+<!-- from 0.11.0 -->
+It can also start from another number than 0, start and end slowly, and have a mark of your own choice between the thousands.
+
+## A map
+
+1. Put in the element **Map**.
+
+2. Under **Where**, write the coordinates of the place, such as `59.9109, 10.7523`. In most maps, a right click on a place gives them. Google Maps also takes an address.
+
+3. Choose how close it is, and how high under **Style**.
+
+The map comes from OpenStreetMap or Google Maps, and only when a visitor presses it. Until then that website is told nothing. You can choose that it shows **At once** instead. Then everybody who opens the page also fetches something from there, so say that in your privacy policy.
+<!-- always -->
 
 ## Slides
 

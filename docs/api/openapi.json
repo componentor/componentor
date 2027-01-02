@@ -9261,7 +9261,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textCase`, `textAlign`, `color`, `background`, `gradient`, `backPicture`, `backFit`, `backPosition`, `backX`, `backY`, `backWidth`, `backRepeat`, `backOpacity`, `overlay`, `backVideo`, `backStart`, `backEnd`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `borderWidth`, `borderColor`, `radius`, `radiusTopStart`, `radiusTopEnd`, `radiusBottomStart`, `radiusBottomEnd`, `shadow`, `minHeight`, `gap`, `align`, `justify`, `hidden`. `motion` takes `seen`, `each`, `scroll`, `strength`, `speed`, `delay`."
+                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textCase`, `textAlign`, `color`, `background`, `gradient`, `backPicture`, `backFit`, `backPosition`, `backX`, `backY`, `backWidth`, `backRepeat`, `backOpacity`, `overlay`, `backVideo`, `backPlays`, `backPause`, `backStart`, `backEnd`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `borderWidth`, `borderColor`, `radius`, `radiusTopStart`, `radiusTopEnd`, `radiusBottomStart`, `radiusBottomEnd`, `shadow`, `minHeight`, `gap`, `align`, `justify`, `hidden`. `motion` takes `seen`, `each`, `scroll`, `strength`, `speed`, `delay`."
               },
               "slots": {
                 "type": "object",
@@ -9305,7 +9305,7 @@
               },
               "style": {
                 "$ref": "#/components/schemas/Style",
-                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textCase`, `textAlign`, `color`, `background`, `gradient`, `backPicture`, `backFit`, `backPosition`, `backX`, `backY`, `backWidth`, `backRepeat`, `backOpacity`, `overlay`, `backVideo`, `backStart`, `backEnd`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `frameWidth`, `frameColor`, `frameGap`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `radiusTopStart`, `radiusTopEnd`, `radiusBottomStart`, `radiusBottomEnd`, `shadow`, `width`, `maxWidth`, `minHeight`, `direction`, `wrap`, `gap`, `align`, `justify`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `each`, `scroll`, `hover`, `strength`, `speed`, `delay`."
+                "description": "Takes `scheme`, `font`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `textCase`, `textAlign`, `color`, `background`, `gradient`, `backPicture`, `backFit`, `backPosition`, `backX`, `backY`, `backWidth`, `backRepeat`, `backOpacity`, `overlay`, `backVideo`, `backPlays`, `backPause`, `backStart`, `backEnd`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `frameWidth`, `frameColor`, `frameGap`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `borderWidth`, `borderColor`, `radius`, `radiusTopStart`, `radiusTopEnd`, `radiusBottomStart`, `radiusBottomEnd`, `shadow`, `width`, `maxWidth`, `minHeight`, `direction`, `wrap`, `gap`, `align`, `justify`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `each`, `scroll`, `hover`, `strength`, `speed`, `delay`."
               },
               "slots": {
                 "type": "object",
@@ -10203,6 +10203,29 @@
                     "minimum": 0,
                     "maximum": 4,
                     "description": "2 when nobody says anything. With 0 it stands still."
+                  },
+                  "from": {
+                    "type": "number",
+                    "minimum": -1000000000,
+                    "maximum": 1000000000000,
+                    "description": "0 when nobody says anything."
+                  },
+                  "pace": {
+                    "enum": [
+                      "slows",
+                      "gentle",
+                      "even"
+                    ]
+                  },
+                  "separator": {
+                    "enum": [
+                      "language",
+                      "space",
+                      "point",
+                      "comma",
+                      "apostrophe",
+                      "none"
+                    ]
                   }
                 },
                 "required": [
@@ -10814,6 +10837,67 @@
             "required": [
               "type",
               "props"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "description": "A map from OpenStreetMap or Google Maps that people can move.",
+            "properties": {
+              "type": {
+                "const": "core/map"
+              },
+              "id": {
+                "type": "string",
+                "description": "Leave it out for a new one."
+              },
+              "version": {
+                "type": "integer",
+                "description": "Can be left out."
+              },
+              "props": {
+                "type": "object",
+                "properties": {
+                  "address": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "Coordinates, such as “59.9109, 10.7523”. Google Maps also takes an address. In most maps, a right click on a place gives its coordinates."
+                  },
+                  "from": {
+                    "enum": [
+                      "openstreetmap",
+                      "google"
+                    ]
+                  },
+                  "zoom": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 19,
+                    "description": "From 1, the whole world, to 19, one house. 15 when nobody says anything."
+                  },
+                  "shows": {
+                    "enum": [
+                      "asked",
+                      "at-once"
+                    ],
+                    "description": "At once, everybody who opens the page also fetches something from the other website, which can see who they are. Say so in your privacy policy."
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "What the map shows. It’s also what a screen reader says."
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              "style": {
+                "$ref": "#/components/schemas/Style",
+                "description": "Takes `frameWidth`, `frameColor`, `frameGap`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `width`, `maxWidth`, `height`, `alignSelf`, `grow`, `span`, `hidden`. `motion` takes `seen`, `hover`, `strength`, `speed`, `delay`."
+              }
+            },
+            "required": [
+              "type"
             ],
             "additionalProperties": false
           },
@@ -13669,6 +13753,18 @@
           "backVideo": {
             "type": "string",
             "description": "The address of a video at YouTube or Vimeo, the id of a picture that has a video, or `none`."
+          },
+          "backPlays": {
+            "enum": [
+              "asked",
+              "by-itself"
+            ]
+          },
+          "backPause": {
+            "enum": [
+              "shown",
+              "hidden"
+            ]
           },
           "backStart": {
             "type": "number",

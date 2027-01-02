@@ -17,6 +17,8 @@ export function saysSomething(name, valueOf, width) {
     case 'backOpacity': return isThere(valueOf('backPicture'));
     case 'backWidth':
     case 'backRepeat': return isThere(valueOf('backPicture')) && isTile();
+    case 'backPlays': return /^https?:/.test(valueOf('backVideo') ?? '');
+    case 'backPause':
     case 'backStart':
     case 'backEnd': return isThere(valueOf('backVideo'));
     case 'frameColor':

@@ -73,7 +73,7 @@ impl Writing<'_> {
         self.settings(element, definition);
         self.style(&element.style, definition);
         let newest = self.page.elements.newest(&element.ty);
-        if definition.is_none() || newest.is_none_or(|newest| newest.version != element.version) {
+        if definition.is_none() || newest.is_none_or(|newest| !newest.is_of(element.version)) {
             self.attribute("version", &element.version.to_string());
         }
         if self.with_ids {

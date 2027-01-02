@@ -19,6 +19,10 @@
 //! type it knows says something it doesn't. The folder of the version before stays. So an element that is on a page goes
 //! on as it is, with its own rules, its own HTML and its own look, after an update and after going back.
 //!
+//! **One that only gets more settings stays in its folder.** Each of them says `"since"`, the version that it came in. An
+//! element has the lowest version that has all it says. So one that says nothing new is read by an older program too, and one
+//! that is on a page already can say it at any time. Without them it has to look as it did before.
+//!
 //! Which elements there are is a value, [`Elements`], and nothing global: it can be another one a moment from now
 //! (record 0001, decision 86).
 
@@ -42,6 +46,7 @@ pub use set::{Elements, Folder, Pack};
 use template::{Around, Put, Template};
 pub(super) use video::Film;
 pub(crate) use video::Video;
+pub(super) use video::cover_of;
 pub use words::LANGUAGES;
 use words::Words;
 pub(super) use words::closest;
@@ -84,6 +89,9 @@ pub(super) const MENU_WORDS: [&str; 6] = [
 
 /// What the buttons of a slide show say.
 const SLIDE_WORDS: [&str; 4] = ["slide", "back", "on", "halt"];
+
+/// What a map says before it's there.
+const MAP_WORDS: [&str; 4] = ["show", "shows-from", "none", "needs-coordinates"];
 
 /// What a list says around the entries.
 const LIST_WORDS: [&str; 5] = [
@@ -138,6 +146,8 @@ pub(super) struct Setting {
     pub kind: Kind,
     /// Whether an element can't be without it.
     pub required: bool,
+    /// The version of the element that it came in. `None` when the first one in this folder had it.
+    since: Option<u32>,
 }
 
 /// What can be inside an element.
@@ -157,6 +167,8 @@ pub(super) enum Holds {
 pub(super) struct Definition {
     pub name: String,
     pub version: u32,
+    /// The first version that this is the definition of. Those after it only have more settings.
+    first: u32,
     /// Whether a new element doesn't get this version yet. A new version is first only read, and one release later also
     /// written. So the release before can always read what is on the pages, also side by side with this one (record
     /// 0005, decision 7).
@@ -324,10 +336,12 @@ impl Definition {
         {
             return Err("its `icon` isn't the path of a drawing".into());
         }
+        let first = first_of(version, &settings)?;
         let given = given::read(&json["given"])?;
-        let class = class_of(&name, version).filter(|_| !files.style.trim().is_empty());
+        let class = class_of(&name, first).filter(|_| !files.style.trim().is_empty());
         let mut definition = Self {
             version,
+            first,
             group: json["group"].as_str().ok_or("it has no `group`")?.to_owned(),
             icon: icon.to_owned(),
             template: Template::read(&files.template, &settings, &given)
@@ -394,6 +408,17 @@ impl Definition {
         Ok(definition)
     }
 
+    /// Whether this says what an element in `version` is.
+    pub const fn is_of(&self, version: u32) -> bool {
+        self.first <= version && version <= self.version
+    }
+
+    /// The version of an element with these settings: the lowest that has all of them.
+    pub fn version_with(&self, props: &Map<String, Json>) -> u32 {
+        let said = self.settings.iter().filter(|setting| props.contains_key(&setting.name));
+        said.filter_map(|setting| setting.since).max().unwrap_or(self.first)
+    }
+
     /// What can be in it.
     pub const fn holds(&self) -> &Holds {
         &self.holds
@@ -431,6 +456,7 @@ impl Definition {
                 Put::Around(Around::Rows | Around::Formatted) => names.extend(FIELD_WORDS.map(str::to_owned)),
                 Put::Around(Around::Content) => names.push("content-here".to_owned()),
                 Put::Around(Around::Slides) => names.extend(SLIDE_WORDS.map(str::to_owned)),
+                Put::Around(Around::Mapped) => names.extend(MAP_WORDS.map(str::to_owned)),
                 _ => {}
             }
         }
@@ -456,6 +482,23 @@ impl Definition {
         self.setting("text")
             .is_some_and(|setting| setting.kind == Kind::RichText)
     }
+}
+
+/// The first version that a folder is about, from the settings that came later.
+fn first_of(version: u32, settings: &[Setting]) -> std::result::Result<u32, String> {
+    let later = || settings.iter().filter_map(|setting| setting.since);
+    let Some(first) = later().min() else {
+        return Ok(version);
+    };
+    if first < 2 || later().max() != Some(version) {
+        return Err(format!(
+            "the last of its settings with `since` came in its `version`, {version}, and none came in the first"
+        ));
+    }
+    if let Some(one) = settings.iter().find(|one| one.required && one.since.is_some()) {
+        return Err(format!("`{}` came later, so it can't be required", one.name));
+    }
+    Ok(first - 1)
 }
 
 /// The class of an element, such as `c-button`. Another version of it has another look, and both can be on a page.
@@ -520,6 +563,13 @@ impl Setting {
             other => return Err(format!("`{name}` has no type that anyone knows: {other:?}")),
         };
         Ok(Self {
+            since: match &json["since"] {
+                Json::Null => None,
+                since => {
+                    let since = since.as_u64().and_then(|since| u32::try_from(since).ok());
+                    Some(since.ok_or_else(|| format!("`since` of `{name}` isn't a version"))?)
+                }
+            },
             name,
             kind,
             required: json["required"] == true,

@@ -12,23 +12,26 @@ const THERE: &str = "#/components/schemas/";
 const HERE: &str = "#/$defs/";
 
 /// The elements whose settings an AI asks list_elements for when it wants one. The others are in most pages.
-const SETTINGS_IN_LIST: [&str; 8] = [
+const SETTINGS_IN_LIST: [&str; 9] = [
     "core/accordion",
     "core/carousel",
     "core/counter",
     "core/entries",
     "core/formatted",
     "core/logo",
+    "core/map",
     "core/menu",
     "core/rows",
 ];
 
 /// What in a style only a few elements take. list_elements says which, and what it can be.
-const STYLES_IN_LIST: [&str; 38] = [
+const STYLES_IN_LIST: [&str; 40] = [
     "backEnd",
     "backFit",
     "backOpacity",
+    "backPause",
     "backPicture",
+    "backPlays",
     "backPosition",
     "backRepeat",
     "backStart",

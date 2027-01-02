@@ -11,4 +11,6 @@ choice-kind-number = Number
 choice-kind-date = Date
 setting-help = Help below the question
 setting-required = Must be answered
+setting-placeholder = Hint in the field
+setting-placeholder-help = Gray words that are there until somebody writes. Many don’t see them, so the question itself has to be enough.
 optional = (optional)

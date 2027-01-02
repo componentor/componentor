@@ -375,7 +375,15 @@ async fn with_others(world: &World, ann: &mut Browser<'_>, eve: &mut Browser<'_>
     // At its times, and once for all that were missed.
     let plugins = plugins(app).await;
     assert_eq!(plugins.do_due_now().await.unwrap(), 0);
-    app.travel(3.days());
+    // To the middle of a day, so that an hour more isn't past 03:30.
+    let later = laravel::now().checked_add(3.days()).unwrap();
+    app.travel_to(
+        later
+            .with()
+            .time(laravel::time::civil::time(12, 0, 0, 0))
+            .build()
+            .unwrap(),
+    );
     assert_eq!(plugins.do_due_now().await.unwrap(), 2);
     assert_eq!(plugins.do_due_now().await.unwrap(), 0);
     app.travel(61.minutes());

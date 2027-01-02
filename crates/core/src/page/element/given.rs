@@ -276,11 +276,12 @@ impl Elements {
         let mut wanted = Wanted {
             key: String::new(),
             ty: definition.name.clone(),
-            version: definition.version,
+            version: 0,
             props: definition.check(props)?,
             about,
             is_example: false,
         };
+        wanted.version = definition.version_with(&wanted.props);
         wanted.key = wanted.to_json().to_string();
         Ok(wanted)
     }

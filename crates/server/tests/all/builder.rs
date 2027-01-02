@@ -439,7 +439,7 @@ fn the_texts_of_elements_are_what_fluent_says() {
             }
         }
     }
-    assert_eq!(compared, 112);
+    assert_eq!(compared, 116);
 }
 
 #[laravel::test]

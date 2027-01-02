@@ -34,6 +34,11 @@ const make = async (page, root) => {
   const { id } = await api(page, 'POST', '/content/page', { title: 'Our bakery', slug: `looks-${crypto.randomUUID()}`, content: { root } });
   return { id, address: await publish(page, id) };
 };
+const sendFilm = (page, picture) => page.evaluate(async ([id, bytes]) => {
+  const body = Uint8Array.from(atob(bytes), (letter) => letter.charCodeAt(0));
+  const answer = await fetch(`/api/v1/media/${id}/film`, { method: 'POST', headers: { 'content-type': 'video/mp4' }, body });
+  return answer.json();
+}, [picture, clip('oven.mp4').buffer.toString('base64')]);
 const box = (locator) => locator.evaluate((one) => {
   const { left, top, width, height } = one.getBoundingClientRect();
   return { left, top: top + scrollY, width, height };
@@ -156,14 +161,145 @@ test.describe('for visitors', () => {
     await context.close();
   });
 
+  test('a video from elsewhere plays by itself when whoever built the page chose that, and not with less motion', async ({ page, browser, browserName }, info) => {
+    await join(page, browserName, 'administrator', 'Kari Baker');
+    const { address } = await make(page, [section([heading('Rye')], { backVideo: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', backPlays: 'by-itself', paddingBlockEnd: '300px' })]);
+    for (const reducedMotion of ['no-preference', 'reduce']) {
+      const { page: site, context, problems } = await visitor(browser, info, { reducedMotion });
+      const asked = [];
+      await site.route(/youtube/, (route) => {
+        asked.push(route.request().url());
+        return route.fulfill({ contentType: 'text/html', body: '<p>Video</p>' });
+      });
+      await site.goto(address);
+      const [button, stop] = [site.getByRole('button', { name: /YouTube/ }), site.getByRole('checkbox', { name: 'Stop' })];
+      if (reducedMotion === 'reduce') {
+        await expect(button).toBeVisible();
+        expect(asked).toEqual([]);
+      } else {
+        await expect.poll(() => asked.length).toBe(1);
+        await expect(button).toHaveCount(0);
+        // It can be stopped, and takes the focus from nobody.
+        await expect(stop).toBeVisible();
+        await expect(stop).not.toBeFocused();
+      }
+      expect(problems).toEqual([]);
+      await context.close();
+    }
+  });
+
+  test('a video from elsewhere that phones don\u2019t have has no button there, also when the width changes', async ({ page, browser, browserName }, info) => {
+    await join(page, browserName, 'administrator', 'Kari Baker');
+    const backVideo = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+    for (const [backPlays, reducedMotion] of [['asked', 'no-preference'], ['by-itself', 'reduce'], ['by-itself', 'no-preference']]) {
+      const { address } = await make(page, [section([heading('Rye')], { backVideo, backPlays, paddingBlockEnd: '300px' }, { phone: { backVideo: 'none' } })]);
+      const { page: site, context, problems } = await visitor(browser, info, { reducedMotion, viewport: PHONE });
+      const asked = [];
+      await site.route(/youtube/, (route) => {
+        asked.push(route.request().url());
+        return route.fulfill({ contentType: 'text/html', body: '<p>Video</p>' });
+      });
+      await site.goto(address);
+      const [button, stop, frame] = [site.getByRole('button', { name: /YouTube/ }), site.getByRole('checkbox', { name: 'Stop' }), site.locator('iframe')];
+      const isQuiet = async () => {
+        await expect(frame).toHaveCount(0);
+        await expect(button).toHaveCount(0);
+        await expect(stop).toHaveCount(0);
+      };
+      // What watches the width has had its say when two pictures of the page have been drawn.
+      await site.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      await isQuiet();
+      expect(asked).toEqual([]);
+      await site.setViewportSize({ width: 1280, height: 800 });
+      if (backPlays === 'asked' || reducedMotion === 'reduce') await button.click();
+      await expect(frame).toHaveCount(1);
+      await expect(stop).toBeVisible();
+      await expect(button).toHaveCount(0);
+      await site.setViewportSize(PHONE);
+      await isQuiet();
+      expect(problems).toEqual([]);
+      await context.close();
+    }
+  });
+
+  test('a video has no button that stops it when whoever built the page chose that, but always one for less motion', async ({ page, browser, browserName }, info) => {
+    await join(page, browserName, 'administrator', 'Kari Baker');
+    const bread = await put(page, photo('bread.png'));
+    await sendFilm(page, bread.id);
+    for (const backVideo of [bread.id, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ']) {
+      const { address } = await make(page, [section([heading('Rye')], { backVideo, backPlays: 'by-itself', backPause: 'hidden', paddingBlockEnd: '300px' })]);
+      const { page: site, context, problems } = await visitor(browser, info);
+      await site.route(/youtube/, (route) => route.fulfill({ contentType: 'text/html', body: '<p>Video</p>' }));
+      await site.goto(address);
+      await expect(site.locator('.b-plays')).toHaveCount(1);
+      await expect(site.locator('.b-stop')).toBeHidden();
+      await expect(site.locator('.b-stop + label')).toBeHidden();
+      await expect(site.getByRole('button', { name: /YouTube/ })).toHaveCount(0);
+      // Somebody can ask for less motion while the page is open.
+      await site.emulateMedia({ reducedMotion: 'reduce' });
+      if (backVideo === bread.id) await expect.poll(() => site.locator('video').evaluate((one) => one.paused)).toBe(true);
+      else await expect(site.getByRole('checkbox', { name: 'Stop' })).toBeVisible();
+      expect(problems).toEqual([]);
+      await context.close();
+    }
+  });
+
+  test('a map comes when somebody presses it, or at once', async ({ page, browser, browserName }, info) => {
+    await join(page, browserName, 'administrator', 'Kari Baker');
+    const at = '59.9109, 10.7523';
+    const { address } = await make(page, [section([
+      element('map', { address: at, title: 'The bakery' }, undefined, { base: { height: '500px' } }),
+      element('map', { address: 'Storgata 1, Oslo', from: 'google', shows: 'at-once', title: 'The office' }, undefined, { base: { height: '300px' } }),
+    ])]);
+    const { page: site, context, problems } = await visitor(browser, info);
+    const asked = [];
+    await site.route(/openstreetmap|google/, (route) => {
+      asked.push(new URL(route.request().url()));
+      return route.fulfill({ contentType: 'text/html', body: '<p>Map</p>' });
+    });
+    const answer = await site.goto(address);
+    expect(answer.headers()['content-security-policy']).toContain('frame-src https://www.google.com https://www.openstreetmap.org');
+    const [bakery, office] = [site.locator('.c-map').first(), site.locator('.c-map').last()];
+    expect((await box(bakery)).height).toBe(500);
+    await office.scrollIntoViewIfNeeded();
+    await expect.poll(() => asked.map(({ host }) => host)).toEqual(['www.google.com']);
+    expect(Object.fromEntries(asked[0].searchParams)).toEqual({ q: 'Storgata 1, Oslo', z: '15', output: 'embed' });
+    await bakery.scrollIntoViewIfNeeded();
+    await bakery.click();
+    await expect(bakery.frameLocator('iframe').getByText('Map')).toBeVisible();
+    expect(asked[1].host).toBe('www.openstreetmap.org');
+    expect(asked[1].searchParams.get('marker')).toBe('59.9109,10.7523');
+    expect(problems).toEqual([]);
+    // Last, because it asks the frames something too, and they are from other websites.
+    await check(site, 'map');
+    await context.close();
+  });
+
+  test('a number counts from another one, at another pace, with another mark', async ({ page, browser, browserName }, info) => {
+    await join(page, browserName, 'administrator', 'Kari Baker');
+    const { address } = await make(page, [section([element('counter', { number: 1500, from: 9000, pace: 'gentle', separator: 'space', seconds: 1 })])]);
+    const { page: site, context, problems } = await visitor(browser, info);
+    await site.addInitScript(() => {
+      window.shown = [];
+      document.addEventListener('DOMContentLoaded', () => new MutationObserver((all) => { for (const { target } of all) if (target.dataset.now) window.shown.push(target.dataset.now); }).observe(document.body, { subtree: true, attributeFilter: ['data-now'] }));
+    });
+    await site.goto(address);
+    const number = site.locator('.number');
+    await expect(number).toHaveText('1\u00a0500');
+    await expect.poll(() => number.evaluate((one) => one.dataset.now === undefined)).toBe(true);
+    const shown = await site.evaluate(() => window.shown);
+    expect(shown.every((one) => /^\d\u00a0\d{3}$/.test(one)), shown.join()).toBe(true);
+    const numbers = shown.map((one) => Number(one.replace('\u00a0', '')));
+    expect(numbers[0]).toBeGreaterThan(8500);
+    expect(numbers).toEqual([...numbers].sort((one, other) => other - one));
+    expect(problems).toEqual([]);
+    await context.close();
+  });
+
   test('a video of the site plays by itself from one second to another, stops, and never plays with less motion', async ({ page, browser, browserName }, info) => {
     await join(page, browserName, 'administrator', 'Kari Baker');
     const bread = await put(page, photo('bread.png'));
-    const said = await page.evaluate(async ([id, bytes]) => {
-      const body = Uint8Array.from(atob(bytes), (letter) => letter.charCodeAt(0));
-      const answer = await fetch(`/api/v1/media/${id}/film`, { method: 'POST', headers: { 'content-type': 'video/mp4' }, body });
-      return answer.json();
-    }, [bread.id, clip('oven.mp4').buffer.toString('base64')]);
+    const said = await sendFilm(page, bread.id);
     expect(said.picture.file.film).toMatchObject({ width: 128, height: 72 });
     const { address } = await make(page, [section([heading('Rye')], { backVideo: bread.id, backStart: 1, backEnd: 2, paddingBlockEnd: '300px' }), text('After', { base: { marginBlockStart: '200vh' } })]);
     const { page: site, context, problems } = await visitor(browser, info);
@@ -360,7 +496,7 @@ test.describe('where somebody builds', () => {
     await expect(it.canvas.locator('.b-back img')).toBeVisible();
     // Nothing plays where somebody builds, and nothing is asked for.
     await expect(it.canvas.locator('video')).toHaveCount(0);
-    await behind.getByText('More').click();
+    await behind.getByText('More', { exact: true }).click();
     await behind.getByRole('spinbutton', { name: 'From this second' }).fill('1');
     await it.saved();
     expect((await styleOf(page, it.id)).backStart).toBe(1);

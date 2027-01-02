@@ -142,6 +142,9 @@ impl Place<'_> {
         // Whoever builds sees the picture. Nothing moves there, and nobody asks anybody for a video.
         for (film, widths) in films.iter().filter(|_| !look.ids) {
             let mut classes = "b-film".to_owned();
+            if says.word(first_with(says, *film), "backPause") == Some("hidden") {
+                classes.push_str(" b-alone");
+            }
             sheet.each_width(&on(*widths, |_| String::new()), &mut classes);
             outside = outside.or(film.outside());
             self.film(says, *film, &classes, look.pictures, &mut inside);
@@ -248,9 +251,7 @@ impl Place<'_> {
     }
 
     fn film(&self, says: Said<'_>, film: Film<'_>, classes: &str, pictures: &Pictures, html: &mut String) {
-        let index = (0..WIDTHS.len())
-            .find(|index| says.word(*index, VIDEO).and_then(Film::read) == Some(film))
-            .unwrap_or_default();
+        let index = first_with(says, film);
         let seconds = |name: &str| {
             says.get(index, name)
                 .and_then(Json::as_f64)
@@ -270,6 +271,10 @@ impl Place<'_> {
                 let player = video.behind(from, to);
                 let _ = write!(html, "<div class=\"{classes}\" data-src=\"");
                 escape_all(&player, html);
+                // Then the other website hears of everybody who opens the page, which is for whoever builds it to choose.
+                if says.word(index, "backPlays") == Some("by-itself") {
+                    data.push_str(" data-by-itself=\"\"");
+                }
                 let _ = write!(html, "\"{data}></div>");
             }
             Film::Own(id) => {
@@ -290,6 +295,13 @@ impl Element {
     pub(super) fn pictures_behind(&self) -> impl Iterator<Item = Id> {
         ids_behind(&self.style)
     }
+}
+
+/// The widest screen that has this video, which says how it plays.
+fn first_with(says: Said<'_>, film: Film<'_>) -> usize {
+    (0..WIDTHS.len())
+        .find(|index| says.word(*index, VIDEO).and_then(Film::read) == Some(film))
+        .unwrap_or_default()
 }
 
 /// The pictures in a style as it's stored, and the videos of the site's own, which are among them.

@@ -44,6 +44,7 @@ mod linked;
 mod list;
 #[cfg(test)]
 mod looks_tests;
+mod map;
 mod markup;
 mod mistakes;
 mod motion;
@@ -351,6 +352,20 @@ impl Element {
 
     fn definition(&self) -> Option<&Definition> {
         self.known.0.as_deref()
+    }
+
+    /// Whether the other one is the same kind of element, with the same rules. Two versions can be, when the later one only has
+    /// more settings.
+    fn is_same_kind(&self, other: &Self) -> bool {
+        let fits = || self.definition().is_some_and(|one| one.is_of(other.version));
+        self.ty == other.ty && (self.version == other.version || (other.is_known() && fits()))
+    }
+
+    /// Give it the version that has what it says, after its settings have changed.
+    fn settle_version(&mut self) {
+        if let Some(definition) = &self.known.0 {
+            self.version = definition.version_with(&self.props);
+        }
     }
 
     /// Its text, if it has one that this version knows.
@@ -1007,9 +1022,10 @@ fn read(reading: &mut Reading<'_>, json: &Json, parent: Option<Parent<'_>>, dept
     if !reading.is_alone {
         element::check_place(ty, definition, parent)?;
     }
-    let mut props = object("props")?;
+    let (mut props, mut version) = (object("props")?, version);
     if let Some(definition) = definition {
         props = definition.check(props).map_err(|error| about(id, &error))?;
+        version = definition.version_with(&props);
     }
     let mut slots = BTreeMap::new();
     for (name, inside) in object("slots")? {

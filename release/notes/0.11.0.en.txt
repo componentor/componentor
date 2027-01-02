@@ -1,0 +1,11 @@
+You can put a map on a page, and a video from YouTube behind a section can play by itself.
+
+- There is a new element in the page builder: Map, from OpenStreetMap or Google Maps. Nothing is fetched from there until somebody presses it, unless you choose that it shows at once.
+- A video from YouTube or Vimeo behind a section can play by itself, if you choose that. Visitors who have asked for less motion still get the button.
+- The Counter can start from another number, start and end slowly, and have another mark between the thousands.
+- In forms, a question can have a hint in the field, and a dropdown can begin with its first choice.
+- The number in a Counter stands where it ends up while it counts.
+- A button that moves while you press it, because somebody else has changed something, does what it should.
+- The list of icons no longer slips a little when others add icons.
+- A video behind a section that isn't shown on phones no longer has its button there.
+- You can choose that the button that stops a video behind a section isn't shown.

@@ -13,6 +13,8 @@
 - A website builder: drag and drop, code and AI tools change the same page
 <!-- from 0.8.0 -->
 - Motion in the website builder: when something comes into view, while somebody scrolls, when they point at it and between pages. Whoever has asked for less motion gets none, and nothing is hidden when a script does not run
+<!-- from 0.10.0 -->
+- Fonts and CSS of your own: font files that visitors get from the site itself, and CSS for one element, one page or the whole site. AI tools can write CSS only where an administrator allows it
 <!-- always -->
 <!-- before 0.7.0 -->
 - Custom post types and fields, made by asking an AI tool
@@ -35,7 +37,7 @@
 <!-- before 0.8.0 -->
 - Finished pages without scripts
 <!-- from 0.8.0 -->
-- Finished pages, without scripts but for a few lines where something slides in
+- Finished pages, without scripts but for a few lines where something moves
 <!-- always -->
 <!-- before 0.2.0 -->
 - Backup, restore and upgrade. Updating is done by hand for now
@@ -44,6 +46,8 @@
 - Updates signed with both Ed25519 and ML-DSA-65 (FIPS 204). The program checks both
 <!-- from 0.6.0 -->
 - Plugins that run in a sandbox and declare the permissions they need, with actions, filters and checks. Email and Forms come inside the program. Those from others are signed with both Ed25519 and ML-DSA-65
+<!-- from 0.9.0 -->
+- A shop as a plugin that comes inside the program: products, a cart, orders, shipping and VAT. Customers pay by invoice, and cards can only be tried with Stripe's test keys
 <!-- always -->
 
 ## In use on componentor.com

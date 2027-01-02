@@ -22,12 +22,13 @@ for (const film of document.querySelectorAll(".b-film")) {
     }).observe(film);
     continue;
   }
-  ask.classList.add("is-on");
-  ask.onclick = () => {
+  const show = (isAsked) => {
+    stop.checked = false;
+    ask.classList.remove("is-on");
     const frame = document.createElement("iframe");
     const { origin } = new URL(film.dataset.src);
     const isTube = origin.includes("youtube");
-    const say = (what) => frame.contentWindow.postMessage(JSON.stringify(what), origin);
+    const say = (what) => frame.contentWindow?.postMessage(JSON.stringify(what), origin);
     const tell = (name, value) => say(isTube ? { event: "command", func: name + (value === undefined ? "Video" : "To"), args: value === undefined ? [] : [value, true] } : { method: value === undefined ? name : "setCurrentTime", value });
     addEventListener("message", ({ source, data }) => {
       if (source !== frame.contentWindow) return;
@@ -38,15 +39,27 @@ for (const film of document.querySelectorAll(".b-film")) {
     frame.onload = () => {
       say(isTube ? { event: "listening" } : { method: "addEventListener", value: "timeupdate" });
       plays(frame);
-      stop.focus();
+      if (isAsked) stop.focus();
     };
     stop.addEventListener("change", () => tell(stop.checked ? "pause" : "play"));
     frame.tabIndex = -1;
+    if (!isAsked) frame.loading = "lazy";
     frame.allow = "autoplay";
     frame.referrerPolicy = "strict-origin-when-cross-origin";
     frame.setAttribute("sandbox", "allow-scripts allow-same-origin");
     frame.src = film.dataset.src;
     film.append(frame);
-    ask.remove();
   };
+  const start = () => show(true);
+  // One that is only for another width isn't there, and neither is its button. A phone that is turned has another width.
+  new ResizeObserver(() => {
+    if (!film.getClientRects().length) {
+      film.replaceChildren();
+      if (ask.onclick === start) ask.classList.remove("is-on");
+    } else if (!film.firstChild) {
+      ask.onclick = start;
+      if ("byItself" in film.dataset && !stop.checked && !calm.matches) show();
+      else ask.classList.add("is-on");
+    }
+  }).observe(film);
 }

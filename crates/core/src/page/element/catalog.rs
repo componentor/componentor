@@ -34,7 +34,11 @@ fn kebab(name: &str) -> String {
 fn describe(property: &style::Property, words: &Words) -> Json {
     let mut json = property.describe();
     json["name"] = property.name.into();
-    json["label"] = words.get(&format!("property-{}", kebab(property.name))).into();
+    let text = format!("property-{}", kebab(property.name));
+    json["label"] = words.get(&text).into();
+    if let Some(help) = words.get(&format!("{text}-help")) {
+        json["help"] = help.into();
+    }
     for one in json["choices"].as_array_mut().into_iter().flatten() {
         let name = one.as_str().unwrap_or_default().to_owned();
         // A shape, such as `16:9`, is its own name.
@@ -428,7 +432,8 @@ mod tests {
             // What a visitor reads on the button of a background.
             wanted.extend(["behind-show", "behind-from"].map(str::to_owned));
             for name in words.names() {
-                assert!(wanted.iter().any(|one| one == name), "nobody uses {name}");
+                let of = name.strip_suffix("-help").unwrap_or(name);
+                assert!(wanted.iter().any(|one| one == of), "nobody uses {name}");
             }
         }
         for definition in elements.all() {

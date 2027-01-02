@@ -137,7 +137,7 @@ impl Elements {
             let folders = folders! {
                 "section" styled, "container" styled, "grid" styled, "carousel" styled, "accordion" styled, "accordion-item" styled, "spacer" styled, "divider" styled, "css" plain,
                 "heading" plain, "paragraph" plain, "list" plain, "list-item" plain, "quote" plain, "counter" styled,
-                "button" styled, "link" styled, "icon" styled, "picture" plain, "video" styled, "logo" styled, "menu" styled,
+                "button" styled, "link" styled, "icon" styled, "picture" plain, "video" styled, "map" styled, "logo" styled, "menu" styled,
                 "progress" styled, "entries" styled, "rows" styled, "formatted" styled, "content" styled, "languages" styled,
             };
             // The files are built in, so a mistake in one is found by the first test.
@@ -172,8 +172,8 @@ impl Elements {
             let versions = set.by_name.entry(definition.name.clone()).or_default();
             let place = versions.partition_point(|other| other.version < definition.version);
             if versions
-                .get(place)
-                .is_some_and(|other| other.version == definition.version)
+                .iter()
+                .any(|other| other.is_of(definition.version) || definition.is_of(other.version))
             {
                 return Err(Error::Invalid(format!(
                     "there are two elements `{}` with version {}",
@@ -268,7 +268,7 @@ impl Elements {
 
     /// The definition of an element type in the version that a page has.
     pub(in crate::page) fn get(&self, name: &str, version: u32) -> Option<&Arc<Definition>> {
-        self.0.by_name.get(name)?.iter().find(|one| one.version == version)
+        self.0.by_name.get(name)?.iter().find(|one| one.is_of(version))
     }
 
     /// The definition of an element type in the version that a new one gets.

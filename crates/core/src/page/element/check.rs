@@ -17,6 +17,9 @@ impl Definition {
     pub fn check(&self, mut props: Map<String, Json>) -> Result<Map<String, Json>> {
         for setting in self.settings.iter().filter(|setting| setting.name != "text") {
             setting.check(&self.name, &mut props)?;
+            if setting.since.is_some() && props.get(&setting.name).is_some_and(|value| setting.is_usual(value)) {
+                props.remove(&setting.name);
+            }
         }
         if let Some(name) = props.keys().find(|name| !self.has(name)) {
             let mut names: Vec<_> = self.settings.iter().map(|setting| setting.name.as_str()).collect();
@@ -75,6 +78,15 @@ fn too_long(name: &str, element: &str, most: usize) -> Error {
 }
 
 impl Setting {
+    /// Whether `value` is the same as when nobody says anything. One that came in a later version isn't stored then, so the
+    /// element stays one that older programs know.
+    fn is_usual(&self, value: &Json) -> bool {
+        match &self.kind {
+            Kind::Select(choices) => *value == choices[0],
+            _ => *value == false || *value == "",
+        }
+    }
+
     /// Put the value in `props` in the form to store.
     fn check(&self, element: &str, props: &mut Map<String, Json>) -> Result<()> {
         let name = &self.name;

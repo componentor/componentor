@@ -69,12 +69,7 @@ impl<'a> Video<'a> {
     /// seen through, so the element is what people see. A frame with the player itself would tell the other site about
     /// everyone who opens the page: `loading="lazy"` does nothing in a browser without scripts.
     pub fn cover(self) -> String {
-        let (player, site) = (self.player().replace('&', "&amp;"), self.site());
-        // Higher than any frame, which cuts the rest off.
-        let area = r#"<svg width="100%" viewBox="0 0 3 4"><rect width="3" height="4" fill="none" pointer-events="all"/></svg>"#;
-        format!(
-            r#"<body marginwidth="0" marginheight="0"><a href="{player}" aria-label="{site}" referrerpolicy="strict-origin-when-cross-origin">{area}</a>"#
-        )
+        cover_of(&self.player(), self.site())
     }
 
     /// The address of its player, which starts at once: somebody has pressed it already.
@@ -85,6 +80,17 @@ impl<'a> Video<'a> {
             Self::Vimeo(id, Some(key)) => format!("https://player.vimeo.com/video/{id}?dnt=1&autoplay=1&h={key}"),
         }
     }
+}
+
+/// See [`Video::cover`]. `player` is an address that is made here, and `site` is what the other website is called.
+pub(in crate::page) fn cover_of(player: &str, site: &str) -> String {
+    let player = player.replace('&', "&amp;");
+    // Higher than any frame, which cuts the rest off.
+    let area =
+        r#"<svg width="100%" viewBox="0 0 3 4"><rect width="3" height="4" fill="none" pointer-events="all"/></svg>"#;
+    format!(
+        r#"<body marginwidth="0" marginheight="0"><a href="{player}" aria-label="{site}" referrerpolicy="strict-origin-when-cross-origin">{area}</a>"#
+    )
 }
 
 impl Video<'_> {

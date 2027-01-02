@@ -171,6 +171,14 @@ fn a_video_from_elsewhere_waits_for_somebody_who_asks_for_it() {
     has_not(&built.html, &["b-ask"]);
     assert!(built.script.is_empty());
     assert!(refused("<section style=\"backVideo: https://example.com/a.mp4\"/>").contains("backVideo"));
+    // Unless whoever built the page has chosen that.
+    has_not(&of.html, &["data-by-itself"]);
+    let by_itself = shown(&text.replace("backStart", "backPlays: by-itself; backStart"));
+    has(&by_itself.html, &["data-by-itself=\"\"", "class=\"b-ask\""]);
+    has_not(&by_itself.html, &["b-alone"]);
+    // And there is no button that stops it when that is chosen.
+    let alone = shown(&text.replace("backStart", "backPlays: by-itself; backPause: hidden; backStart"));
+    has(&alone.html, &["class=\"b-film b-alone\""]);
 }
 
 #[test]
@@ -243,6 +251,15 @@ fn the_number_is_there_for_whoever_has_no_scripts() {
     has(&built.html, &[">12.5<"]);
     assert!(built.script.is_empty());
     assert!(refused("<counter number=\"many\"/>").contains("number"));
+    let from = shown("<counter number=\"900\" from=\"3000\" pace=\"gentle\" separator=\"point\"/>");
+    has(
+        &from.html,
+        &[
+            "data-count=\"900\" data-for=\"2\" data-from=\"3000\" data-group=\".\" data-point=\",\" data-pace=\"gentle\">900<",
+        ],
+    );
+    let there = shown("<counter number=\"40\" from=\"40\"/>");
+    assert!(there.script.is_empty(), "it's there already");
 }
 
 #[test]

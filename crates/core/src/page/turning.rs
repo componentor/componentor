@@ -39,9 +39,21 @@ fn marks(language: &str) -> (&'static str, &'static str, bool) {
     }
 }
 
-/// `number` as the language writes it.
-pub(super) fn written(number: f64, language: &str) -> String {
+/// The marks that somebody has chosen, or those of the language. What is between the thousands is never before the decimals too.
+fn marks_with(separator: &str, language: &str) -> (&'static str, &'static str, bool) {
     let (group, point, keeps_four) = marks(language);
+    match separator {
+        "space" => ("\u{a0}", point, false),
+        "point" => (".", ",", false),
+        "comma" => (",", ".", false),
+        "apostrophe" => ("\u{2019}", point, false),
+        "none" => ("", point, false),
+        _ => (group, point, keeps_four),
+    }
+}
+
+/// `number` with these marks.
+fn written(number: f64, (group, point, keeps_four): (&str, &str, bool)) -> String {
     let text = number.abs().to_string();
     let (whole, rest) = text.split_once('.').unwrap_or((&text, ""));
     let mut found = String::from(if number < 0.0 { "-" } else { "" });
@@ -65,13 +77,26 @@ pub(super) fn write_number(props: &Map<String, Json>, language: &str, html: &mut
     let words = |name: &str| props.get(name).and_then(Json::as_str).unwrap_or_default();
     let number = props.get("number").and_then(Json::as_f64).unwrap_or_default();
     let seconds = props.get("seconds").and_then(Json::as_u64).unwrap_or(USUAL_COUNT);
-    let counts = seconds > 0 && number != 0.0;
+    let from = props.get("from").and_then(Json::as_f64).unwrap_or_default();
+    let counts = seconds > 0 && number != from;
+    let marks = marks_with(words("separator"), language);
     escape_all(words("before"), html);
     html.push_str("<span class=\"number\"");
     if counts {
         let _ = write!(html, " data-count=\"{number}\" data-for=\"{seconds}\"");
+        if from != 0.0 {
+            // What is between the digits can't be seen in a shorter number.
+            let (group, point, _) = marks;
+            let _ = write!(
+                html,
+                " data-from=\"{from}\" data-group=\"{group}\" data-point=\"{point}\""
+            );
+        }
+        if let pace @ ("gentle" | "even") = words("pace") {
+            let _ = write!(html, " data-pace=\"{pace}\"");
+        }
     }
-    let _ = write!(html, ">{}</span>", written(number, language));
+    let _ = write!(html, ">{}</span>", written(number, marks));
     escape_all(words("after"), html);
     counts
 }
@@ -156,7 +181,7 @@ pub(super) fn write_turns(props: &Map<String, Json>, words: &SlideWords<'_>, dot
 
 #[cfg(test)]
 mod tests {
-    use super::written;
+    use super::{marks_with, written};
 
     #[test]
     fn a_number_is_written_as_the_language_writes_it() {
@@ -174,7 +199,21 @@ mod tests {
             (0.25, "fr", "0,25"),
             (1000.0, "xx", "1,000"),
         ] {
-            assert_eq!(written(number, language), is, "{number} in {language}");
+            assert_eq!(written(number, marks_with("", language)), is, "{number} in {language}");
+        }
+        for (separator, language, is) in [
+            ("language", "nb", "1\u{a0}234,5"),
+            ("point", "en", "1.234,5"),
+            ("comma", "nb", "1,234.5"),
+            ("space", "es", "1\u{a0}234,5"),
+            ("apostrophe", "nb", "1\u{2019}234,5"),
+            ("none", "en", "1234.5"),
+        ] {
+            assert_eq!(
+                written(1234.5, marks_with(separator, language)),
+                is,
+                "{separator} in {language}"
+            );
         }
     }
 }

@@ -116,7 +116,7 @@ fn our_own_elements_are_right_and_their_examples_can_be_put_on_a_page() {
     for language in ["en", "nb"] {
         let catalog = set.catalog("en", language);
         let elements = catalog["elements"].as_array().unwrap();
-        assert_eq!(elements.len(), 28);
+        assert_eq!(elements.len(), 29);
         for element in elements {
             let mut example = element["example"].clone();
             example["type"] = element["type"].clone();
@@ -692,6 +692,67 @@ fn an_element_whose_plugin_is_gone_is_kept_and_comes_back() {
     let back = Page::from_json(&changed.to_json(), &with).unwrap();
     assert_eq!(html(&back), "<div class=\"acme--card\">Rye<p>Light</p></div>");
     assert_eq!(rendered(&back).css, "@layer elements{.acme--card{gap:1px}}");
+}
+
+/// An element that is on a page can say what came later, and has the version before for as long as it doesn't.
+#[test]
+fn an_element_gets_the_version_that_has_what_it_says() {
+    let json: Json = serde_json::from_str(CARD).unwrap();
+    let old = Elements::built_in().with(&[slider(1, "div", &json!({}))]).unwrap();
+    let more = |since: u32| {
+        let settings = json!([{ "name": "title", "type": "text" }, { "name": "note", "type": "text", "since": since }]);
+        let mut next = slider(2, "div", &json!({ "settings": settings }));
+        next.style = ".acme--card { gap: 1px; }".into();
+        next.languages
+            .iter_mut()
+            .for_each(|words| words.push_str("setting-note = Note\n"));
+        next
+    };
+    let new = Elements::built_in().with(&[more(2)]).unwrap();
+    let version = |page: &Page| page.root()[0].to_json()["version"].clone();
+    let set = |page: &Page, settings: Json| {
+        edited(
+            page,
+            &[json!({ "do": "set", "block": "aaaaaaaaaa", "settings": settings })],
+        )
+    };
+    let page = Page::from_json(&json, &new).unwrap();
+    assert_eq!(html(&page), "<div class=\"acme--card\">Rye<p>Dark</p></div>");
+    let titled = set(&page, json!({ "title": "Oats" }));
+    assert_eq!(version(&titled), 1);
+    // So going back loses nothing.
+    let back = Page::from_json(&titled.to_json(), &old).unwrap();
+    assert_eq!(html(&back), "<div class=\"acme--card\">Oats<p>Dark</p></div>");
+    let noted = set(&page, json!({ "note": "Warm" }));
+    assert_eq!(version(&noted), 2);
+    assert!(!noted.to_text(false).contains("version"), "{}", noted.to_text(false));
+    let back = Page::from_json(&noted.to_json(), &old).unwrap();
+    assert_eq!(
+        back.to_json(),
+        noted.to_json(),
+        "one that an older program doesn't know is kept"
+    );
+    assert_eq!(version(&set(&noted, json!({ "note": "" }))), 1);
+    // A new one is no different, and whoever says another version gets the right one.
+    let insert = |more: Json| {
+        let mut block = json!({ "type": "acme/card" });
+        block.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let page = edited(
+            &page,
+            &[json!({ "do": "insert", "block": block, "at": { "end_of": null } })],
+        );
+        page.root()[1].to_json()["version"].clone()
+    };
+    assert_eq!(insert(json!({})), 1);
+    assert_eq!(insert(json!({ "version": 2 })), 1);
+    assert_eq!(insert(json!({ "props": { "note": "Warm" } })), 2);
+    assert!(
+        new.with(&[slider(1, "div", &json!({}))]).is_err(),
+        "there's one already"
+    );
+    for since in [1, 3] {
+        assert!(Elements::built_in().with(&[more(since)]).is_err(), "{since}");
+    }
 }
 
 #[test]

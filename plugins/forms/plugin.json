@@ -9,10 +9,10 @@
     "en": "Forms for your pages, such as a contact form, and a page with the answers.",
     "nb": "Skjemaer til sidene dine, som et kontaktskjema, og en side med svarene."
   },
-  "version": "0.10.0",
+  "version": "0.11.0",
   "author": "Componentor",
   "license": "MIT",
-  "componentor": "0.6.0",
+  "componentor": "0.11.0",
   "permissions": [
     "send-email:to"
   ],

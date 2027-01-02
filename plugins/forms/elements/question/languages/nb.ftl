@@ -11,4 +11,6 @@ choice-kind-number = Tall
 choice-kind-date = Dato
 setting-help = Hjelp under spørsmålet
 setting-required = Må besvares
+setting-placeholder = Hint i feltet
+setting-placeholder-help = Grå ord som står der til noen skriver. Mange ser dem ikke, så spørsmålet må være nok i seg selv.
 optional = (valgfritt)
