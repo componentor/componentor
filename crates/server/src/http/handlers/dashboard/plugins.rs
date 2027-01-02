@@ -422,6 +422,9 @@ async fn show(plugins: Inject<Plugins>, session: Session, request: Request) -> l
         return visit.refused().await;
     }
     let plugins: Arc<Plugins> = plugins.into();
+    // Before everything else: a change that ends while this reads is then still said to be under way, and the page looks again.
+    // The other way round, it would say neither, and stay like that.
+    let now = store::now_and_next().await?.1;
     let set = Arc::clone(&plugins).now().await;
     let installed = store::installed().await?;
     let offered = Arc::clone(&plugins).offered().await?;
@@ -518,7 +521,6 @@ async fn show(plugins: Inject<Plugins>, session: Session, request: Request) -> l
     });
     let ours: Vec<_> = ours.collect();
     let walls = set.plugins().find_map(|ready| Some(walls(&ready.running()?.walls())));
-    let now = store::now_and_next().await?.1;
     let last = store::last_change().await?;
     let failed = last.filter(|last| last.state == store::FAILED && last.made_at + SAID_FOR > Timestamp::now());
     let data = data! {

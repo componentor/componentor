@@ -325,6 +325,9 @@ test.describe('for visitors', () => {
     await stop.focus();
     await site.keyboard.press('Space');
     await expect.poll(isPaused).toBe(true);
+    // Also when something else starts it, as WebKit does when it's stopped in the middle of a jump to its beginning.
+    await film.evaluate((one) => one.play().catch(() => {}));
+    await expect.poll(isPaused).toBe(true);
     await check(site, 'video behind');
     expect(problems).toEqual([]);
     await context.close();

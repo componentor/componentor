@@ -1,6 +1,8 @@
 //! The page **Plugins** (record 0018): everything on it works without scripts, only for those who may, and what takes more
 //! than a click takes a fresh confirmation.
 
+use std::sync::{Arc, Mutex};
+
 use app::plugins::change::{No, Wish};
 use app::plugins::store;
 use componentor_releases::making::SecretKey;
@@ -541,6 +543,28 @@ async fn it_follows_a_change_that_is_under_way(app: Application) {
         .assert_see("Getting slow 1.0.0 ready")
         .assert_see("data-changing")
         .assert_see("http-equiv=\"refresh\"");
+}
+
+/// A change can end while the page is made. Then the page must still say that it was under way, so that it looks again: with the
+/// plugins from before and no word of a change, it would stay wrong.
+#[laravel::test]
+async fn it_asks_for_a_change_under_way_before_it_reads_what_is_there(app: Application) {
+    app.swap(World::new().plugins("one"));
+    let mut ann = ann(&app).await;
+    ann.sign_in().await;
+    ann.get(PAGE).await.assert_ok();
+    let tables: Arc<Mutex<Vec<&str>>> = Arc::default();
+    let heard = Arc::clone(&tables);
+    db::listen(move |query| {
+        let read = ["package_sets", "installed_packages"]
+            .into_iter()
+            .find(|table| query.sql.contains(table));
+        heard.lock().unwrap().extend(read);
+    });
+    ann.get(PAGE).await.assert_ok();
+    let tables = tables.lock().unwrap().clone();
+    assert!(tables.contains(&"installed_packages"), "{tables:?}");
+    assert_eq!(tables[0], "package_sets", "{tables:?}");
 }
 
 #[laravel::test]

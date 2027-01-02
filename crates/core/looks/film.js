@@ -8,6 +8,8 @@ for (const film of document.querySelectorAll(".b-film")) {
   if (film.play) {
     let isSeen = false;
     const act = () => isSeen && !stop.checked && !calm.matches ? film.play().catch(() => {}) : film.pause();
+    // WebKit starts it again by itself when it's stopped while it jumps to its beginning.
+    film.onplay = act;
     film.onloadedmetadata = () => film.currentTime = from;
     film.ontimeupdate = () => film.currentTime >= to || film.currentTime + .1 < from ? film.currentTime = from : film.paused || plays(film);
     film.onended = () => {
